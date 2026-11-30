@@ -4,6 +4,7 @@ const STORAGE_KEY_CASES = 'rosocenka_cases_v3';
 const STORAGE_KEY_ACTIVE = 'rosocenka_active_case_id_v3';
 const STORAGE_KEY_PROFILE = 'rosocenka_profile_v1';
 const STORAGE_KEY_ACTIVITY = 'rosocenka_activity_v1';
+const STORAGE_KEY_APPRAISER_PROFILES = 'rosocenka_appraiser_profiles_v1';
 
 function hasLocalStorage() {
   try {
@@ -59,7 +60,7 @@ export function getStoredCases() {
               c.objectData = {};
               modified = true;
             }
-            if (normalizeObjectData(c.objectData, c.number)) {
+            if (normalizeObjectData(c.objectData, c.number, c.assignedTo)) {
               modified = true;
             }
           });
@@ -425,4 +426,52 @@ export function resetAllCases() {
   const seed = buildSeedActivityStore();
   saveActivityStore(seed);
   return initial;
+}
+
+/* ============================================================================
+   Пользовательские реквизиты профилей оценщиков (Таблица 7 отчёта)
+   ============================================================================ */
+
+export function getAppraiserProfileOverrides() {
+  try {
+    if (hasLocalStorage()) {
+      const raw = window.localStorage.getItem(STORAGE_KEY_APPRAISER_PROFILES);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Error loading appraiser profiles:', e);
+  }
+  return {};
+}
+
+export function saveAppraiserProfileOverride(employeeId, patch) {
+  if (!employeeId) return null;
+  const overrides = getAppraiserProfileOverrides();
+  const base = TEAM_MEMBERS.find(m => m.id === employeeId) || {};
+  const next = { ...(overrides[employeeId] || {}), ...patch };
+  overrides[employeeId] = next;
+  try {
+    if (hasLocalStorage()) {
+      window.localStorage.setItem(STORAGE_KEY_APPRAISER_PROFILES, JSON.stringify(overrides));
+    }
+  } catch (e) {
+    console.error('Error saving appraiser profile:', e);
+  }
+  return { ...base, ...next };
+}
+
+export function getResolvedTeamMembers() {
+  const overrides = getAppraiserProfileOverrides();
+  return TEAM_MEMBERS.map(m => ({ ...m, ...(overrides[m.id] || {}) }));
+}
+
+export function getResolvedAppraiserProfile(employeeIdOrName) {
+  const members = getResolvedTeamMembers();
+  if (!employeeIdOrName) return members[0];
+  return members.find(m => m.id === employeeIdOrName || m.name === employeeIdOrName) || members[0];
 }

@@ -4,15 +4,49 @@
  * (Отчет об оценке № 19/0826-2, ФСО I-VI №200, ФСО №7).
  */
 
+const EMPTY_APPRAISER_PROFILE = {
+  sroName: 'СРО «Деловой Союз Оценщиков»',
+  sroCert: '',
+  qualAttest: '',
+  education: '',
+  insurance: '',
+  experience: '',
+  phone: '',
+  mailAddress: '',
+  email: '',
+  snils: '',
+};
+
 export const TEAM_MEMBERS = [
-  { id: 'emp_anna', name: 'Орлова Анна Александровна', shortName: 'Орлова Анна', initials: 'АО', role: 'manager', roleLabel: 'Руководитель' },
-  { id: 'emp_lyuda', name: 'Смирнова Людмила Игоревна', shortName: 'Смирнова Людмила', initials: 'СЛ', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_masha', name: 'Петрова Мария Сергеевна', shortName: 'Петрова Мария', initials: 'ПМ', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_sveta', name: 'Соколова Светлана Николаевна', shortName: 'Соколова Светлана', initials: 'СС', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_petya', name: 'Волков Пётр Алексеевич', shortName: 'Волков Пётр', initials: 'ВП', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_dima', name: 'Кузнецов Дмитрий Олегович', shortName: 'Кузнецов Дмитрий', initials: 'КД', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_olga', name: 'Морозова Ольга Викторовна', shortName: 'Морозова Ольга', initials: 'МО', role: 'appraiser', roleLabel: 'Оценщик' },
-  { id: 'emp_ivan', name: 'Новиков Иван Андреевич', shortName: 'Новиков Иван', initials: 'НИ', role: 'appraiser', roleLabel: 'Оценщик' },
+  {
+    id: 'emp_anna',
+    name: 'Орлова Анна Александровна',
+    shortName: 'Орлова Анна',
+    initials: 'АО',
+    role: 'manager',
+    roleLabel: 'Руководитель',
+    sroName: 'СРО «Деловой Союз Оценщиков»',
+    sroCert: 'Является членом некоммерческого партнерства СРО «Деловой Союз Оценщиков». Свидетельство №543 от 03.12.2012г.',
+    qualAttest: 'Квалификационный аттестат в области оценочной деятельности №040821-1 от 04.07.2024г. по направлению оценочной деятельности «Оценка недвижимости» на основании решения федерального бюджетного учреждения «Федеральный ресурсный центр по организации подготовки управленческих кадров» от 04.07.2024г №358. (025384-КА1). Срок действия до 04.07.2027г.',
+    education: [
+      'Волгоградский государственный архитектурно-строительный университет, экономический факультет. Специальность: экономика и управление на предприятии.',
+      'Московский государственный университет геодезии и картографии. Диплом о профессиональной переподготовке ПП-I №566468 от 04.02.2012г. «Оценка стоимости предприятия (бизнеса)».',
+      'Московский государственный университет геодезии и картографии. Удостоверение о повышении квалификации. Регистрационный № 144-2015. Дата выдачи 17.04.2015г. Программа повышения квалификации «Оценочная деятельность».',
+    ].join('\n'),
+    insurance: 'Профессиональная ответственность застрахована на сумму 30 000 000 (тридцать миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/50003/26. Срок действия с 09.02.2026 г. по 08.02.2027г.',
+    experience: 'с 2011 года',
+    phone: '8 (987) 819 80 39',
+    mailAddress: 'Самарская область, г. Тольятти, ул. Ленинградская, д. 5, кв. 4',
+    email: 'rosocenkatlt@mail.ru',
+    snils: '',
+  },
+  { id: 'emp_lyuda', name: 'Смирнова Людмила Игоревна', shortName: 'Смирнова Людмила', initials: 'СЛ', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_masha', name: 'Петрова Мария Сергеевна', shortName: 'Петрова Мария', initials: 'ПМ', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_sveta', name: 'Соколова Светлана Николаевна', shortName: 'Соколова Светлана', initials: 'СС', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_petya', name: 'Волков Пётр Алексеевич', shortName: 'Волков Пётр', initials: 'ВП', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_dima', name: 'Кузнецов Дмитрий Олегович', shortName: 'Кузнецов Дмитрий', initials: 'КД', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_olga', name: 'Морозова Ольга Викторовна', shortName: 'Морозова Ольга', initials: 'МО', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
+  { id: 'emp_ivan', name: 'Новиков Иван Андреевич', shortName: 'Новиков Иван', initials: 'НИ', role: 'appraiser', roleLabel: 'Оценщик', ...EMPTY_APPRAISER_PROFILE },
 ];
 
 export const money = value => {
@@ -158,6 +192,160 @@ export function defaultAnalogs() {
       areaAdj: -0.35,
       note: 'Последний этаж (+4%), площадь меньше объекта (−0,35%).',
     },
+    {
+      id: 'p1',
+      number: 6,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Академика Скрябина, д. 21',
+      price: 4090000,
+      area: 68.0,
+      floor: 5,
+      totalFloors: 9,
+      wallMaterial: 'панель',
+      finish: 'улучшенная',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Авито',
+      url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_68_m_59_et._8261049335',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 0.0,
+      areaAdj: 0.19,
+      note: 'Первичная выборка рынка (строка 1 Таблицы 15).',
+    },
+    {
+      id: 'p2',
+      number: 7,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Академика Скрябина, д. 15',
+      price: 3600000,
+      area: 68.0,
+      floor: 3,
+      totalFloors: 9,
+      wallMaterial: 'панель',
+      finish: 'улучшенная',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Авито',
+      url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_68_m_39_et._3626999087',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 0.0,
+      areaAdj: 0.19,
+      note: 'Первичная выборка рынка (строка 2 Таблицы 15).',
+    },
+    {
+      id: 'p3',
+      number: 8,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 8',
+      price: 3280000,
+      area: 68.0,
+      floor: 2,
+      totalFloors: 4,
+      wallMaterial: 'панель',
+      finish: 'простая',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Авито',
+      url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_68_m_24_et._8006464410',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 6.0,
+      areaAdj: 0.19,
+      note: 'Первичная выборка рынка (строка 3 Таблицы 15).',
+    },
+    {
+      id: 'p4',
+      number: 9,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. 60 лет СССР, д. 13',
+      price: 3300000,
+      area: 67.0,
+      floor: 4,
+      totalFloors: 5,
+      wallMaterial: 'панель',
+      finish: 'простая',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Авито',
+      url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_67_m_45_et._8114269419',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 6.0,
+      areaAdj: 0.03,
+      note: 'Первичная выборка рынка (строка 4 Таблицы 15).',
+    },
+    {
+      id: 'p5',
+      number: 10,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. 60 лет СССР, д. 11А',
+      price: 3850000,
+      area: 65.2,
+      floor: 1,
+      totalFloors: 9,
+      wallMaterial: 'панель',
+      finish: 'улучшенная',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Циан',
+      url: 'https://tolyatti.cian.ru/sale/flat/330402328/',
+      published: 'август 2026г.',
+      floorAdj: 5.0,
+      finishAdj: 0.0,
+      areaAdj: -0.27,
+      note: 'Первичная выборка рынка (строка 7 Таблицы 15).',
+    },
+    {
+      id: 'p6',
+      number: 11,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Олимпийская, д. 42',
+      price: 3400000,
+      area: 67.6,
+      floor: 3,
+      totalFloors: 5,
+      wallMaterial: 'панель',
+      finish: 'простая',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Волга-Инфо',
+      url: 'https://volgainfo.net/togliatti/kvartiryi/realty306260',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 6.0,
+      areaAdj: 0.13,
+      note: 'Первичная выборка рынка (строка 10 Таблицы 15).',
+    },
+    {
+      id: 'p7',
+      number: 12,
+      selected: false,
+      address: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Полевая, д. 12',
+      price: 3400000,
+      area: 67.2,
+      floor: 2,
+      totalFloors: 4,
+      wallMaterial: 'панель',
+      finish: 'простая',
+      condition: 'хорошее',
+      balcony: 'да',
+      furniture: 'да',
+      source: 'Волга-Инфо',
+      url: 'https://volgainfo.net/togliatti/kvartiryi/realty290511',
+      published: 'август 2026г.',
+      floorAdj: 0.0,
+      finishAdj: 6.0,
+      areaAdj: 0.06,
+      note: 'Первичная выборка рынка (строка 12 Таблицы 15).',
+    },
   ];
 }
 
@@ -173,10 +361,15 @@ export const DEFAULT_INFRA = {
 /**
  * Дозаполняет отсутствующие поля objectData (для совместимости со старыми делами в localStorage)
  */
-export function normalizeObjectData(obj = {}, caseNumber = '') {
+export function normalizeObjectData(obj = {}, caseNumber = '', assignedTo = '') {
   const isRef = caseNumber === '19/0826-2' || obj.reportNumber === '19/0826-2';
+  const resolvedEmp = TEAM_MEMBERS.find(m => m.id === (obj.appraiserId || assignedTo))
+    || TEAM_MEMBERS.find(m => m.name === obj.appraiser)
+    || TEAM_MEMBERS[0];
   const baseDefaults = {
     reportDate: obj.valuationDate || new Date().toISOString().slice(0, 10),
+    appraiserId: resolvedEmp.id,
+    appraiser: resolvedEmp.name,
     clientPassport: isRef
       ? 'Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области'
       : '',
@@ -225,6 +418,8 @@ export function normalizeObjectData(obj = {}, caseNumber = '') {
 
 export function createNewCase(opts = {}) {
   const num = opts.number || `24/${String(Date.now()).slice(-4)}-1`;
+  const assignedTo = opts.assignedTo || 'emp_anna';
+  const assignedEmp = TEAM_MEMBERS.find(m => m.id === (opts.appraiserId || assignedTo)) || TEAM_MEMBERS[0];
   const defaultProgress = opts.status === 'Готов' ? 100 : (opts.status === 'Черновик' ? 30 : 75);
   const defaultStep = opts.status === 'Готов'
     ? 'Отчёт согласован и сформирован'
@@ -235,7 +430,7 @@ export function createNewCase(opts = {}) {
     number: num,
     status: opts.status || 'В работе', // 'В работе' | 'Готов' | 'Черновик' | 'В архиве'
     isPinned: Boolean(opts.isPinned),
-    assignedTo: opts.assignedTo || 'emp_anna',
+    assignedTo,
     progress: opts.progress != null ? opts.progress : defaultProgress,
     progressStep: opts.progressStep || defaultStep,
     createdAt: opts.createdAt || new Date().toISOString(),
@@ -275,7 +470,8 @@ export function createNewCase(opts = {}) {
       client: opts.client || 'Петров Сергей Александрович',
       clientPassport: opts.clientPassport || '',
       clientAddress: opts.clientAddress || '',
-      appraiser: 'Орлова Анна Александровна',
+      appraiserId: assignedEmp.id,
+      appraiser: opts.appraiser || assignedEmp.name,
       company: 'ООО «РусОценка»',
       tradeAdjustment: opts.tradeAdjustment != null ? opts.tradeAdjustment : -6.0,
       shares: opts.shares || [
@@ -347,6 +543,7 @@ export function defaultCases() {
       client: 'Иванова Елена Ивановна',
       clientPassport: 'Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области',
       clientAddress: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 1, кв. 49',
+      appraiserId: 'emp_anna',
       appraiser: 'Орлова Анна Александровна',
       company: 'ООО «РусОценка»',
       tradeAdjustment: -6.0,
@@ -874,5 +1071,62 @@ export function evaluateCaseQuality(caseItem, valuationResult) {
     sourceCoveragePct: selected.length ? Math.round(((selected.length - missingSourceCount) / selected.length) * 100) : 0,
   };
 }
+
+/**
+ * Детерминированный расчёт статистических характеристик первичной выборки рынка
+ * (для Таблицы 16 отчёта и сводки на вкладке «Аналоги и поправки»).
+ */
+export function calculatePrimaryMarketStats(items) {
+  const valid = (items || []).filter(a => Number(a.price) > 0 && Number(a.area) > 0);
+  const count = valid.length;
+  if (!count) {
+    return {
+      count: 0, sumArea: 0, sumPrice: 0,
+      minArea: 0, maxArea: 0, meanArea: 0, medianArea: 0,
+      minPrice: 0, maxPrice: 0, meanPrice: 0, medianPrice: 0,
+      minPSqm: 0, maxPSqm: 0, meanPSqm: 0, medianPSqm: 0,
+      weightedPSqm: 0, variationPct: 0,
+    };
+  }
+  const median = sorted => {
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+  const areas = valid.map(a => Number(a.area)).sort((a, b) => a - b);
+  const prices = valid.map(a => Number(a.price)).sort((a, b) => a - b);
+  const pSqms = valid.map(a => Number(a.price) / Number(a.area)).sort((a, b) => a - b);
+
+  const sumArea = areas.reduce((s, x) => s + x, 0);
+  const sumPrice = prices.reduce((s, x) => s + x, 0);
+  const meanArea = sumArea / count;
+  const meanPrice = sumPrice / count;
+  const meanPSqm = pSqms.reduce((s, x) => s + x, 0) / count;
+  const weightedPSqm = sumArea > 0 ? sumPrice / sumArea : 0;
+  const variance = count > 1
+    ? pSqms.reduce((s, x) => s + (x - meanPSqm) ** 2, 0) / (count - 1)
+    : 0;
+  const variationPct = meanPSqm > 0 ? (Math.sqrt(variance) / meanPSqm) * 100 : 0;
+
+  return {
+    count,
+    sumArea,
+    sumPrice,
+    minArea: areas[0],
+    maxArea: areas[count - 1],
+    meanArea,
+    medianArea: median(areas),
+    minPrice: prices[0],
+    maxPrice: prices[count - 1],
+    meanPrice,
+    medianPrice: median(prices),
+    minPSqm: pSqms[0],
+    maxPSqm: pSqms[count - 1],
+    meanPSqm,
+    medianPSqm: median(pSqms),
+    weightedPSqm,
+    variationPct,
+  };
+}
+
 
 

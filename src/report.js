@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { calculateValuation } from './model.js';
+import { calculateValuation, calculatePrimaryMarketStats, TEAM_MEMBERS } from './model.js';
 
 /**
  * Преобразование целого числа в сумму прописью на русском языке
@@ -717,58 +717,6 @@ function formatSourceNames(items) {
   return `Интернет-сайтах ${names.slice(0, -1).join(', ')} и ${names[names.length - 1]}`;
 }
 
-function computePrimaryMarketStats(items) {
-  const valid = (items || []).filter(a => Number(a.price) > 0 && Number(a.area) > 0);
-  const count = valid.length;
-  if (!count) {
-    return {
-      count: 0, sumArea: 0, sumPrice: 0,
-      minArea: 0, maxArea: 0, meanArea: 0, medianArea: 0,
-      minPrice: 0, maxPrice: 0, meanPrice: 0, medianPrice: 0,
-      minPSqm: 0, maxPSqm: 0, meanPSqm: 0, medianPSqm: 0,
-      weightedPSqm: 0, variationPct: 0,
-    };
-  }
-  const median = sorted => {
-    const mid = Math.floor(sorted.length / 2);
-    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  };
-  const areas = valid.map(a => Number(a.area)).sort((a, b) => a - b);
-  const prices = valid.map(a => Number(a.price)).sort((a, b) => a - b);
-  const pSqms = valid.map(a => Number(a.price) / Number(a.area)).sort((a, b) => a - b);
-
-  const sumArea = areas.reduce((s, x) => s + x, 0);
-  const sumPrice = prices.reduce((s, x) => s + x, 0);
-  const meanArea = sumArea / count;
-  const meanPrice = sumPrice / count;
-  const meanPSqm = pSqms.reduce((s, x) => s + x, 0) / count;
-  const weightedPSqm = sumArea > 0 ? sumPrice / sumArea : 0;
-  const variance = count > 1
-    ? pSqms.reduce((s, x) => s + (x - meanPSqm) ** 2, 0) / (count - 1)
-    : 0;
-  const variationPct = meanPSqm > 0 ? (Math.sqrt(variance) / meanPSqm) * 100 : 0;
-
-  return {
-    count,
-    sumArea,
-    sumPrice,
-    minArea: areas[0],
-    maxArea: areas[count - 1],
-    meanArea,
-    medianArea: median(areas),
-    minPrice: prices[0],
-    maxPrice: prices[count - 1],
-    meanPrice,
-    medianPrice: median(prices),
-    minPSqm: pSqms[0],
-    maxPSqm: pSqms[count - 1],
-    meanPSqm,
-    medianPSqm: median(pSqms),
-    weightedPSqm,
-    variationPct,
-  };
-}
-
 function groupAnalogsBy(rows, getKey) {
   const groups = new Map();
   (rows || []).forEach((r, idx) => {
@@ -865,7 +813,7 @@ function patchAppendix3Links(xml, relsXml, selectedRows) {
  * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РусОценка»
  * Сохраняет все фоны, изображения, шрифты, размеры текста, колонтитулы и стили оригинала.
  */
-export async function exportApartmentReport(objectData, analogsList) {
+export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null) {
   const templateBuffer = await loadTemplateBuffer();
   const zip = await JSZip.loadAsync(templateBuffer);
   let xml = await zip.file('word/document.xml').async('string');
@@ -884,7 +832,11 @@ export async function exportApartmentReport(objectData, analogsList) {
   const repMonthYear = formatMonthYearRu(valDateIso);
 
   const clientName = objectData.client || 'Не указан';
-  const appraiserName = objectData.appraiser || 'Орлова Анна Александровна';
+  const resolvedProfile = appraiserProfile
+    || objectData.appraiserProfile
+    || TEAM_MEMBERS.find(m => (objectData.appraiserId && m.id === objectData.appraiserId) || m.name === objectData.appraiser)
+    || TEAM_MEMBERS[0];
+  const appraiserName = objectData.appraiser || resolvedProfile?.name || 'Орлова Анна Александровна';
   const companyName = objectData.company || 'ООО «РусОценка»';
   const address = objectData.address || 'Адрес не указан';
   const buildingAddress = address.replace(/,?\s*кв\.?\s*\d+.*$/i, '').trim() || address;
@@ -915,7 +867,7 @@ export async function exportApartmentReport(objectData, analogsList) {
   const selectedRows = result.rows || [];
   const allAnalogs = analogsList || [];
   const sourceAnalogs = allAnalogs.length ? allAnalogs : selectedRows;
-  const marketStats = computePrimaryMarketStats(sourceAnalogs);
+  const marketStats = calculatePrimaryMarketStats(sourceAnalogs);
 
   const shares = result.shares || [];
   const isShared = shares.length > 1;
@@ -1051,6 +1003,41 @@ export async function exportApartmentReport(objectData, analogsList) {
           c[1] = setCellText(c[1], passport);
         }
         if (rIdx === 3 && c[1]) c[1] = setCellText(c[1], objectData.clientAddress || address);
+        return c;
+      })
+    )
+  );
+  xml = patchTableByIndex(xml, 7, rows =>
+    rows.map((tr, rIdx) =>
+      replaceRowCells(tr, c => {
+        if (!c[1]) return c;
+        if (rIdx === 1) c[1] = setCellText(c[1], appraiserName);
+        if (rIdx === 2) {
+          const sroText = resolvedProfile?.sroCert
+            || (resolvedProfile?.sroName ? `Является членом ${resolvedProfile.sroName}.` : 'Сведения о членстве в СРО не указаны');
+          c[1] = setCellText(c[1], sroText);
+        }
+        if (rIdx === 3) {
+          c[1] = setCellText(c[1], resolvedProfile?.qualAttest || 'Квалификационный аттестат не указан');
+        }
+        if (rIdx === 4) {
+          const eduLines = String(resolvedProfile?.education || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+          c[1] = eduLines.length > 1
+            ? setCellParagraphs(c[1], eduLines)
+            : setCellText(c[1], eduLines[0] || 'Документы о профессиональном образовании не указаны');
+        }
+        if (rIdx === 5) {
+          c[1] = setCellText(c[1], resolvedProfile?.insurance || 'Сведения о страховании ответственности оценщика не указаны');
+        }
+        if (rIdx === 6) {
+          c[1] = setCellParagraphs(c[1], [
+            `Стаж работы в оценочной деятельности: ${resolvedProfile?.experience || 'не указан'}.`,
+            `Номер контактного телефона: Тел.: ${resolvedProfile?.phone || 'не указан'}`,
+            `Почтовый адрес: ${resolvedProfile?.mailAddress || 'не указан'}`,
+            `Адрес электронной почты: ${resolvedProfile?.email || 'не указан'}`,
+            `СНИЛС: ${resolvedProfile?.snils || ''}`,
+          ]);
+        }
         return c;
       })
     )
@@ -1480,8 +1467,21 @@ export async function exportApartmentReport(objectData, analogsList) {
   const sourcesLabel = formatSourceNames(sourceAnalogs);
   const appraiserInitials = formatAppraiserInitials(appraiserName);
   const cityShort = locInfo.city.replace(/^г\.\s*/, '');
+  const customSro = (resolvedProfile?.sroName || '').trim();
+  const hasCustomSro = Boolean(customSro && customSro !== 'СРО «Деловой Союз Оценщиков»');
 
   const paragraphMatchers = [
+    ...(hasCustomSro ? [
+      {
+        test: t => t.includes('Деловой Союз Оценщиков') || t.includes('Деловой союз оценщиков'),
+        replacements: () => [
+          ['Некоммерческого партнерства «Саморегулируемая организация «Деловой союз оценщиков»', customSro],
+          ['Некоммерческого партнерства СРО «Деловой Союз Оценщиков»', customSro],
+          ['СРО «Деловой Союз Оценщиков»', customSro],
+          ['Некоммерческого партнерства «Деловой союз оценщиков»', customSro],
+        ],
+      },
+    ] : []),
     {
       test: t => t.trim() === 'Самарская область, г. Тольятти, Комсомольский район,',
       replacements: (norm, full) => [[full, titleAddr.line1]],

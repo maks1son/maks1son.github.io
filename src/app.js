@@ -18,6 +18,7 @@ import {
   weightFmt,
   createNewCase,
   defaultAnalogs,
+  calculatePrimaryMarketStats,
 } from './model.js';
 import {
   getStoredCases,
@@ -35,6 +36,9 @@ import {
   logActivityEvent,
   recordTimeTick,
   toLocalDateStr,
+  getResolvedTeamMembers,
+  getResolvedAppraiserProfile,
+  saveAppraiserProfileOverride,
 } from './storage.js';
 import { exportApartmentReport } from './report.js';
 import '@fontsource-variable/onest';
@@ -47,6 +51,7 @@ let currentView = 'dashboard'; // 'dashboard' | 'cabinet' | 'case' | 'control'
 let activeTab = 'analogs'; // 'object' | 'analogs' | 'calculation' | 'report'
 let expandedAuditIds = new Set();
 let analogCityFilter = 'all'; // 'all' | 'Тольятти' | 'Самара' | 'Сызрань'
+let analogStatusFilter = 'all'; // 'all' | 'selected' | 'primary'
 let dashTableFilter = 'all'; // 'all' | 'pinned' | 'В работе' | 'Готов' | 'Черновик'
 let dashChartView = 'chart'; // 'chart' | 'table'
 let dashDateFrom = '2026-11-01';
@@ -1274,8 +1279,11 @@ function renderControlView() {
     <div class="control-view">
       <!-- Шапка и гибкий фильтр периодов -->
       <div class="control-header">
-        <div>
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
           <h2>Контроль команды и качество работы</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles">
+            ${icon('user-check')} Реквизиты оценщиков (Табл. 7)
+          </button>
         </div>
 
         <div class="control-filters-box">
@@ -2029,7 +2037,7 @@ function renderTabObject(activeCase) {
               <input type="text" name="clientPassport" value="${escAttr(o.clientPassport)}" placeholder="Серия, номер, кем и когда выдан">
             </div>
           </div>
-          <div class="form-grid-2">
+          <div class="form-grid-2" style="margin-bottom: 14px;">
             <div class="form-field">
               <label>Адрес регистрации заказчика</label>
               <input type="text" name="clientAddress" value="${escAttr(o.clientAddress)}" placeholder="г. Тольятти, ул. ...">
@@ -2037,6 +2045,23 @@ function renderTabObject(activeCase) {
             <div class="form-field">
               <label>Цель оценки</label>
               <input type="text" name="purpose" value="${escAttr(o.purpose)}">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label>Оценщик по делу (Таблица 7 и подпись в отчёте)</label>
+              <select name="appraiserId" id="case-appraiser-select">
+                ${getResolvedTeamMembers().map(m => `
+                  <option value="${m.id}" ${(o.appraiserId || activeCase.assignedTo) === m.id ? 'selected' : ''}>
+                    ${m.name} (${m.roleLabel})
+                  </option>
+                `).join('')}
+              </select>
+            </div>
+            <div class="form-field" style="display: flex; flex-direction: column; justify-content: flex-end;">
+              <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" style="height: 38px;">
+                ${icon('user-check')} Реквизиты оценщика (СРО, аттестат, полис)
+              </button>
             </div>
           </div>
         </section>
@@ -2413,6 +2438,9 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
 function renderTabAnalogs(activeCase, res) {
   const o = activeCase.objectData;
   const allAnalogs = activeCase.analogs || [];
+  const marketStats = calculatePrimaryMarketStats(allAnalogs);
+  const selectedCount = allAnalogs.filter(a => a.selected).length;
+  const primaryOnlyCount = allAnalogs.length - selectedCount;
   const cityOptions = ['Все города', 'Тольятти', 'Самара', 'Сызрань'];
   const cityCounts = {
     'Все города': allAnalogs.length,
@@ -2421,15 +2449,21 @@ function renderTabAnalogs(activeCase, res) {
     'Сызрань': allAnalogs.filter(a => (a.address || '').includes('Сызрань')).length,
   };
   const filteredAnalogs = allAnalogs.filter(a => {
-    if (!analogCityFilter || analogCityFilter === 'all' || analogCityFilter === 'Все города') return true;
-    return (a.address || '').toLowerCase().includes(analogCityFilter.toLowerCase());
+    const cityOk = !analogCityFilter || analogCityFilter === 'all' || analogCityFilter === 'Все города'
+      || (a.address || '').toLowerCase().includes(analogCityFilter.toLowerCase());
+    if (!cityOk) return false;
+    if (analogStatusFilter === 'selected') return Boolean(a.selected);
+    if (analogStatusFilter === 'primary') return !a.selected;
+    return true;
   });
+
+  const fmtInt = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v || 0));
 
   return `
     <div class="panel">
-      <div class="panel-header" style="flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 16px;">
+      <div class="panel-header" style="flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px;">
         <!-- Быстрый фильтр аналогов по городам -->
-        <div class="city-filter-bar" style="margin-bottom: 0;">
+        <div class="city-filter-bar" style="margin-bottom: 0; flex-wrap: wrap;">
           <span class="city-filter-label">${icon('map-pin')} Локация:</span>
           ${cityOptions.map(city => {
             const isActive = (city === 'Все города' && (analogCityFilter === 'all' || analogCityFilter === 'Все города')) || analogCityFilter === city;
@@ -2441,16 +2475,65 @@ function renderTabAnalogs(activeCase, res) {
             `;
           }).join('')}
         </div>
-        <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-left: auto;">
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto;">
           <div class="trade-bar" title="Поправка на торг к ценам предложений">
             <label for="case-trade-slider">Торг:</label>
             <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
             <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
           </div>
+          <button type="button" class="btn btn-secondary" id="btn-import-analogs-modal" style="padding: 8px 14px;">
+            ${icon('list-plus')} Быстрый импорт списка
+          </button>
           <button class="btn btn-primary" id="btn-add-analog-modal" style="padding: 8px 16px;">
             ${icon('plus')} Добавить аналог
           </button>
         </div>
+      </div>
+
+      <!-- Фильтр по статусу выборки -->
+      <div class="city-filter-bar" style="margin-bottom: 14px; flex-wrap: wrap;">
+        <span class="city-filter-label">${icon('filter')} Статус:</span>
+        <button type="button" class="city-pill ${analogStatusFilter === 'all' ? 'active' : ''}" data-analog-status="all">
+          Все <span style="opacity: 0.8; font-size: 13px;">(${allAnalogs.length})</span>
+        </button>
+        <button type="button" class="city-pill ${analogStatusFilter === 'selected' ? 'active' : ''}" data-analog-status="selected">
+          В расчёте Лейфера <span style="opacity: 0.8; font-size: 13px;">(${selectedCount})</span>
+        </button>
+        <button type="button" class="city-pill ${analogStatusFilter === 'primary' ? 'active' : ''}" data-analog-status="primary">
+          Только первичная выборка <span style="opacity: 0.8; font-size: 13px;">(${primaryOnlyCount})</span>
+        </button>
+      </div>
+
+      <!-- Компактная сводка первичной выборки (Таблицы 15–16) -->
+      <div class="primary-market-summary" style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
+        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; font-size: 13.5px;">
+          <div><strong>Первичная выборка рынка:</strong> ${marketStats.count} предл.</div>
+          <div>Объём: <strong>${fmtInt(marketStats.sumArea)} м²</strong> · <strong>${fmtInt(marketStats.sumPrice)} ₽</strong></div>
+          <div>Диапазон 1 м²: <strong>${fmtInt(marketStats.minPSqm)}–${fmtInt(marketStats.maxPSqm)} ₽/м²</strong></div>
+          <div>Средневзв.: <strong>${fmtInt(marketStats.weightedPSqm)} ₽/м²</strong> · Медиана: <strong>${fmtInt(marketStats.medianPSqm)} ₽/м²</strong></div>
+          <div>Вариация рынка: <strong>${Math.round(marketStats.variationPct)}%</strong></div>
+        </div>
+        <details style="margin-top: 8px;">
+          <summary style="cursor: pointer; font-size: 13px; color: var(--primary); font-weight: 600;">Показатели Таблицы 16 (раздел 9.3 отчёта)</summary>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 10px; font-size: 13px; color: var(--text-body);">
+            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
+              <div style="font-weight: 600; margin-bottom: 4px;">Площадь, кв.м.</div>
+              <div>Мин / Макс: ${fmtInt(marketStats.minArea)} / ${fmtInt(marketStats.maxArea)}</div>
+              <div>Среднее / Медиана: ${fmtInt(marketStats.meanArea)} / ${fmtInt(marketStats.medianArea)}</div>
+            </div>
+            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
+              <div style="font-weight: 600; margin-bottom: 4px;">Цена предложения, руб.</div>
+              <div>Мин / Макс: ${fmtInt(marketStats.minPrice)} / ${fmtInt(marketStats.maxPrice)}</div>
+              <div>Среднее / Медиана: ${fmtInt(marketStats.meanPrice)} / ${fmtInt(marketStats.medianPrice)}</div>
+            </div>
+            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
+              <div style="font-weight: 600; margin-bottom: 4px;">Удельная цена, руб./кв.м.</div>
+              <div>Мин / Макс: ${fmtInt(marketStats.minPSqm)} / ${fmtInt(marketStats.maxPSqm)}</div>
+              <div>Среднее / Медиана: ${fmtInt(marketStats.meanPSqm)} / ${fmtInt(marketStats.medianPSqm)}</div>
+              <div>Средневзв. / Вариация: ${fmtInt(marketStats.weightedPSqm)} / ${Math.round(marketStats.variationPct)}%</div>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="table-wrap">
@@ -2705,9 +2788,14 @@ function renderTabReport(activeCase, res) {
             <h3>Официальный отчёт об оценке № ${o.reportNumber}</h3>
             <p>Фирменный официальный документ по утверждённому стандарту ООО «РусОценка» и требованиям ФСО</p>
           </div>
-          <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
-            ${icon('download')} Скачать Word (.docx)
-          </button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
+              ${icon('user-check')} Реквизиты оценщика
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
+              ${icon('download')} Скачать Word (.docx)
+            </button>
+          </div>
         </div>
 
         <div style="background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 24px; font-size: 15px; line-height: 1.6; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
@@ -2752,7 +2840,7 @@ function renderTabReport(activeCase, res) {
               <li>Титульный лист с реквизитами ООО «РусОценка», печатью и грифом утверждения директора</li>
               <li>Раздел 1: Основные факты и выводы (Сводная таблица 1.1 и расчет долей Таблица 1.2)</li>
               <li>Раздел 2: Задание на оценку в строгом соответствии с требованиями ФСО IV (Таблица 2.1)</li>
-              <li>Раздел 3: Сведения о заказчике оценки, об оценщике Орловой А.А. и оценочной компании</li>
+              <li>Раздел 3: Сведения о заказчике оценки, об оценщике (${o.appraiser || 'Орлова Анна Александровна'}) и оценочной компании</li>
               <li>Раздел 4: Нормативная база стандартов оценки (135-ФЗ, ФСО I-VI № 200, ФСО № 7)</li>
               <li>Раздел 5: Описание и характеристики объекта оценки (Таблица 5.1 с пометками для осмотра)</li>
               <li>Раздел 6: Анализ рынка жилой недвижимости г. Тольятти и обоснование скидки на уторгование</li>
@@ -3212,7 +3300,8 @@ function bindEvents() {
         if (c) {
           toast('Формирование официального отчёта Word по стандарту ООО «РусОценка»...');
           try {
-            await exportApartmentReport(c.objectData, c.analogs);
+            const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+            await exportApartmentReport(c.objectData, c.analogs, prof);
             const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
             const quality = evaluateCaseQuality(c, res);
             logActivityEvent({
@@ -3295,7 +3384,8 @@ function bindEvents() {
     if (c) {
       toast('Формирование официального отчёта Word по стандарту ООО «РусОценка»...');
       try {
-        await exportApartmentReport(c.objectData, c.analogs);
+        const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+        await exportApartmentReport(c.objectData, c.analogs, prof);
         const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
         const quality = evaluateCaseQuality(c, res);
         logActivityEvent({
@@ -3345,6 +3435,14 @@ function bindEvents() {
   document.querySelectorAll('[data-city-filter]').forEach(btn => {
     btn.addEventListener('click', () => {
       analogCityFilter = btn.dataset.cityFilter;
+      render();
+    });
+  });
+
+  // Status filter in analogs tab
+  document.querySelectorAll('[data-analog-status]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      analogStatusFilter = btn.dataset.analogStatus;
       render();
     });
   });
@@ -3485,8 +3583,39 @@ function bindEvents() {
     });
   });
 
-  // Add analog modal button
+  // Add & import analog modal buttons
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
+  document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
+
+  // Appraiser profile modal buttons
+  document.getElementById('btn-edit-appraiser-profile')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    const sel = document.getElementById('case-appraiser-select');
+    const empId = sel?.value || c?.objectData?.appraiserId || c?.assignedTo || 'emp_anna';
+    openAppraiserProfileModal(empId);
+  });
+  document.getElementById('btn-open-appraiser-profiles')?.addEventListener('click', () => {
+    openAppraiserProfileModal(controlEmployeeFilter !== 'all' ? controlEmployeeFilter : 'emp_anna');
+  });
+  document.getElementById('btn-open-appraiser-profiles-tab')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    openAppraiserProfileModal(c?.objectData?.appraiserId || c?.assignedTo || 'emp_anna');
+  });
+
+  // Immediate sync when appraiser select changes
+  document.getElementById('case-appraiser-select')?.addEventListener('change', e => {
+    const c = getActiveCase();
+    if (!c) return;
+    const emp = getResolvedTeamMembers().find(m => m.id === e.target.value);
+    if (emp) {
+      c.objectData.appraiserId = emp.id;
+      c.objectData.appraiser = emp.name;
+      c.assignedTo = emp.id;
+      cases = updateCase(cases, c);
+      render();
+      toast(`Оценщик по делу: ${emp.name}`);
+    }
+  });
 
   // Save object form
   document.getElementById('btn-save-obj')?.addEventListener('click', () => {
@@ -3502,6 +3631,11 @@ function bindEvents() {
       c.objectData.clientPassport = String(fd.get('clientPassport') || '').trim();
       c.objectData.clientAddress = String(fd.get('clientAddress') || '').trim();
       c.objectData.purpose = fd.get('purpose');
+      const selectedAppraiserId = String(fd.get('appraiserId') || c.objectData.appraiserId || c.assignedTo || 'emp_anna');
+      const selectedAppraiser = getResolvedTeamMembers().find(m => m.id === selectedAppraiserId) || TEAM_MEMBERS[0];
+      c.objectData.appraiserId = selectedAppraiser.id;
+      c.objectData.appraiser = selectedAppraiser.name;
+      c.assignedTo = selectedAppraiser.id;
 
       c.objectData.address = fd.get('address');
       c.objectData.cadastralNumber = fd.get('cadastralNumber');
@@ -3895,6 +4029,10 @@ function openAddAnalogModal() {
         <input type="url" name="url" placeholder="https://www.avito.ru/..." required>
         <small style="color: var(--primary); font-size: 13px; margin-top: 4px; display: block;">Прямая ссылка для верификации цены и параметров оценщиком («Где взял?»)</small>
       </div>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 8px;">
+        <input type="checkbox" name="includeInLeifer" checked>
+        <span>Сразу включить в расчёт Лейфера</span>
+      </label>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
         <button type="submit" class="btn btn-primary">Добавить в таблицу</button>
@@ -3920,12 +4058,13 @@ function openAddAnalogModal() {
     const floor = parseInt(fd.get('floor'), 10);
     const totalFloors = parseInt(fd.get('totalFloors'), 10);
     const finish = fd.get('finish');
+    const includeInLeifer = fd.get('includeInLeifer') === 'on';
     const o = c.objectData;
 
     const newAnalog = {
       id: 'a_' + Date.now(),
       number: c.analogs.length + 1,
-      selected: true,
+      selected: includeInLeifer,
       address: fd.get('address'),
       price,
       area,
@@ -3955,8 +4094,284 @@ function openAddAnalogModal() {
     });
     dialog.close();
     render();
-    toast('Аналог добавлен в сравнительную таблицу');
+    toast(includeInLeifer ? 'Аналог добавлен в расчёт Лейфера' : 'Предложение добавлено в первичную выборку');
   };
+}
+
+/**
+ * Модальное окно быстрого импорта списка объявлений в первичную выборку
+ */
+function openImportAnalogsModal() {
+  const dialog = document.getElementById('modal-dialog');
+  const c = getActiveCase();
+  if (!c) return;
+
+  const parseImportLines = rawText => {
+    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    return lines.map((line, idx) => {
+      const sep = line.includes('\t') ? '\t' : ';';
+      const cols = line.split(sep).map(s => s.trim());
+      if (cols.length < 4) {
+        return { lineNum: idx + 1, valid: false, reason: 'Мало колонок (нужно 4–5)', raw: line };
+      }
+      const [address, areaRaw, floorRaw, priceRaw, urlRaw = ''] = cols;
+      const area = parseFloat(String(areaRaw).replace(',', '.').replace(/[^\d.]/g, ''));
+      const floorMatch = String(floorRaw).match(/(\d+)\s*\/\s*(\d+)/);
+      const floor = floorMatch ? parseInt(floorMatch[1], 10) : parseInt(floorRaw, 10);
+      const totalFloors = floorMatch ? parseInt(floorMatch[2], 10) : (floor || 5);
+      const price = parseFloat(String(priceRaw).replace(',', '.').replace(/[^\d.]/g, ''));
+      const valid = Boolean(address) && Number.isFinite(area) && area > 0 && Number.isFinite(price) && price > 0 && Number.isFinite(floor) && floor > 0;
+      if (!valid) {
+        return { lineNum: idx + 1, valid: false, reason: 'Проверьте площадь, этаж или цену', raw: line };
+      }
+      let source = 'Открытый рынок';
+      if (urlRaw.includes('avito')) source = 'Авито';
+      else if (urlRaw.includes('cian')) source = 'Циан';
+      else if (urlRaw.includes('volga')) source = 'Волга-Инфо';
+      else if (urlRaw.includes('domclick')) source = 'ДомКлик';
+      return {
+        lineNum: idx + 1,
+        valid: true,
+        address,
+        area,
+        floor,
+        totalFloors,
+        price,
+        url: urlRaw,
+        source,
+      };
+    });
+  };
+
+  dialog.innerHTML = `
+    <div class="modal-header">
+      <h3>Быстрый импорт списка объявлений</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+    </div>
+    <form id="form-import-analogs" class="modal-form">
+      <div class="form-group">
+        <label>Вставьте строки из Excel или буфера (разделитель <code>;</code> или Tab)</label>
+        <small style="color: var(--text-muted); display: block; margin-bottom: 6px;">
+          Формат: <code>Адрес ; Площадь ; Этаж/Этажность ; Цена ; Ссылка</code>
+        </small>
+        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://www.avito.ru/..."></textarea>
+      </div>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 10px;">
+        <input type="checkbox" name="includeInLeifer">
+        <span>Сразу включить импортированные строки в расчёт Лейфера</span>
+      </label>
+      <div id="import-preview-box" style="max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12.5px; background: #f8fafc;">
+        Введите или вставьте строки выше для предпросмотра...
+      </div>
+      <div class="modal-actions" style="margin-top: 12px;">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать в выборку</button>
+      </div>
+    </form>
+  `;
+  dialog.showModal();
+
+  const textarea = dialog.querySelector('#import-raw-list');
+  const previewBox = dialog.querySelector('#import-preview-box');
+  const renderPreview = () => {
+    const parsed = parseImportLines(textarea.value);
+    if (!parsed.length) {
+      previewBox.innerHTML = 'Введите или вставьте строки выше для предпросмотра...';
+      return;
+    }
+    const validCount = parsed.filter(p => p.valid).length;
+    previewBox.innerHTML = `
+      <div style="margin-bottom: 6px; font-weight: 600;">Распознано корректно: ${validCount} из ${parsed.length}</div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+        <thead>
+          <tr style="text-align: left; border-bottom: 1px solid var(--border);">
+            <th style="padding: 4px;">#</th>
+            <th style="padding: 4px;">Адрес</th>
+            <th style="padding: 4px;">Пл.</th>
+            <th style="padding: 4px;">Эт.</th>
+            <th style="padding: 4px;">Цена</th>
+            <th style="padding: 4px;">Статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${parsed.map(r => r.valid ? `
+            <tr style="border-bottom: 1px solid var(--border-light);">
+              <td style="padding: 4px;">${r.lineNum}</td>
+              <td style="padding: 4px;">${escAttr(r.address)}</td>
+              <td style="padding: 4px;">${r.area}</td>
+              <td style="padding: 4px;">${r.floor}/${r.totalFloors}</td>
+              <td style="padding: 4px;">${money(r.price)}</td>
+              <td style="padding: 4px; color: var(--success, #16a34a);">OK</td>
+            </tr>
+          ` : `
+            <tr style="border-bottom: 1px solid var(--border-light); color: #dc2626;">
+              <td style="padding: 4px;">${r.lineNum}</td>
+              <td colspan="4" style="padding: 4px;">${escAttr(r.raw)}</td>
+              <td style="padding: 4px;">${r.reason}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  };
+  textarea.addEventListener('input', renderPreview);
+
+  dialog.querySelector('#modal-close').onclick = () => dialog.close();
+  dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+  dialog.querySelector('#form-import-analogs').onsubmit = e => {
+    e.preventDefault();
+    const parsed = parseImportLines(textarea.value).filter(p => p.valid);
+    if (!parsed.length) {
+      toast('Нет корректных строк для импорта');
+      return;
+    }
+    const fd = new FormData(e.target);
+    const includeInLeifer = fd.get('includeInLeifer') === 'on';
+    const o = c.objectData;
+    const baseTs = Date.now();
+    parsed.forEach((item, idx) => {
+      c.analogs.push({
+        id: `a_${baseTs}_${idx}`,
+        number: c.analogs.length + 1,
+        selected: includeInLeifer,
+        address: item.address,
+        price: item.price,
+        area: item.area,
+        floor: item.floor,
+        totalFloors: item.totalFloors,
+        wallMaterial: 'панель',
+        finish: 'улучшенная',
+        condition: 'хорошее',
+        balcony: 'да',
+        furniture: 'да',
+        source: item.source,
+        url: item.url,
+        published: 'текущий месяц',
+        floorAdj: calculateFloorAdjustment(o.floor, o.totalFloors, item.floor, item.totalFloors),
+        finishAdj: calculateFinishAdjustment(o.finish, 'улучшенная'),
+        areaAdj: calculateAreaAdjustment(o.area, item.area),
+        note: 'Импортировано списком в первичную выборку.',
+      });
+    });
+    cases = updateCase(cases, c);
+    logActivityEvent({
+      employeeId: currentProfile.employeeId,
+      caseId: c.id,
+      caseNumber: c.number,
+      actionType: 'import_analogs',
+      label: `Импортировано ${parsed.length} предл. в выборку`,
+      details: includeInLeifer ? 'Включены в расчёт Лейфера' : 'Добавлены в первичную выборку',
+    });
+    dialog.close();
+    render();
+    toast(`Импортировано предложений: ${parsed.length}`);
+  };
+}
+
+/**
+ * Модальное окно редактирования реквизитов оценщика (Таблица 7 отчёта)
+ */
+function openAppraiserProfileModal(initialEmployeeId = 'emp_anna') {
+  const dialog = document.getElementById('modal-dialog');
+  let selectedId = initialEmployeeId || 'emp_anna';
+
+  const renderModal = () => {
+    const members = getResolvedTeamMembers();
+    const prof = members.find(m => m.id === selectedId) || members[0];
+    selectedId = prof.id;
+
+    dialog.innerHTML = `
+      <div class="modal-header">
+        <h3>Реквизиты оценщика (Таблица 7 отчёта)</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+      </div>
+      <form id="form-appraiser-profile" class="modal-form">
+        <div class="form-group">
+          <label>Сотрудник</label>
+          <select id="modal-appraiser-emp-select" name="employeeId">
+            ${members.map(m => `<option value="${m.id}" ${m.id === prof.id ? 'selected' : ''}>${m.name} (${m.roleLabel})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Название СРО</label>
+          <input type="text" name="sroName" value="${escAttr(prof.sroName)}" placeholder="СРО «Деловой Союз Оценщиков»">
+        </div>
+        <div class="form-group">
+          <label>Сведения о членстве и свидетельство СРО</label>
+          <textarea name="sroCert" rows="2" placeholder="Является членом ... Свидетельство №...">${escAttr(prof.sroCert)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Квалификационный аттестат</label>
+          <textarea name="qualAttest" rows="2" placeholder="Квалификационный аттестат №...">${escAttr(prof.qualAttest)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Образование, диплом, повышение квалификации</label>
+          <textarea name="education" rows="3" placeholder="ВУЗ, диплом о профессиональной переподготовке...">${escAttr(prof.education)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Страхование гражданской ответственности оценщика</label>
+          <textarea name="insurance" rows="2" placeholder="Полис страхования №...">${escAttr(prof.insurance)}</textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Стаж в оценочной деятельности</label>
+            <input type="text" name="experience" value="${escAttr(prof.experience)}" placeholder="с 2015 года">
+          </div>
+          <div class="form-group">
+            <label>Контактный телефон</label>
+            <input type="text" name="phone" value="${escAttr(prof.phone)}" placeholder="8 (900) 000 00 00">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Электронная почта</label>
+            <input type="email" name="email" value="${escAttr(prof.email)}" placeholder="name@rosocenka.ru">
+          </div>
+          <div class="form-group">
+            <label>СНИЛС</label>
+            <input type="text" name="snils" value="${escAttr(prof.snils)}" placeholder="000-000-000 00">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Почтовый адрес</label>
+          <input type="text" name="mailAddress" value="${escAttr(prof.mailAddress)}" placeholder="Самарская область, г. Тольятти, ...">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Закрыть</button>
+          <button type="submit" class="btn btn-primary">Сохранить реквизиты</button>
+        </div>
+      </form>
+    `;
+
+    dialog.querySelector('#modal-close').onclick = () => dialog.close();
+    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+    dialog.querySelector('#modal-appraiser-emp-select').onchange = e => {
+      selectedId = e.target.value;
+      renderModal();
+    };
+    dialog.querySelector('#form-appraiser-profile').onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      saveAppraiserProfileOverride(selectedId, {
+        sroName: String(fd.get('sroName') || '').trim(),
+        sroCert: String(fd.get('sroCert') || '').trim(),
+        qualAttest: String(fd.get('qualAttest') || '').trim(),
+        education: String(fd.get('education') || '').trim(),
+        insurance: String(fd.get('insurance') || '').trim(),
+        experience: String(fd.get('experience') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        email: String(fd.get('email') || '').trim(),
+        snils: String(fd.get('snils') || '').trim(),
+        mailAddress: String(fd.get('mailAddress') || '').trim(),
+      });
+      dialog.close();
+      render();
+      toast(`Реквизиты оценщика сохранены: ${prof.shortName}`);
+    };
+  };
+
+  renderModal();
+  dialog.showModal();
 }
 
 /**
