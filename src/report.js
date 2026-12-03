@@ -932,15 +932,25 @@ async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
  * Сохраняет все фоны, изображения, шрифты, размеры текста, колонтитулы и стили оригинала.
  */
 export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null, options = {}) {
+  const tradeAdj = objectData.tradeAdjustment != null ? objectData.tradeAdjustment : -6.0;
+  const result = calculateValuation(objectData, analogsList, tradeAdj);
+
+  // Официальный отчёт с нулевой/отсутствующей стоимостью — юридически бессмысленный
+  // документ. Не позволяем случайно выгрузить «0 ₽» для черновика без аналогов.
+  // Проверяем до загрузки 18-МБ шаблона, чтобы не тратить трафик и память.
+  if (!Number.isFinite(result.total) || result.total <= 0) {
+    throw new Error(
+      'Расчёт не сформирован: нет выбранных аналогов или итоговая стоимость равна нулю. '
+      + 'Заполните выборку и повторите экспорт.'
+    );
+  }
+
   const templateBuffer = await loadTemplateBuffer();
   const zip = await JSZip.loadAsync(templateBuffer);
   let xml = await zip.file('word/document.xml').async('string');
 
   // Убираем маркеры проверки орфографии Word, чтобы не дробились строки
   xml = xml.replace(/<w:proofErr[^>]*\/>/g, '');
-
-  const tradeAdj = objectData.tradeAdjustment != null ? objectData.tradeAdjustment : -6.0;
-  const result = calculateValuation(objectData, analogsList, tradeAdj);
 
   const reportNum = objectData.reportNumber || '19/0826-2';
   const valDateIso = objectData.valuationDate || new Date().toISOString().slice(0, 10);

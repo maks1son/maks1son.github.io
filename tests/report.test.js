@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { exportApartmentReport, numberToWordsRu, declineFioRu } from '../src/report.js';
-import { defaultObject, defaultAnalogs } from '../src/model.js';
+import { defaultObject, defaultAnalogs, defaultCases } from '../src/model.js';
 
 test('numberToWordsRu: корректно переводит суммы в слова на русском', () => {
   assert.equal(numberToWordsRu(3506000), 'три миллиона пятьсот шесть тысяч');
@@ -420,4 +420,15 @@ test('exportApartmentReport: вставляет фотографии и спис
   assert.ok(xml.includes('r:embed="rId900"'), 'изображение связано с документом');
   assert.ok(rels.includes('Id="rId900"'), 'добавлена связь изображения');
   assert.ok(rels.includes('media/rosocenka_photo_1.png'), 'связь указывает на файл фото');
+});
+
+test('exportApartmentReport: не выпускает официальный отчёт с нулевой стоимостью', async () => {
+  const draft = defaultCases().find(c => c.number === '24/1105-3');
+  assert.equal(draft.analogs.length, 0, 'черновик без аналогов');
+
+  await assert.rejects(
+    () => exportApartmentReport(draft.objectData, draft.analogs),
+    /Расчёт не сформирован/,
+    'экспорт «0 ₽» должен блокироваться'
+  );
 });
