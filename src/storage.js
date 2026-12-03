@@ -1,4 +1,5 @@
 import { defaultCases, normalizeObjectData, TEAM_MEMBERS } from './model.js';
+import { buildBackup } from './backup.js';
 
 const STORAGE_KEY_CASES = 'rosocenka_cases_v3';
 const STORAGE_KEY_ACTIVE = 'rosocenka_active_case_id_v3';
@@ -474,4 +475,48 @@ export function getResolvedAppraiserProfile(employeeIdOrName) {
   const members = getResolvedTeamMembers();
   if (!employeeIdOrName) return members[0];
   return members.find(m => m.id === employeeIdOrName || m.name === employeeIdOrName) || members[0];
+}
+
+/* ============================================================================
+   Резервное копирование и восстановление рабочего пространства
+   ============================================================================ */
+
+export function createWorkspaceBackup() {
+  return buildBackup({
+    cases: getStoredCases(),
+    profile: getCurrentProfile(),
+    appraiserProfiles: getAppraiserProfileOverrides(),
+    activity: getActivityStore(),
+  });
+}
+
+/**
+ * Полностью заменяет локальные данные данными из резервной копии.
+ * Возвращает количество восстановленных дел.
+ */
+export function restoreWorkspaceBackup(data) {
+  if (!data || !Array.isArray(data.cases)) {
+    throw new Error('Некорректная резервная копия: отсутствует список дел');
+  }
+
+  saveCases(data.cases);
+
+  if (data.profile) {
+    setCurrentProfile(data.profile);
+  }
+
+  if (data.appraiserProfiles && typeof data.appraiserProfiles === 'object') {
+    try {
+      if (hasLocalStorage()) {
+        window.localStorage.setItem(STORAGE_KEY_APPRAISER_PROFILES, JSON.stringify(data.appraiserProfiles));
+      }
+    } catch {}
+  }
+
+  if (data.activity && typeof data.activity === 'object') {
+    saveActivityStore(data.activity);
+  }
+
+  setActiveCaseId(data.cases.length ? data.cases[0].id : null);
+  return data.cases.length;
 }

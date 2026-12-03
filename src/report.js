@@ -809,11 +809,129 @@ function patchAppendix3Links(xml, relsXml, selectedRows) {
   return { xml: updatedXml, relsXml: updatedRels };
 }
 
+/* ============================================================================
+   Вставка фотографий и списка документов дела в конец Word-отчёта
+   ============================================================================ */
+
+function readJpegSize(bytes) {
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xFF) {
+      i++;
+      continue;
+    }
+    const marker = bytes[i + 1];
+    if (marker === 0xD8 || marker === 0xD9) {
+      i += 2;
+      continue;
+    }
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (len < 2) break;
+    const isSof = marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC;
+    if (isSof) {
+      const height = (bytes[i + 5] << 8) | bytes[i + 6];
+      const width = (bytes[i + 7] << 8) | bytes[i + 8];
+      if (width > 0 && height > 0) return { width, height };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+function readImageDimensions(data, mime) {
+  try {
+    const bytes = new Uint8Array(data);
+    if (mime === 'image/png' && bytes.length >= 24) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const width = view.getUint32(16);
+      const height = view.getUint32(20);
+      if (width > 0 && height > 0) return { width, height };
+    }
+    if (mime === 'image/jpeg') return readJpegSize(bytes);
+  } catch {}
+  return null;
+}
+
+function buildHeadingParagraph(text) {
+  return `<w:p><w:pPr><w:pStyle w:val="Heading1"/><w:spacing w:before="240" w:after="120"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function buildTextParagraph(text) {
+  return `<w:p><w:pPr><w:spacing w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function buildImageParagraph({ rid, docPrId, name, width, height }) {
+  const maxW = 5486400; // 6 дюймов
+  const maxH = 3566160; // ~3.9 дюйма
+  let cx = maxW;
+  let cy = maxH;
+  if (width > 0 && height > 0) {
+    const scale = Math.min(maxW / width, maxH / height);
+    cx = Math.max(1, Math.round(width * scale));
+    cy = Math.max(1, Math.round(height * scale));
+  }
+  const label = escapeXml(name || 'Фотография объекта');
+  return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${docPrId}" name="${label}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${label}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+
+async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
+  const photos = (attachments?.photos || []).filter(p => p && p.data);
+  const documents = attachments?.documents || [];
+  if (!photos.length && !documents.length) return { xml, relsXml };
+
+  const paragraphs = ['<w:p><w:r><w:br w:type="page"/></w:r></w:p>'];
+
+  if (photos.length) {
+    paragraphs.push(buildHeadingParagraph('Приложение № 4 (продолжение). Фотографии объекта оценки'));
+    let ridNum = 900;
+    let docPrNum = 900;
+    for (let i = 0; i < photos.length; i++) {
+      const photo = photos[i];
+      const isPng = String(photo.mime || '').toLowerCase() === 'image/png';
+      const ext = isPng ? 'png' : 'jpeg';
+      const fileName = `rosocenka_photo_${i + 1}.${ext}`;
+      zip.file(`word/media/${fileName}`, photo.data);
+
+      const rid = `rId${ridNum++}`;
+      relsXml = relsXml.replace(
+        '</Relationships>',
+        `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${fileName}"/></Relationships>`
+      );
+
+      const size = readImageDimensions(photo.data, photo.mime);
+      paragraphs.push(buildImageParagraph({
+        rid,
+        docPrId: docPrNum++,
+        name: photo.name,
+        width: size?.width,
+        height: size?.height,
+      }));
+    }
+  }
+
+  if (documents.length) {
+    paragraphs.push(buildHeadingParagraph('Приложение № 2 (продолжение). Документы объекта оценки'));
+    paragraphs.push(buildTextParagraph('К делу приложены следующие документы:'));
+    documents.forEach((doc, idx) => {
+      paragraphs.push(buildTextParagraph(`${idx + 1}. ${doc.name}`));
+    });
+  }
+
+  const insertAt = xml.lastIndexOf('<w:sectPr');
+  if (insertAt === -1) {
+    return { xml: xml.replace('</w:body>', paragraphs.join('') + '</w:body>'), relsXml };
+  }
+  return {
+    xml: xml.slice(0, insertAt) + paragraphs.join('') + xml.slice(insertAt),
+    relsXml,
+  };
+}
+
 /**
  * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РусОценка»
  * Сохраняет все фоны, изображения, шрифты, размеры текста, колонтитулы и стили оригинала.
  */
-export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null) {
+export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null, options = {}) {
   const templateBuffer = await loadTemplateBuffer();
   const zip = await JSZip.loadAsync(templateBuffer);
   let xml = await zip.file('word/document.xml').async('string');
@@ -1716,6 +1834,14 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   ];
 
   xml = replaceInAllParagraphs(xml, globalReplacements);
+
+  // 12. Фотографии и документы дела (Приложения № 4 и № 2, продолжение)
+  if (options.attachments) {
+    const withAttachments = await appendAttachmentsToDocx(zip, xml, relsXml, options.attachments);
+    xml = withAttachments.xml;
+    relsXml = withAttachments.relsXml;
+  }
+
   zip.file('word/document.xml', xml);
   if (relsFile && relsXml) {
     zip.file('word/_rels/document.xml.rels', relsXml);

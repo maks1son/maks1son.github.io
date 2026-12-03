@@ -39,8 +39,20 @@ import {
   getResolvedTeamMembers,
   getResolvedAppraiserProfile,
   saveAppraiserProfileOverride,
+  createWorkspaceBackup,
+  restoreWorkspaceBackup,
 } from './storage.js';
+import { parseBackup } from './backup.js';
+import {
+  listAttachments,
+  addAttachments,
+  deleteAttachment,
+  getReportAttachments,
+  summarizeAttachments,
+  formatBytes,
+} from './attachments.js';
 import { exportApartmentReport } from './report.js';
+import { renderPrintableReport } from './print.js';
 import '@fontsource-variable/onest';
 import './styles.css';
 
@@ -586,8 +598,8 @@ function renderTopbarContent(activeCase) {
         ${icon('check')} Сохранено
       </span>
       ${currentView === 'case' && activeCase ? `
-        <button class="btn btn-secondary btn-sm" id="btn-top-print">
-          ${icon('printer')} Печать
+        <button class="btn btn-secondary btn-sm" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
+          ${icon('printer')} Печать / PDF
         </button>
         <button class="btn btn-primary btn-sm" id="btn-top-word">
           ${icon('file-text')} Скачать Word (.docx)
@@ -687,6 +699,11 @@ function render(opts = {}) {
 
   createIcons({ icons });
   bindEvents();
+
+  // Подгружаем фотографии и документы после отрисовки вкладки объекта
+  if (currentView === 'case' && activeTab === 'object' && activeCaseId) {
+    hydrateAttachmentsPanel(activeCaseId);
+  }
 }
 
 /**
@@ -1085,9 +1102,33 @@ function renderCabinetView() {
         <h2>Личный кабинет оценщика</h2>
         <p>Реестр экспертных дел, отчётов и расчётов жилой недвижимости</p>
       </div>
-      <button class="btn btn-primary" id="btn-new-case-head">
-        ${icon('plus')} Добавить новый объект оценки
-      </button>
+      <div class="cabinet-heading-actions">
+        <details class="data-menu">
+          <summary class="btn btn-secondary" title="Экспорт и импорт локальных данных">
+            ${icon('database')} Данные
+          </summary>
+          <div class="data-menu-popover">
+            <button type="button" class="data-menu-item" id="btn-export-backup">
+              ${icon('download')}
+              <span>
+                <strong>Экспорт в JSON</strong>
+                <small>Скачать все дела, профили и журнал</small>
+              </span>
+            </button>
+            <button type="button" class="data-menu-item" id="btn-import-backup">
+              ${icon('upload')}
+              <span>
+                <strong>Импорт из JSON</strong>
+                <small>Восстановить данные из резервной копии</small>
+              </span>
+            </button>
+            <p class="data-menu-hint">Данные хранятся локально в этом браузере. Делайте экспорт перед очисткой или сменой компьютера.</p>
+          </div>
+        </details>
+        <button class="btn btn-primary" id="btn-new-case-head">
+          ${icon('plus')} Добавить новый объект оценки
+        </button>
+      </div>
     </div>
 
     <!-- Stat Cards Ribbon -->
@@ -1139,6 +1180,92 @@ function renderCabinetView() {
       `}
     </div>
   `;
+}
+
+/**
+ * Скачивание резервной копии всех локальных данных.
+ */
+function handleExportBackup() {
+  const backup = createWorkspaceBackup();
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `rosocenka-backup-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  logActivityEvent({
+    employeeId: currentProfile.employeeId,
+    actionType: 'export_backup',
+    label: 'Экспортирована резервная копия',
+    details: `Дела: ${backup.cases.length}, аналоги: ${backup.cases.reduce((s, c) => s + (c.analogs?.length || 0), 0)}`,
+  });
+  document.querySelector('.data-menu')?.removeAttribute('open');
+  toast('Резервная копия сохранена в файл');
+}
+
+/**
+ * Восстановление данных из JSON-файла с подтверждением и валидацией.
+ */
+function handleImportBackup() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+
+  const cleanup = () => input.remove();
+
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) {
+      cleanup();
+      return;
+    }
+    try {
+      const parsed = parseBackup(await file.text());
+      if (!parsed.ok) {
+        alert('Не удалось импортировать данные:\n\n' + parsed.errors.slice(0, 6).join('\n'));
+        return;
+      }
+      const s = parsed.summary;
+      const statusLine = Object.entries(s.byStatus).map(([k, v]) => `${k}: ${v}`).join(', ');
+      const ok = confirm(
+        `Заменить данные в этом браузере?\n\n` +
+        `В файле: ${s.caseCount} дел(а), ${s.analogCount} аналогов${statusLine ? ` (${statusLine})` : ''}.\n` +
+        `Текущие дела (${cases.length}) будут заменены.\n\n` +
+        `Перед импортом рекомендуется сделать экспорт текущих данных.`
+      );
+      if (!ok) return;
+
+      const restored = restoreWorkspaceBackup(parsed.data);
+      cases = getStoredCases();
+      currentProfile = getCurrentProfile();
+      activeCaseId = cases[0] ? cases[0].id : null;
+      setActiveCaseId(activeCaseId);
+      currentView = 'cabinet';
+      filterStatus = 'all';
+      searchQuery = '';
+      render();
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        actionType: 'import_backup',
+        label: 'Импортирована резервная копия',
+        details: `Восстановлено дел: ${restored}`,
+      });
+      toast(`Данные восстановлены: ${restored} дел(а)`);
+    } catch (err) {
+      console.error(err);
+      alert('Ошибка чтения файла: ' + err.message);
+    } finally {
+      cleanup();
+    }
+  });
+
+  input.click();
 }
 
 function getControlPeriodBounds() {
@@ -2319,6 +2446,32 @@ function renderTabObject(activeCase) {
           }).join('')}
         </div>
       </section>
+
+      <!-- Шаг 5: Фотографии и документы дела -->
+      <section class="obj-step-card">
+        <div class="obj-step-head" style="justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span class="obj-step-num">5</span>
+            <div>
+              <h4>Фотографии и документы</h4>
+              <p>Фото объекта и сканы ЕГРН / акта осмотра — попадут в Word-отчёт и печатную версию</p>
+            </div>
+          </div>
+          <div class="attachments-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
+              ${icon('image-plus')} Добавить фото
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-docs">
+              ${icon('file-plus')} Добавить документ
+            </button>
+            <input type="file" id="input-upload-photos" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-docs" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple hidden>
+          </div>
+        </div>
+        <div id="attachments-panel" data-case-id="${activeCase.id}">
+          <div class="attachments-empty">Загрузка файлов…</div>
+        </div>
+      </section>
     </div>
   `;
 }
@@ -2792,6 +2945,9 @@ function renderTabReport(activeCase, res) {
             <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
               ${icon('user-check')} Реквизиты оценщика
             </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
+              ${icon('printer')} Печать / PDF
+            </button>
             <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
               ${icon('download')} Скачать Word (.docx)
             </button>
@@ -2924,6 +3080,188 @@ function renderTabReport(activeCase, res) {
 /**
  * Обработчики событий UI
  */
+/* ============================================================================
+   Фотографии и документы дела (IndexedDB)
+   ============================================================================ */
+
+let attachmentObjectUrls = [];
+
+function revokeAttachmentUrls() {
+  attachmentObjectUrls.forEach(url => URL.revokeObjectURL(url));
+  attachmentObjectUrls = [];
+}
+
+function renderAttachmentsPanel(records) {
+  const photos = records.filter(r => r.kind === 'photo');
+  const documents = records.filter(r => r.kind === 'document');
+  const summary = summarizeAttachments(records);
+
+  const photosHtml = photos.length ? `
+    <div class="attachment-photo-grid">
+      ${photos.map(photo => {
+        const url = URL.createObjectURL(photo.blob);
+        attachmentObjectUrls.push(url);
+        return `
+          <figure class="attachment-photo">
+            <a href="${url}" target="_blank" rel="noopener" title="Открыть фото">
+              <img src="${url}" alt="${escAttr(photo.name)}" loading="lazy">
+            </a>
+            <figcaption title="${escAttr(photo.name)}">${escAttr(photo.name)}</figcaption>
+            <button type="button" class="attachment-delete" data-delete-attachment="${escAttr(photo.id)}" title="Удалить фото">
+              ${icon('x')}
+            </button>
+          </figure>
+        `;
+      }).join('')}
+    </div>
+  ` : `<p class="attachments-empty">Фотографии не добавлены. Приложите 3–8 фото объекта для Приложения № 4.</p>`;
+
+  const docsHtml = documents.length ? `
+    <div class="attachment-doc-list">
+      ${documents.map(doc => {
+        const url = URL.createObjectURL(doc.blob);
+        attachmentObjectUrls.push(url);
+        return `
+          <div class="attachment-doc-row">
+            <a href="${url}" download="${escAttr(doc.name)}" title="Скачать документ">
+              ${icon('file-text')}
+              <span class="attachment-doc-info">
+                <strong>${escAttr(doc.name)}</strong>
+                <small>${formatBytes(doc.size)}</small>
+              </span>
+            </a>
+            <button type="button" class="attachment-delete attachment-delete-inline" data-delete-attachment="${escAttr(doc.id)}" title="Удалить документ">
+              ${icon('trash-2')}
+            </button>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  ` : `<p class="attachments-empty">Документы не добавлены. Приложите выписку ЕГРН и акт осмотра для Приложения № 2.</p>`;
+
+  return `
+    <div class="attachments-summary">
+      <span>${icon('image')} Фото: <b>${summary.photos}</b></span>
+      <span>${icon('file-text')} Документы: <b>${summary.documents}</b></span>
+      <span>Объём: <b>${formatBytes(summary.totalBytes)}</b></span>
+    </div>
+    ${photosHtml}
+    ${docsHtml}
+  `;
+}
+
+async function hydrateAttachmentsPanel(caseId) {
+  const panel = document.getElementById('attachments-panel');
+  if (!panel || panel.dataset.caseId !== caseId) return;
+  try {
+    const records = await listAttachments(caseId);
+    const current = document.getElementById('attachments-panel');
+    if (!current || current !== panel) return;
+    revokeAttachmentUrls();
+    panel.innerHTML = renderAttachmentsPanel(records);
+    panel.querySelectorAll('[data-delete-attachment]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Удалить этот файл из дела?')) return;
+        try {
+          await deleteAttachment(btn.dataset.deleteAttachment);
+          await hydrateAttachmentsPanel(caseId);
+          logActivityEvent({
+            employeeId: currentProfile.employeeId,
+            caseId,
+            actionType: 'delete_attachment',
+            label: 'Удалён файл дела',
+          });
+          toast('Файл удалён');
+        } catch (err) {
+          console.error(err);
+          toast('Не удалось удалить файл: ' + err.message);
+        }
+      });
+    });
+  } catch (err) {
+    console.error(err);
+    panel.innerHTML = `<div class="attachments-error">Не удалось загрузить файлы: ${escAttr(err.message)}</div>`;
+  }
+}
+
+async function handleAttachmentUpload(input, kind) {
+  const c = getActiveCase();
+  if (!c || !input) return;
+  const files = Array.from(input.files || []);
+  input.value = '';
+  if (!files.length) return;
+
+  try {
+    const { added, errors } = await addAttachments(c.id, files, kind);
+    if (added) {
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'upload_attachment',
+        label: kind === 'photo' ? 'Добавлены фотографии объекта' : 'Добавлены документы объекта',
+        details: `Файлов: ${added}`,
+      });
+      await hydrateAttachmentsPanel(c.id);
+      toast(kind === 'photo' ? `Добавлено фото: ${added}` : `Добавлено документов: ${added}`);
+    }
+    if (errors.length) {
+      alert('Не удалось добавить файлы:\n\n' + errors.slice(0, 8).join('\n'));
+    }
+  } catch (err) {
+    console.error(err);
+    toast('Ошибка загрузки файлов: ' + err.message);
+  }
+}
+
+/**
+ * Печать отчёта в отдельном печатном контейнере.
+ * Позволяет сохранить читаемый PDF через диалог печати браузера.
+ */
+async function handlePrintReport() {
+  const c = getActiveCase();
+  if (!c) {
+    toast('Сначала выберите дело');
+    return;
+  }
+  const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+
+  const photoUrls = [];
+  let attachments = null;
+  try {
+    const raw = await getReportAttachments(c.id);
+    attachments = {
+      photos: raw.photos.map(photo => {
+        const url = URL.createObjectURL(new Blob([photo.data], { type: photo.mime }));
+        photoUrls.push(url);
+        return { name: photo.name, url };
+      }),
+      documents: raw.documents,
+    };
+  } catch (err) {
+    console.warn('Не удалось прочитать вложения для печати:', err);
+  }
+
+  let root = document.getElementById('print-root');
+  if (!root) {
+    root = document.createElement('div');
+    root.id = 'print-root';
+    document.body.appendChild(root);
+  }
+  root.innerHTML = renderPrintableReport(c, prof, attachments);
+
+  // Ждём декодирования фотографий, иначе в предпросмотре печати они могут остаться пустыми
+  const images = Array.from(root.querySelectorAll('img'));
+  await Promise.all(images.map(img => (
+    img.decode ? img.decode().catch(() => {}) : Promise.resolve()
+  )));
+
+  const cleanup = () => photoUrls.forEach(url => URL.revokeObjectURL(url));
+  window.addEventListener('afterprint', cleanup, { once: true });
+  window.print();
+  setTimeout(cleanup, 60000);
+}
+
 function bindEvents() {
   // Glass Appearance Adjuster Toggle & Close
   document.getElementById('btn-toggle-glass')?.addEventListener('click', e => {
@@ -3232,6 +3570,8 @@ function bindEvents() {
   const openNewCaseModal = () => openCreateCaseModal();
   document.getElementById('btn-create-case-sidebar')?.addEventListener('click', openNewCaseModal);
   document.getElementById('btn-new-case-head')?.addEventListener('click', openNewCaseModal);
+  document.getElementById('btn-export-backup')?.addEventListener('click', handleExportBackup);
+  document.getElementById('btn-import-backup')?.addEventListener('click', handleImportBackup);
   document.getElementById('btn-empty-create')?.addEventListener('click', openNewCaseModal);
   document.getElementById('btn-hero-new')?.addEventListener('click', openNewCaseModal);
   document.getElementById('btn-top-new-case')?.addEventListener('click', openNewCaseModal);
@@ -3378,23 +3718,31 @@ function bindEvents() {
   }
 
   // Topbar print & word
-  document.getElementById('btn-top-print')?.addEventListener('click', () => window.print());
+  document.getElementById('btn-top-print')?.addEventListener('click', handlePrintReport);
+  document.getElementById('btn-print-report-tab')?.addEventListener('click', handlePrintReport);
   const handleExportWord = async () => {
     const c = getActiveCase();
     if (c) {
       toast('Формирование официального отчёта Word по стандарту ООО «РусОценка»...');
       try {
         const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
-        await exportApartmentReport(c.objectData, c.analogs, prof);
+        let attachments = null;
+        try {
+          attachments = await getReportAttachments(c.id);
+        } catch (attachErr) {
+          console.warn('Не удалось прочитать вложения дела:', attachErr);
+        }
+        await exportApartmentReport(c.objectData, c.analogs, prof, { attachments });
         const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
         const quality = evaluateCaseQuality(c, res);
+        const attachCount = (attachments?.photos?.length || 0) + (attachments?.documents?.length || 0);
         logActivityEvent({
           employeeId: currentProfile.employeeId,
           caseId: c.id,
           caseNumber: c.number,
           actionType: 'export_word',
           label: 'Выгружен официальный Word (.docx)',
-          details: `Качество ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}`,
+          details: `Качество ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
           isWarning: !quality.canMarkReady,
         });
         toast('Отчёт успешно сформирован и загружен');
@@ -3586,6 +3934,20 @@ function bindEvents() {
   // Add & import analog modal buttons
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
   document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
+
+  // Attachments: upload triggers and inputs
+  document.getElementById('btn-upload-photos')?.addEventListener('click', () => {
+    document.getElementById('input-upload-photos')?.click();
+  });
+  document.getElementById('btn-upload-docs')?.addEventListener('click', () => {
+    document.getElementById('input-upload-docs')?.click();
+  });
+  document.getElementById('input-upload-photos')?.addEventListener('change', e => {
+    handleAttachmentUpload(e.target, 'photo');
+  });
+  document.getElementById('input-upload-docs')?.addEventListener('change', e => {
+    handleAttachmentUpload(e.target, 'document');
+  });
 
   // Appraiser profile modal buttons
   document.getElementById('btn-edit-appraiser-profile')?.addEventListener('click', () => {
@@ -3894,21 +4256,42 @@ function openCreateCaseModal() {
       <div class="form-row">
         <div class="form-group">
           <label>Кадастровый номер</label>
-          <input type="text" name="cadastralNumber" placeholder="63:09:..." value="63:09:0102030:1042" required>
+          <input type="text" name="cadastralNumber" placeholder="63:09:..." required>
         </div>
         <div class="form-group">
           <label>Общая площадь (м²)</label>
-          <input type="number" step="0.01" name="area" placeholder="54.0" value="54.0" required>
+          <input type="number" step="0.01" name="area" placeholder="54.0" required>
         </div>
       </div>
 
       <div class="form-row">
         <div class="form-group">
+          <label>Количество комнат</label>
+          <select name="rooms">
+            <option value="1">1-комнатная</option>
+            <option value="2" selected>2-комнатная</option>
+            <option value="3">3-комнатная</option>
+            <option value="4">4-комнатная</option>
+            <option value="5">5-комнатная</option>
+          </select>
+        </div>
+        <div class="form-group">
           <label>Этаж / Этажность</label>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0;">
-            <input type="number" name="floor" placeholder="Этаж" value="4" required>
-            <input type="number" name="totalFloors" placeholder="Всего" value="9" required>
+            <input type="number" name="floor" placeholder="Этаж" required>
+            <input type="number" name="totalFloors" placeholder="Всего" required>
           </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Материал стен</label>
+          <select name="wallMaterial">
+            <option value="панель" selected>Панель</option>
+            <option value="кирпич">Кирпич</option>
+            <option value="монолит">Монолит</option>
+          </select>
         </div>
         <div class="form-group">
           <label>Тип отделки</label>
@@ -3921,13 +4304,13 @@ function openCreateCaseModal() {
 
       <div class="form-group">
         <label>Заказчик оценки (ФИО)</label>
-        <input type="text" name="client" placeholder="Петров Сергей Александрович" value="Петров Сергей Александрович" required>
+        <input type="text" name="client" placeholder="Иванов Иван Иванович" required>
       </div>
 
       <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 15px; color: var(--text-muted); display: flex; align-items: center; gap: 10px;">
-        <input type="checkbox" id="check-include-sample-analogs" checked style="width: 16px; height: 16px; flex-shrink: 0;">
+        <input type="checkbox" id="check-include-sample-analogs" style="width: 16px; height: 16px; flex-shrink: 0;">
         <label for="check-include-sample-analogs" style="cursor: pointer;">
-          Загрузить типовую выборку рыночных аналогов
+          Добавить демонстрационную выборку аналогов (для обучения)
         </label>
       </div>
 
@@ -3952,11 +4335,14 @@ function openCreateCaseModal() {
       address: fd.get('address'),
       cadastralNumber: fd.get('cadastralNumber'),
       area: parseFloat(fd.get('area')),
+      rooms: parseInt(fd.get('rooms'), 10),
       floor: parseInt(fd.get('floor')),
       totalFloors: parseInt(fd.get('totalFloors')),
+      wallMaterial: fd.get('wallMaterial'),
       finish: fd.get('finish'),
       client: fd.get('client'),
       assignedTo: currentProfile.employeeId,
+      status: includeAnalogs ? 'В работе' : 'Черновик',
       analogs: includeAnalogs ? defaultAnalogs() : [],
     });
 

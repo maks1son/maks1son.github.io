@@ -395,3 +395,29 @@ test('exportApartmentReport: переносит новые жёлтые поля
   assert.ok(t14.includes('Совмещённый'), 'Таблица 14 r8c1 содержит bathroom');
   assert.ok(t14.includes('Акт натурного осмотра и фотофиксация'), 'Таблица 14 отражает источник осмотра');
 });
+
+test('exportApartmentReport: вставляет фотографии и список документов дела в конец отчёта', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const photoData = png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength);
+
+  const buffer = await exportApartmentReport(defaultObject(), defaultAnalogs(), null, {
+    attachments: {
+      photos: [{ name: 'Комната 1.png', mime: 'image/png', data: photoData }],
+      documents: [{ name: 'Выписка ЕГРН № 123.pdf', mime: 'application/pdf' }],
+    },
+  });
+
+  const zip = await JSZip.loadAsync(buffer);
+  const xml = await zip.file('word/document.xml').async('string');
+  const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+
+  assert.ok(zip.file('word/media/rosocenka_photo_1.png'), 'фотография добавлена в media');
+  assert.ok(xml.includes('Фотографии объекта оценки'), 'заголовок фотоприложения');
+  assert.ok(xml.includes('Выписка ЕГРН № 123.pdf'), 'документ перечислен в отчёте');
+  assert.ok(xml.includes('r:embed="rId900"'), 'изображение связано с документом');
+  assert.ok(rels.includes('Id="rId900"'), 'добавлена связь изображения');
+  assert.ok(rels.includes('media/rosocenka_photo_1.png'), 'связь указывает на файл фото');
+});
