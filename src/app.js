@@ -59,6 +59,7 @@ import './styles.css';
 // State
 let cases = getStoredCases();
 let activeCaseId = getActiveCaseId() || (cases[0] ? cases[0].id : null);
+let lastSavedAt = null;
 let currentView = 'dashboard'; // 'dashboard' | 'cabinet' | 'case' | 'control'
 let activeTab = 'analogs'; // 'object' | 'analogs' | 'calculation' | 'report'
 let expandedAuditIds = new Set();
@@ -105,6 +106,12 @@ function escAttr(val) {
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function formatSavedTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 // Glass Design System State
@@ -594,8 +601,8 @@ function renderTopbarContent(activeCase) {
     </div>
 
     <div class="topbar-right">
-      <span class="save-status-badge">
-        ${icon('check')} Сохранено
+      <span class="save-status-badge" id="save-status-badge" title="Все изменения автоматически сохраняются на этом устройстве">
+        ${icon('check')} <span id="save-status-text">${lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено'}</span>
       </span>
       ${currentView === 'case' && activeCase ? `
         <button class="btn btn-secondary btn-sm" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
@@ -4980,5 +4987,12 @@ function setupActivityTracker() {
 }
 
 // Initial render
+window.addEventListener('rosocenka:cases-saved', event => {
+  lastSavedAt = event.detail?.at || new Date().toISOString();
+  const text = document.getElementById('save-status-text');
+  if (text) {
+    text.textContent = `Сохранено в ${formatSavedTime(lastSavedAt)}`;
+  }
+});
 setupActivityTracker();
 render();

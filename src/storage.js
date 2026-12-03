@@ -82,6 +82,9 @@ export function saveCases(cases) {
   try {
     if (hasLocalStorage()) {
       window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
+      window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
+        detail: { at: new Date().toISOString() },
+      }));
     }
   } catch (e) {
     console.error('Error saving cases:', e);
