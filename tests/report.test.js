@@ -31,7 +31,7 @@ test('exportApartmentReport: формирует полноценный офиц�
   assert.ok(xml.includes('ЗАДАНИЕ НА ОЦЕНКУ'), 'Документ содержит раздел 2');
   assert.ok(xml.includes('СВЕДЕНИЯ О ЗАКАЗЧИКЕ ОЦЕНКИ И ОБ ОЦЕНЩИКЕ'), 'Документ содержит раздел 3');
   assert.ok(xml.includes('СТАНДАРТЫ ОЦЕНКИ'), 'Документ содержит раздел 4');
-  assert.ok(xml.includes('РусОценка'), 'Документ содержит реквизиты ООО РусОценка');
+  assert.ok(xml.includes('РосОценка'), 'Документ содержит реквизиты ООО РосОценка');
   assert.ok(xml.includes('Орлова'), 'Документ содержит ФИО оценщика Орловой');
 
   // Проверяем наличие ключевых расчетов
@@ -446,7 +446,7 @@ test('exportApartmentReport: режимы подсветки (чистовой �
   assert.ok(footerNames.length > 0, 'В отчёте есть колонтитулы');
   for (const fn of footerNames) {
     const fXml = await cleanZip.file(fn).async('string');
-    assert.ok(!fXml.includes('РосОценка'), `В колонтитуле ${fn} не должно быть «РосОценка»`);
+    assert.ok(!fXml.includes('РусОценка'), `В колонтитуле ${fn} не должно быть «РусОценка»`);
   }
 
   // 2. Режим проверки (preserveHighlights: true) — сохраняет жёлтую и зелёную разметку зон шаблона

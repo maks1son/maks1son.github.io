@@ -1098,7 +1098,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     || TEAM_MEMBERS.find(m => (objectData.appraiserId && m.id === objectData.appraiserId) || m.name === objectData.appraiser)
     || TEAM_MEMBERS[0];
   const appraiserName = objectData.appraiser || resolvedProfile?.name || 'Орлова Анна Александровна';
-  const companyName = objectData.company || 'ООО «РусОценка»';
+  const companyName = objectData.company || 'ООО «РосОценка»';
   const address = objectData.address || 'Адрес не указан';
   const buildingAddress = address.replace(/,?\s*кв\.?\s*\d+.*$/i, '').trim() || address;
   const shortAddress = address.replace(/^.*?(ул\.|пр-т|б-р|пр\.|пер\.)/i, '$1');

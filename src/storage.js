@@ -658,6 +658,7 @@ export const DEFAULT_USER_SETTINGS = {
   tableDensity: 'comfortable',   // 'comfortable' | 'compact'
   sidebarPinned: false,          // всегда держать боковое меню раскрытым
   defaultCity: 'Тольятти',
+  customCities: [],              // дополнительные города, добавленные пользователем
   defaultTradeAdjustment: -6.0,
   defaultWallMaterial: 'панель',
   defaultHousingClass: 'массовое жилье советской постройки',

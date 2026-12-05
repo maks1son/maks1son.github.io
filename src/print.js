@@ -100,8 +100,8 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
     <article class="print-doc">
       <header class="print-head">
         <div>
-          <div class="print-brand">РУСОЦЕНКА</div>
-          <div class="muted">ООО «РусОценка» · г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</div>
+          <div class="print-brand">РОСОЦЕНКА</div>
+          <div class="muted">ООО «РосОценка» · г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</div>
         </div>
         <div class="print-meta">
           <div>Отчёт об оценке</div>
@@ -221,7 +221,7 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
 
       <footer class="print-footer">
         Экспресс-версия для печати и проверки. Полный официальный отчёт формируется в Word (.docx)
-        по утверждённому шаблону ООО «РусОценка». Документ сформирован в системе «РусОценка».
+        по утверждённому шаблону ООО «РосОценка». Документ сформирован в системе «РосОценка».
       </footer>
     </article>
   `;

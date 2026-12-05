@@ -298,9 +298,9 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
 
   return `
     <div class="sidebar-header">
-      <img class="brand-emblem-img" src="/images/rosocenka-emblem.png" alt="РусОценка">
+      <img class="brand-emblem-img" src="/images/rosocenka-emblem.png" alt="РосОценка">
       <div class="brand-title">
-        <strong>РУСОЦЕНКА</strong>
+        <strong>РОСОЦЕНКА</strong>
         <span>${isManager ? 'Управление' : 'Кабинет оценщика'}</span>
       </div>
       <button type="button" class="btn-sidebar-pin ${isSidebarPinned ? 'pinned' : ''}" id="btn-sidebar-pin" title="${isSidebarPinned ? 'Открепить боковую панель' : 'Закрепить боковую панель'}">
@@ -973,9 +973,9 @@ function renderDashboardView() {
                 </div>
                 <div class="dash-port-bar-wrap">
                   <div class="dash-port-track">
-                    <div class="dash-port-fill ${q.score >= 85 ? 'good' : ''}" style="width: ${q.score}%;"></div>
+                    <div class="dash-port-fill ${q.score >= 85 ? 'good' : (q.score < 50 ? 'draft' : '')}" style="width: ${Math.max(6, q.score)}%;"></div>
                   </div>
-                  <span class="dash-port-pct">${q.score}%</span>
+                  <span class="dash-port-pct ${q.score >= 85 ? 'good' : (q.score < 50 ? 'draft' : '')}">${q.score}%</span>
                 </div>
                 <div class="dash-port-val">${money(val)}</div>
               </div>
@@ -1012,13 +1012,31 @@ function renderDashboardView() {
           `}
         </ul>
 
+        ${districts.length >= 2 ? (() => {
+          const minD = districts[districts.length - 1];
+          const maxD = districts[0];
+          const avgD = Math.round(districts.reduce((s, d) => s + d.price, 0) / districts.length);
+          return `
+            <div class="breakdown-mini-stats">
+              <div>
+                <span>Средняя по районам</span>
+                <strong>${avgD.toLocaleString('ru-RU')} ₽/м²</strong>
+              </div>
+              <div>
+                <span>Диапазон</span>
+                <strong>${Math.round(minD.price / 1000)}–${Math.round(maxD.price / 1000)} тыс. ₽</strong>
+              </div>
+            </div>
+          `;
+        })() : ''}
+
         <div class="breakdown-footer">
           <div class="breakdown-goal-row">
-            <span>Готовность реестра</span>
+            <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
             <strong>${readyCases.length} из ${cases.length} · ${readyPct}%</strong>
           </div>
-          <div class="breakdown-track" style="margin-top: 6px;">
-            <div class="breakdown-fill" style="width: ${readyPct}%; opacity: 0.75;"></div>
+          <div class="breakdown-track" style="margin-top: 8px;">
+            <div class="breakdown-fill ready-fill" style="width: ${Math.max(8, readyPct)}%;"></div>
           </div>
         </div>
       </section>
@@ -2212,10 +2230,12 @@ function renderSettingsView() {
   const appraisers = TEAM_MEMBERS.filter(m => m.role === 'appraiser');
   const inProgressCount = cases.filter(c => c.status === 'В работе').length;
   const readyCount = cases.filter(c => c.status === 'Готов').length;
+  const baseCities = ['Тольятти', 'Самара', 'Сызрань', 'Новокуйбышевск', 'Жигулёвск'];
+  const allCities = Array.from(new Set([...baseCities, ...(Array.isArray(s.customCities) ? s.customCities : []), s.defaultCity].filter(Boolean)));
 
   return `
     <div class="settings-page">
-      <div class="dashboard-heading" style="margin-bottom: 24px;">
+      <div class="dashboard-heading" style="margin-bottom: 22px;">
         <div>
           <h2 style="margin: 0 0 6px;">Настройки</h2>
           <p style="margin: 0; color: var(--text-muted);">Оформление, размер шрифта, параметры новых дел и выгрузка Word</p>
@@ -2238,19 +2258,22 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Тема оформления</strong>
-              <span>Светлая дневная или мягкая тёмная для работы вечером</span>
+              <strong>Тема оформления ${renderInfoBadge('Переключает интерфейс между светлой дневной и тёмной вечерней темой. Сохраняется автоматически.')}</strong>
+              <span>${s.theme === 'dark' ? 'Включена тёмная тема' : 'Включена светлая тема'}</span>
             </div>
-            <div class="analogs-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${s.theme === 'light' ? 'active' : ''}" data-set-setting="theme" data-set-val="light">${icon('sun')} Светлая</button>
-              <button type="button" class="analogs-seg-btn ${s.theme === 'dark' ? 'active' : ''}" data-set-setting="theme" data-set-val="dark">${icon('moon')} Тёмная</button>
-            </div>
+            <button type="button" class="theme-pill-toggle theme-pill-inline ${s.theme === 'dark' ? 'is-dark' : ''}" id="btn-settings-theme-toggle" role="switch" aria-checked="${s.theme === 'dark' ? 'true' : 'false'}" title="Переключить тему">
+              <span class="theme-pill-track">
+                <span class="theme-pill-thumb"></span>
+                <span class="theme-pill-opt sun" aria-hidden="true">${icon('sun')}</span>
+                <span class="theme-pill-opt moon" aria-hidden="true">${icon('moon')}</span>
+              </span>
+            </button>
           </div>
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Размер шрифта</strong>
-              <span>Увеличивает текст, таблицы и кнопки во всей программе</span>
+              <strong>Размер текста во всей программе ${renderInfoBadge('Масштабирует размер всех шрифтов, таблиц, карточек и кнопок во всём приложении.')}</strong>
+              <span>Для комфортного чтения без напряжения глаз</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">Обычный</button>
@@ -2261,8 +2284,8 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Повышенная контрастность</strong>
-              <span>Более чёткие границы карточек, таблиц и подписей</span>
+              <strong>Повышенная контрастность ${renderInfoBadge('Усиливает чёткость рамок, разделителей таблиц и второстепенных подписей.')}</strong>
+              <span>Более чёткие границы карточек и таблиц</span>
             </div>
             <button type="button" class="settings-switch ${s.highContrast ? 'on' : ''}" data-toggle-setting="highContrast" role="switch" aria-checked="${s.highContrast}">
               <span class="settings-switch-thumb"></span>
@@ -2271,8 +2294,8 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Плотность таблиц</strong>
-              <span>Больше воздуха между строками или больше строк на экране</span>
+              <strong>Плотность таблиц ${renderInfoBadge('«Свободная» даёт больше воздуха между строками; «Компактная» умещает больше дел и аналогов на одном экране.')}</strong>
+              <span>Отступы строк в реестре и таблице аналогов</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${s.tableDensity === 'comfortable' ? 'active' : ''}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
@@ -2282,8 +2305,8 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Закрепить боковое меню</strong>
-              <span>Всегда показывать названия разделов слева без наведения</span>
+              <strong>Закрепить боковое меню ${renderInfoBadge('Если включено, левое меню всегда остаётся раскрытым с названиями разделов.')}</strong>
+              <span>Всегда показывать названия разделов слева</span>
             </div>
             <button type="button" class="settings-switch ${isSidebarPinned ? 'on' : ''}" data-toggle-setting="sidebarPinned" role="switch" aria-checked="${isSidebarPinned}">
               <span class="settings-switch-thumb"></span>
@@ -2303,25 +2326,34 @@ function renderSettingsView() {
 
           <div class="settings-form-grid">
             <div class="form-field">
-              <label>Базовый город (Самарская область)</label>
+              <label>Базовый город ${renderInfoBadge('Подставляется в поле адреса при создании нового дела. Ниже можно добавить любой свой город.')}</label>
               <select data-select-setting="defaultCity">
-                ${['Тольятти', 'Самара', 'Сызрань', 'Новокуйбышевск', 'Жигулёвск'].map(city =>
-                  `<option value="${city}" ${s.defaultCity === city ? 'selected' : ''}>г. ${city}</option>`
+                ${allCities.map(city =>
+                  `<option value="${escAttr(city)}" ${s.defaultCity === city ? 'selected' : ''}>г. ${escAttr(city)}</option>`
                 ).join('')}
               </select>
             </div>
 
             <div class="form-field">
-              <label>Скидка на торг по умолчанию</label>
+              <label>Скидка на торг по умолчанию ${renderInfoBadge('Корректировка к ценам предложений на открытом рынке по справочнику Лейфера (обычно −6%).')}</label>
               <select data-select-setting="defaultTradeAdjustment">
                 ${[-5.0, -6.0, -7.0, -8.0, -10.0].map(v =>
                   `<option value="${v}" ${Number(s.defaultTradeAdjustment) === v ? 'selected' : ''}>${v.toFixed(1).replace('.', ',')}%</option>`
                 ).join('')}
               </select>
             </div>
+          </div>
 
+          <div class="settings-add-city-row">
+            <input type="text" id="input-settings-new-city" placeholder="Добавить свой город (например: Саратов, Казань)…">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-settings-add-city">
+              ${icon('plus')} Добавить
+            </button>
+          </div>
+
+          <div class="settings-form-grid">
             <div class="form-field">
-              <label>Типовой материал стен</label>
+              <label>Типовой материал стен ${renderInfoBadge('Используется по умолчанию для новых карточек и влияет на расчёт поправки на материал стен.')}</label>
               <select data-select-setting="defaultWallMaterial">
                 ${[['панель', 'Панель'], ['кирпич', 'Кирпич'], ['монолит', 'Монолит']].map(([val, lbl]) =>
                   `<option value="${val}" ${s.defaultWallMaterial === val ? 'selected' : ''}>${lbl}</option>`
@@ -2330,7 +2362,7 @@ function renderSettingsView() {
             </div>
 
             <div class="form-field">
-              <label>Формат осмотра по умолчанию</label>
+              <label>Формат осмотра по умолчанию ${renderInfoBadge('Определяет стандартную формулировку в разделе осмотра Word-отчёта.')}</label>
               <select data-select-setting="defaultInspectionAccess">
                 <option value="provided" ${s.defaultInspectionAccess === 'provided' ? 'selected' : ''}>Натурный осмотр с фотофиксацией</option>
                 <option value="no_access" ${s.defaultInspectionAccess === 'no_access' ? 'selected' : ''}>Без доступа (по документам и фото)</option>
@@ -2338,8 +2370,8 @@ function renderSettingsView() {
             </div>
           </div>
 
-          <div class="form-field" style="margin-top: 4px; margin-bottom: 0;">
-            <label>Класс жилья по умолчанию (Лейфер, разд. 9.2)</label>
+          <div class="form-field" style="margin-bottom: 0;">
+            <label>Класс жилья по умолчанию (разд. 9.2) ${renderInfoBadge('Классификация квартир из «Справочника оценщика недвижимости» Лейфера Л.А., попадает в раздел 9.2 отчёта.')}</label>
             <select data-select-setting="defaultHousingClass">
               ${[
                 'массовое жилье советской постройки',
@@ -2357,14 +2389,14 @@ function renderSettingsView() {
             <span class="settings-card-icon">${icon('file-text')}</span>
             <div>
               <h3>Word-отчёт (.docx) и справочники</h3>
-              <p>Формат выгрузки по мастер-шаблону ООО «РусОценка»</p>
+              <p>Формат выгрузки по мастер-шаблону ООО «РосОценка»</p>
             </div>
           </div>
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Режим выгрузки Word по умолчанию</strong>
-              <span>Чистовой для клиента или с подсветкой жёлтых/зелёных зон для проверки</span>
+              <strong>Режим выгрузки Word ${renderInfoBadge('«Чистовой» — готовый документ клиенту без цветной заливки. «Проверка» — сохраняет жёлтую и зелёную подсветку полей для сверки руководителем.')}</strong>
+              <span>Чистовой клиенту или с подсветкой для проверки</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${s.defaultWordMode === 'clean' ? 'active' : ''}" data-set-setting="defaultWordMode" data-set-val="clean">Чистовой</button>
@@ -2374,8 +2406,8 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Предупреждать о критериях ФСО</strong>
-              <span>Спрашивать подтверждение, если выгружается черновик с неполным чеклистом</span>
+              <strong>Предупреждать о критериях ФСО ${renderInfoBadge('Если в деле не хватает аналогов, ссылок или долей до 100%, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.')}</strong>
+              <span>Спрашивать подтверждение для черновиков</span>
             </div>
             <button type="button" class="settings-switch ${s.warnBeforeDraftWord ? 'on' : ''}" data-toggle-setting="warnBeforeDraftWord" role="switch" aria-checked="${s.warnBeforeDraftWord}">
               <span class="settings-switch-thumb"></span>
@@ -2394,15 +2426,15 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('user-check')}</span>
             <div>
-              <h3>Профиль и учёт времени</h3>
-              <p>Текущий специалист, реквизиты СРО и порог простоя</p>
+              <h3>Профиль и права доступа</h3>
+              <p>Текущий специалист и реквизиты СРО для отчёта</p>
             </div>
           </div>
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Режим работы</strong>
-              <span>Переключение между кабинетом оценщика и контролем руководителя</span>
+              <strong>Режим работы ${renderInfoBadge('«Оценщик» — работа со своими делами. «Руководитель» — общий контроль команды, журнала активности и системных параметров.')}</strong>
+              <span>Оценщик или руководитель (администратор)</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${!isManager ? 'active' : ''}" data-role-switch="appraiser">Оценщик</button>
@@ -2411,22 +2443,22 @@ function renderSettingsView() {
           </div>
 
           ${!isManager ? `
-            <div class="form-field" style="margin: 12px 0;">
+            <div class="form-field" style="margin: 10px 0;">
               <label>Текущий оценщик</label>
               <select id="settings-emp-select">
                 ${appraisers.map(m => `<option value="${m.id}" ${m.id === member.id ? 'selected' : ''}>${m.name}</option>`).join('')}
               </select>
             </div>
-          ` : ''}
-
-          <div class="form-field" style="margin: 12px 0;">
-            <label>Порог простоя таймера активности</label>
-            <select data-select-setting="idleTimeoutSec">
-              ${[[30, '30 секунд'], [45, '45 секунд (стандарт)'], [60, '60 секунд'], [90, '90 секунд']].map(([sec, lbl]) =>
-                `<option value="${sec}" ${Number(s.idleTimeoutSec) === sec ? 'selected' : ''}>${lbl}</option>`
-              ).join('')}
-            </select>
-          </div>
+          ` : `
+            <div class="form-field" style="margin: 10px 0;">
+              <label>Порог простоя таймера активности (только руководитель) ${renderInfoBadge('Через сколько секунд без движения мыши и клавиатуры программа перестаёт засчитывать активное рабочее время и начинает считать простой. Менять может только руководитель.')}</label>
+              <select data-select-setting="idleTimeoutSec">
+                ${[[30, '30 секунд'], [45, '45 секунд (стандарт)'], [60, '60 секунд'], [90, '90 секунд']].map(([sec, lbl]) =>
+                  `<option value="${sec}" ${Number(s.idleTimeoutSec) === sec ? 'selected' : ''}>${lbl}</option>`
+                ).join('')}
+              </select>
+            </div>
+          `}
 
           <div class="settings-action-bar">
             <button type="button" class="btn btn-secondary" id="btn-settings-edit-profile">
@@ -2440,8 +2472,8 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('database')}</span>
             <div>
-              <h3>Данные и резервные копии</h3>
-              <p>В реестре сейчас: <b>${cases.length}</b> дел (${inProgressCount} в работе, ${readyCount} готовых). Все данные хранятся локально в браузере.</p>
+              <h3>Данные и резервные копии ${renderInfoBadge('Все дела сохраняются локально в браузере. Резервная копия (.json) позволяет перенести все дела на другой компьютер или восстановить их.')}</h3>
+              <p>В реестре: <b>${cases.length}</b> дел (${inProgressCount} в работе, ${readyCount} готовых).</p>
             </div>
           </div>
 
@@ -3376,7 +3408,7 @@ function renderTabReport(activeCase, res) {
         <div class="panel-header">
           <div class="panel-title">
             <h3>Официальный отчёт об оценке № ${escAttr(o.reportNumber)}</h3>
-            <p>Фирменный официальный документ по утверждённому стандарту ООО «РусОценка» и требованиям ФСО</p>
+            <p>Фирменный официальный документ по утверждённому стандарту ООО «РосОценка» и требованиям ФСО</p>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
@@ -3399,13 +3431,13 @@ function renderTabReport(activeCase, res) {
             <div style="display: flex; align-items: center; gap: 10px;">
               <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
               <div>
-                <strong style="color: var(--primary); font-size: 16px;">ООО «РусОценка»</strong><br>
+                <strong style="color: var(--primary); font-size: 16px;">ООО «РосОценка»</strong><br>
                 <span style="font-size: 13px; color: var(--text-muted);">г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</span>
               </div>
             </div>
             <div style="text-align: right; font-size: 14px; color: var(--text-muted);">
               <strong>УТВЕРЖДАЮ</strong><br>
-              Директор ООО «РусОценка»<br>
+              Директор ООО «РосОценка»<br>
               ___________ А.А. Орлова
             </div>
           </div>
@@ -3433,7 +3465,7 @@ function renderTabReport(activeCase, res) {
               Состав сформированного официального Word-документа (.docx):
             </div>
             <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
-              <li>Титульный лист с реквизитами ООО «РусОценка», печатью и грифом утверждения директора</li>
+              <li>Титульный лист с реквизитами ООО «РосОценка», печатью и грифом утверждения директора</li>
               <li>Раздел 1: Основные факты и выводы (Сводная таблица 1.1 и расчет долей Таблица 1.2)</li>
               <li>Раздел 2: Задание на оценку в строгом соответствии с требованиями ФСО IV (Таблица 2.1)</li>
               <li>Раздел 3: Сведения о заказчике оценки, об оценщике (${o.appraiser || 'Орлова Анна Александровна'}) и оценочной компании</li>
@@ -3980,12 +4012,33 @@ function bindEvents() {
     render();
   });
 
-  // Переключатель темы слева в боковом меню
-  document.getElementById('btn-sidebar-theme-toggle')?.addEventListener('click', () => {
+  // Переключатель темы слева в боковом меню и в Настройках
+  const handleThemeToggle = () => {
     const nextTheme = userSettings.theme === 'dark' ? 'light' : 'dark';
     userSettings = saveUserSettings({ theme: nextTheme });
     applyUserSettings();
     render({ animate: false });
+  };
+  document.getElementById('btn-sidebar-theme-toggle')?.addEventListener('click', handleThemeToggle);
+  document.getElementById('btn-settings-theme-toggle')?.addEventListener('click', handleThemeToggle);
+
+  // Добавление своего города в Настройках
+  const addCustomCity = () => {
+    const inp = document.getElementById('input-settings-new-city');
+    const raw = String(inp?.value || '').trim().replace(/^г\.?\s*/i, '');
+    if (!raw) return;
+    const prev = Array.isArray(userSettings.customCities) ? userSettings.customCities : [];
+    const nextCities = Array.from(new Set([...prev, raw]));
+    userSettings = saveUserSettings({ customCities: nextCities, defaultCity: raw });
+    render({ animate: false });
+    toast(`Город «${raw}» добавлен и выбран по умолчанию`);
+  };
+  document.getElementById('btn-settings-add-city')?.addEventListener('click', addCustomCity);
+  document.getElementById('input-settings-new-city')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addCustomCity();
+    }
   });
 
   // Обработчики страницы «Настройки»
@@ -4960,8 +5013,8 @@ function openCreateCaseModal() {
       </div>
 
       <div class="form-group">
-        <label>Адрес объекта оценки (Самарская область)</label>
-        <input type="text" name="address" value="Самарская область, г. ${escAttr(userSettings.defaultCity || 'Тольятти')}, " placeholder="Самарская область, г. Тольятти, ул. ..." required>
+        <label>Адрес объекта оценки</label>
+        <input type="text" name="address" value="г. ${escAttr(userSettings.defaultCity || 'Тольятти')}, " placeholder="г. Тольятти, ул. ..." required>
       </div>
 
       <div class="form-row">
@@ -5920,7 +5973,7 @@ function openPeriodicRefsModal() {
           <input type="text" name="macroPeriod" value="${escAttr(refs.macroPeriod)}" placeholder="в июле 2026 года" required>
         </div>
         <div class="form-group">
-          <label>Полис страхования ответственности ООО «РусОценка» (Таблица 3.3)</label>
+          <label>Полис страхования ответственности ООО «РосОценка» (Таблица 3.3)</label>
           <textarea name="companyPolicy" rows="3" required>${escAttr(refs.companyPolicy)}</textarea>
         </div>
         <div class="form-group">

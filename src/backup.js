@@ -35,7 +35,7 @@ export function validateBackup(data) {
   }
 
   if (data.app !== BACKUP_APP_ID) {
-    errors.push('Это не резервная копия РусОценки');
+    errors.push('Это не резервная копия РосОценки');
   }
 
   if (data.version != null && (!Number.isFinite(Number(data.version)) || Number(data.version) > BACKUP_VERSION)) {

@@ -8602,3 +8602,510 @@ dialog::backdrop {
 :root[data-theme="dark"] svg text {
   fill: #94a3b8;
 }
+
+/* ============================================================================
+   6. Прогресс-бары (ровное выравнивание + градиентные капсулы) и «1 м² по районам»
+   ============================================================================ */
+
+.dash-port-row {
+  grid-template-columns: minmax(0, 1.35fr) minmax(170px, 0.95fr) 128px;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.dash-port-val {
+  min-width: 128px;
+  text-align: right;
+  font-size: 14.5px;
+}
+
+.dash-port-track {
+  height: 9px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.dash-port-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6 0%, #2563eb 100%);
+  box-shadow: 0 0 8px rgba(37, 99, 235, 0.25);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dash-port-fill.good {
+  background: linear-gradient(90deg, #22c55e 0%, #10b981 100%);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.28);
+}
+
+.dash-port-fill.draft {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.25);
+}
+
+.dash-port-pct {
+  width: auto;
+  min-width: 44px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.dash-port-pct.good {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.dash-port-pct.draft {
+  background: #fffbeb;
+  color: #b45309;
+}
+
+/* «1 м² по районам» — равномерное заполнение без пустого пространства */
+.dash-breakdown-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-breakdown-panel .breakdown-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.breakdown-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.breakdown-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #60a5fa 0%, #2563eb 100%);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.breakdown-fill.ready-fill {
+  background: linear-gradient(90deg, #34d399 0%, #10b981 100%);
+}
+
+.breakdown-mini-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.breakdown-mini-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.breakdown-mini-stats span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.breakdown-mini-stats strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+/* ============================================================================
+   7. Крупный плавный тоггл темы, плавные свитчеры и строка добавления города
+   ============================================================================ */
+
+.theme-pill-toggle {
+  padding: 6px 10px;
+  border-radius: 14px;
+  transition: background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease, transform 0.18s ease;
+}
+
+.theme-pill-toggle:active {
+  transform: scale(0.97);
+}
+
+.theme-pill-inline {
+  width: auto;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.theme-pill-track {
+  width: 64px;
+  height: 32px;
+  padding: 0 8px;
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-pill-thumb {
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.theme-pill-toggle.is-dark .theme-pill-thumb {
+  transform: translateX(32px);
+  box-shadow: 0 2px 10px rgba(96, 165, 250, 0.45);
+}
+
+.theme-pill-opt {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease, color 0.25s ease;
+}
+
+.theme-pill-opt svg {
+  width: 15px;
+  height: 15px;
+}
+
+.theme-pill-toggle:not(.is-dark) .theme-pill-opt.sun {
+  transform: rotate(0deg) scale(1.05);
+}
+
+.theme-pill-toggle.is-dark .theme-pill-opt.sun {
+  transform: rotate(-45deg) scale(0.85);
+}
+
+.theme-pill-toggle.is-dark .theme-pill-opt.moon {
+  transform: rotate(0deg) scale(1.08);
+}
+
+.theme-pill-toggle:not(.is-dark) .theme-pill-opt.moon {
+  transform: rotate(30deg) scale(0.85);
+}
+
+.app-sidebar:not(.is-expanded) .theme-pill-toggle {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+
+.app-sidebar:not(.is-expanded) .theme-pill-opt svg {
+  width: 19px;
+  height: 19px;
+}
+
+/* Более плавная анимация переключателей в Настройках */
+.settings-switch {
+  width: 52px;
+  height: 30px;
+  transition: background-color 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+
+.settings-switch-thumb {
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), width 0.18s ease;
+}
+
+.settings-switch:active .settings-switch-thumb {
+  width: 28px;
+}
+
+.settings-switch.on .settings-switch-thumb {
+  transform: translateX(22px);
+}
+
+.settings-switch.on:active .settings-switch-thumb {
+  transform: translateX(18px);
+}
+
+/* Строка добавления своего города в Настройках + плотный нижний отступ */
+.settings-add-city-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: -2px 0 4px;
+}
+
+.settings-add-city-row input {
+  flex: 1;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.settings-add-city-row input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.page-container:has(.settings-page) {
+  padding-bottom: 36px;
+}
+
+/* ============================================================================
+   8. Глобальное масштабирование текста во всей программе (Обычный / Крупный / Очень крупный)
+   ============================================================================ */
+
+:root[data-font-size="large"] .nav-item,
+:root[data-font-size="large"] .breadcrumb,
+:root[data-font-size="large"] .case-tab-btn,
+:root[data-font-size="large"] .btn,
+:root[data-font-size="large"] .dash-port-title,
+:root[data-font-size="large"] .breakdown-row,
+:root[data-font-size="large"] .dash-registry-row td {
+  font-size: 15px;
+}
+
+:root[data-font-size="large"] .dash-port-addr,
+:root[data-font-size="large"] .kpi-card-label,
+:root[data-font-size="large"] .kpi-delta,
+:root[data-font-size="large"] .case-tag,
+:root[data-font-size="large"] .prod-task-meta {
+  font-size: 13.5px;
+}
+
+:root[data-font-size="large"] .case-addr,
+:root[data-font-size="large"] .prod-task-addr {
+  font-size: 17px;
+}
+
+:root[data-font-size="xlarge"] .nav-item,
+:root[data-font-size="xlarge"] .breadcrumb,
+:root[data-font-size="xlarge"] .case-tab-btn,
+:root[data-font-size="xlarge"] .btn,
+:root[data-font-size="xlarge"] .dash-port-title,
+:root[data-font-size="xlarge"] .breakdown-row,
+:root[data-font-size="xlarge"] .dash-registry-row td,
+:root[data-font-size="xlarge"] .settings-row-info strong {
+  font-size: 16.5px;
+}
+
+:root[data-font-size="xlarge"] .dash-port-addr,
+:root[data-font-size="xlarge"] .kpi-card-label,
+:root[data-font-size="xlarge"] .kpi-delta,
+:root[data-font-size="xlarge"] .case-tag,
+:root[data-font-size="xlarge"] .prod-task-meta,
+:root[data-font-size="xlarge"] .settings-row-info span {
+  font-size: 15px;
+}
+
+:root[data-font-size="xlarge"] .case-addr,
+:root[data-font-size="xlarge"] .prod-task-addr {
+  font-size: 18.5px;
+}
+
+:root[data-font-size="xlarge"] .kpi-card-val {
+  font-size: 28px;
+}
+
+/* ============================================================================
+   9. ПОЛНОЕ покрытие тёмной темы (устраняем все оставшиеся белые блоки и тёмный текст)
+   ============================================================================ */
+
+:root[data-theme="dark"] .app-main,
+:root[data-theme="dark"] .page-container {
+  background: #0b1120 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .gw-panel,
+:root[data-theme="dark"] .dash-chart-panel,
+:root[data-theme="dark"] .dash-breakdown-panel,
+:root[data-theme="dark"] .dash-table-panel {
+  background: #111827 !important;
+  border-color: #253248 !important;
+  color: #f1f5f9 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.32) !important;
+}
+
+:root[data-theme="dark"] .dash-port-row {
+  background: #162033 !important;
+  border-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .dash-port-row:hover {
+  background: #1c2942 !important;
+  border-color: #3b82f6 !important;
+}
+
+:root[data-theme="dark"] .dash-port-title,
+:root[data-theme="dark"] .dash-port-title strong,
+:root[data-theme="dark"] .dash-port-val,
+:root[data-theme="dark"] .gw-cashflow-title,
+:root[data-theme="dark"] .dash-chart-kpi-line strong,
+:root[data-theme="dark"] .kpi-card-val,
+:root[data-theme="dark"] .breakdown-name,
+:root[data-theme="dark"] .breakdown-vals,
+:root[data-theme="dark"] .breakdown-goal-row strong,
+:root[data-theme="dark"] .breakdown-mini-stats strong,
+:root[data-theme="dark"] .reg-num-cell strong,
+:root[data-theme="dark"] .reg-addr-cell strong,
+:root[data-theme="dark"] .case-num,
+:root[data-theme="dark"] .prod-case-num,
+:root[data-theme="dark"] .dashboard-heading h1,
+:root[data-theme="dark"] .dashboard-heading h2,
+:root[data-theme="dark"] .dash-welcome-title,
+:root[data-theme="dark"] .sidebar-header strong,
+:root[data-theme="dark"] .brand-title strong,
+:root[data-theme="dark"] .profile-name {
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .dash-port-addr,
+:root[data-theme="dark"] .kpi-card-label,
+:root[data-theme="dark"] .breakdown-total,
+:root[data-theme="dark"] .breakdown-goal-row span,
+:root[data-theme="dark"] .breakdown-mini-stats span,
+:root[data-theme="dark"] .reg-num-cell span,
+:root[data-theme="dark"] .reg-addr-cell span,
+:root[data-theme="dark"] .case-date-tag,
+:root[data-theme="dark"] .case-val-sub,
+:root[data-theme="dark"] .prod-task-meta,
+:root[data-theme="dark"] .brand-title span,
+:root[data-theme="dark"] .profile-role {
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="dark"] .dash-port-track,
+:root[data-theme="dark"] .breakdown-track {
+  background: #233049 !important;
+}
+
+:root[data-theme="dark"] .dash-port-pct {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #93c5fd !important;
+}
+
+:root[data-theme="dark"] .dash-port-pct.good {
+  background: rgba(34, 197, 94, 0.2) !important;
+  color: #4ade80 !important;
+}
+
+:root[data-theme="dark"] .dash-port-pct.draft {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #fbbf24 !important;
+}
+
+:root[data-theme="dark"] .breakdown-mini-stats {
+  background: #162033 !important;
+  border-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .breakdown-footer {
+  border-top-color: #1e293b !important;
+}
+
+:root[data-theme="dark"] .dash-table-header {
+  background: #111827 !important;
+  border-bottom-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .dash-count-pill,
+:root[data-theme="dark"] .kpi-delta.neutral {
+  background: rgba(59, 130, 246, 0.16) !important;
+  color: #93c5fd !important;
+}
+
+:root[data-theme="dark"] .dash-filter-pill {
+  background: #162033 !important;
+  border-color: #253248 !important;
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme="dark"] .dash-filter-pill.active {
+  background: rgba(59, 130, 246, 0.22) !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+}
+
+:root[data-theme="dark"] .badge-status.ready,
+:root[data-theme="dark"] .badge.status-ready {
+  background: rgba(34, 197, 94, 0.18) !important;
+  color: #4ade80 !important;
+}
+
+:root[data-theme="dark"] .badge-status.in-progress,
+:root[data-theme="dark"] .badge.status-work {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+}
+
+:root[data-theme="dark"] .badge-status.draft,
+:root[data-theme="dark"] .badge.status-draft {
+  background: #1e293b !important;
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme="dark"] .info-badge {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="dark"] .info-badge:hover {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .sidebar-header {
+  border-bottom-color: #1e293b !important;
+}
+
+:root[data-theme="dark"] .sidebar-profile {
+  background: #162033 !important;
+  border-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .settings-add-city-row input {
+  background: #162033 !important;
+  border-color: #2d3c56 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .obj-accordion-summary,
+:root[data-theme="dark"] .obj-step-num {
+  color: #f1f5f9;
+}
+
+:root[data-theme="dark"] .obj-step-num {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #93c5fd !important;
+}
+
+:root[data-theme="dark"] .prod-missing-tag {
+  background: rgba(245, 158, 11, 0.18) !important;
+  color: #fbbf24 !important;
+}
+
+:root[data-theme="dark"] .btn-star,
+:root[data-theme="dark"] .btn-pin-star {
+  color: #64748b;
+}
+
+:root[data-theme="dark"] .btn-star.pinned,
+:root[data-theme="dark"] .btn-pin-star.pinned {
+  color: #fbbf24;
+}

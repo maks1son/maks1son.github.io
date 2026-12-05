@@ -472,7 +472,7 @@ export function createNewCase(opts = {}) {
       clientAddress: opts.clientAddress || '',
       appraiserId: assignedEmp.id,
       appraiser: opts.appraiser || assignedEmp.name,
-      company: 'ООО «РусОценка»',
+      company: 'ООО «РосОценка»',
       tradeAdjustment: opts.tradeAdjustment != null ? opts.tradeAdjustment : -6.0,
       shares: opts.shares || [
         { id: 's1', holder: opts.client || 'Петров Сергей Александрович', num: 1, den: 1 }
@@ -545,7 +545,7 @@ export function defaultCases() {
       clientAddress: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 1, кв. 49',
       appraiserId: 'emp_anna',
       appraiser: 'Орлова Анна Александровна',
-      company: 'ООО «РусОценка»',
+      company: 'ООО «РосОценка»',
       tradeAdjustment: -6.0,
       shares: [
         { id: 's1', holder: 'Иванова Елена Ивановна', num: 193, den: 461 },
