@@ -9126,3 +9126,203 @@ dialog::backdrop {
 :root[data-theme="dark"] .btn-pin-star.pinned {
   color: #fbbf24;
 }
+
+/* ============================================================================
+   10. Полное закрытие всех остальных экранов в тёмной теме
+       (Сайдбар верх/низ, Личный кабинет, Моя работа, Контроль, Аналоги, Документ)
+   ============================================================================ */
+
+/* Сайдбар верх и низ (убираем белые полосы) */
+:root[data-theme="dark"] .sidebar-header,
+:root[data-theme="dark"] .sidebar-role-box {
+  background: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+:root[data-theme="dark"] .btn-secondary {
+  background: #1a2438 !important;
+  border-color: #2d3c56 !important;
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme="dark"] .btn-secondary:hover {
+  background: #233049 !important;
+  border-color: #3b4f70 !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .data-menu-popover {
+  background: #131d31 !important;
+  border-color: #2d3c56 !important;
+  color: #e2e8f0 !important;
+}
+
+/* Личный кабинет (Все дела / В работе / Готовые отчёты) */
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .reg-stat-card,
+:root[data-theme="dark"] .toolbar-card,
+:root[data-theme="dark"] .case-card,
+:root[data-theme="dark"] .empty-pinned-box,
+:root[data-theme="dark"] .spotlight-card {
+  background: #111827 !important;
+  border-color: #253248 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .search-field,
+:root[data-theme="dark"] .filter-pill {
+  background: #162033 !important;
+  border-color: #253248 !important;
+  color: #cbd5e1 !important;
+}
+
+:root[data-theme="dark"] .filter-pill:hover,
+:root[data-theme="dark"] .reg-stat-card:hover {
+  background: #1e293b !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .filter-pill.active {
+  background: rgba(59, 130, 246, 0.22) !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+}
+
+/* Моя работа и Контроль команды */
+:root[data-theme="dark"] .control-header,
+:root[data-theme="dark"] .control-kpi-card,
+:root[data-theme="dark"] .control-panel,
+:root[data-theme="dark"] .prod-plan-card,
+:root[data-theme="dark"] .prod-task-card,
+:root[data-theme="dark"] .showcase-panel,
+:root[data-theme="dark"] .analytics-panel,
+:root[data-theme="dark"] .trend-chart-card,
+:root[data-theme="dark"] .activity-card,
+:root[data-theme="dark"] .standards-card {
+  background: #111827 !important;
+  border-color: #253248 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .prod-done-row,
+:root[data-theme="dark"] .prod-checks-split,
+:root[data-theme="dark"] .prod-time-summary > div,
+:root[data-theme="dark"] .fso-summary-hero,
+:root[data-theme="dark"] .fso-crit-tile,
+:root[data-theme="dark"] .fso-scope-pill,
+:root[data-theme="dark"] .fso-crit-frac,
+:root[data-theme="dark"] .audit-case-row,
+:root[data-theme="dark"] .timeline-item,
+:root[data-theme="dark"] .dstat-chip,
+:root[data-theme="dark"] .visual-stage-box,
+:root[data-theme="dark"] .pipeline-gauge-row,
+:root[data-theme="dark"] .funnel-step,
+:root[data-theme="dark"] .prod-plan-bar,
+:root[data-theme="dark"] .district-bar-bg,
+:root[data-theme="dark"] .kpi-meter,
+:root[data-theme="dark"] .case-progress-track,
+:root[data-theme="dark"] .view-toggle-group,
+:root[data-theme="dark"] .dash-custom-dates {
+  background: #162033 !important;
+  border-color: #253248 !important;
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme="dark"] .fso-crit-tile:hover,
+:root[data-theme="dark"] .view-toggle-btn.active {
+  background: #1e293b !important;
+  border-color: #3b82f6 !important;
+  color: #f8fafc !important;
+}
+
+:root[data-theme="dark"] .info-tip-btn {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #94a3b8 !important;
+}
+
+:root[data-theme="dark"] .info-tip-btn:hover {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+/* Вкладка «Аналоги и поправки» — строки таблицы и развёрнутый ход расчёта */
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .analogs-panel {
+  background: #111827 !important;
+  border-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .calc-table tr.active-row {
+  background: #111827 !important;
+}
+
+:root[data-theme="dark"] .calc-table tr.inactive-row {
+  background: #0d1424 !important;
+  opacity: 0.72;
+}
+
+:root[data-theme="dark"] .calc-table tr:hover {
+  background: #162033 !important;
+}
+
+:root[data-theme="dark"] .audit-drawer-row > td {
+  background: #0e1628 !important;
+}
+
+:root[data-theme="dark"] .analog-audit-card,
+:root[data-theme="dark"] .audit-step-card,
+:root[data-theme="dark"] .btn-audit-toggle,
+:root[data-theme="dark"] .analogs-methodology-footer {
+  background: #162033 !important;
+  border-color: #253248 !important;
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme="dark"] .ro-checkbox-visual {
+  background: #162033 !important;
+  border-color: #475569 !important;
+}
+
+/* Вкладки «Объект оценки», «Расчёт и доли» и «Готовый документ» */
+:root[data-theme="dark"] .obj-step-card,
+:root[data-theme="dark"] .checklist-panel,
+:root[data-theme="dark"] .leifer-panel,
+:root[data-theme="dark"] .inspection-section {
+  background: #111827 !important;
+  border-color: #253248 !important;
+  color: #f1f5f9 !important;
+}
+
+:root[data-theme="dark"] .share-row,
+:root[data-theme="dark"] .share-idx,
+:root[data-theme="dark"] .share-holder-input,
+:root[data-theme="dark"] .share-fraction-box input,
+:root[data-theme="dark"] .checklist-item,
+:root[data-theme="dark"] .checklist-status-badge.pending,
+:root[data-theme="dark"] .diag-item,
+:root[data-theme="dark"] .diag-fix-btn,
+:root[data-theme="dark"] .inspection-card,
+:root[data-theme="dark"] .inspection-tag,
+:root[data-theme="dark"] .badge-source,
+:root[data-theme="dark"] .leifer-card-blue,
+:root[data-theme="dark"] .leifer-card-purple,
+:root[data-theme="dark"] .leifer-card-emerald,
+:root[data-theme="dark"] .leifer-card-amber {
+  background: #162033 !important;
+  border-color: #253248 !important;
+  color: #e2e8f0 !important;
+}
+
+:root[data-theme="dark"] .diag-fix-btn:hover {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .dash-mini-table th,
+:root[data-theme="dark"] .print-table th {
+  background: #162033 !important;
+  color: #94a3b8 !important;
+}
