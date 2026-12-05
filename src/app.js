@@ -2464,6 +2464,30 @@ function renderTabObject(activeCase) {
                 <input type="text" name="stopDistance" value="${escAttr(o.stopDistance || 'в шаговой доступности.')}">
               </div>
             </div>
+            <div class="form-grid-2" style="margin-bottom: 14px;">
+              <div class="form-field">
+                <label>Класс жилья (Лейфер, разд. 9.2)</label>
+                <select name="housingClass">
+                  ${[
+                    'массовое жилье советской постройки',
+                    'современное жилье эконом-класса',
+                    'жилье комфорт-класса',
+                    'жилье бизнес-класса',
+                    'жилье элитного класса',
+                  ].map(cls => `<option value="${escAttr(cls)}" ${(o.housingClass || 'массовое жилье советской постройки') === cls ? 'selected' : ''}>${escAttr(cls)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Газоснабжение / плита (табл. 8.3)</label>
+                <select name="gasSupply">
+                  ${[
+                    ['автономное', 'Газ (автономное)'],
+                    ['центральное', 'Газ (центральное)'],
+                    ['отсутствует (электроплиты)', 'Электроплиты (без газа)'],
+                  ].map(([val, label]) => `<option value="${escAttr(val)}" ${(o.gasSupply || 'автономное') === val ? 'selected' : ''}>${escAttr(label)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
             <div class="form-field" style="margin-bottom: 14px;">
               <label>Благоустройство придомовой территории</label>
               <input type="text" name="envDesc" value="${escAttr(o.envDesc || 'Детская площадка, зеленые насаждения, стихийная парковка возле дома')}">
@@ -2557,10 +2581,18 @@ function renderTabObject(activeCase) {
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
               ${icon('image-plus')} Добавить фото
             </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Заменят Рисунки 8.3–8.6 прямо внутри Word-отчёта">
+              ${icon('map-pin')} Карты (8.2)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-analog-shots" title="Вставятся в Приложение №3 к ссылкам аналогов">
+              ${icon('camera')} Скрины аналогов
+            </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-docs">
               ${icon('file-plus')} Добавить документ
             </button>
             <input type="file" id="input-upload-photos" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-maps" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-analog-shots" accept="image/jpeg,image/png" multiple hidden>
             <input type="file" id="input-upload-docs" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple hidden>
           </div>
         </div>
@@ -3272,28 +3304,39 @@ function revokeAttachmentUrls() {
 
 function renderAttachmentsPanel(records) {
   const photos = records.filter(r => r.kind === 'photo');
+  const maps = records.filter(r => r.kind === 'map');
+  const analogShots = records.filter(r => r.kind === 'analog_screenshot');
   const documents = records.filter(r => r.kind === 'document');
   const summary = summarizeAttachments(records);
 
-  const photosHtml = photos.length ? `
+  const renderImgGrid = (items, emptyText, badgeFn = null) => items.length ? `
     <div class="attachment-photo-grid">
-      ${photos.map(photo => {
-        const url = URL.createObjectURL(photo.blob);
+      ${items.map((item, idx) => {
+        const url = URL.createObjectURL(item.blob);
         attachmentObjectUrls.push(url);
+        const caption = badgeFn ? `${badgeFn(idx)} · ${item.name}` : item.name;
         return `
           <figure class="attachment-photo">
-            <a href="${url}" target="_blank" rel="noopener" title="Открыть фото">
-              <img src="${url}" alt="${escAttr(photo.name)}" loading="lazy">
+            <a href="${url}" target="_blank" rel="noopener" title="Открыть изображение">
+              <img src="${url}" alt="${escAttr(item.name)}" loading="lazy">
             </a>
-            <figcaption title="${escAttr(photo.name)}">${escAttr(photo.name)}</figcaption>
-            <button type="button" class="attachment-delete" data-delete-attachment="${escAttr(photo.id)}" title="Удалить фото">
+            <figcaption title="${escAttr(caption)}">${escAttr(caption)}</figcaption>
+            <button type="button" class="attachment-delete" data-delete-attachment="${escAttr(item.id)}" title="Удалить файл">
               ${icon('x')}
             </button>
           </figure>
         `;
       }).join('')}
     </div>
-  ` : `<p class="attachments-empty">Фотографии не добавлены. Приложите 3–8 фото объекта для Приложения № 4.</p>`;
+  ` : (emptyText ? `<p class="attachments-empty">${emptyText}</p>` : '');
+
+  const photosHtml = renderImgGrid(photos, 'Фотографии не добавлены. Приложите 3–8 фото объекта для Приложения № 4.');
+  const mapsHtml = maps.length
+    ? `<div style="margin-top:12px;"><div class="attachments-subhead">Карты раздела 8.2 (заменяют Рисунки 8.3–8.6 в Word)</div>${renderImgGrid(maps, '', i => `Рис. 8.${i + 3}`)}</div>`
+    : '';
+  const analogShotsHtml = analogShots.length
+    ? `<div style="margin-top:12px;"><div class="attachments-subhead">Скриншоты аналогов (Приложение № 3)</div>${renderImgGrid(analogShots, '', i => `Аналог №${i + 1}`)}</div>`
+    : '';
 
   const docsHtml = documents.length ? `
     <div class="attachment-doc-list">
@@ -3321,10 +3364,14 @@ function renderAttachmentsPanel(records) {
   return `
     <div class="attachments-summary">
       <span>${icon('image')} Фото: <b>${summary.photos}</b></span>
+      <span>${icon('map-pin')} Карты 8.2: <b>${summary.maps}/4</b></span>
+      <span>${icon('camera')} Скрины аналогов: <b>${summary.analogScreenshots}</b></span>
       <span>${icon('file-text')} Документы: <b>${summary.documents}</b></span>
       <span>Объём: <b>${formatBytes(summary.totalBytes)}</b></span>
     </div>
     ${photosHtml}
+    ${mapsHtml}
+    ${analogShotsHtml}
     ${docsHtml}
   `;
 }
@@ -3373,16 +3420,28 @@ async function handleAttachmentUpload(input, kind) {
   try {
     const { added, errors } = await addAttachments(c.id, files, kind);
     if (added) {
+      const labelMap = {
+        photo: 'Добавлены фотографии объекта',
+        map: 'Добавлены карты раздела 8.2',
+        analog_screenshot: 'Добавлены скриншоты аналогов',
+        document: 'Добавлены документы объекта',
+      };
+      const toastMap = {
+        photo: `Добавлено фото: ${added}`,
+        map: `Добавлено карт (8.2): ${added}`,
+        analog_screenshot: `Добавлено скриншотов аналогов: ${added}`,
+        document: `Добавлено документов: ${added}`,
+      };
       logActivityEvent({
         employeeId: currentProfile.employeeId,
         caseId: c.id,
         caseNumber: c.number,
         actionType: 'upload_attachment',
-        label: kind === 'photo' ? 'Добавлены фотографии объекта' : 'Добавлены документы объекта',
+        label: labelMap[kind] || 'Добавлены файлы объекта',
         details: `Файлов: ${added}`,
       });
       await hydrateAttachmentsPanel(c.id);
-      toast(kind === 'photo' ? `Добавлено фото: ${added}` : `Добавлено документов: ${added}`);
+      toast(toastMap[kind] || `Добавлено файлов: ${added}`);
     }
     if (errors.length) {
       alert('Не удалось добавить файлы:\n\n' + errors.slice(0, 8).join('\n'));
@@ -4151,11 +4210,23 @@ function bindEvents() {
   document.getElementById('btn-upload-photos')?.addEventListener('click', () => {
     document.getElementById('input-upload-photos')?.click();
   });
+  document.getElementById('btn-upload-maps')?.addEventListener('click', () => {
+    document.getElementById('input-upload-maps')?.click();
+  });
+  document.getElementById('btn-upload-analog-shots')?.addEventListener('click', () => {
+    document.getElementById('input-upload-analog-shots')?.click();
+  });
   document.getElementById('btn-upload-docs')?.addEventListener('click', () => {
     document.getElementById('input-upload-docs')?.click();
   });
   document.getElementById('input-upload-photos')?.addEventListener('change', e => {
     handleAttachmentUpload(e.target, 'photo');
+  });
+  document.getElementById('input-upload-maps')?.addEventListener('change', e => {
+    handleAttachmentUpload(e.target, 'map');
+  });
+  document.getElementById('input-upload-analog-shots')?.addEventListener('change', e => {
+    handleAttachmentUpload(e.target, 'analog_screenshot');
   });
   document.getElementById('input-upload-docs')?.addEventListener('change', e => {
     handleAttachmentUpload(e.target, 'document');
@@ -4257,6 +4328,8 @@ function bindEvents() {
       c.objectData.entranceSecurity = String(fd.get('entranceSecurity') || '').trim();
       c.objectData.parking = String(fd.get('parking') || '').trim();
       c.objectData.stopDistance = String(fd.get('stopDistance') || '').trim();
+      c.objectData.housingClass = String(fd.get('housingClass') || 'массовое жилье советской постройки').trim();
+      c.objectData.gasSupply = String(fd.get('gasSupply') || 'автономное').trim();
       c.objectData.envDesc = String(fd.get('envDesc') || '').trim();
 
       c.objectData.infra = {};

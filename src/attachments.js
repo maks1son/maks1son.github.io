@@ -15,6 +15,8 @@ export const ATTACHMENT_LIMITS = {
   maxFileBytes: 15 * 1024 * 1024,
   maxPhotos: 20,
   maxDocuments: 20,
+  maxMaps: 4,
+  maxAnalogScreenshots: 10,
 };
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
@@ -35,7 +37,7 @@ export function formatBytes(bytes) {
 /**
  * Проверяет файл перед добавлением. Возвращает текст ошибки или null.
  * @param {{name?: string, size?: number, type?: string}} file
- * @param {'photo'|'document'} kind
+ * @param {'photo'|'document'|'map'|'analog_screenshot'} kind
  * @param {Array} existing уже сохранённые файлы дела
  */
 export function validateAttachment(file, kind, existing = []) {
@@ -56,6 +58,22 @@ export function validateAttachment(file, kind, existing = []) {
     return null;
   }
 
+  if (kind === 'map') {
+    if (!IMAGE_TYPES.has(mime)) return `${file.name}: для карт нужен JPG или PNG`;
+    if (existing.filter(a => a.kind === 'map').length >= ATTACHMENT_LIMITS.maxMaps) {
+      return `Достигнут лимит карт раздела 8.2 (${ATTACHMENT_LIMITS.maxMaps})`;
+    }
+    return null;
+  }
+
+  if (kind === 'analog_screenshot') {
+    if (!IMAGE_TYPES.has(mime)) return `${file.name}: для скриншотов аналогов нужен JPG или PNG`;
+    if (existing.filter(a => a.kind === 'analog_screenshot').length >= ATTACHMENT_LIMITS.maxAnalogScreenshots) {
+      return `Достигнут лимит скриншотов аналогов (${ATTACHMENT_LIMITS.maxAnalogScreenshots})`;
+    }
+    return null;
+  }
+
   const isAllowedDoc = DOCUMENT_TYPES.has(mime) || IMAGE_TYPES.has(mime) || /\.(pdf|docx?|jpe?g|png)$/i.test(file.name);
   if (!isAllowedDoc) return `${file.name}: поддерживаются PDF, DOC/DOCX, JPG, PNG`;
   if (existing.filter(a => a.kind === 'document').length >= ATTACHMENT_LIMITS.maxDocuments) {
@@ -67,9 +85,13 @@ export function validateAttachment(file, kind, existing = []) {
 export function summarizeAttachments(records = []) {
   const photos = records.filter(r => r.kind === 'photo');
   const documents = records.filter(r => r.kind === 'document');
+  const maps = records.filter(r => r.kind === 'map');
+  const analogScreenshots = records.filter(r => r.kind === 'analog_screenshot');
   return {
     photos: photos.length,
     documents: documents.length,
+    maps: maps.length,
+    analogScreenshots: analogScreenshots.length,
     totalBytes: records.reduce((sum, r) => sum + (Number(r.size) || 0), 0),
   };
 }
@@ -202,24 +224,30 @@ export async function clearAllAttachments() {
 
 /**
  * Готовит вложения для генерации отчёта:
- * фотографии — с бинарными данными, документы — только метаданными.
+ * фотографии, карты раздела 8.2 и скриншоты аналогов — с бинарными данными,
+ * документы — метаданными.
  */
 export async function getReportAttachments(caseId) {
   const records = await listAttachments(caseId);
   const photos = [];
   const documents = [];
+  const maps = [];
+  const analogScreenshots = [];
   for (const record of records) {
-    if (record.kind === 'photo') {
-      photos.push({
+    if (record.kind === 'photo' || record.kind === 'map' || record.kind === 'analog_screenshot') {
+      const payload = {
         id: record.id,
         name: record.name,
         mime: record.mime,
         size: record.size,
         data: await record.blob.arrayBuffer(),
-      });
+      };
+      if (record.kind === 'photo') photos.push(payload);
+      else if (record.kind === 'map') maps.push(payload);
+      else analogScreenshots.push(payload);
     } else {
       documents.push({ id: record.id, name: record.name, mime: record.mime, size: record.size });
     }
   }
-  return { photos, documents };
+  return { photos, documents, maps, analogScreenshots };
 }

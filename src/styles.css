@@ -6902,6 +6902,13 @@ dialog::backdrop {
   height: 15px;
 }
 
+.attachments-subhead {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0 0 8px;
+}
+
 .attachment-photo-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

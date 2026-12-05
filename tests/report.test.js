@@ -566,3 +566,58 @@ test('exportApartmentReport: переносит поправку на матер
   assert.ok(plainText.includes('9.3. Общая ситуация на рынке недвижимости г. Самара'), 'Заголовок 9.3 адаптирован под г. Самара');
   assert.ok(plainText.includes('Пользовательский обзор рынка недвижимости города Самара'), 'Вводный обзор 9.3 заменён на самарский');
 });
+
+test('exportApartmentReport: заменяет карты 8.2, вставляет скриншоты аналогов в Приложение №3, патчит класс жилья и плиту', async () => {
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const fakeJpg = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9]);
+  const pngData = png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength);
+  const jpgData = fakeJpg.buffer.slice(fakeJpg.byteOffset, fakeJpg.byteOffset + fakeJpg.byteLength);
+
+  const obj = {
+    ...defaultObject(),
+    reportNumber: '77/2026-1',
+    address: 'Самарская область, г. Самара, Октябрьский район, ул. Мичурина, д. 112, кв. 34',
+    housingClass: 'жилье комфорт-класса',
+    gasSupply: 'отсутствует (электроплиты)',
+  };
+
+  const buf = await exportApartmentReport(obj, defaultAnalogs(), null, {
+    attachments: {
+      maps: [
+        { name: 'map_city.png', mime: 'image/png', data: pngData },
+        { name: 'map_district.jpg', mime: 'image/jpeg', data: jpgData },
+      ],
+      analogScreenshots: [
+        { name: 'avito_analog_1.png', mime: 'image/png', data: pngData },
+      ],
+    },
+  });
+
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml').async('string');
+  const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+  const plainText = xml.replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+  const tables = xml.match(/<w:tbl(?:\s+[^>]*)?>[\s\S]*?<\/w:tbl>/g) || [];
+
+  // Карты 8.2 заменены
+  const replacedMap1 = await zip.file('word/media/image4.png').async('nodebuffer');
+  assert.deepEqual(replacedMap1, png, 'Рисунок 8.3 (image4.png) заменён загруженной PNG-картой');
+  assert.ok(zip.file('word/media/image5.jpeg'), 'Рисунок 8.4 записан как image5.jpeg');
+  assert.ok(rels.includes('Id="rId75"') && rels.includes('Target="media/image5.jpeg"'), 'rId75 перенаправлен на image5.jpeg');
+
+  // Скриншот аналога вставлен в Приложение №3 (до Приложения №4)
+  assert.ok(zip.file('word/media/rosocenka_analog_shot_1.png'), 'Скриншот аналога добавлен в media');
+  assert.ok(plainText.includes('Скриншоты объявлений объектов-аналогов:'), 'Заголовок скриншотов присутствует');
+  assert.ok(plainText.includes('Аналог №1 (avito_analog_1.png)'), 'Подпись скриншота аналога присутствует');
+  const shotPos = plainText.indexOf('Аналог №1 (avito_analog_1.png)');
+  const app4Pos = plainText.lastIndexOf('ПРИЛОЖЕНИЕ №4');
+  assert.ok(shotPos > 0 && app4Pos > shotPos, 'Скриншот аналога расположен внутри Приложения №3 до Приложения №4');
+
+  // Класс жилья и газоснабжение/электроплиты
+  assert.ok(plainText.includes('жилье комфорт-класса'), 'В разделе 9.2 обновлён класс жилья');
+  assert.ok(tables[12].includes('отсутствует (электроплиты)'), 'В Таблице 8.3 обновлено газоснабжение');
+  assert.ok(plainText.includes('электроснабжение (электроплиты), слаботочные сети'), 'В разделе 8.3 обновлено описание инженерных сетей');
+});

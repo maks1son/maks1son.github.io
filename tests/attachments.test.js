@@ -30,13 +30,27 @@ test('validateAttachment: документы принимают PDF, DOCX и и�
   assert.match(validateAttachment(file('virus.exe', 'application/x-msdownload', 2048), 'document'), /поддерживаются/);
 });
 
+test('validateAttachment: карты 8.2 и скриншоты аналогов проверяют тип и лимит', () => {
+  assert.equal(validateAttachment(file('map1.png', 'image/png', 1024), 'map'), null);
+  assert.match(validateAttachment(file('map1.pdf', 'application/pdf', 1024), 'map'), /JPG или PNG/);
+  const fullMaps = Array.from({ length: ATTACHMENT_LIMITS.maxMaps }, (_, i) => ({ kind: 'map', id: i }));
+  assert.match(validateAttachment(file('map5.png', 'image/png', 1024), 'map', fullMaps), /лимит карт/);
+
+  assert.equal(validateAttachment(file('avito1.jpg', 'image/jpeg', 1024), 'analog_screenshot'), null);
+  assert.match(validateAttachment(file('avito1.pdf', 'application/pdf', 1024), 'analog_screenshot'), /JPG или PNG/);
+  const fullShots = Array.from({ length: ATTACHMENT_LIMITS.maxAnalogScreenshots }, (_, i) => ({ kind: 'analog_screenshot', id: i }));
+  assert.match(validateAttachment(file('avito11.jpg', 'image/jpeg', 1024), 'analog_screenshot', fullShots), /лимит скриншотов/);
+});
+
 test('summarizeAttachments и formatBytes: считают файлы и размер', () => {
   const summary = summarizeAttachments([
     { kind: 'photo', size: 1024 },
     { kind: 'photo', size: 1024 },
+    { kind: 'map', size: 512 },
+    { kind: 'analog_screenshot', size: 512 },
     { kind: 'document', size: 2048 },
   ]);
-  assert.deepEqual(summary, { photos: 2, documents: 1, totalBytes: 4096 });
+  assert.deepEqual(summary, { photos: 2, documents: 1, maps: 1, analogScreenshots: 1, totalBytes: 5120 });
   assert.equal(formatBytes(4096), '4 КБ');
   assert.equal(formatBytes(0), '0 Б');
 });

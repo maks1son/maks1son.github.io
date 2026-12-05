@@ -936,17 +936,88 @@ function buildImageParagraph({ rid, docPrId, name, width, height }) {
   return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${docPrId}" name="${label}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${label}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
+const SECTION_82_MAP_SLOTS = [
+  { rid: 'rId73', base: 'image4' },
+  { rid: 'rId75', base: 'image5' },
+  { rid: 'rId77', base: 'image6' },
+  { rid: 'rId79', base: 'image7' },
+];
+
+function replaceMapImagesInDocx(zip, relsXml, maps) {
+  const validMaps = (maps || []).filter(m => m && m.data).slice(0, SECTION_82_MAP_SLOTS.length);
+  if (!validMaps.length) return relsXml;
+
+  let updatedRels = relsXml;
+  validMaps.forEach((mapImg, idx) => {
+    const slot = SECTION_82_MAP_SLOTS[idx];
+    const isPng = String(mapImg.mime || '').toLowerCase() === 'image/png';
+    const ext = isPng ? 'png' : 'jpeg';
+    const newTarget = `media/${slot.base}.${ext}`;
+    zip.file(`word/${newTarget}`, mapImg.data);
+    if (ext !== 'png') {
+      // Обновляем Target у соответствующего Relationship в word/_rels/document.xml.rels
+      const relRegex = new RegExp(`(<Relationship\\b[^>]*\\bId="${slot.rid}"[^>]*\\bTarget=")media/${slot.base}\\.[a-z]+(")`, 'i');
+      updatedRels = updatedRels.replace(relRegex, `$1${newTarget}$2`);
+    }
+  });
+  return updatedRels;
+}
+
 async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
   const photos = (attachments?.photos || []).filter(p => p && p.data);
   const documents = attachments?.documents || [];
+  const maps = (attachments?.maps || []).filter(m => m && m.data);
+  const analogScreenshots = (attachments?.analogScreenshots || []).filter(s => s && s.data);
+
+  if (maps.length && relsXml) {
+    relsXml = replaceMapImagesInDocx(zip, relsXml, maps);
+  }
+
+  let ridNum = 900;
+  let docPrNum = 900;
+
+  if (analogScreenshots.length) {
+    const shotParagraphs = [buildTextParagraph('Скриншоты объявлений объектов-аналогов:')];
+    for (let i = 0; i < analogScreenshots.length; i++) {
+      const shot = analogScreenshots[i];
+      const isPng = String(shot.mime || '').toLowerCase() === 'image/png';
+      const ext = isPng ? 'png' : 'jpeg';
+      const fileName = `rosocenka_analog_shot_${i + 1}.${ext}`;
+      zip.file(`word/media/${fileName}`, shot.data);
+
+      const rid = `rId${ridNum++}`;
+      relsXml = relsXml.replace(
+        '</Relationships>',
+        `<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${fileName}"/></Relationships>`
+      );
+
+      const size = readImageDimensions(shot.data, shot.mime);
+      shotParagraphs.push(buildTextParagraph(`Аналог №${i + 1} (${shot.name || 'скриншот объявления'})`));
+      shotParagraphs.push(buildImageParagraph({
+        rid,
+        docPrId: docPrNum++,
+        name: shot.name || `Скриншот аналога №${i + 1}`,
+        width: size?.width,
+        height: size?.height,
+      }));
+    }
+    const app4Bounds = findBodyHeadingBounds(xml, 'ПРИЛОЖЕНИЕ №4');
+    if (app4Bounds) {
+      xml = xml.slice(0, app4Bounds.start) + shotParagraphs.join('') + xml.slice(app4Bounds.start);
+    } else {
+      const insertAt = xml.lastIndexOf('<w:sectPr');
+      xml = insertAt === -1
+        ? xml.replace('</w:body>', shotParagraphs.join('') + '</w:body>')
+        : xml.slice(0, insertAt) + shotParagraphs.join('') + xml.slice(insertAt);
+    }
+  }
+
   if (!photos.length && !documents.length) return { xml, relsXml };
 
   const paragraphs = ['<w:p><w:r><w:br w:type="page"/></w:r></w:p>'];
 
   if (photos.length) {
     paragraphs.push(buildHeadingParagraph('Приложение № 4 (продолжение). Фотографии объекта оценки'));
-    let ridNum = 900;
-    let docPrNum = 900;
     for (let i = 0; i < photos.length; i++) {
       const photo = photos[i];
       const isPng = String(photo.mime || '').toLowerCase() === 'image/png';
@@ -1293,6 +1364,9 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
         if (rIdx === 9 && c[1]) c[1] = setCellText(c[1], capitalizeRu(wallMaterial));
         if (rIdx === 11 && c[1] && objectData.playground) c[1] = setCellText(c[1], objectData.playground);
         if (rIdx === 12 && c[1] && objectData.sportsGround) c[1] = setCellText(c[1], objectData.sportsGround);
+        if (rIdx === 13 && c[1] && objectData.gasSupply && objectData.gasSupply !== 'автономное') {
+          c[1] = replaceInParagraphXml(c[1], [['- автономное', `- ${objectData.gasSupply}`]]);
+        }
         if (rIdx === 16 && c[1] && objectData.entranceSecurity) c[1] = setCellText(c[1], objectData.entranceSecurity);
         if (rIdx === 18 && c[1] && objectData.parking) c[1] = setCellText(c[1], objectData.parking);
         return c;
@@ -1770,6 +1844,14 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     {
       test: t => !locInfo.isPovolzhsky && t.includes('Географическое расположение объекта в плане микрорайона Поволжский'),
       replacements: () => [['микрорайона Поволжский', locInfo.locGen]],
+    },
+    {
+      test: t => Boolean(objectData.housingClass) && t.includes('Класс (в соответствии с классификацией, приведенной в «Справочнике оценщика недвижимости-2024'),
+      replacements: () => [['массовое жилье советской постройки', String(objectData.housingClass).trim()]],
+    },
+    {
+      test: t => Boolean(objectData.gasSupply) && /электроплит/i.test(objectData.gasSupply) && t.includes('К зданию подведены все инженерные сети: водоснабжение, отопление, канализация, электроснабжение, газоснабжение'),
+      replacements: () => [['электроснабжение, газоснабжение, слаботочные сети', 'электроснабжение (электроплиты), слаботочные сети']],
     },
     {
       test: t => t.includes('По территориальному признаку сегмент оцениваемого объекта'),
