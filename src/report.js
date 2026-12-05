@@ -486,6 +486,29 @@ function patchParagraphsByMatcher(xml, matchers) {
 }
 
 /**
+ * Возвращает цвет подсветки (yellow/green/...), если он есть в XML-фрагменте.
+ * Нужен, чтобы при замене текста в ячейке не потерять зону ответственности,
+ * размеченную заказчиком в мастер-шаблоне.
+ */
+function firstHighlightColor(xml) {
+  const match = String(xml || '').match(/<w:highlight w:val="([^"]+)"\/>/);
+  return match ? match[1] : '';
+}
+
+function withHighlight(rPr, color) {
+  if (!color || /<w:highlight\b/.test(rPr || '')) return rPr;
+  if (rPr) return rPr.replace('</w:rPr>', `<w:highlight w:val="${color}"/></w:rPr>`);
+  return `<w:rPr><w:highlight w:val="${color}"/></w:rPr>`;
+}
+
+/**
+ * Удаляет цветовую разметку зон (<w:highlight .../>) из XML для чистовой версии отчёта.
+ */
+function stripHighlights(xml) {
+  return String(xml || '').replace(/<w:highlight\b[^>]*\/>/g, '');
+}
+
+/**
  * Заменяет содержимое ячейки на несколько абзацев, сохраняя <w:tcPr>, <w:pPr> и <w:rPr> оригинала.
  */
 function setCellParagraphs(tcXml, lines) {
@@ -498,7 +521,7 @@ function setCellParagraphs(tcXml, lines) {
     const pPrMatch = srcP.match(/<w:pPr>[\s\S]*?<\/w:pPr>/);
     const rPrMatch = srcP.match(/<w:rPr>[\s\S]*?<\/w:rPr>/);
     const pPr = pPrMatch ? pPrMatch[0] : '';
-    const rPr = rPrMatch ? rPrMatch[0] : '';
+    const rPr = withHighlight(rPrMatch ? rPrMatch[0] : '', firstHighlightColor(srcP));
     if (line === '') return `<w:p>${pPr}</w:p>`;
     return `<w:p>${pPr}<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`;
   });
@@ -522,7 +545,10 @@ function setCellText(tcXml, newText) {
 
   const tcPr = tcPrMatch ? tcPrMatch[0] : '';
   const pPr = pPrMatch ? pPrMatch[0] : '';
-  const rPr = rPrMatch ? rPrMatch[0] : '';
+  const rPr = withHighlight(
+    rPrMatch ? rPrMatch[0] : '',
+    firstHighlightColor(pMatch ? pMatch[0] : '') || firstHighlightColor(tcXml)
+  );
 
   return `<w:tc>${tcPr}<w:p>${pPr}<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(str)}</w:t></w:r></w:p></w:tc>`;
 }
@@ -759,7 +785,21 @@ function buildAdjustmentText(rows, getAdj, zeroText) {
   return `Вносится ${groups.map(([adj, nums]) => formatAdjustmentClause(adj, nums)).join(' и ')}.`;
 }
 
-function patchAppendix3Links(xml, relsXml, selectedRows) {
+function findBodyHeadingBounds(xml, needle) {
+  const pRegex = /<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g;
+  let match;
+  let found = null;
+  while ((match = pRegex.exec(xml)) !== null) {
+    const pXml = match[0];
+    if (pXml.includes('PAGEREF') || pXml.includes('<w:hyperlink')) continue;
+    if (getParagraphText(pXml).includes(needle)) {
+      found = { start: match.index, end: match.index + pXml.length };
+    }
+  }
+  return found;
+}
+
+function patchAppendix3Links(xml, relsXml, selectedRows, { isReferenceCase = false } = {}) {
   const slotRids = ['rId111', 'rId115', 'rId119', 'rId122', 'rId125'];
   let updatedXml = xml;
   let updatedRels = relsXml;
@@ -800,10 +840,32 @@ function patchAppendix3Links(xml, relsXml, selectedRows) {
       const text = String(a.url || a.source || 'Открытый рынок').trim();
       return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
     }).join('');
-    updatedXml = updatedXml.replace(
-      /(<w:p(?:\s+[^>]*)?>[\s\S]*?ПРИЛОЖЕНИЕ №4\.[\s\S]*?<\/w:p>)/,
-      `${extraPs}$1`
-    );
+    const app4Bounds = findBodyHeadingBounds(updatedXml, 'ПРИЛОЖЕНИЕ №4');
+    if (app4Bounds) {
+      updatedXml = updatedXml.slice(0, app4Bounds.start) + extraPs + updatedXml.slice(app4Bounds.start);
+    }
+  }
+
+  // Для неэталонных дел удаляем чужие скриншоты объявлений из Приложения №3, сохраняя все ссылки
+  if (!isReferenceCase) {
+    const app3Bounds = findBodyHeadingBounds(updatedXml, 'ПРИЛОЖЕНИЕ №3');
+    const app4Bounds = findBodyHeadingBounds(updatedXml, 'ПРИЛОЖЕНИЕ №4');
+    if (app3Bounds && app4Bounds && app4Bounds.start > app3Bounds.end) {
+      const before = updatedXml.slice(0, app3Bounds.end);
+      const section = updatedXml.slice(app3Bounds.end, app4Bounds.start);
+      const after = updatedXml.slice(app4Bounds.start);
+      const cleanedSection = section.replace(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g, pXml => {
+        if (!/<w:drawing\b|<w:pict\b/.test(pXml)) return pXml;
+        const withoutMedia = pXml
+          .replace(/<w:drawing\b[\s\S]*?<\/w:drawing>/g, '')
+          .replace(/<w:pict\b[\s\S]*?<\/w:pict>/g, '');
+        if (withoutMedia.includes('<w:hyperlink') || getParagraphText(withoutMedia).trim()) {
+          return withoutMedia;
+        }
+        return '';
+      });
+      updatedXml = before + cleanedSection + after;
+    }
   }
 
   return { xml: updatedXml, relsXml: updatedRels };
@@ -1634,10 +1696,10 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       ]],
     },
     {
-      test: t => !locInfo.isPovolzhsky && t.includes('Объект оценки представляет собой жилое помещение (квартиру) в многоквартином жилом доме'),
+      test: t => !locInfo.isPovolzhsky && t.includes('Объект оценки представляет собой жилое помещение (квартиру) в многоквартирном жилом доме'),
       replacements: () => [[
-        'в юго-восточной части города, в Комсомольском районе',
-        locInfo.districtLoc ? `в ${locInfo.districtLoc}` : `в ${locInfo.city}`,
+        'в юго-восточной части города, в Комсомольском районе г. Тольятти',
+        locInfo.districtLoc ? `в ${locInfo.districtLoc} ${locInfo.city}` : `в ${locInfo.city}`,
       ]],
     },
     {
@@ -1791,7 +1853,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   // 10. Приложение №3: замена эталонных URL на реальные ссылки выбранных аналогов дела
   const relsFile = zip.file('word/_rels/document.xml.rels');
   let relsXml = relsFile ? await relsFile.async('string') : '';
-  const patchedApp3 = patchAppendix3Links(xml, relsXml, selectedRows);
+  const patchedApp3 = patchAppendix3Links(xml, relsXml, selectedRows, { isReferenceCase });
   xml = patchedApp3.xml;
   relsXml = patchedApp3.relsXml;
 
@@ -1852,6 +1914,25 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     relsXml = withAttachments.relsXml;
   }
 
+  // 13. Режим подсветки зон: по умолчанию — чистовой документ без жёлтой/зелёной заливки.
+  // Для режима проверки (preserveHighlights: true) сохраняем цветовую разметку шаблона.
+  if (!options.preserveHighlights) {
+    xml = stripHighlights(xml);
+  }
+
+  // 14. Выравниваем колонтитулы (в части шаблона было «РосОценка» вместо «РусОценка»)
+  const headerFooterNames = Object.keys(zip.files).filter(name => /^word\/(header|footer)\d*\.xml$/.test(name));
+  for (const hfName of headerFooterNames) {
+    const hfXml = await zip.file(hfName).async('string');
+    const patchedHf = replaceInAllParagraphs(hfXml, [
+      ['ООО «РосОценка»', companyName],
+      ['ООО «РусОценка»', companyName],
+    ]);
+    if (patchedHf !== hfXml) {
+      zip.file(hfName, patchedHf);
+    }
+  }
+
   zip.file('word/document.xml', xml);
   if (relsFile && relsXml) {
     zip.file('word/_rels/document.xml.rels', relsXml);
@@ -1862,7 +1943,8 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Отчет_об_оценке_№_${reportNum.replace(/[^\wа-яА-ЯёЁ-]/g, '_')}.docx`;
+    const suffix = `${options.isDraft ? '_ПРОЕКТ' : ''}${options.preserveHighlights ? '_проверка' : ''}`;
+    a.download = `Отчет_об_оценке_№_${reportNum.replace(/[^\wа-яА-ЯёЁ-]/g, '_')}${suffix}.docx`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

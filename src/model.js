@@ -1128,5 +1128,126 @@ export function calculatePrimaryMarketStats(items) {
   };
 }
 
+/**
+ * Динамическая группировка аналогов по районам (или городам, если район не указан в адресе).
+ * Без захардкоженного списка районов Тольятти.
+ */
+export function buildDistrictStats(analogsList) {
+  const groups = new Map();
+  for (const a of analogsList || []) {
+    if (!(Number(a?.price) > 0 && Number(a?.area) > 0)) continue;
+    const addr = String(a.address || '').trim();
+    const distMatch = addr.match(/([А-ЯЁа-яё-]+)\s+(?:район|р-н)(?=[\s,.;:]|$)/i);
+    const cityMatch = addr.match(/(?:^|,\s*)г\.\s*([А-ЯЁа-яё-]+)/i);
+    let label = '';
+    if (distMatch) {
+      const raw = distMatch[1];
+      label = raw[0].toUpperCase() + raw.slice(1).toLowerCase();
+    } else if (cityMatch) {
+      const raw = cityMatch[1];
+      label = `г. ${raw[0].toUpperCase() + raw.slice(1).toLowerCase()}`;
+    } else {
+      label = 'Прочие локации';
+    }
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(a);
+  }
+
+  const rows = [...groups.entries()]
+    .map(([name, items]) => {
+      const stats = calculatePrimaryMarketStats(items);
+      return {
+        name,
+        price: Math.round(stats.weightedPSqm),
+        count: stats.count,
+      };
+    })
+    .sort((a, b) => b.price - a.price);
+
+  const maxPrice = rows.reduce((m, r) => Math.max(m, r.price), 0);
+  return rows.map((r, idx) => ({
+    ...r,
+    pct: maxPrice > 0 ? Math.round((r.price / maxPrice) * 100) : 0,
+    opacity: Math.max(0.35, Number((0.9 - idx * 0.1).toFixed(2))),
+  }));
+}
+
+const SHORT_MONTHS_RU = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+function formatShortDateLabel(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(isoDate || '—');
+  const mon = SHORT_MONTHS_RU[parseInt(m[2], 10) - 1] || m[2];
+  return `${m[3]} ${mon}`;
+}
+
+/**
+ * Реальный ряд удельной цены 1 м² по делам и выбранным аналогам (без демо-констант).
+ */
+export function buildMarketSeries(casesList, period = 'month', dateFrom = '', dateTo = '') {
+  const validCases = (casesList || []).filter(c => {
+    const selected = (c?.analogs || []).filter(a => a.selected && Number(a.price) > 0 && Number(a.area) > 0);
+    return selected.length > 0;
+  });
+
+  const filtered = validCases.filter(c => {
+    const iso = String(c.objectData?.valuationDate || c.updatedAt || '').slice(0, 10);
+    if (period === 'custom') {
+      if (dateFrom && iso && iso < dateFrom) return false;
+      if (dateTo && iso && iso > dateTo) return false;
+    }
+    return true;
+  });
+
+  // Группируем выбранные аналоги по дате оценки (или месяцу при period === 'year')
+  const buckets = new Map();
+  for (const c of filtered) {
+    const iso = String(c.objectData?.valuationDate || c.updatedAt || '').slice(0, 10) || '0000-00-00';
+    const key = period === 'year' ? iso.slice(0, 7) : iso;
+    const selected = (c.analogs || []).filter(a => a.selected && Number(a.price) > 0 && Number(a.area) > 0);
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(...selected);
+  }
+
+  const sortedKeys = [...buckets.keys()].sort();
+  if (sortedKeys.length >= 2) {
+    const points = sortedKeys.map(key => {
+      const items = buckets.get(key);
+      const stats = calculatePrimaryMarketStats(items);
+      const label = period === 'year'
+        ? (() => {
+            const m = key.match(/^(\d{4})-(\d{2})$/);
+            return m ? `${SHORT_MONTHS_RU[parseInt(m[2], 10) - 1] || m[2]} ${m[1].slice(2)}` : key;
+          })()
+        : formatShortDateLabel(key);
+      return {
+        key,
+        label,
+        price: Math.round(stats.weightedPSqm),
+        count: stats.count,
+      };
+    });
+    const first = points[0].price;
+    const last = points[points.length - 1].price;
+    const deltaPct = first > 0 ? ((last - first) / first) * 100 : null;
+    return { points, mode: 'timeline', deltaPct };
+  }
+
+  // Если в периоде только одна дата — показываем фактические аналоги выборки
+  const flatAnalogs = filtered.flatMap(c =>
+    (c.analogs || []).filter(a => a.selected && Number(a.price) > 0 && Number(a.area) > 0)
+  );
+  if (!flatAnalogs.length) {
+    return { points: [], mode: 'empty', deltaPct: null };
+  }
+  const points = flatAnalogs.slice(0, 12).map((a, idx) => ({
+    key: a.id || `a_${idx}`,
+    label: `№${idx + 1}`,
+    price: Math.round(Number(a.price) / Number(a.area)),
+    count: 1,
+  }));
+  return { points, mode: 'analogs', deltaPct: null };
+}
+
 
 

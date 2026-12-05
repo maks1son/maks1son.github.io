@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultCases } from '../src/model.js';
+import { defaultCases, buildDistrictStats, buildMarketSeries } from '../src/model.js';
 import { toggleCasePin } from '../src/storage.js';
 
 test('Реестр дел содержит эталонное, незаконченное и черновик дела с поддержкой закрепления', () => {
@@ -34,4 +34,47 @@ test('toggleCasePin: корректно переключает статус за
 
   toggleCasePin(cases, target.id);
   assert.equal(target.isPinned, initialPinned, 'Повторный клик возвращает исходный статус');
+});
+
+test('buildDistrictStats: динамически группирует аналоги по районам и городам без хардкода', () => {
+  const stats = buildDistrictStats([
+    { address: 'г. Самара, Октябрьский район, ул. Мичурина, д. 1', price: 6000000, area: 60 },
+    { address: 'г. Самара, Октябрьский район, ул. Осипенко, д. 2', price: 6600000, area: 60 },
+    { address: 'г. Москва, ул. Тверская, д. 10', price: 20000000, area: 50 },
+    { address: 'г. Тольятти, Комсомольский район, ул. Мира, д. 5', price: 3000000, area: 60 },
+  ]);
+  assert.equal(stats.length, 3);
+  assert.equal(stats[0].name, 'г. Москва');
+  assert.equal(stats[0].price, 400000);
+  assert.equal(stats[0].pct, 100);
+  assert.equal(stats[1].name, 'Октябрьский');
+  assert.equal(stats[1].price, 105000);
+  assert.equal(stats[1].count, 2);
+  assert.equal(stats[2].name, 'Комсомольский');
+  assert.deepEqual(buildDistrictStats([]), []);
+});
+
+test('buildMarketSeries: строит реальный ряд по датам дел и корректно фильтрует период', () => {
+  const cases = [
+    {
+      id: 'c1',
+      objectData: { valuationDate: '2026-08-19' },
+      analogs: [{ id: 'a1', selected: true, price: 3000000, area: 60 }],
+    },
+    {
+      id: 'c2',
+      objectData: { valuationDate: '2026-11-10' },
+      analogs: [{ id: 'a2', selected: true, price: 3600000, area: 60 }],
+    },
+  ];
+  const series = buildMarketSeries(cases, 'month');
+  assert.equal(series.mode, 'timeline');
+  assert.equal(series.points.length, 2);
+  assert.equal(series.points[0].price, 50000);
+  assert.equal(series.points[1].price, 60000);
+  assert.equal(Math.round(series.deltaPct), 20);
+
+  const customEmpty = buildMarketSeries(cases, 'custom', '2026-12-01', '2026-12-31');
+  assert.equal(customEmpty.mode, 'empty');
+  assert.equal(customEmpty.points.length, 0);
 });

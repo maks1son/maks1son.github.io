@@ -19,6 +19,8 @@ import {
   createNewCase,
   defaultAnalogs,
   calculatePrimaryMarketStats,
+  buildDistrictStats,
+  buildMarketSeries,
 } from './model.js';
 import {
   getStoredCases,
@@ -67,8 +69,9 @@ let analogCityFilter = 'all'; // 'all' | 'Тольятти' | 'Самара' | '
 let analogStatusFilter = 'all'; // 'all' | 'selected' | 'primary'
 let dashTableFilter = 'all'; // 'all' | 'pinned' | 'В работе' | 'Готов' | 'Черновик'
 let dashChartView = 'chart'; // 'chart' | 'table'
-let dashDateFrom = '2026-11-01';
-let dashDateTo = '2026-11-30';
+let dashDateFrom = `${new Date().getFullYear()}-01-01`;
+let dashDateTo = toLocalDateStr(new Date());
+let wordHighlightMode = 'clean'; // 'clean' | 'review'
 let lastRenderedView = null;
 let lastRenderedTab = null;
 
@@ -408,45 +411,25 @@ function renderSparklineSvg(values, strokeColor = '#0066cc', uid = 'sp') {
   `;
 }
 
+function getDashboardMarketSeries(period) {
+  return buildMarketSeries(cases, period, dashDateFrom, dashDateTo);
+}
+
 function getDashboardChartPoints(period) {
-  if (period === 'year') {
-    return [
-      { label: 'Янв', price: 48500, prev: 46200 },
-      { label: 'Мар', price: 49800, prev: 47100 },
-      { label: 'Май', price: 51200, prev: 48400 },
-      { label: 'Июл', price: 52500, prev: 49600 },
-      { label: 'Сен', price: 53600, prev: 50900 },
-      { label: 'Ноя', price: 54380, prev: 52100 },
-    ];
-  }
-  if (period === 'custom') {
-    const start = dashDateFrom ? new Date(dashDateFrom) : new Date('2026-11-01');
-    const end = dashDateTo ? new Date(dashDateTo) : new Date('2026-11-30');
-    const steps = 6;
-    const span = Math.max(86400000, end.getTime() - start.getTime());
-    const pts = [];
-    for (let i = 0; i < steps; i++) {
-      const d = new Date(start.getTime() + (span * i) / (steps - 1));
-      const lbl = d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short' }).replace('.', '');
-      const price = Math.round(52400 + i * 440 + ((i % 2) * 120));
-      const prev = Math.round(price - 1350 + (i * 40));
-      pts.push({ label: lbl, price, prev });
-    }
-    return pts;
-  }
-  return [
-    { label: '01 ноя', price: 52900, prev: 51600 },
-    { label: '06 ноя', price: 53300, prev: 51900 },
-    { label: '11 ноя', price: 53700, prev: 52250 },
-    { label: '16 ноя', price: 54100, prev: 52600 },
-    { label: '21 ноя', price: 54380, prev: 52950 },
-    { label: '26 ноя', price: 54650, prev: 53200 },
-    { label: '30 ноя', price: 54900, prev: 53500 },
-  ];
+  return getDashboardMarketSeries(period).points;
 }
 
 function renderGlassChart(period) {
-  const points = getDashboardChartPoints(period);
+  const series = getDashboardMarketSeries(period);
+  const points = series.points;
+
+  if (!points.length) {
+    return `
+      <div style="padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 14px;">
+        Нет выбранных аналогов за указанный период. Добавьте аналоги в дела — график построится автоматически.
+      </div>
+    `;
+  }
 
   if (dashChartView === 'table') {
     return `
@@ -454,32 +437,33 @@ function renderGlassChart(period) {
         <table class="dash-mini-table">
           <thead>
             <tr>
-              <th>Период</th>
-              <th style="text-align: right;">Текущий</th>
-              <th style="text-align: right;">Прошлый</th>
-              <th style="text-align: right;">Динамика</th>
+              <th>${series.mode === 'timeline' ? 'Дата / период' : 'Аналог'}</th>
+              <th style="text-align: right;">Цена 1 м²</th>
+              <th style="text-align: right;">Аналогов</th>
             </tr>
           </thead>
           <tbody>
-            ${points.map(p => {
-              const delta = ((p.price - p.prev) / p.prev) * 100;
-              return `
-                <tr>
-                  <td>${p.label}</td>
-                  <td style="text-align: right; font-weight: 650;">${moneyPerSqm(p.price)}</td>
-                  <td style="text-align: right; color: var(--text-muted);">${moneyPerSqm(p.prev)}</td>
-                  <td style="text-align: right; color: #059669; font-weight: 600;">+${delta.toFixed(1).replace('.', ',')}%</td>
-                </tr>
-              `;
-            }).join('')}
+            ${points.map(p => `
+              <tr>
+                <td>${escAttr(p.label)}</td>
+                <td style="text-align: right; font-weight: 650;">${moneyPerSqm(p.price)}</td>
+                <td style="text-align: right; color: var(--text-muted);">${p.count}</td>
+              </tr>
+            `).join('')}
           </tbody>
         </table>
       </div>
     `;
   }
 
-  const minPrice = period === 'year' ? 45000 : 49000;
-  const maxPrice = 56000;
+  const prices = points.map(p => p.price);
+  const rawMin = Math.min(...prices);
+  const rawMax = Math.max(...prices);
+  const spread = Math.max(2000, rawMax - rawMin);
+  const minPrice = Math.max(0, Math.floor((rawMin - spread * 0.25) / 1000) * 1000);
+  const maxPrice = Math.ceil((rawMax + spread * 0.25) / 1000) * 1000;
+  const priceSpan = Math.max(1000, maxPrice - minPrice);
+
   const width = 680;
   const height = 184;
   const padLeft = 14;
@@ -489,26 +473,25 @@ function renderGlassChart(period) {
   const usableW = width - padLeft - padRight;
   const usableH = height - padTop - padBottom;
 
-  const getX = i => padLeft + (i * usableW) / Math.max(1, points.length - 1);
-  const getY = val => padTop + usableH - ((val - minPrice) / (maxPrice - minPrice)) * usableH;
+  const getX = i => (points.length === 1 ? padLeft + usableW / 2 : padLeft + (i * usableW) / (points.length - 1));
+  const getY = val => padTop + usableH - ((val - minPrice) / priceSpan) * usableH;
 
   const curPts = points.map((p, i) => [getX(i), getY(p.price)]);
-  const prevPts = points.map((p, i) => [getX(i), getY(p.prev)]);
   const lineD = buildSmoothMonotonePath(curPts);
-  const prevD = buildSmoothMonotonePath(prevPts);
 
   const baselineY = height - padBottom;
-  const areaD = `${lineD} L ${curPts[curPts.length - 1][0].toFixed(2)} ${baselineY} L ${curPts[0][0].toFixed(2)} ${baselineY} Z`;
+  const areaD = curPts.length >= 2
+    ? `${lineD} L ${curPts[curPts.length - 1][0].toFixed(2)} ${baselineY} L ${curPts[0][0].toFixed(2)} ${baselineY} Z`
+    : '';
 
-  const activeIndex = points.findIndex(p => p.price === 54380) !== -1
-    ? points.findIndex(p => p.price === 54380)
-    : points.length - 1;
+  const activeIndex = points.length - 1;
   const activeCoord = curPts[activeIndex];
   const activePoint = points[activeIndex];
   const activePctX = ((activeCoord[0] / width) * 100).toFixed(2);
   const activePctY = ((activeCoord[1] / height) * 100).toFixed(2);
 
-  const ticks = period === 'year' ? [56000, 52000, 48000, 45000] : [56000, 52500, 49000];
+  const midPrice = Math.round((minPrice + maxPrice) / 2);
+  const ticks = [maxPrice, midPrice, minPrice];
 
   return `
     <div class="gw-chart-wrap" data-chart-interactive="true">
@@ -532,9 +515,8 @@ function renderGlassChart(period) {
 
           <line vector-effect="non-scaling-stroke" x1="${activeCoord[0].toFixed(1)}" y1="${padTop}" x2="${activeCoord[0].toFixed(1)}" y2="${baselineY}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3" id="chart-crosshair-line" />
 
-          <path vector-effect="non-scaling-stroke" d="${prevD}" fill="none" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="4 4" stroke-linecap="round" />
-          <path d="${areaD}" fill="url(#gw-chart-grad-${period})" />
-          <path vector-effect="non-scaling-stroke" d="${lineD}" fill="none" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          ${areaD ? `<path d="${areaD}" fill="url(#gw-chart-grad-${period})" />` : ''}
+          ${curPts.length >= 2 ? `<path vector-effect="non-scaling-stroke" d="${lineD}" fill="none" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ''}
         </svg>
 
         ${curPts.map((c, idx) => {
@@ -548,7 +530,7 @@ function renderGlassChart(period) {
         </div>
       </div>
       <div class="gw-chart-months">
-        ${points.map(p => `<span>${p.label}</span>`).join('')}
+        ${points.map(p => `<span>${escAttr(p.label)}</span>`).join('')}
       </div>
     </div>
   `;
@@ -787,14 +769,28 @@ function renderDashboardView() {
   const draftCases = cases.filter(c => c.status === 'Черновик');
   const pinnedCases = cases.filter(c => c.isPinned);
 
-  let totalValuation = 0;
-  cases.forEach(c => {
+  // Все KPI считаются из текущих дел и выбранных аналогов — без демо-констант.
+  const caseStats = cases.map(c => {
     const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
-    totalValuation += res.total ? res.total : Math.round((c.objectData.area * 47000) / 1000) * 1000;
+    return { c, res, q: evaluateCaseQuality(c, res) };
   });
+  const valuedCases = caseStats.filter(x => x.res.total != null);
+  const totalValuation = valuedCases.reduce((sum, x) => sum + x.res.total, 0);
 
-  const avgPricePerSqm = 54380;
-  const variationCoeff = 4.1;
+  const selectedAnalogs = cases.flatMap(c => (c.analogs || []).filter(a => a.selected));
+  const marketStats = calculatePrimaryMarketStats(selectedAnalogs);
+  const avgPricePerSqm = marketStats.count > 0 ? marketStats.weightedPSqm : null;
+
+  const variations = caseStats
+    .map(x => x.res.variationCoeff)
+    .filter(v => v != null && Number.isFinite(v));
+  const avgVariation = variations.length
+    ? variations.reduce((sum, v) => sum + v, 0) / variations.length
+    : null;
+
+  const readyPct = cases.length ? Math.round((readyCases.length / cases.length) * 100) : 0;
+  const member = getActiveMember();
+  const greetingName = (member.name || '').split(' ').slice(1).join(' ') || member.shortName || '';
 
   const tableCases = cases.filter(c => {
     if (dashTableFilter === 'pinned') return c.isPinned;
@@ -804,17 +800,17 @@ function renderDashboardView() {
     return true;
   });
 
-  const districts = [
-    { name: 'Центральный', price: 65566, pct: 94, opacity: 0.9 },
-    { name: 'Октябрьский', price: 58900, pct: 82, opacity: 0.72 },
-    { name: 'Прибрежный', price: 52973, pct: 72, opacity: 0.56 },
-    { name: 'Перспективный', price: 50630, pct: 66, opacity: 0.42 },
-  ];
+  // Районы / города считаем динамически по выбранным аналогам всех дел (любой город РФ).
+  const districts = buildDistrictStats(selectedAnalogs).slice(0, 6);
+  const marketSeries = getDashboardMarketSeries(chartPeriod);
+  const marketDeltaBadge = marketSeries.deltaPct != null
+    ? `<span class="kpi-delta ${marketSeries.deltaPct >= 0 ? 'pos' : 'neg'}">${marketSeries.deltaPct >= 0 ? '+' : ''}${marketSeries.deltaPct.toFixed(1).replace('.', ',')}%</span>`
+    : `<span class="kpi-delta neutral">${marketStats.count ? `${marketStats.count} выбранных аналогов` : 'Нет аналогов'}</span>`;
 
   return `
     <!-- Clean Minimalist Header (No clutter, no top period toggle) -->
     <section class="dash-top-row anim-fade-up">
-      <h1 class="welcome-title">Здравствуйте, Анна Александровна!</h1>
+      <h1 class="welcome-title">Здравствуйте, ${greetingName}!</h1>
       <button class="btn btn-primary" id="btn-hero-new">
         ${icon('plus')} Добавить объект
       </button>
@@ -826,12 +822,12 @@ function renderDashboardView() {
         <div class="kpi-card-label">Портфель в оценке</div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
-            <div class="kpi-card-val">${money(totalValuation)}</div>
+            <div class="kpi-card-val">${valuedCases.length ? money(totalValuation) : '—'}</div>
             <div class="kpi-card-meta">
-              <span class="kpi-delta pos">+12%</span>
+              <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
             </div>
           </div>
-          ${renderSparklineSvg([11.2, 11.8, 12.1, 12.9, 13.4, 14.0, 14.48], '#3b82f6', 'portfolio')}
+          ${valuedCases.length >= 2 ? renderSparklineSvg(valuedCases.slice(-7).map(x => x.res.total), '#3b82f6', 'portfolio') : ''}
         </div>
       </article>
 
@@ -841,10 +837,10 @@ function renderDashboardView() {
           <div class="kpi-card-main">
             <div class="kpi-card-val">${moneyPerSqm(avgPricePerSqm)}</div>
             <div class="kpi-card-meta">
-              <span class="kpi-delta pos">+2,4%</span>
+              <span class="kpi-delta neutral">${marketStats.count} выбранных аналогов</span>
             </div>
           </div>
-          ${renderSparklineSvg([52900, 53300, 53700, 54100, 54380, 54650, 54900], '#10b981', 'sqm')}
+          ${selectedAnalogs.length >= 2 ? renderSparklineSvg(selectedAnalogs.slice(-7).map(a => a.price / a.area), '#10b981', 'sqm') : ''}
         </div>
       </article>
 
@@ -857,7 +853,7 @@ function renderDashboardView() {
               <span class="kpi-delta neutral">${cases.length} дел</span>
             </div>
           </div>
-          ${renderSparklineSvg([2, 3, 2, 4, 3, 5, cases.length], '#3b82f6', 'cases')}
+          ${cases.length ? renderSparklineSvg([inProgressCases.length, readyCases.length, draftCases.length], '#3b82f6', 'cases') : ''}
         </div>
       </article>
 
@@ -868,12 +864,12 @@ function renderDashboardView() {
         </div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
-            <div class="kpi-card-val">V = ${variationCoeff.toFixed(1).replace('.', ',')}%</div>
+            <div class="kpi-card-val">V = ${avgVariation != null ? avgVariation.toFixed(1).replace('.', ',') : '—'}%</div>
             <div class="kpi-card-meta">
-              <span class="kpi-delta pos">≤ 33%</span>
+              <span class="kpi-delta neutral">${variations.length} дел с расчётом · норма ≤ 33%</span>
             </div>
           </div>
-          ${renderSparklineSvg([5.2, 4.9, 4.7, 4.4, 4.3, 4.1, 4.1], '#10b981', 'fso')}
+          ${variations.length >= 2 ? renderSparklineSvg(variations.slice(-7), '#10b981', 'fso') : ''}
         </div>
       </article>
     </section>
@@ -885,18 +881,16 @@ function renderDashboardView() {
           <div>
             <h2 class="gw-cashflow-title">Портфель и готовность дел по ФСО</h2>
             <div class="dash-chart-kpi-line">
-              <strong>${money(totalValuation)}</strong>
-              <span class="kpi-delta neutral">${cases.length} дел в работе и архиве</span>
+              <strong>${valuedCases.length ? money(totalValuation) : '—'}</strong>
+              <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
             </div>
           </div>
           ${renderInfoBadge('Оценочная стоимость каждого дела и процент его готовности к сдаче по стандартам ФСО (ЕГРН, аналоги, доли, чеклист).')}
         </div>
 
         <div class="dash-portfolio-bars">
-          ${cases.slice(0, 5).map(c => {
-            const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
-            const val = res.total || Math.round((c.objectData.area * 47000) / 1000) * 1000;
-            const q = evaluateCaseQuality(c, res);
+          ${caseStats.slice(0, 5).map(({ c, res, q }) => {
+            const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             return `
               <div class="dash-port-row" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
@@ -931,26 +925,30 @@ function renderDashboardView() {
         </div>
 
         <ul class="breakdown-list">
-          ${districts.map(d => `
+          ${districts.length ? districts.map(d => `
             <li class="breakdown-item">
               <div class="breakdown-row">
-                <span class="breakdown-name">${d.name}</span>
+                <span class="breakdown-name">${escAttr(d.name)} <small style="color: var(--text-muted); font-weight: 400;">(${d.count})</small></span>
                 <span class="breakdown-vals">${d.price.toLocaleString('ru-RU')} ₽</span>
               </div>
               <div class="breakdown-track">
                 <div class="breakdown-fill" style="width: ${d.pct}%; opacity: ${d.opacity};"></div>
               </div>
             </li>
-          `).join('')}
+          `).join('') : `
+            <li class="breakdown-item" style="color: var(--text-muted); font-size: 13.5px;">
+              Добавьте аналоги в дела — разбивка по районам и городам рассчитается автоматически.
+            </li>
+          `}
         </ul>
 
         <div class="breakdown-footer">
           <div class="breakdown-goal-row">
-            <span>План ноября</span>
-            <strong>8 из 10 · 80%</strong>
+            <span>Готовность реестра</span>
+            <strong>${readyCases.length} из ${cases.length} · ${readyPct}%</strong>
           </div>
           <div class="breakdown-track" style="margin-top: 6px;">
-            <div class="breakdown-fill" style="width: 80%; opacity: 0.75;"></div>
+            <div class="breakdown-fill" style="width: ${readyPct}%; opacity: 0.75;"></div>
           </div>
         </div>
       </section>
@@ -993,7 +991,7 @@ function renderDashboardView() {
           <h2 class="gw-cashflow-title">Динамика рынка (1 м²)</h2>
           <div class="dash-chart-kpi-line">
             <strong>${moneyPerSqm(avgPricePerSqm)}</strong>
-            <span class="kpi-delta pos">+2,4%</span>
+            <span id="dash-market-delta-slot">${marketDeltaBadge}</span>
           </div>
         </div>
         <div class="dash-chart-tools">
@@ -2931,6 +2929,7 @@ function renderTabCalculation(activeCase, res) {
  */
 function renderTabReport(activeCase, res) {
   const o = activeCase.objectData;
+  const quality = evaluateCaseQuality(activeCase, res);
   const cl = activeCase.checklist || {
     egrn: activeCase.status === 'Готов',
     inspection: activeCase.status === 'Готов',
@@ -3075,9 +3074,36 @@ function renderTabReport(activeCase, res) {
           </div>
         </div>
 
+        <!-- Режим выгрузки Word (чистовой / с подсветкой зон шаблона) -->
+        <div class="panel" style="padding: 14px 16px;">
+          <div style="font-size: 13.5px; font-weight: 650; color: var(--text-dark); margin-bottom: 8px;">
+            Режим выгрузки Word (.docx)
+          </div>
+          <div class="gw-segment gw-segment-subtle" role="group" aria-label="Режим выгрузки Word" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;">
+            <button type="button" class="${wordHighlightMode === 'clean' ? 'active' : ''}" data-word-mode="clean">
+              Чистовой
+            </button>
+            <button type="button" class="${wordHighlightMode === 'review' ? 'active' : ''}" data-word-mode="review">
+              Для проверки
+            </button>
+          </div>
+          <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.45;">
+            ${wordHighlightMode === 'review'
+              ? 'Сохраняется разметка зон: жёлтый — данные дела, зелёный — периодические справочники.'
+              : 'Подсветка зон снята — документ готов к печати, подписанию и передаче заказчику.'}
+          </p>
+        </div>
+
+        ${!quality.canMarkReady ? `
+          <div style="background: var(--amber-light); color: #92400e; border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45;">
+            <strong>Проверка ФСО: ${quality.passedCount} из ${quality.totalChecks}.</strong>
+            При выгрузке потребуется подтверждение — файл будет помечен как <b>ПРОЕКТ</b>.
+          </div>
+        ` : ''}
+
         <!-- Large Action Button -->
         <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 700; gap: 10px; box-shadow: 0 2px 8px rgba(30, 64, 175, 0.25);">
-          ${icon('download')} Скачать официальный Word (.docx)
+          ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
         </button>
       </div>
     </div>
@@ -3369,6 +3395,14 @@ function bindEvents() {
     slot.style.transform = 'translateY(3px)';
     chartFadeTimer = setTimeout(() => {
       slot.innerHTML = renderGlassChart(chartPeriod);
+      const deltaSlot = document.getElementById('dash-market-delta-slot');
+      if (deltaSlot) {
+        const series = getDashboardMarketSeries(chartPeriod);
+        const selCount = cases.flatMap(c => (c.analogs || []).filter(a => a.selected)).length;
+        deltaSlot.innerHTML = series.deltaPct != null
+          ? `<span class="kpi-delta ${series.deltaPct >= 0 ? 'pos' : 'neg'}">${series.deltaPct >= 0 ? '+' : ''}${series.deltaPct.toFixed(1).replace('.', ',')}%</span>`
+          : `<span class="kpi-delta neutral">${selCount ? `${selCount} выбранных аналогов` : 'Нет аналогов'}</span>`;
+      }
       bindChartPointEvents();
       requestAnimationFrame(() => {
         slot.style.opacity = '1';
@@ -3630,7 +3664,7 @@ function bindEvents() {
           setActiveCaseId(id);
           currentView = 'case';
           const c = findCaseById(cases, id);
-          activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'analogs' : 'analogs';
+          activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'object' : 'analogs';
         });
       } else if (action === 'delete-case') {
         if (confirm('Вы уверены, что хотите удалить это дело?')) {
@@ -3645,26 +3679,7 @@ function bindEvents() {
       } else if (action === 'export-word') {
         const c = findCaseById(cases, id);
         if (c) {
-          toast('Формирование официального отчёта Word по стандарту ООО «РусОценка»...');
-          try {
-            const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
-            await exportApartmentReport(c.objectData, c.analogs, prof);
-            const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
-            const quality = evaluateCaseQuality(c, res);
-            logActivityEvent({
-              employeeId: currentProfile.employeeId,
-              caseId: c.id,
-              caseNumber: c.number,
-              actionType: 'export_word',
-              label: 'Выгружен официальный Word (.docx)',
-              details: `Качество ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}`,
-              isWarning: !quality.canMarkReady,
-            });
-            toast('Отчёт сформирован и загружен');
-          } catch (err) {
-            console.error(err);
-            toast('Ошибка при формировании отчёта Word: ' + err.message);
-          }
+          await exportCaseWord(c);
         }
       }
     });
@@ -3724,40 +3739,76 @@ function bindEvents() {
     });
   }
 
-  // Topbar print & word
+  // Topbar print & word (единый обработчик для реестра, шапки и вкладки отчёта)
   document.getElementById('btn-top-print')?.addEventListener('click', handlePrintReport);
   document.getElementById('btn-print-report-tab')?.addEventListener('click', handlePrintReport);
+  document.querySelectorAll('[data-word-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.wordMode === 'review' ? 'review' : 'clean';
+      if (wordHighlightMode !== next) {
+        wordHighlightMode = next;
+        render({ animate: false });
+      }
+    });
+  });
+
+  async function exportCaseWord(c) {
+    if (!c) return;
+    const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+    if (!Number.isFinite(res.total) || res.total <= 0) {
+      toast('Расчёт не сформирован: выберите аналоги на вкладке «Аналоги и поправки» и повторите экспорт.');
+      return;
+    }
+
+    const quality = evaluateCaseQuality(c, res);
+    const isDraft = !quality.canMarkReady;
+    if (isDraft) {
+      const blockersList = quality.blockers.map(b => `• ${b}`).join('\n');
+      const ok = confirm(
+        `Дело № ${c.number} не прошло полную проверку ФСО (${quality.passedCount} из ${quality.totalChecks}):\n\n`
+        + `${blockersList}\n\n`
+        + 'Выгрузить черновой файл с пометкой ПРОЕКТ?'
+      );
+      if (!ok) return;
+    }
+
+    const preserveHighlights = wordHighlightMode === 'review';
+    toast(preserveHighlights
+      ? 'Формирование Word для проверки (с подсветкой зон)...'
+      : 'Формирование чистового отчёта Word (.docx)...');
+    try {
+      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      let attachments = null;
+      try {
+        attachments = await getReportAttachments(c.id);
+      } catch (attachErr) {
+        console.warn('Не удалось прочитать вложения дела:', attachErr);
+      }
+      await exportApartmentReport(c.objectData, c.analogs, prof, {
+        attachments,
+        preserveHighlights,
+        isDraft,
+      });
+      const attachCount = (attachments?.photos?.length || 0) + (attachments?.documents?.length || 0);
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'export_word',
+        label: isDraft ? 'Выгружен Word — ПРОЕКТ (.docx)' : 'Выгружен официальный Word (.docx)',
+        details: `Режим: ${preserveHighlights ? 'проверка (подсветка)' : 'чистовой'}, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
+        isWarning: isDraft,
+      });
+      toast(preserveHighlights ? 'Отчёт для проверки сформирован и загружен' : 'Чистовой отчёт сформирован и загружен');
+    } catch (err) {
+      console.error(err);
+      toast('Ошибка при формировании отчёта: ' + err.message);
+    }
+  }
+
   const handleExportWord = async () => {
     const c = getActiveCase();
-    if (c) {
-      toast('Формирование официального отчёта Word по стандарту ООО «РусОценка»...');
-      try {
-        const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
-        let attachments = null;
-        try {
-          attachments = await getReportAttachments(c.id);
-        } catch (attachErr) {
-          console.warn('Не удалось прочитать вложения дела:', attachErr);
-        }
-        await exportApartmentReport(c.objectData, c.analogs, prof, { attachments });
-        const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
-        const quality = evaluateCaseQuality(c, res);
-        const attachCount = (attachments?.photos?.length || 0) + (attachments?.documents?.length || 0);
-        logActivityEvent({
-          employeeId: currentProfile.employeeId,
-          caseId: c.id,
-          caseNumber: c.number,
-          actionType: 'export_word',
-          label: 'Выгружен официальный Word (.docx)',
-          details: `Качество ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
-          isWarning: !quality.canMarkReady,
-        });
-        toast('Отчёт успешно сформирован и загружен');
-      } catch (err) {
-        console.error(err);
-        toast('Ошибка при формировании отчёта: ' + err.message);
-      }
-    }
+    if (c) await exportCaseWord(c);
   };
   document.getElementById('btn-top-word')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-tab')?.addEventListener('click', handleExportWord);

@@ -432,3 +432,87 @@ test('exportApartmentReport: не выпускает официальный от
     'экспорт «0 ₽» должен блокироваться'
   );
 });
+
+test('exportApartmentReport: режимы подсветки (чистовой без highlight / проверка с жёлтой и зелёной разметкой) и колонтитулы', async () => {
+  const refCase = defaultCases().find(c => c.number === '19/0826-2');
+
+  // 1. По умолчанию (чистовой режим) — ни одного маркера highlight и единое название компании в колонтитулах
+  const cleanBuf = await exportApartmentReport(refCase.objectData, refCase.analogs);
+  const cleanZip = await JSZip.loadAsync(cleanBuf);
+  const cleanXml = await cleanZip.file('word/document.xml').async('string');
+  assert.equal((cleanXml.match(/<w:highlight\b/g) || []).length, 0, 'В чистовом отчёте не должно оставаться цветной подсветки');
+
+  const footerNames = Object.keys(cleanZip.files).filter(n => /^word\/footer\d*\.xml$/.test(n));
+  assert.ok(footerNames.length > 0, 'В отчёте есть колонтитулы');
+  for (const fn of footerNames) {
+    const fXml = await cleanZip.file(fn).async('string');
+    assert.ok(!fXml.includes('РосОценка'), `В колонтитуле ${fn} не должно быть «РосОценка»`);
+  }
+
+  // 2. Режим проверки (preserveHighlights: true) — сохраняет жёлтую и зелёную разметку зон шаблона
+  const reviewBuf = await exportApartmentReport(refCase.objectData, refCase.analogs, null, { preserveHighlights: true });
+  const reviewZip = await JSZip.loadAsync(reviewBuf);
+  const reviewXml = await reviewZip.file('word/document.xml').async('string');
+  const yellowCount = (reviewXml.match(/<w:highlight w:val="yellow"\/>/g) || []).length;
+  const greenCount = (reviewXml.match(/<w:highlight w:val="green"\/>/g) || []).length;
+  assert.ok(yellowCount > 1000, `В режиме проверки должна сохраняться жёлтая разметка (найдено ${yellowCount})`);
+  assert.ok(greenCount > 100, `В режиме проверки должна сохраняться зелёная разметка (найдено ${greenCount})`);
+});
+
+test('exportApartmentReport: неэталонное дело из другого города исправляет раздел 8.2 и очищает чужие скриншоты в Приложении №3', async () => {
+  const samaraObj = {
+    reportNumber: '99/2026-1',
+    valuationDate: '2026-12-05',
+    reportDate: '2026-12-06',
+    propertyType: 'Жилое помещение (квартира)',
+    rooms: 2,
+    address: 'г. Самара, Октябрьский район, ул. Мичурина, д. 52, кв. 11',
+    cadastralNumber: '63:01:0628002:999',
+    egrnDate: '2026-11-20',
+    basisDoc: 'Договор дарения от 10.05.2020г.',
+    encumbrances: 'Не зарегистрировано',
+    inspectionAccess: 'provided',
+    area: 55.5,
+    floor: 7,
+    totalFloors: 16,
+    wallMaterial: 'кирпич',
+    finish: 'простая',
+    condition: 'хорошее',
+    bathroom: 'Раздельный',
+    balcony: 'да',
+    furniture: 'нет',
+    purpose: 'Определение рыночной стоимости для ипотеки',
+    client: 'Кузнецов Олег Викторович',
+    appraiserId: 'emp_lyuda',
+    appraiser: 'Смирнова Людмила Игоревна',
+    company: 'ООО «РусОценка»',
+    tradeAdjustment: -5.0,
+    shares: [{ id: 's1', holder: 'Кузнецов Олег Викторович', num: 1, den: 1 }],
+  };
+  const samaraAnalogs = [
+    { id: 'x1', number: 1, selected: true, address: 'г. Самара, Октябрьский район, ул. Мичурина, д. 48', price: 5500000, area: 54.0, floor: 5, totalFloors: 16, wallMaterial: 'кирпич', finish: 'простая', condition: 'хорошее', balcony: 'да', furniture: 'нет', source: 'Авито', url: 'https://avito.ru/samara/1', published: 'декабрь 2026г.', floorAdj: 0, finishAdj: 0, areaAdj: -0.27 },
+    { id: 'x2', number: 2, selected: true, address: 'г. Самара, Октябрьский район, ул. Осипенко, д. 12', price: 5800000, area: 56.0, floor: 1, totalFloors: 16, wallMaterial: 'кирпич', finish: 'простая', condition: 'хорошее', balcony: 'да', furniture: 'нет', source: 'Циан', url: 'https://cian.ru/samara/2', published: 'декабрь 2026г.', floorAdj: 5, finishAdj: 0, areaAdj: 0.09 },
+    { id: 'x3', number: 3, selected: true, address: 'г. Самара, Октябрьский район, ул. Челюскинцев, д. 3', price: 5650000, area: 55.0, floor: 16, totalFloors: 16, wallMaterial: 'кирпич', finish: 'простая', condition: 'хорошее', balcony: 'да', furniture: 'нет', source: 'Авито', url: 'https://avito.ru/samara/3', published: 'декабрь 2026г.', floorAdj: 4, finishAdj: 0, areaAdj: -0.09 },
+  ];
+
+  const buf = await exportApartmentReport(samaraObj, samaraAnalogs);
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml').async('string');
+  const plainText = xml.replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+
+  // Раздел 8.2 исправлен (раньше была опечатка «многоквартином» и оставался Комсомольский район г. Тольятти)
+  assert.ok(plainText.includes('в Октябрьском районе г. Самара'), 'Раздел 8.2 указывает реальный район и город');
+  assert.ok(!plainText.includes('в юго-восточной части города, в Комсомольском районе'), 'В разделе 8.2 нет чужого Комсомольского района');
+
+  // В Приложении №3 удалены старые скриншоты эталонного дела, но ссылки и остальные изображения документа сохранены
+  const paras = xml.match(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g) || [];
+  const pText = p => p.replace(/<[^>]+>/g, '');
+  const app3Idx = paras.findIndex(p => !p.includes('PAGEREF') && !p.includes('<w:hyperlink') && pText(p).includes('ПРИЛОЖЕНИЕ №3'));
+  const app4Idx = paras.findIndex((p, i) => i > app3Idx && !p.includes('PAGEREF') && !p.includes('<w:hyperlink') && pText(p).includes('ПРИЛОЖЕНИЕ №4'));
+  assert.ok(app3Idx > 0 && app4Idx > app3Idx, 'Заголовки Приложений №3 и №4 найдены в теле отчёта');
+  const app3Xml = paras.slice(app3Idx + 1, app4Idx).join('');
+  assert.ok(!/<w:drawing\b|<w:pict\b/.test(app3Xml), 'В Приложении №3 неэталонного дела не должно быть чужих скриншотов эталона');
+  assert.ok(app3Xml.includes('https://avito.ru/samara/1'), 'Ссылка аналога №1 в Приложении №3 сохранена');
+  assert.ok(app3Xml.includes('https://cian.ru/samara/2'), 'Ссылка аналога №2 в Приложении №3 сохранена');
+  assert.ok(/<w:drawing\b/.test(paras.slice(0, app3Idx).join('')), 'Изображения в основной части и Приложениях №1–2 не затронуты');
+});
