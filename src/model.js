@@ -1062,9 +1062,18 @@ export function calculateFloorAdjustment(objFloor, objTotal, analogFloor, analog
  * Расчёт поправки на отделку
  */
 export function calculateFinishAdjustment(objFinish, analogFinish) {
-  if (objFinish === analogFinish) return 0.0;
-  if (objFinish === 'улучшенная' && analogFinish === 'простая') return 6.0;
-  if (objFinish === 'простая' && analogFinish === 'улучшенная') return -6.0;
+  const rank = {
+    'черновая': 0.0,
+    'простая': 6.0,
+    'улучшенная': 12.0,
+    'дизайнерская': 18.0,
+  };
+  const o = String(objFinish || '').trim().toLowerCase();
+  const a = String(analogFinish || '').trim().toLowerCase();
+  if (!o || !a || o === a) return 0.0;
+  if (o in rank && a in rank) {
+    return Number((rank[o] - rank[a]).toFixed(1));
+  }
   return 0.0;
 }
 

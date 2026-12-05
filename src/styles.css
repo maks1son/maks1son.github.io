@@ -7047,3 +7047,607 @@ dialog::backdrop {
   font-size: 14px;
   color: #b91c1c;
 }
+
+/* ============================================================================
+   Единый минималистичный дизайн полей ввода, кастомных селектов и календаря
+   ============================================================================ */
+
+.form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+.form-field textarea,
+.form-group input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+.form-group textarea {
+  min-height: 40px;
+  padding: 9px 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14.5px;
+  font-family: inherit;
+  line-height: 1.4;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):hover,
+.form-field textarea:hover,
+.form-group input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):hover,
+.form-group textarea:hover {
+  border-color: #cbd5e1;
+}
+
+.form-field input:focus,
+.form-field textarea:focus,
+.form-group input:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.form-field label,
+.form-group label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  letter-spacing: -0.005em;
+}
+
+/* Скрытие нативных <select> и <input type="date"> с сохранением доступности для FormData */
+.rc-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Кастомный выпадающий список и поле даты */
+.rc-select,
+.rc-date {
+  position: relative;
+  width: 100%;
+}
+
+.rc-select-trigger,
+.rc-date-trigger {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 36px 8px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 14.5px;
+  font-family: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.rc-select-compact .rc-select-trigger {
+  min-height: 34px;
+  padding: 6px 32px 6px 11px;
+  font-size: 13.5px;
+  border-radius: 8px;
+}
+
+.rc-select-trigger:hover:not(:disabled),
+.rc-date-trigger:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background: #fafcff;
+}
+
+.rc-select-trigger:focus-visible,
+.rc-select-trigger.open,
+.rc-date-trigger:focus-visible,
+.rc-date-trigger.open {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.rc-select-trigger:disabled,
+.rc-date-trigger:disabled {
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.rc-select-value,
+.rc-date-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-date-value.placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+}
+
+.rc-control-icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  color: #64748b;
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.16s ease;
+}
+
+.rc-select-trigger.open .rc-control-icon {
+  transform: translateY(-50%) rotate(180deg);
+  color: #2563eb;
+}
+
+.rc-date-trigger.open .rc-control-icon {
+  color: #2563eb;
+}
+
+/* Выпадающее меню селекта */
+.rc-select-menu {
+  position: fixed;
+  z-index: 12000;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  max-height: 280px;
+  overflow-y: auto;
+  animation: rcPopIn 0.14s ease-out;
+}
+
+@keyframes rcPopIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.rc-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 14px;
+  font-family: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rc-select-option:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.rc-select-option.selected {
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.rc-select-option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rc-option-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.rc-option-check {
+  width: 15px;
+  height: 15px;
+  color: #2563eb;
+  flex-shrink: 0;
+}
+
+/* Кастомный календарь */
+.rc-date-popover {
+  position: fixed;
+  z-index: 12000;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.05);
+  animation: rcPopIn 0.14s ease-out;
+  user-select: none;
+}
+
+.rc-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.rc-cal-title {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rc-cal-nav {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #475569;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rc-cal-nav:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.rc-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.rc-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.rc-cal-day {
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.rc-cal-day:hover {
+  background: #f1f5f9;
+}
+
+.rc-cal-day.outside {
+  color: #cbd5e1;
+}
+
+.rc-cal-day.today {
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.rc-cal-day.selected {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.rc-cal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.rc-cal-foot-btn {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.rc-cal-foot-btn:hover {
+  background: #eff6ff;
+}
+
+.rc-cal-foot-btn.muted {
+  color: #64748b;
+}
+
+.rc-cal-foot-btn.muted:hover {
+  background: #f1f5f9;
+}
+
+/* ============================================================================
+   Расширенная и минималистичная вкладка «Аналоги и поправки»
+   ============================================================================ */
+
+.page-container.page-container-wide {
+  max-width: min(1720px, 100%);
+  padding: 28px 28px 80px;
+}
+
+.analogs-panel {
+  padding: 20px 22px;
+  border-radius: 16px;
+}
+
+.analogs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.analogs-toolbar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.analogs-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: #f1f5f9;
+  border-radius: 10px;
+  gap: 2px;
+}
+
+.analogs-seg-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  padding: 6px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.analogs-seg-btn span {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.analogs-seg-btn:hover {
+  color: #0f172a;
+}
+
+.analogs-seg-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.analogs-city-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.city-pill-sm {
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.analogs-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.analogs-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.analogs-summary-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.analogs-summary-metrics b {
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.analogs-t16-details summary {
+  cursor: pointer;
+  color: #2563eb;
+  font-weight: 600;
+  font-size: 12.5px;
+  list-style: none;
+}
+
+.analogs-t16-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.analogs-t16-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  width: 100%;
+}
+
+.analogs-t16-grid > div {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+
+.analogs-table-wrap {
+  border-radius: 12px;
+  border-color: #e2e8f0;
+}
+
+.analogs-calc-table th {
+  padding: 10px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.analogs-calc-table td {
+  padding: 10px 10px;
+  font-size: 13.5px;
+}
+
+.analog-address-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.analog-inline-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.analog-inline-src:hover {
+  background: #dbeafe;
+}
+
+.analog-inline-src svg {
+  width: 11px;
+  height: 11px;
+}
+
+.ki-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-left: 3px;
+}
+
+.btn-icon-subtle {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.btn-icon-subtle svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-icon-subtle:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.btn-icon-subtle.active {
+  background: #eff6ff;
+  color: #2563eb;
+  border-color: #bfdbfe;
+}
+
+.btn-icon-subtle.danger:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.analogs-footnote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.analogs-footnote svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}

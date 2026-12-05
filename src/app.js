@@ -69,8 +69,16 @@ import {
   parseEgrnDocument,
   checkAnalogComparability,
 } from './extractors.js';
+import { enhanceAllCustomControls, closeAllCustomPopovers } from './controls.js';
 import '@fontsource-variable/onest';
 import './styles.css';
+
+function showEnhancedModal(dialog) {
+  closeAllCustomPopovers();
+  enhanceAllCustomControls(dialog);
+  dialog.addEventListener('close', () => closeAllCustomPopovers(), { once: true });
+  dialog.showModal();
+}
 
 // State
 let cases = getStoredCases();
@@ -627,6 +635,7 @@ function renderTopbarContent(activeCase) {
 }
 
 function render(opts = {}) {
+  closeAllCustomPopovers();
   const app = document.getElementById('app');
   let sidebar = document.getElementById('app-sidebar');
   let topbar = document.getElementById('app-topbar');
@@ -682,6 +691,7 @@ function render(opts = {}) {
   lastRenderedTab = activeTab;
 
   pageContainer.classList.toggle('no-enter-anim', !shouldAnimate);
+  pageContainer.classList.toggle('page-container-wide', currentView === 'case' && activeTab === 'analogs');
 
   const activeCase = getActiveCase();
   const inProgressCount = cases.filter(c => c.status === 'В работе').length;
@@ -709,6 +719,7 @@ function render(opts = {}) {
 
   createIcons({ icons });
   bindEvents();
+  enhanceAllCustomControls(app);
 
   // Подгружаем фотографии и документы после отрисовки вкладки объекта
   if (currentView === 'case' && activeTab === 'object' && activeCaseId) {
@@ -1738,7 +1749,7 @@ function openQualityDetailsModal(caseItem, quality, blockedAttempt = false) {
     </div>
   `;
   createIcons({ icons });
-  dialog.showModal();
+  showEnhancedModal(dialog);
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-ok').onclick = () => dialog.close();
 }
@@ -2365,13 +2376,16 @@ function renderTabObject(activeCase) {
               <select name="finish" id="field-finish">
                 <option value="улучшенная" ${o.finish === 'улучшенная' ? 'selected' : ''}>Улучшенная (современный ремонт)</option>
                 <option value="простая" ${o.finish === 'простая' ? 'selected' : ''}>Простая (типовой ремонт)</option>
+                <option value="дизайнерская" ${o.finish === 'дизайнерская' ? 'selected' : ''}>Дизайнерская (высококачественная)</option>
+                <option value="черновая" ${o.finish === 'черновая' ? 'selected' : ''}>Без отделки (черновая)</option>
               </select>
             </div>
             <div class="form-field">
               <label for="field-condition">Физическое состояние</label>
               <select name="condition" id="field-condition">
                 <option value="хорошее" ${o.condition === 'хорошее' ? 'selected' : ''}>Хорошее (дефекты отсутствуют)</option>
-                <option value="отличное" ${o.condition === 'отличное' ? 'selected' : ''}>Отличное (евроремонт)</option>
+                <option value="отличное" ${o.condition === 'отличное' ? 'selected' : ''}>Отличное</option>
+                <option value="удовлетворительное" ${o.condition === 'удовлетворительное' ? 'selected' : ''}>Удовлетворительное</option>
                 <option value="требует ремонта" ${o.condition === 'требует ремонта' ? 'selected' : ''}>Требует ремонта</option>
               </select>
             </div>
@@ -2750,99 +2764,92 @@ function renderTabAnalogs(activeCase, res) {
   const fmtInt = v => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(v || 0));
 
   return `
-    <div class="panel">
-      <div class="panel-header" style="flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px;">
-        <!-- Быстрый динамический фильтр аналогов по городам -->
-        <div class="city-filter-bar" style="margin-bottom: 0; flex-wrap: wrap;">
-          <span class="city-filter-label">${icon('map-pin')} Локация:</span>
-          ${cityOptions.map(opt => {
-            const isActive = (opt.value === 'all' && (analogCityFilter === 'all' || analogCityFilter === 'Все города')) || analogCityFilter === opt.value;
-            return `
-              <button type="button" class="city-pill ${isActive ? 'active' : ''}" data-city-filter="${escAttr(opt.value)}">
-                ${escAttr(opt.name)} <span style="opacity: 0.8; font-size: 13px;">(${opt.count})</span>
-              </button>
-            `;
-          }).join('')}
+    <div class="panel analogs-panel">
+      <!-- Единая компактная панель управления -->
+      <div class="analogs-toolbar">
+        <div class="analogs-toolbar-filters">
+          <div class="analogs-seg" role="group" aria-label="Статус выборки">
+            <button type="button" class="analogs-seg-btn ${analogStatusFilter === 'all' ? 'active' : ''}" data-analog-status="all">
+              Все <span>${allAnalogs.length}</span>
+            </button>
+            <button type="button" class="analogs-seg-btn ${analogStatusFilter === 'selected' ? 'active' : ''}" data-analog-status="selected">
+              В расчёте <span>${selectedCount}</span>
+            </button>
+            <button type="button" class="analogs-seg-btn ${analogStatusFilter === 'primary' ? 'active' : ''}" data-analog-status="primary">
+              Первичная <span>${primaryOnlyCount}</span>
+            </button>
+          </div>
+          ${cityOptions.length > 2 ? `
+            <div class="analogs-city-pills">
+              ${cityOptions.map(opt => {
+                const isActive = (opt.value === 'all' && (analogCityFilter === 'all' || analogCityFilter === 'Все города')) || analogCityFilter === opt.value;
+                return `
+                  <button type="button" class="city-pill city-pill-sm ${isActive ? 'active' : ''}" data-city-filter="${escAttr(opt.value)}">
+                    ${escAttr(opt.name)} <span>${opt.count}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
         </div>
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto;">
+
+        <div class="analogs-toolbar-actions">
           <div class="trade-bar" title="Поправка на торг к ценам предложений">
             <label for="case-trade-slider">Торг:</label>
             <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
             <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
           </div>
-          <button type="button" class="btn btn-secondary" id="btn-import-analogs-modal" style="padding: 8px 14px;">
-            ${icon('list-plus')} Быстрый импорт списка
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-analogs-modal">
+            ${icon('list-plus')} Импорт
           </button>
-          <button class="btn btn-primary" id="btn-add-analog-modal" style="padding: 8px 16px;">
-            ${icon('plus')} Добавить аналог
+          <button class="btn btn-primary btn-sm" id="btn-add-analog-modal">
+            ${icon('plus')} Аналог
           </button>
         </div>
       </div>
 
-      <!-- Фильтр по статусу выборки -->
-      <div class="city-filter-bar" style="margin-bottom: 14px; flex-wrap: wrap;">
-        <span class="city-filter-label">${icon('filter')} Статус:</span>
-        <button type="button" class="city-pill ${analogStatusFilter === 'all' ? 'active' : ''}" data-analog-status="all">
-          Все <span style="opacity: 0.8; font-size: 13px;">(${allAnalogs.length})</span>
-        </button>
-        <button type="button" class="city-pill ${analogStatusFilter === 'selected' ? 'active' : ''}" data-analog-status="selected">
-          В расчёте Лейфера <span style="opacity: 0.8; font-size: 13px;">(${selectedCount})</span>
-        </button>
-        <button type="button" class="city-pill ${analogStatusFilter === 'primary' ? 'active' : ''}" data-analog-status="primary">
-          Только первичная выборка <span style="opacity: 0.8; font-size: 13px;">(${primaryOnlyCount})</span>
-        </button>
-      </div>
-
-      <!-- Компактная сводка первичной выборки (Таблицы 15–16) -->
-      <div class="primary-market-summary" style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
-        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; font-size: 13.5px;">
-          <div><strong>Первичная выборка рынка:</strong> ${marketStats.count} предл.</div>
-          <div>Объём: <strong>${fmtInt(marketStats.sumArea)} м²</strong> · <strong>${fmtInt(marketStats.sumPrice)} ₽</strong></div>
-          <div>Диапазон 1 м²: <strong>${fmtInt(marketStats.minPSqm)}–${fmtInt(marketStats.maxPSqm)} ₽/м²</strong></div>
-          <div>Средневзв.: <strong>${fmtInt(marketStats.weightedPSqm)} ₽/м²</strong> · Медиана: <strong>${fmtInt(marketStats.medianPSqm)} ₽/м²</strong></div>
-          <div>Вариация рынка: <strong>${Math.round(marketStats.variationPct)}%</strong></div>
+      <!-- Лаконичная строка сводки рынка -->
+      <div class="analogs-summary-strip">
+        <div class="analogs-summary-metrics">
+          <span>Выборка: <b>${marketStats.count}</b></span>
+          <span>1 м²: <b>${fmtInt(marketStats.minPSqm)}–${fmtInt(marketStats.maxPSqm)} ₽</b></span>
+          <span>Медиана: <b>${fmtInt(marketStats.medianPSqm)} ₽/м²</b></span>
+          <span>Вариация: <b>${Math.round(marketStats.variationPct)}%</b></span>
         </div>
-        <details style="margin-top: 8px;">
-          <summary style="cursor: pointer; font-size: 13px; color: var(--primary); font-weight: 600;">Показатели Таблицы 16 (раздел 9.3 отчёта)</summary>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 10px; font-size: 13px; color: var(--text-body);">
-            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
-              <div style="font-weight: 600; margin-bottom: 4px;">Площадь, кв.м.</div>
-              <div>Мин / Макс: ${fmtInt(marketStats.minArea)} / ${fmtInt(marketStats.maxArea)}</div>
-              <div>Среднее / Медиана: ${fmtInt(marketStats.meanArea)} / ${fmtInt(marketStats.medianArea)}</div>
+        <details class="analogs-t16-details">
+          <summary>Табл. 16</summary>
+          <div class="analogs-t16-grid">
+            <div>
+              <b>Площадь, м²</b>
+              <span>Мин/Макс: ${fmtInt(marketStats.minArea)} / ${fmtInt(marketStats.maxArea)} · Мед: ${fmtInt(marketStats.medianArea)}</span>
             </div>
-            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
-              <div style="font-weight: 600; margin-bottom: 4px;">Цена предложения, руб.</div>
-              <div>Мин / Макс: ${fmtInt(marketStats.minPrice)} / ${fmtInt(marketStats.maxPrice)}</div>
-              <div>Среднее / Медиана: ${fmtInt(marketStats.meanPrice)} / ${fmtInt(marketStats.medianPrice)}</div>
+            <div>
+              <b>Цена, ₽</b>
+              <span>Мин/Макс: ${fmtInt(marketStats.minPrice)} / ${fmtInt(marketStats.maxPrice)} · Мед: ${fmtInt(marketStats.medianPrice)}</span>
             </div>
-            <div style="background: #fff; border: 1px solid var(--border-light); border-radius: 6px; padding: 10px;">
-              <div style="font-weight: 600; margin-bottom: 4px;">Удельная цена, руб./кв.м.</div>
-              <div>Мин / Макс: ${fmtInt(marketStats.minPSqm)} / ${fmtInt(marketStats.maxPSqm)}</div>
-              <div>Среднее / Медиана: ${fmtInt(marketStats.meanPSqm)} / ${fmtInt(marketStats.medianPSqm)}</div>
-              <div>Средневзв. / Вариация: ${fmtInt(marketStats.weightedPSqm)} / ${Math.round(marketStats.variationPct)}%</div>
+            <div>
+              <b>1 м², ₽</b>
+              <span>Средневзв: ${fmtInt(marketStats.weightedPSqm)} · Среднее: ${fmtInt(marketStats.meanPSqm)}</span>
             </div>
           </div>
         </details>
       </div>
 
-      <div class="table-wrap">
-        <table class="calc-table">
+      <div class="table-wrap analogs-table-wrap">
+        <table class="calc-table analogs-calc-table">
           <thead>
             <tr>
-              <th style="width: 58px; text-align: center;">Выбор</th>
-              <th>Предложение и адрес</th>
-              <th style="text-align: center;">Источник</th>
-              <th>Цена предложения</th>
+              <th style="width: 44px; text-align: center;"></th>
+              <th>Объект</th>
+              <th>Цена</th>
               <th>Торг</th>
               <th>Отделка</th>
               <th>Стены</th>
               <th>Этаж</th>
-              <th>Масштаб</th>
-              <th>Скоррект. 1 м²</th>
-              <th>Число поправок (Ki)</th>
-              <th>Вес в итоге</th>
-              <th style="text-align: center; width: 130px;">Ход расчёта</th>
-              <th style="width: 82px;"></th>
+              <th>Площадь</th>
+              <th>Итог 1 м²</th>
+              <th style="width: 112px;">Вес / K<sub>i</sub></th>
+              <th style="width: 112px; text-align: right;"></th>
             </tr>
           </thead>
           <tbody>
@@ -2853,6 +2860,7 @@ function renderTabAnalogs(activeCase, res) {
               const isExpanded = expandedAuditIds.has(a.id);
               const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, o, o.tradeAdjustment, res.totalCorrections, res.selectedCount);
               const comp = checkAnalogComparability(o, a);
+              const safeUrl = safeHttpUrl(a.url);
 
               return `
                 <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}">
@@ -2865,7 +2873,14 @@ function renderTabAnalogs(activeCase, res) {
                   </td>
                   <td>
                     <div class="analog-desc">
-                      <span class="analog-address">№${idx+1}. ${escAttr((a.address || '').replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', ''))}</span>
+                      <div class="analog-address-row">
+                        <span class="analog-address">№${idx + 1}. ${escAttr((a.address || '').replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', ''))}</span>
+                        ${safeUrl ? `
+                          <a class="analog-inline-src" href="${escAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${escAttr(a.source || 'сайте')}">
+                            ${escAttr(a.source || 'Ссылка')} ${icon('external-link')}
+                          </a>
+                        ` : ''}
+                      </div>
                       <div class="analog-meta">
                         <span>${a.area} м²</span>
                         <span>·</span>
@@ -2875,16 +2890,6 @@ function renderTabAnalogs(activeCase, res) {
                         ${comp.status === 'bad' ? `<span style="color: #dc2626; font-weight: 600;" title="${escAttr(comp.reasons.join('; '))}">· ⚠ ${escAttr(comp.reasons[0])}</span>` : ''}
                       </div>
                     </div>
-                  </td>
-                  <td style="text-align: center;">
-                    ${safeHttpUrl(a.url) ? `
-                      <a class="btn-source-link" href="${escAttr(safeHttpUrl(a.url))}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${escAttr(a.source || 'сайте')}">
-                        <span>${escAttr(a.source || 'Ссылка')}</span>
-                        ${icon('external-link')}
-                      </a>
-                    ` : `
-                      <span class="btn-source-link empty" title="Ссылка на объявление не указана или некорректна">—</span>
-                    `}
                   </td>
                   <td class="price-cell">
                     ${money(a.price)}
@@ -2908,33 +2913,25 @@ function renderTabAnalogs(activeCase, res) {
                   <td class="price-cell" style="color: var(--primary);" data-cell="adj-price">
                     ${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}
                   </td>
-                  <td style="text-align: center;" data-cell="ki">
-                    <b>${isSelected && row ? row.correctionsCount : '—'}</b>
-                  </td>
                   <td data-cell="weight">
                     ${isSelected && row ? `
                       <div class="weight-bar-wrap">
-                        <div class="weight-track"><div class="weight-fill" style="width: ${row.weight * 100 * 3}%;"></div></div>
-                        <span class="weight-label">${weightFmt(row.weight)}</span>
+                        <div class="weight-track"><div class="weight-fill" style="width: ${Math.min(100, row.weight * 100 * 3)}%;"></div></div>
+                        <span class="weight-label">${weightFmt(row.weight)} <small class="ki-tag">K${row.correctionsCount}</small></span>
                       </div>
-                    ` : '<span style="color: var(--text-dim);">0%</span>'}
-                  </td>
-                  <td style="text-align: center;">
-                    <button type="button" class="btn-audit-toggle ${isExpanded ? 'expanded' : ''}" data-action="toggle-audit" data-id="${a.id}" title="Пошаговая сверка на калькуляторе Citizen / Excel">
-                      ${icon(isExpanded ? 'chevron-up' : 'calculator')}
-                      <span>${isExpanded ? 'Скрыть ход' : 'Ход расчёта'}</span>
-                    </button>
+                    ` : '<span style="color: var(--text-dim);">—</span>'}
                   </td>
                   <td>
                     <div class="analog-row-actions">
-                      <button type="button" class="btn btn-secondary btn-sm" data-action="edit-analog" data-id="${a.id}" title="Редактировать аналог и поправки">${icon('pencil')}</button>
-                      <button type="button" class="btn btn-danger btn-sm" data-action="delete-analog" data-id="${a.id}" title="Удалить аналог">${icon('x')}</button>
+                      <button type="button" class="btn-icon-subtle ${isExpanded ? 'active' : ''}" data-action="toggle-audit" data-id="${a.id}" title="${isExpanded ? 'Скрыть ход расчёта' : 'Пошаговая сверка расчёта'}">${icon(isExpanded ? 'chevron-up' : 'calculator')}</button>
+                      <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${a.id}" title="Редактировать">${icon('pencil')}</button>
+                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${a.id}" title="Удалить">${icon('x')}</button>
                     </div>
                   </td>
                 </tr>
                 ${isExpanded ? `
                   <tr class="audit-drawer-row" data-audit-row="${a.id}">
-                    <td colspan="14">
+                    <td colspan="11">
                       ${renderAnalogAuditDrawer(a, audit, o, idx + 1)}
                     </td>
                   </tr>
@@ -2945,14 +2942,8 @@ function renderTabAnalogs(activeCase, res) {
         </table>
       </div>
 
-      <!-- Пассивная сноска: Методология расчёта по ФСО (справочная информация внизу экрана) -->
-      <div class="analogs-methodology-footer">
-        <span class="methodology-footer-icon">${icon('info')}</span>
-        <div class="methodology-footer-text">
-          <span class="methodology-footer-title">Методология расчёта по ФСО</span>
-          <span><b>Программный расчёт:</b> автоматический расчёт скидки на торг (${percent(o.tradeAdjustment)}), поправок справочника Лейфера (этаж, площадь, отделка), скорректированных цен и весовых коэффициентов w<sub>i</sub>.</span>
-          <span><b>Оценщик:</b> выборка и верификация объектов из открытого рынка, подтверждение класса отделки по результатам осмотра.</span>
-        </div>
+      <div class="analogs-footnote">
+        ${icon('info')} Поправки Лейфера (торг ${percent(o.tradeAdjustment)}, отделка, стены, этаж, площадь) · нажмите иконку калькулятора в строке для пошаговой сверки
       </div>
     </div>
   `;
@@ -4168,8 +4159,8 @@ function bindEvents() {
         const weightCell = rowEl.querySelector('[data-cell="weight"]');
         if (weightCell) {
           weightCell.innerHTML = isSelected && row
-            ? `<div class="weight-bar-wrap"><div class="weight-track"><div class="weight-fill" style="width: ${row.weight * 100 * 3}%;"></div></div><span class="weight-label">${weightFmt(row.weight)}</span></div>`
-            : '<span style="color: var(--text-dim);">0%</span>';
+            ? `<div class="weight-bar-wrap"><div class="weight-track"><div class="weight-fill" style="width: ${Math.min(100, row.weight * 100 * 3)}%;"></div></div><span class="weight-label">${weightFmt(row.weight)} <small class="ki-tag">K${row.correctionsCount}</small></span></div>`
+            : '<span style="color: var(--text-dim);">—</span>';
         }
 
         const auditRow = document.querySelector(`[data-audit-row="${a.id}"] td`);
@@ -4603,6 +4594,8 @@ function openCreateCaseModal() {
           <select name="finish">
             <option value="улучшенная">Улучшенная</option>
             <option value="простая">Простая</option>
+            <option value="дизайнерская">Дизайнерская</option>
+            <option value="черновая">Черновая</option>
           </select>
         </div>
       </div>
@@ -4625,7 +4618,7 @@ function openCreateCaseModal() {
       </div>
     </form>
   `;
-  dialog.showModal();
+  showEnhancedModal(dialog);
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
@@ -4726,6 +4719,8 @@ function openAddAnalogModal() {
           <select name="finish">
             <option value="улучшенная">Улучшенная</option>
             <option value="простая">Простая</option>
+            <option value="дизайнерская">Дизайнерская</option>
+            <option value="черновая">Черновая</option>
           </select>
         </div>
       </div>
@@ -4754,7 +4749,7 @@ function openAddAnalogModal() {
       </div>
     </form>
   `;
-  dialog.showModal();
+  showEnhancedModal(dialog);
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
@@ -4799,8 +4794,16 @@ function openAddAnalogModal() {
     if (extracted.area) form.querySelector('[name="area"]').value = extracted.area;
     if (extracted.floor) form.querySelector('[name="floor"]').value = extracted.floor;
     if (extracted.totalFloors) form.querySelector('[name="totalFloors"]').value = extracted.totalFloors;
-    if (extracted.wallMaterial) form.querySelector('[name="wallMaterial"]').value = extracted.wallMaterial;
-    if (extracted.finish) form.querySelector('[name="finish"]').value = extracted.finish;
+    if (extracted.wallMaterial) {
+      const sel = form.querySelector('[name="wallMaterial"]');
+      sel.value = extracted.wallMaterial;
+      sel.dispatchEvent(new Event('change'));
+    }
+    if (extracted.finish) {
+      const sel = form.querySelector('[name="finish"]');
+      sel.value = extracted.finish;
+      sel.dispatchEvent(new Event('change'));
+    }
     updateComparabilityPreview();
     if (extracted.extractedFields.length) {
       toast(`Извлечено: ${extracted.extractedFields.join(', ')}. Проверьте поля перед сохранением.`);
@@ -4950,7 +4953,7 @@ function openImportAnalogsModal() {
       </div>
     </form>
   `;
-  dialog.showModal();
+  showEnhancedModal(dialog);
 
   const textarea = dialog.querySelector('#import-raw-list');
   const previewBox = dialog.querySelector('#import-preview-box');
@@ -5152,7 +5155,7 @@ function openAppraiserProfileModal(initialEmployeeId = 'emp_anna') {
   };
 
   renderModal();
-  dialog.showModal();
+  showEnhancedModal(dialog);
 }
 
 /**
@@ -5209,6 +5212,8 @@ function openEditAnalogModal(analogId) {
           <select name="finish">
             <option value="улучшенная" ${analog.finish === 'улучшенная' ? 'selected' : ''}>Улучшенная</option>
             <option value="простая" ${analog.finish === 'простая' ? 'selected' : ''}>Простая</option>
+            <option value="дизайнерская" ${analog.finish === 'дизайнерская' ? 'selected' : ''}>Дизайнерская</option>
+            <option value="черновая" ${analog.finish === 'черновая' ? 'selected' : ''}>Черновая</option>
           </select>
         </div>
       </div>
@@ -5286,7 +5291,7 @@ function openEditAnalogModal(analogId) {
       </div>
     </form>
   `;
-  dialog.showModal();
+  showEnhancedModal(dialog);
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
@@ -5465,7 +5470,7 @@ function openImportEgrnModal() {
   };
 
   renderModal();
-  dialog.showModal();
+  showEnhancedModal(dialog);
 }
 
 /**
@@ -5568,7 +5573,7 @@ function openPeriodicRefsModal() {
   };
 
   renderModal();
-  dialog.showModal();
+  showEnhancedModal(dialog);
 }
 
 /**
