@@ -1806,7 +1806,7 @@ function renderProductivityView() {
     ? varItems.reduce((s, i) => s + i.quality.variationCoeff, 0) / varItems.length
     : null;
 
-  // План на месяц (8 отчётов на оценщика; при просмотре всех дел бюро — 20)
+  // План на месяц (8 отчётов на оценщика; при просмотре всех дел компании — 20)
   const monthlyPlan = prodScope === 'all' ? 20 : 8;
   const doneCount = doneCases.length;
   const inProgCount = inProgressCases.length;
@@ -1870,7 +1870,7 @@ function renderProductivityView() {
         </div>
       </div>
 
-      <!-- Переключатель области: Мои дела / Все дела бюро -->
+      <!-- Переключатель области: Мои дела / Все дела -->
       <div class="prod-scope-bar">
         <div class="city-filter-bar" style="margin-bottom: 0;">
           <span class="city-filter-label">${icon('folder')} Заказы:</span>
@@ -1878,7 +1878,7 @@ function renderProductivityView() {
             Мои дела (${myCases.length})
           </button>
           <button type="button" class="city-pill ${prodScope === 'all' ? 'active' : ''}" data-prod-scope="all">
-            Все дела бюро (${allCasesWithQuality.length})
+            Все дела (${allCasesWithQuality.length})
           </button>
         </div>
 

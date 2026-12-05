@@ -7142,6 +7142,20 @@ dialog::backdrop {
   border-radius: 8px;
 }
 
+.period-date-range .rc-date,
+.dash-custom-dates .rc-date {
+  width: auto;
+  min-width: 136px;
+}
+
+.period-date-range .rc-date-trigger,
+.dash-custom-dates .rc-date-trigger {
+  min-height: 32px;
+  padding: 5px 32px 5px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+
 .rc-select-trigger:hover:not(:disabled),
 .rc-date-trigger:hover:not(:disabled) {
   border-color: #cbd5e1;
