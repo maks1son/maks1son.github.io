@@ -976,6 +976,30 @@ export function calculateFinishAdjustment(objFinish, analogFinish) {
 }
 
 /**
+ * Расчёт поправки на материал стен (справочник Лейфера, базовые соотношения для МКД).
+ * При совпадении материала возвращает 0% (эталон 19/0826-2 не затрагивается).
+ */
+export function calculateWallAdjustment(objWall, analogWall) {
+  const norm = v => {
+    const s = String(v || '').trim().toLowerCase();
+    if (!s) return '';
+    if (s.includes('монолит')) return 'монолит';
+    if (s.includes('кирпич')) return 'кирпич';
+    if (s.includes('панел') || s.includes('блок')) return 'панель';
+    return s;
+  };
+  const o = norm(objWall);
+  const a = norm(analogWall);
+  if (!o || !a || o === a) return 0.0;
+
+  const rank = { 'панель': 0, 'кирпич': 4.0, 'монолит': 5.0 };
+  if (o in rank && a in rank) {
+    return Number((rank[o] - rank[a]).toFixed(2));
+  }
+  return 0.0;
+}
+
+/**
  * Расчёт поправки на масштаб общей площади (Лейфер)
  */
 export function calculateAreaAdjustment(objArea, analogArea) {
@@ -1004,20 +1028,26 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
   const pFinish = pTrade * (1 + finishAdj / 100);
   const priceAfterFinish = Math.round(pFinish);
 
-  // Шаг 4. Корректировка на этаж (справочник Лейфера, таблица этажности)
+  // Шаг 4. Корректировка на материал стен (справочник Лейфера)
+  const wallAdj = Number.isFinite(analog.wallAdj) ? analog.wallAdj : calculateWallAdjustment(objectData.wallMaterial, analog.wallMaterial);
+  const pWall = pFinish * (1 + wallAdj / 100);
+  const priceAfterWall = Math.round(pWall);
+
+  // Шаг 5. Корректировка на этаж (справочник Лейфера, таблица этажности)
   const floorAdj = Number.isFinite(analog.floorAdj) ? analog.floorAdj : calculateFloorAdjustment(objectData.floor, objectData.totalFloors, analog.floor, analog.totalFloors);
-  const pFloor = pFinish * (1 + floorAdj / 100);
+  const pFloor = pWall * (1 + floorAdj / 100);
   const priceAfterFloor = Math.round(pFloor);
 
-  // Шаг 5. Корректировка на масштаб площади (формула Лейфера)
+  // Шаг 6. Корректировка на масштаб площади (формула Лейфера)
   const areaAdj = Number.isFinite(analog.areaAdj) ? analog.areaAdj : calculateAreaAdjustment(objectData.area, analog.area);
   const pArea = pFloor * (1 + areaAdj / 100);
   const priceAfterArea = Math.round(pArea);
 
-  // Шаг 6. Количество ненулевых корректировок (Ki)
+  // Шаг 7. Количество ненулевых корректировок (Ki)
   let correctionsCount = 0;
   if (Math.abs(tradeAdj) > 0.001) correctionsCount++;
   if (Math.abs(finishAdj) > 0.001) correctionsCount++;
+  if (Math.abs(wallAdj) > 0.001) correctionsCount++;
   if (Math.abs(floorAdj) > 0.001) correctionsCount++;
   if (Math.abs(areaAdj) > 0.001) correctionsCount++;
 
@@ -1046,6 +1076,9 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
     finishAdj,
     pFinish,
     priceAfterFinish,
+    wallAdj,
+    pWall,
+    priceAfterWall,
     floorAdj,
     pFloor,
     priceAfterFloor,
@@ -1058,6 +1091,8 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
     selectedCount: N,
     objFinish: objectData.finish,
     analogFinish: analog.finish,
+    objWallMaterial: objectData.wallMaterial || 'панель',
+    analogWallMaterial: analog.wallMaterial || objectData.wallMaterial || 'панель',
     objFloor: objectData.floor,
     objTotalFloors: objectData.totalFloors,
     analogFloor: analog.floor,
@@ -1098,8 +1133,12 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
     const pFinish = pTrade * (1 + finishAdj / 100);
     const priceAfterFinish = Math.round(pFinish);
 
+    const wallAdj = Number.isFinite(analog.wallAdj) ? analog.wallAdj : calculateWallAdjustment(objectData.wallMaterial, analog.wallMaterial);
+    const pWall = pFinish * (1 + wallAdj / 100);
+    const priceAfterWall = Math.round(pWall);
+
     const floorAdj = Number.isFinite(analog.floorAdj) ? analog.floorAdj : calculateFloorAdjustment(objectData.floor, objectData.totalFloors, analog.floor, analog.totalFloors);
-    const pFloor = pFinish * (1 + floorAdj / 100);
+    const pFloor = pWall * (1 + floorAdj / 100);
     const priceAfterFloor = Math.round(pFloor);
 
     const areaAdj = Number.isFinite(analog.areaAdj) ? analog.areaAdj : calculateAreaAdjustment(objectData.area, analog.area);
@@ -1109,6 +1148,7 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
     let correctionsCount = 0;
     if (Math.abs(tradeAdjustment) > 0.001) correctionsCount++;
     if (Math.abs(finishAdj) > 0.001) correctionsCount++;
+    if (Math.abs(wallAdj) > 0.001) correctionsCount++;
     if (Math.abs(floorAdj) > 0.001) correctionsCount++;
     if (Math.abs(areaAdj) > 0.001) correctionsCount++;
 
@@ -1120,6 +1160,8 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
       priceAfterTrade,
       finishAdj,
       priceAfterFinish,
+      wallAdj,
+      priceAfterWall,
       floorAdj,
       priceAfterFloor,
       areaAdj,
@@ -1239,8 +1281,9 @@ export function getRemainingShareFraction(shares, excludeIdx = -1) {
 
 /**
  * Объективная проверка качества дела по стандарту ФСО №7 (защита от фиктивного статуса «Готов»)
+ * + детальная автодиагностика расхождений и незаполненных полей проекта.
  */
-export function evaluateCaseQuality(caseItem, valuationResult) {
+export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile = null) {
   const o = caseItem?.objectData || {};
   const analogs = caseItem?.analogs || [];
   const selected = analogs.filter(a => a.selected);
@@ -1329,6 +1372,121 @@ export function evaluateCaseQuality(caseItem, valuationResult) {
   const blockers = checks.filter(ch => !ch.passed).map(ch => `${ch.label}: ${ch.reason}`);
   const canMarkReady = passedCount === checks.length;
 
+  // Умная автодиагностика проекта («Зона контроля» с переходами к проблемным местам)
+  const diagnostics = [];
+  if (!objectComplete) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'object_incomplete',
+      title: 'Не заполнены обязательные реквизиты объекта',
+      detail: 'Проверьте адрес, заказчика, кадастровый номер, площадь и этаж.',
+      targetTab: 'object',
+    });
+  }
+  if (!sharesValid) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'shares_invalid',
+      title: 'Сумма долей собственности не равна 100%',
+      detail: `Сейчас распределено ${sharesSum.percent.toFixed(1)}% (${sharesSum.num}/${sharesSum.den}).`,
+      targetTab: 'object',
+    });
+  }
+  if (!analogsCount) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'analogs_shortage',
+      title: `Недостаточно аналогов в выборке (${selected.length} из 3)`,
+      detail: 'Добавьте новые аналоги или подберите их из прошлых дел.',
+      targetTab: 'analogs',
+    });
+  }
+  if (!analogsSources && selected.length > 0) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'analogs_sources',
+      title: `У ${missingSourceCount} аналог(ов) нет корректной ссылки или цены`,
+      detail: 'Для ФСО нужна прямая ссылка http(s)://, цена ≥ 100 000 ₽ и площадь ≥ 10 м².',
+      targetTab: 'analogs',
+    });
+  }
+  if (analogsCount && !variationPass) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'variation_high',
+      title: `Превышен разброс цен аналогов (V = ${res.variationCoeff?.toFixed(2).replace('.', ',') || '—'}% > 33%)`,
+      detail: 'Уберите выбросы или проверьте поправки Лейфера.',
+      targetTab: 'calculation',
+    });
+  }
+
+  // Проверка дублей ссылок среди выбранных аналогов
+  const urlCounts = new Map();
+  selected.forEach(a => {
+    const raw = String(a.url || '').trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
+    if (/^https?:\/\/.+\/.+/.test(raw)) {
+      urlCounts.set(raw, (urlCounts.get(raw) || 0) + 1);
+    }
+  });
+  const dupUrls = [...urlCounts.values()].filter(cnt => cnt > 1).length;
+  if (dupUrls > 0) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'duplicate_urls',
+      title: `Найдены повторяющиеся ссылки среди выбранных аналогов (${dupUrls})`,
+      detail: 'Проверьте выборку — одно и то же объявление не должно участвовать дважды.',
+      targetTab: 'analogs',
+    });
+  }
+
+  // Проверка сильного расхождения площади аналогов (> 35% от площади объекта)
+  const objAreaNum = Number(o.area) || 0;
+  if (objAreaNum >= 10 && selected.length > 0) {
+    const farArea = selected.filter(a => Number(a.area) > 0 && Math.abs(Number(a.area) - objAreaNum) / objAreaNum > 0.35);
+    if (farArea.length > 0) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'area_mismatch',
+        title: `У ${farArea.length} аналог(ов) площадь отличается от объекта более чем на 35%`,
+        detail: `Объект ${objAreaNum} м² — проверьте сопоставимость по сегменту.`,
+        targetTab: 'analogs',
+      });
+    }
+  }
+
+  // Незаполненные жёлтые поля для Word-отчёта
+  const missingYellow = [];
+  if (!String(o.egrnDate || '').trim()) missingYellow.push('дата выписки ЕГРН');
+  if (!String(o.basisDoc || '').trim()) missingYellow.push('документ-основание');
+  if (!String(o.buildYear || '').trim()) missingYellow.push('год постройки дома');
+  if (!String(o.clientPassport || '').trim()) missingYellow.push('паспорт заказчика');
+  if (missingYellow.length > 0) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'yellow_fields_empty',
+      title: `Не заполнены поля для Word (${missingYellow.length})`,
+      detail: `Рекомендуется заполнить: ${missingYellow.join(', ')}.`,
+      targetTab: 'object',
+    });
+  }
+
+  // Проверка реквизитов выбранного оценщика (Таблица 7)
+  if (appraiserProfile) {
+    const missingProf = [];
+    if (!String(appraiserProfile.sroCert || '').trim()) missingProf.push('свидетельство СРО');
+    if (!String(appraiserProfile.qualAttest || '').trim()) missingProf.push('квалификационный аттестат');
+    if (!String(appraiserProfile.insurance || '').trim()) missingProf.push('полис страхования');
+    if (missingProf.length > 0) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'appraiser_profile_empty',
+        title: `Не заполнены реквизиты оценщика (${appraiserProfile.shortName || appraiserProfile.name || 'Таблица 7'})`,
+        detail: `Пусто: ${missingProf.join(', ')}.`,
+        targetTab: 'appraiser',
+      });
+    }
+  }
+
   return {
     score,
     passedCount,
@@ -1336,6 +1494,7 @@ export function evaluateCaseQuality(caseItem, valuationResult) {
     canMarkReady,
     blockers,
     checks,
+    diagnostics,
     variationCoeff: res.variationCoeff,
     selectedCount: selected.length,
     sourceCoveragePct: selected.length ? Math.round(((selected.length - missingSourceCount) / selected.length) * 100) : 0,

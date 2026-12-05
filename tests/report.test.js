@@ -516,3 +516,51 @@ test('exportApartmentReport: неэталонное дело из другого
   assert.ok(app3Xml.includes('https://cian.ru/samara/2'), 'Ссылка аналога №2 в Приложении №3 сохранена');
   assert.ok(/<w:drawing\b/.test(paras.slice(0, app3Idx).join('')), 'Изображения в основной части и Приложениях №1–2 не затронуты');
 });
+
+test('exportApartmentReport: переносит поправку на материал стен и периодические справочники зелёной зоны', async () => {
+  const obj = {
+    ...defaultObject(),
+    reportNumber: '88/2026-3',
+    address: 'г. Самара, Октябрьский район, ул. Мичурина, д. 52, кв. 11',
+    wallMaterial: 'кирпич',
+    area: 60.0,
+    floor: 5,
+    totalFloors: 9,
+    finish: 'улучшенная',
+    shares: [{ id: 's1', holder: 'Иванова Елена Ивановна', num: 1, den: 1 }],
+  };
+  const analogs = [
+    { id: 'w1', number: 1, selected: true, address: 'г. Самара, Октябрьский район, ул. Мичурина, д. 48', price: 6000000, area: 60.0, floor: 5, totalFloors: 9, wallMaterial: 'панель', finish: 'улучшенная', condition: 'хорошее', balcony: 'да', furniture: 'да', source: 'Авито', url: 'https://avito.ru/samara/w1', published: 'декабрь 2026г.', floorAdj: 0, finishAdj: 0, wallAdj: 4.0, areaAdj: 0 },
+    { id: 'w2', number: 2, selected: true, address: 'г. Самара, Октябрьский район, ул. Осипенко, д. 12', price: 6250000, area: 60.0, floor: 5, totalFloors: 9, wallMaterial: 'кирпич', finish: 'улучшенная', condition: 'хорошее', balcony: 'да', furniture: 'да', source: 'Циан', url: 'https://cian.ru/samara/w2', published: 'декабрь 2026г.', floorAdj: 0, finishAdj: 0, wallAdj: 0.0, areaAdj: 0 },
+    { id: 'w3', number: 3, selected: true, address: 'г. Самара, Октябрьский район, ул. Челюскинцев, д. 3', price: 6300000, area: 60.0, floor: 5, totalFloors: 9, wallMaterial: 'монолит', finish: 'улучшенная', condition: 'хорошее', balcony: 'да', furniture: 'да', source: 'Авито', url: 'https://avito.ru/samara/w3', published: 'декабрь 2026г.', floorAdj: 0, finishAdj: 0, wallAdj: -1.0, areaAdj: 0 },
+  ];
+
+  const buf = await exportApartmentReport(obj, analogs, null, {
+    periodicRefs: {
+      macroPeriod: 'в ноябре 2026 года',
+      companyPolicy: 'Полис страхования компании № TEST-2026-999 в АО «Альфа Страхование»',
+      statrieltUrl: 'https://statrielt.ru/statistika-rynka/updated-2026-q4',
+      cityOverviews: {
+        'Самара': 'Пользовательский обзор рынка недвижимости города Самара на декабрь 2026 года.',
+      },
+    },
+  });
+
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml').async('string');
+  const plainText = xml.replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+  const tables = xml.match(/<w:tbl(?:\s+[^>]*)?>[\s\S]*?<\/w:tbl>/g) || [];
+
+  // Поправка на материал стен попала в Таблицу 19 (12.2) и текстовое пояснение
+  const t19Text = tables[19].replace(/<[^>]+>/g, '');
+  assert.ok(t19Text.includes('4,00%'), 'В Таблице 12.2 отражена поправка +4,00% на материал стен');
+  assert.ok(t19Text.includes('-1,00%'), 'В Таблице 12.2 отражена поправка -1,00% на материал стен');
+  assert.ok(plainText.includes('повышающая корректировка 4% в цену объекта-аналога №1'), 'Текстовое пояснение по материалу стен отражает расчёт');
+
+  // Зелёная зона (периодические справочники) применена
+  assert.ok(plainText.includes('в ноябре 2026 года'), 'Обновлён период макроэкономического обзора 9.1.1');
+  assert.ok(tables[8].includes('TEST-2026-999'), 'Обновлён полис компании в Таблице 8');
+  assert.ok(plainText.includes('https://statrielt.ru/statistika-rynka/updated-2026-q4'), 'Обновлена ссылка statrielt.ru');
+  assert.ok(plainText.includes('9.3. Общая ситуация на рынке недвижимости г. Самара'), 'Заголовок 9.3 адаптирован под г. Самара');
+  assert.ok(plainText.includes('Пользовательский обзор рынка недвижимости города Самара'), 'Вводный обзор 9.3 заменён на самарский');
+});

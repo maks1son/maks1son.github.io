@@ -4,6 +4,7 @@ import {
   calculateAnalogAudit,
   calculateFloorAdjustment,
   calculateFinishAdjustment,
+  calculateWallAdjustment,
   calculateAreaAdjustment,
   sumSharesFraction,
   getRemainingShareFraction,
@@ -41,9 +42,19 @@ import {
   getResolvedTeamMembers,
   getResolvedAppraiserProfile,
   saveAppraiserProfileOverride,
+  getPeriodicRefs,
+  savePeriodicRefs,
+  resetPeriodicRefs,
   createWorkspaceBackup,
   restoreWorkspaceBackup,
 } from './storage.js';
+import {
+  buildAnalogLibrary,
+  buildCityOptions,
+  extractCityFromAddress,
+  mergeAnalogsIntoCase,
+  analogDedupKey,
+} from './analogLibrary.js';
 import { parseBackup } from './backup.js';
 import {
   listAttachments,
@@ -2602,12 +2613,26 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
           <div class="step-note">Объект: «${audit.objFinish}» vs Аналог: «${audit.analogFinish}» (${percent(audit.finishAdj)}, Лейфер).</div>
         </div>
 
-        <!-- Шаг 4: Этаж -->
+        <!-- Шаг 4: Материал стен -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 4</div>
+          <div class="step-title">Поправка на материал стен (Лейфер)</div>
+          <div class="step-math">
+            <code>P₃ = P₂ × (1 + Стены%) = ${audit.pFinish.toFixed(2)} × (1 ${audit.wallAdj >= 0 ? '+' : '-'} ${(Math.abs(audit.wallAdj)/100).toFixed(4)})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${moneyWithCents(audit.pWall)}</span>
+            <span class="round-val">(в таблице: ${moneyPerSqm(audit.priceAfterWall)})</span>
+          </div>
+          <div class="step-note">Объект: «${audit.objWallMaterial}» vs Аналог: «${audit.analogWallMaterial}» (${percent(audit.wallAdj)}, Лейфер).</div>
+        </div>
+
+        <!-- Шаг 5: Этаж -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 5</div>
           <div class="step-title">Поправка на этаж (Лейфер)</div>
           <div class="step-math">
-            <code>P₃ = P₂ × (1 + Этаж%) = ${audit.pFinish.toFixed(2)} × (1 ${audit.floorAdj >= 0 ? '+' : '-'} ${(Math.abs(audit.floorAdj)/100).toFixed(4)})</code>
+            <code>P₄ = P₃ × (1 + Этаж%) = ${audit.pWall.toFixed(2)} × (1 ${audit.floorAdj >= 0 ? '+' : '-'} ${(Math.abs(audit.floorAdj)/100).toFixed(4)})</code>
           </div>
           <div class="step-value">
             <span class="exact-val">${moneyWithCents(audit.pFloor)}</span>
@@ -2616,9 +2641,9 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
           <div class="step-note">Объект: ${audit.objFloor}/${audit.objTotalFloors} эт. vs Аналог: ${audit.analogFloor}/${audit.analogTotalFloors} эт. (${percent(audit.floorAdj)}, Лейфер).</div>
         </div>
 
-        <!-- Шаг 5: Масштаб -->
+        <!-- Шаг 6: Масштаб -->
         <div class="audit-step-card">
-          <div class="step-badge">Шаг 5</div>
+          <div class="step-badge">Шаг 6</div>
           <div class="step-title">Поправка на масштаб площади (Лейфер)</div>
           <div class="step-math">
             <code>K_s = (${audit.analogArea} / ${audit.objArea})^0,10 - 1 = ${percent(audit.areaAdj)}</code>
@@ -2630,16 +2655,16 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
           <div class="step-note">Степенная функция масштабирования Лейфера для многоквартирных домов.</div>
         </div>
 
-        <!-- Шаг 6: Вес в выборке -->
+        <!-- Шаг 7: Вес в выборке -->
         <div class="audit-step-card highlight">
-          <div class="step-badge">Шаг 6</div>
+          <div class="step-badge">Шаг 7</div>
           <div class="step-title">Взвешивание в выборке (wi)</div>
           <div class="step-math">
             <code>w = (Σk - ki) / ((N - 1) × Σk) = (${audit.totalCorrections} - ${audit.correctionsCount}) / (${(audit.selectedCount - 1) * audit.totalCorrections || 1})</code>
           </div>
           <div class="step-value">
             <span class="exact-val" style="color: var(--primary);">${weightFmt(audit.weight)}</span>
-            <span class="round-val">(поправок Ki = ${audit.correctionsCount} из 4)</span>
+            <span class="round-val">(поправок Ki = ${audit.correctionsCount} из 5)</span>
           </div>
           <div class="step-note">Принцип обратных весов: чем меньше корректировок, тем выше вес аналога.</div>
         </div>
@@ -2658,15 +2683,11 @@ function renderTabAnalogs(activeCase, res) {
   const marketStats = calculatePrimaryMarketStats(allAnalogs);
   const selectedCount = allAnalogs.filter(a => a.selected).length;
   const primaryOnlyCount = allAnalogs.length - selectedCount;
-  const cityOptions = ['Все города', 'Тольятти', 'Самара', 'Сызрань'];
-  const cityCounts = {
-    'Все города': allAnalogs.length,
-    'Тольятти': allAnalogs.filter(a => (a.address || '').includes('Тольятти')).length,
-    'Самара': allAnalogs.filter(a => (a.address || '').includes('Самара')).length,
-    'Сызрань': allAnalogs.filter(a => (a.address || '').includes('Сызрань')).length,
-  };
+  const cityOptions = buildCityOptions(allAnalogs);
+  const libraryCount = buildAnalogLibrary(cases, { excludeCaseId: activeCase.id }).length;
   const filteredAnalogs = allAnalogs.filter(a => {
     const cityOk = !analogCityFilter || analogCityFilter === 'all' || analogCityFilter === 'Все города'
+      || extractCityFromAddress(a.address).toLowerCase() === analogCityFilter.toLowerCase()
       || (a.address || '').toLowerCase().includes(analogCityFilter.toLowerCase());
     if (!cityOk) return false;
     if (analogStatusFilter === 'selected') return Boolean(a.selected);
@@ -2679,15 +2700,14 @@ function renderTabAnalogs(activeCase, res) {
   return `
     <div class="panel">
       <div class="panel-header" style="flex-wrap: wrap; gap: 14px; align-items: center; margin-bottom: 14px;">
-        <!-- Быстрый фильтр аналогов по городам -->
+        <!-- Быстрый динамический фильтр аналогов по городам -->
         <div class="city-filter-bar" style="margin-bottom: 0; flex-wrap: wrap;">
           <span class="city-filter-label">${icon('map-pin')} Локация:</span>
-          ${cityOptions.map(city => {
-            const isActive = (city === 'Все города' && (analogCityFilter === 'all' || analogCityFilter === 'Все города')) || analogCityFilter === city;
-            const count = cityCounts[city] || 0;
+          ${cityOptions.map(opt => {
+            const isActive = (opt.value === 'all' && (analogCityFilter === 'all' || analogCityFilter === 'Все города')) || analogCityFilter === opt.value;
             return `
-              <button type="button" class="city-pill ${isActive ? 'active' : ''}" data-city-filter="${city === 'Все города' ? 'all' : city}">
-                ${city} <span style="opacity: 0.8; font-size: 13px;">(${count})</span>
+              <button type="button" class="city-pill ${isActive ? 'active' : ''}" data-city-filter="${escAttr(opt.value)}">
+                ${escAttr(opt.name)} <span style="opacity: 0.8; font-size: 13px;">(${opt.count})</span>
               </button>
             `;
           }).join('')}
@@ -2698,6 +2718,9 @@ function renderTabAnalogs(activeCase, res) {
             <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
             <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
           </div>
+          <button type="button" class="btn btn-secondary" id="btn-library-analogs-modal" style="padding: 8px 14px;" title="Подобрать проверенные аналоги из других дел">
+            ${icon('database')} Из других дел (${libraryCount})
+          </button>
           <button type="button" class="btn btn-secondary" id="btn-import-analogs-modal" style="padding: 8px 14px;">
             ${icon('list-plus')} Быстрый импорт списка
           </button>
@@ -2763,6 +2786,7 @@ function renderTabAnalogs(activeCase, res) {
               <th>Цена предложения</th>
               <th>Торг</th>
               <th>Отделка</th>
+              <th>Стены</th>
               <th>Этаж</th>
               <th>Масштаб</th>
               <th>Скоррект. 1 м²</th>
@@ -2822,6 +2846,9 @@ function renderTabAnalogs(activeCase, res) {
                     <span class="adj-chip ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}">${percent(audit.finishAdj)}</span>
                   </td>
                   <td>
+                    <span class="adj-chip ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" title="${escAttr(a.wallMaterial || o.wallMaterial || 'панель')}">${percent(audit.wallAdj)}</span>
+                  </td>
+                  <td>
                     <span class="adj-chip ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}">${percent(audit.floorAdj)}</span>
                   </td>
                   <td>
@@ -2856,7 +2883,7 @@ function renderTabAnalogs(activeCase, res) {
                 </tr>
                 ${isExpanded ? `
                   <tr class="audit-drawer-row" data-audit-row="${a.id}">
-                    <td colspan="13">
+                    <td colspan="14">
                       ${renderAnalogAuditDrawer(a, audit, o, idx + 1)}
                     </td>
                   </tr>
@@ -2988,7 +3015,8 @@ function renderTabCalculation(activeCase, res) {
  */
 function renderTabReport(activeCase, res) {
   const o = activeCase.objectData;
-  const quality = evaluateCaseQuality(activeCase, res);
+  const appraiserProf = getResolvedAppraiserProfile(o.appraiserId || activeCase.assignedTo || o.appraiser);
+  const quality = evaluateCaseQuality(activeCase, res, appraiserProf);
   const cl = activeCase.checklist || {
     egrn: activeCase.status === 'Готов',
     inspection: activeCase.status === 'Готов',
@@ -2998,15 +3026,20 @@ function renderTabReport(activeCase, res) {
   };
   const checkedCount = [cl.egrn, cl.inspection, cl.market, cl.leifer, cl.shares].filter(Boolean).length;
   const allChecked = checkedCount === 5;
+  const diagErrors = (quality.diagnostics || []).filter(d => d.severity === 'error');
+  const diagWarnings = (quality.diagnostics || []).filter(d => d.severity !== 'error');
   return `
-    <div style="display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start;">
+    <div style="display: grid; grid-template-columns: 1fr 390px; gap: 24px; align-items: start;">
       <div class="panel">
         <div class="panel-header">
           <div class="panel-title">
-            <h3>Официальный отчёт об оценке № ${o.reportNumber}</h3>
+            <h3>Официальный отчёт об оценке № ${escAttr(o.reportNumber)}</h3>
             <p>Фирменный официальный документ по утверждённому стандарту ООО «РусОценка» и требованиям ФСО</p>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
+              ${icon('book-open')} Справочники (зелёная зона)
+            </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
               ${icon('user-check')} Реквизиты оценщика
             </button>
@@ -3076,6 +3109,41 @@ function renderTabReport(activeCase, res) {
 
       <!-- Right Column: Audit & Responsibilities -->
       <div style="display: flex; flex-direction: column; gap: 16px;">
+        <!-- Умная автопроверка проекта (выявляет расхождения, дубли, незаполненные жёлтые поля и реквизиты) -->
+        <div class="panel diag-panel">
+          <div class="diag-panel-head">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              ${icon(diagErrors.length ? 'alert-octagon' : (diagWarnings.length ? 'alert-triangle' : 'shield-check'))}
+              <h4>Автопроверка проекта</h4>
+            </div>
+            <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
+              ${quality.diagnostics.length ? `${quality.diagnostics.length} замеч.` : 'Всё чисто'}
+            </span>
+          </div>
+          ${quality.diagnostics.length === 0 ? `
+            <div class="diag-clean-box">
+              ${icon('check-circle-2')}
+              <span>Ошибок, дублей ссылок и пропущенных полей не обнаружено.</span>
+            </div>
+          ` : `
+            <div class="diag-list">
+              ${quality.diagnostics.map(d => `
+                <div class="diag-item ${d.severity}">
+                  <div class="diag-item-body">
+                    <div class="diag-item-title">${escAttr(d.title)}</div>
+                    <div class="diag-item-detail">${escAttr(d.detail)}</div>
+                  </div>
+                  ${d.targetTab ? `
+                    <button type="button" class="diag-fix-btn" data-diag-target="${escAttr(d.targetTab)}">
+                      Исправить →
+                    </button>
+                  ` : ''}
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+
         <!-- Зона самоконтроля оценщика перед выгрузкой (Чеклист) -->
         <div class="checklist-panel">
           <div class="checklist-panel-header">
@@ -3845,6 +3913,7 @@ function bindEvents() {
       }
       await exportApartmentReport(c.objectData, c.analogs, prof, {
         attachments,
+        periodicRefs: getPeriodicRefs(),
         preserveHighlights,
         isDraft,
       });
@@ -4048,8 +4117,9 @@ function bindEvents() {
     });
   });
 
-  // Add & import analog modal buttons
+  // Add, library & import analog modal buttons
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
+  document.getElementById('btn-library-analogs-modal')?.addEventListener('click', () => openAnalogLibraryModal());
   document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
 
   // Attachments: upload triggers and inputs
@@ -4079,6 +4149,26 @@ function bindEvents() {
   document.getElementById('btn-open-appraiser-profiles-tab')?.addEventListener('click', () => {
     const c = getActiveCase();
     openAppraiserProfileModal(c?.objectData?.appraiserId || c?.assignedTo || 'emp_anna');
+  });
+  document.getElementById('btn-open-periodic-refs-tab')?.addEventListener('click', () => {
+    openPeriodicRefsModal();
+  });
+
+  // Автопроверка проекта: быстрый переход к проблемному разделу
+  document.querySelectorAll('[data-diag-target]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.diagTarget;
+      const c = getActiveCase();
+      if (target === 'appraiser') {
+        openAppraiserProfileModal(c?.objectData?.appraiserId || c?.assignedTo || 'emp_anna');
+        return;
+      }
+      if (['object', 'analogs', 'calculation', 'report'].includes(target)) {
+        transitionRender(() => {
+          activeTab = target;
+        });
+      }
+    });
   });
 
   // Immediate sync when appraiser select changes
@@ -4527,6 +4617,20 @@ function openAddAnalogModal() {
           </select>
         </div>
       </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Материал стен</label>
+          <select name="wallMaterial">
+            <option value="панель" ${(c.objectData?.wallMaterial || 'панель') === 'панель' ? 'selected' : ''}>Панель</option>
+            <option value="кирпич" ${c.objectData?.wallMaterial === 'кирпич' ? 'selected' : ''}>Кирпич</option>
+            <option value="монолит" ${c.objectData?.wallMaterial === 'монолит' ? 'selected' : ''}>Монолит</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Дата публикации</label>
+          <input type="text" name="published" value="текущий месяц" placeholder="декабрь 2026г.">
+        </div>
+      </div>
       <div class="form-group highlighted">
         <label>Ссылка на объявление (Авито / Циан / ДомКлик) <span class="badge-source">Обязательно для ФСО</span></label>
         <input type="url" name="url" placeholder="https://www.avito.ru/..." required>
@@ -4560,9 +4664,11 @@ function openAddAnalogModal() {
     const area = parseFloat(fd.get('area'));
     const floor = parseInt(fd.get('floor'), 10);
     const totalFloors = parseInt(fd.get('totalFloors'), 10);
-    const finish = fd.get('finish');
-    const includeInLeifer = fd.get('includeInLeifer') === 'on';
     const o = c.objectData;
+    const finish = fd.get('finish');
+    const wallMaterial = fd.get('wallMaterial') || o.wallMaterial || 'панель';
+    const published = String(fd.get('published') || 'текущий месяц').trim();
+    const includeInLeifer = fd.get('includeInLeifer') === 'on';
 
     const newAnalog = {
       id: 'a_' + Date.now(),
@@ -4573,16 +4679,17 @@ function openAddAnalogModal() {
       area,
       floor,
       totalFloors,
-      wallMaterial: 'панель',
+      wallMaterial,
       finish,
       condition: 'хорошее',
       balcony: 'да',
       furniture: 'да',
       source: srcName,
       url: rawUrl,
-      published: 'текущий месяц',
+      published,
       floorAdj: calculateFloorAdjustment(o.floor, o.totalFloors, floor, totalFloors),
       finishAdj: calculateFinishAdjustment(o.finish, finish),
+      wallAdj: calculateWallAdjustment(o.wallMaterial, wallMaterial),
       areaAdj: calculateAreaAdjustment(o.area, area),
     };
     c.analogs.push(newAnalog);
@@ -4889,10 +4996,12 @@ function openEditAnalogModal(analogId) {
   const o = c.objectData;
 
   const autoFinishAdj = calculateFinishAdjustment(o.finish, analog.finish);
+  const autoWallAdj = calculateWallAdjustment(o.wallMaterial, analog.wallMaterial);
   const autoFloorAdj = calculateFloorAdjustment(o.floor, o.totalFloors, analog.floor, analog.totalFloors);
   const autoAreaAdj = calculateAreaAdjustment(o.area, analog.area);
 
   const curFinishAdj = Number.isFinite(analog.finishAdj) ? analog.finishAdj : autoFinishAdj;
+  const curWallAdj = Number.isFinite(analog.wallAdj) ? analog.wallAdj : autoWallAdj;
   const curFloorAdj = Number.isFinite(analog.floorAdj) ? analog.floorAdj : autoFloorAdj;
   const curAreaAdj = Number.isFinite(analog.areaAdj) ? analog.areaAdj : autoAreaAdj;
 
@@ -4981,10 +5090,14 @@ function openEditAnalogModal(analogId) {
           <label style="margin: 0;">Ручные поправки (%)</label>
           <button type="button" class="btn-link-reset" id="btn-reset-leifer-adj">Сбросить на авторасчёт по Лейферу</button>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;">
           <div>
             <small style="color: var(--text-muted); display: block; margin-bottom: 4px;">Отделка (%)</small>
             <input type="number" step="0.01" name="finishAdj" value="${escAttr(curFinishAdj)}" required>
+          </div>
+          <div>
+            <small style="color: var(--text-muted); display: block; margin-bottom: 4px;">Стены (%)</small>
+            <input type="number" step="0.01" name="wallAdj" value="${escAttr(curWallAdj)}" required>
           </div>
           <div>
             <small style="color: var(--text-muted); display: block; margin-bottom: 4px;">Этаж (%)</small>
@@ -5013,8 +5126,10 @@ function openEditAnalogModal(analogId) {
     const floorVal = parseInt(form.querySelector('[name="floor"]').value, 10) || analog.floor;
     const totalFloorsVal = parseInt(form.querySelector('[name="totalFloors"]').value, 10) || analog.totalFloors;
     const finishVal = form.querySelector('[name="finish"]').value || analog.finish;
+    const wallVal = form.querySelector('[name="wallMaterial"]').value || analog.wallMaterial;
 
     form.querySelector('[name="finishAdj"]').value = calculateFinishAdjustment(o.finish, finishVal);
+    form.querySelector('[name="wallAdj"]').value = calculateWallAdjustment(o.wallMaterial, wallVal);
     form.querySelector('[name="floorAdj"]').value = calculateFloorAdjustment(o.floor, o.totalFloors, floorVal, totalFloorsVal);
     form.querySelector('[name="areaAdj"]').value = calculateAreaAdjustment(o.area, areaVal);
     toast('Поправки сброшены на расчёт по Лейферу');
@@ -5045,9 +5160,11 @@ function openEditAnalogModal(analogId) {
     analog.published = String(fd.get('published') || 'текущий месяц').trim();
 
     const fAdj = parseFloat(fd.get('finishAdj'));
+    const wAdj = parseFloat(fd.get('wallAdj'));
     const flAdj = parseFloat(fd.get('floorAdj'));
     const aAdj = parseFloat(fd.get('areaAdj'));
     analog.finishAdj = Number.isFinite(fAdj) ? fAdj : calculateFinishAdjustment(o.finish, analog.finish);
+    analog.wallAdj = Number.isFinite(wAdj) ? wAdj : calculateWallAdjustment(o.wallMaterial, analog.wallMaterial);
     analog.floorAdj = Number.isFinite(flAdj) ? flAdj : calculateFloorAdjustment(o.floor, o.totalFloors, analog.floor, analog.totalFloors);
     analog.areaAdj = Number.isFinite(aAdj) ? aAdj : calculateAreaAdjustment(o.area, analog.area);
 
@@ -5064,6 +5181,275 @@ function openEditAnalogModal(analogId) {
     render();
     toast('Аналог и поправки обновлены');
   };
+}
+
+/**
+ * Модальное окно подбора аналогов из общей библиотеки других дел
+ */
+function openAnalogLibraryModal() {
+  const dialog = document.getElementById('modal-dialog');
+  const c = getActiveCase();
+  if (!c) return;
+
+  const library = buildAnalogLibrary(cases, { excludeCaseId: c.id });
+  const existingKeys = new Set((c.analogs || []).map(analogDedupKey));
+  const objCity = extractCityFromAddress(c.objectData?.address);
+  let query = '';
+  let cityFilter = objCity && library.some(a => a.city === objCity) ? objCity : 'all';
+  let minArea = '';
+  let maxArea = '';
+  const pickedKeys = new Set();
+
+  const renderModal = () => {
+    const cityOptions = buildCityOptions(library);
+    const filtered = library.filter(a => {
+      if (cityFilter !== 'all' && a.city !== cityFilter) return false;
+      if (query) {
+        const hay = `${a.address} ${a.source} ${a.sourceCaseNumber} ${a.wallMaterial}`.toLowerCase();
+        if (!hay.includes(query.toLowerCase())) return false;
+      }
+      if (minArea !== '' && Number(a.area) < Number(minArea)) return false;
+      if (maxArea !== '' && Number(a.area) > Number(maxArea)) return false;
+      return true;
+    });
+
+    dialog.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3>Подбор аналогов из других дел</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+            Объект: ${escAttr(cleanDisplayAddress(c.objectData.address))} · ${sqm(c.objectData.area)} · ${escAttr(c.objectData.wallMaterial || 'панель')}
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+      </div>
+      <div class="modal-form lib-modal-body">
+        <div class="lib-filters-row">
+          <input type="search" id="lib-search-input" value="${escAttr(query)}" placeholder="Поиск по адресу, источнику или номеру дела...">
+          <input type="number" step="0.1" id="lib-min-area" value="${escAttr(minArea)}" placeholder="S от (м²)" style="width: 110px;">
+          <input type="number" step="0.1" id="lib-max-area" value="${escAttr(maxArea)}" placeholder="S до (м²)" style="width: 110px;">
+        </div>
+        <div class="city-filter-bar" style="margin-bottom: 4px; flex-wrap: wrap;">
+          ${cityOptions.map(opt => `
+            <button type="button" class="city-pill ${cityFilter === opt.value ? 'active' : ''}" data-lib-city="${escAttr(opt.value)}">
+              ${escAttr(opt.name)} <span style="opacity: 0.8; font-size: 12px;">(${opt.count})</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="lib-items-list">
+          ${filtered.length === 0 ? `
+            <div style="padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 14px;">
+              По заданным фильтрам аналогов в других делах не найдено.
+            </div>
+          ` : filtered.map(a => {
+            const alreadyIn = existingKeys.has(a.dedupKey);
+            const checked = pickedKeys.has(a.dedupKey);
+            return `
+              <label class="lib-item-row ${alreadyIn ? 'is-existing' : ''} ${checked ? 'is-checked' : ''}">
+                <input type="checkbox" data-lib-pick="${escAttr(a.dedupKey)}" ${checked ? 'checked' : ''} ${alreadyIn ? 'disabled' : ''}>
+                <div class="lib-item-main">
+                  <div class="lib-item-addr">${escAttr(a.address)}</div>
+                  <div class="lib-item-meta">
+                    <span>${a.area} м²</span>
+                    <span>·</span>
+                    <span>${a.floor}/${a.totalFloors} эт.</span>
+                    <span>·</span>
+                    <span>${escAttr(a.wallMaterial || 'панель')}</span>
+                    <span>·</span>
+                    <span>${escAttr(a.finish || 'улучшенная')}</span>
+                    <span>·</span>
+                    <span class="lib-case-badge">Дело № ${escAttr(a.sourceCaseNumber)}</span>
+                    ${alreadyIn ? '<span class="lib-dup-badge">Уже в деле</span>' : ''}
+                  </div>
+                </div>
+                <div class="lib-item-price">
+                  <strong>${money(a.price)}</strong>
+                  <span>${moneyPerSqm(a.pricePerSqm)} · ${escAttr(a.source || 'Рынок')}</span>
+                </div>
+              </label>
+            `;
+          }).join('')}
+        </div>
+        <div class="modal-actions" style="justify-content: space-between; align-items: center;">
+          <span style="font-size: 13.5px; color: var(--text-muted);">
+            Выбрано: <b id="lib-picked-count">${pickedKeys.size}</b> · Поправок Лейфера пересчитаются под объект
+          </span>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+            <button type="button" class="btn btn-primary" id="btn-lib-apply" ${pickedKeys.size === 0 ? 'disabled' : ''}>
+              Добавить выбранные (${pickedKeys.size})
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    dialog.querySelector('#modal-close').onclick = () => dialog.close();
+    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+
+    const searchEl = dialog.querySelector('#lib-search-input');
+    if (searchEl) {
+      searchEl.oninput = e => {
+        query = e.target.value;
+        const pos = e.target.selectionStart;
+        renderModal();
+        const nextEl = dialog.querySelector('#lib-search-input');
+        if (nextEl) {
+          nextEl.focus();
+          nextEl.setSelectionRange(pos, pos);
+        }
+      };
+    }
+    dialog.querySelector('#lib-min-area')?.addEventListener('change', e => {
+      minArea = e.target.value;
+      renderModal();
+    });
+    dialog.querySelector('#lib-max-area')?.addEventListener('change', e => {
+      maxArea = e.target.value;
+      renderModal();
+    });
+    dialog.querySelectorAll('[data-lib-city]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        cityFilter = btn.dataset.libCity;
+        renderModal();
+      });
+    });
+    dialog.querySelectorAll('[data-lib-pick]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const key = cb.dataset.libPick;
+        if (cb.checked) pickedKeys.add(key);
+        else pickedKeys.delete(key);
+        renderModal();
+      });
+    });
+    dialog.querySelector('#btn-lib-apply')?.addEventListener('click', () => {
+      const selectedItems = library.filter(a => pickedKeys.has(a.dedupKey));
+      if (!selectedItems.length) return;
+      const merged = mergeAnalogsIntoCase(c, selectedItems);
+      c.analogs = merged.analogs;
+      if (c.status === 'Черновик' && c.analogs.length > 0) {
+        c.status = 'В работе';
+      }
+      cases = updateCase(cases, c);
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'add_analog',
+        label: `Подобрано из библиотеки: ${merged.addedCount} аналог(ов)`,
+        details: `Источники: ${[...new Set(selectedItems.map(i => `№ ${i.sourceCaseNumber}`))].join(', ')}`,
+      });
+      dialog.close();
+      render();
+      toast(`Добавлено аналогов из других дел: ${merged.addedCount}`);
+    });
+  };
+
+  renderModal();
+  dialog.showModal();
+}
+
+/**
+ * Модальное окно редактирования периодических справочников «зелёной зоны» (обновление раз в 3–4 месяца)
+ */
+function openPeriodicRefsModal() {
+  const dialog = document.getElementById('modal-dialog');
+  const activeCase = getActiveCase();
+  const activeCity = extractCityFromAddress(activeCase?.objectData?.address) || 'Тольятти';
+  let refs = getPeriodicRefs();
+  const cityList = [...new Set(['Тольятти', 'Самара', 'Сызрань', 'Москва', 'Санкт-Петербург', ...(activeCity ? [activeCity] : []), ...Object.keys(refs.cityOverviews || {})])];
+  let selectedCity = cityList.includes(activeCity) ? activeCity : 'Тольятти';
+
+  const renderModal = () => {
+    const overviewVal = refs.cityOverviews?.[selectedCity] || '';
+    dialog.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3>Справочники отчёта (зелёная зона)</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+            Обновляются раз в 3–4 месяца и подставляются во все выгружаемые Word-отчёты
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+      </div>
+      <form id="form-periodic-refs" class="modal-form">
+        <div class="form-group">
+          <label>Период макроэкономического обзора РФ (Раздел 9.1.1)</label>
+          <input type="text" name="macroPeriod" value="${escAttr(refs.macroPeriod)}" placeholder="в июле 2026 года" required>
+        </div>
+        <div class="form-group">
+          <label>Полис страхования ответственности ООО «РусОценка» (Таблица 3.3)</label>
+          <textarea name="companyPolicy" rows="3" required>${escAttr(refs.companyPolicy)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Актуальная ссылка на статистику корректировок statrielt.ru</label>
+          <input type="url" name="statrieltUrl" value="${escAttr(refs.statrieltUrl)}" placeholder="https://statrielt.ru/..." required>
+        </div>
+        <div class="form-group highlighted">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">
+            <label style="margin: 0;">Обзор рынка города (Раздел 9.3)</label>
+            <select id="periodic-city-select" style="width: auto; padding: 4px 10px; font-size: 13.5px;">
+              ${cityList.map(city => `<option value="${escAttr(city)}" ${city === selectedCity ? 'selected' : ''}>${escAttr(city)}</option>`).join('')}
+            </select>
+          </div>
+          <textarea name="cityOverview" rows="4" placeholder="Оставьте пустым для Тольятти, чтобы сохранить полный текст из мастер-шаблона">${escAttr(overviewVal)}</textarea>
+          <small style="color: var(--text-muted); font-size: 12.5px; margin-top: 4px; display: block;">
+            Для нетольяттинских дел заголовок и вводный обзор Раздела 9.3 автоматически подстраиваются под город объекта.
+          </small>
+        </div>
+        <div class="modal-actions" style="justify-content: space-between;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-periodic">Сбросить к стандарту</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+            <button type="submit" class="btn btn-primary">Сохранить справочники</button>
+          </div>
+        </div>
+      </form>
+    `;
+
+    dialog.querySelector('#modal-close').onclick = () => dialog.close();
+    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+    dialog.querySelector('#periodic-city-select').onchange = e => {
+      const form = dialog.querySelector('#form-periodic-refs');
+      refs = {
+        ...refs,
+        macroPeriod: form.querySelector('[name="macroPeriod"]').value,
+        companyPolicy: form.querySelector('[name="companyPolicy"]').value,
+        statrieltUrl: form.querySelector('[name="statrieltUrl"]').value,
+        cityOverviews: {
+          ...refs.cityOverviews,
+          [selectedCity]: form.querySelector('[name="cityOverview"]').value,
+        },
+      };
+      selectedCity = e.target.value;
+      renderModal();
+    };
+    dialog.querySelector('#btn-reset-periodic').onclick = () => {
+      if (confirm('Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?')) {
+        refs = resetPeriodicRefs();
+        renderModal();
+        toast('Справочники зелёной зоны сброшены');
+      }
+    };
+    dialog.querySelector('#form-periodic-refs').onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      savePeriodicRefs({
+        macroPeriod: String(fd.get('macroPeriod') || '').trim(),
+        companyPolicy: String(fd.get('companyPolicy') || '').trim(),
+        statrieltUrl: String(fd.get('statrieltUrl') || '').trim(),
+        cityOverviews: {
+          ...refs.cityOverviews,
+          [selectedCity]: String(fd.get('cityOverview') || '').trim(),
+        },
+      });
+      dialog.close();
+      toast('Справочники зелёной зоны сохранены');
+    };
+  };
+
+  renderModal();
+  dialog.showModal();
 }
 
 /**

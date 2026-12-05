@@ -5,6 +5,7 @@ import {
   defaultAnalogs,
   defaultCases,
   calculateValuation,
+  calculateWallAdjustment,
   evaluateCaseQuality,
   sumSharesFraction,
   getRemainingShareFraction,
@@ -100,4 +101,42 @@ test('sumSharesFraction и getRemainingShareFraction: точный расчёт 
   assert.equal(full.num, 1);
   assert.equal(full.den, 1);
   assert.equal(full.percent, 100);
+});
+
+test('calculateWallAdjustment: корректно рассчитывает поправку на материал стен и участвует в расчёте', () => {
+  assert.equal(calculateWallAdjustment('панель', 'панель'), 0);
+  assert.equal(calculateWallAdjustment('кирпич', 'панель'), 4);
+  assert.equal(calculateWallAdjustment('панель', 'кирпич'), -4);
+  assert.equal(calculateWallAdjustment('монолит', 'панель'), 5);
+  assert.equal(calculateWallAdjustment('монолит', 'кирпич'), 1);
+
+  const obj = { ...defaultObject(), wallMaterial: 'кирпич', area: 60, floor: 3, totalFloors: 9, finish: 'улучшенная' };
+  const analogs = [
+    { id: 'w1', selected: true, price: 3600000, area: 60, floor: 3, totalFloors: 9, wallMaterial: 'панель', finish: 'улучшенная', url: 'https://avito.ru/1' },
+    { id: 'w2', selected: true, price: 3800000, area: 60, floor: 3, totalFloors: 9, wallMaterial: 'кирпич', finish: 'улучшенная', url: 'https://avito.ru/2' },
+    { id: 'w3', selected: true, price: 3850000, area: 60, floor: 3, totalFloors: 9, wallMaterial: 'монолит', finish: 'улучшенная', url: 'https://avito.ru/3' },
+  ];
+  const res = calculateValuation(obj, analogs, -6.0);
+  assert.equal(res.rows[0].wallAdj, 4);
+  assert.equal(res.rows[1].wallAdj, 0);
+  assert.equal(res.rows[2].wallAdj, -1);
+  assert.equal(res.rows[0].correctionsCount, 2, 'торг + материал стен');
+  assert.equal(res.rows[1].correctionsCount, 1, 'только торг');
+});
+
+test('evaluateCaseQuality: формирует умную диагностику (дубли URL, разброс площади, жёлтые поля, профиль оценщика)', () => {
+  const [annaCase] = defaultCases();
+  const testCase = structuredClone(annaCase);
+  testCase.objectData.egrnDate = '';
+  testCase.objectData.buildYear = '';
+  testCase.analogs[1].url = testCase.analogs[0].url; // дубль ссылки
+  testCase.analogs[2].area = 120; // >35% отличие площади от 66.8
+
+  const emptyAppraiser = { shortName: 'Тест Оценщик', sroCert: '', qualAttest: '', insurance: '' };
+  const q = evaluateCaseQuality(testCase, null, emptyAppraiser);
+  const codes = q.diagnostics.map(d => d.code);
+  assert.ok(codes.includes('duplicate_urls'), 'выявлен дубль URL');
+  assert.ok(codes.includes('area_mismatch'), 'выявлено сильное расхождение площади');
+  assert.ok(codes.includes('yellow_fields_empty'), 'выявлены незаполненные жёлтые поля');
+  assert.ok(codes.includes('appraiser_profile_empty'), 'выявлены незаполненные реквизиты оценщика');
 });

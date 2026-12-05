@@ -22,6 +22,7 @@ export function buildBackup(state = {}) {
     cases: clone(state.cases || []),
     profile: clone(state.profile || null),
     appraiserProfiles: clone(state.appraiserProfiles || {}),
+    periodicRefs: state.periodicRefs ? clone(state.periodicRefs) : null,
     activity: clone(state.activity || null),
   };
 }

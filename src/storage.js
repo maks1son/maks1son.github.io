@@ -6,6 +6,20 @@ const STORAGE_KEY_ACTIVE = 'rosocenka_active_case_id_v3';
 const STORAGE_KEY_PROFILE = 'rosocenka_profile_v1';
 const STORAGE_KEY_ACTIVITY = 'rosocenka_activity_v1';
 const STORAGE_KEY_APPRAISER_PROFILES = 'rosocenka_appraiser_profiles_v1';
+const STORAGE_KEY_PERIODIC_REFS = 'rosocenka_periodic_refs_v1';
+
+export const DEFAULT_PERIODIC_REFS = {
+  macroPeriod: 'в июле 2026 года',
+  companyPolicy: 'Профессиональная ответственность Исполнителя застрахована на сумму 100 000 000 (сто миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/50003/26. Срок действия с 09.02.2026 г. по 08.02.2027г.',
+  statrieltUrl: 'https://statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g/korrektirovki-zhilykh-zdanij-i-pomeshchenij/366-korrektirovki-kvartir-opublikovano-19-01-2026-g',
+  cityOverviews: {
+    'Тольятти': '',
+    'Самара': 'В городе Самара достаточно развиты все сегменты рынка недвижимости. Оценщиком выполнен анализ состояния вторичного рынка жилой недвижимости г. Самара на основании открытых данных площадок Авито, Циан и Домклик на дату оценки.',
+    'Сызрань': 'В городе Сызрань представлен стабильный рынок вторичной жилой недвижимости. Оценщиком выполнен анализ актуальных предложений продажи квартир г. Сызрань на основании открытых интернет-источников на дату оценки.',
+    'Москва': 'Рынок жилой недвижимости г. Москвы характеризуется высокой ликвидностью и широкой дифференциацией цен по административным округам и транспортной доступности. Оценщиком выполнен анализ сегмента по открытым источникам на дату оценки.',
+    'Санкт-Петербург': 'Рынок жилой недвижимости г. Санкт-Петербурга представлен развитыми сегментами первичного и вторичного жилья. Оценщиком выполнен анализ сопоставимых предложений по открытым источникам на дату оценки.',
+  },
+};
 
 function hasLocalStorage() {
   try {
@@ -481,6 +495,66 @@ export function getResolvedAppraiserProfile(employeeIdOrName) {
 }
 
 /* ============================================================================
+   Периодические справочники «зелёной зоны» шаблона (обновление раз в 3–4 месяца)
+   ============================================================================ */
+
+export function getPeriodicRefs() {
+  const base = {
+    ...DEFAULT_PERIODIC_REFS,
+    cityOverviews: { ...DEFAULT_PERIODIC_REFS.cityOverviews },
+  };
+  try {
+    if (hasLocalStorage()) {
+      const raw = window.localStorage.getItem(STORAGE_KEY_PERIODIC_REFS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return {
+            ...base,
+            ...parsed,
+            cityOverviews: {
+              ...base.cityOverviews,
+              ...(parsed.cityOverviews && typeof parsed.cityOverviews === 'object' ? parsed.cityOverviews : {}),
+            },
+          };
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Error loading periodic refs:', e);
+  }
+  return base;
+}
+
+export function savePeriodicRefs(patch) {
+  const next = {
+    ...getPeriodicRefs(),
+    ...(patch || {}),
+    cityOverviews: {
+      ...getPeriodicRefs().cityOverviews,
+      ...(patch?.cityOverviews && typeof patch.cityOverviews === 'object' ? patch.cityOverviews : {}),
+    },
+  };
+  try {
+    if (hasLocalStorage()) {
+      window.localStorage.setItem(STORAGE_KEY_PERIODIC_REFS, JSON.stringify(next));
+    }
+  } catch (e) {
+    console.error('Error saving periodic refs:', e);
+  }
+  return next;
+}
+
+export function resetPeriodicRefs() {
+  try {
+    if (hasLocalStorage()) {
+      window.localStorage.removeItem(STORAGE_KEY_PERIODIC_REFS);
+    }
+  } catch {}
+  return getPeriodicRefs();
+}
+
+/* ============================================================================
    Резервное копирование и восстановление рабочего пространства
    ============================================================================ */
 
@@ -489,6 +563,7 @@ export function createWorkspaceBackup() {
     cases: getStoredCases(),
     profile: getCurrentProfile(),
     appraiserProfiles: getAppraiserProfileOverrides(),
+    periodicRefs: getPeriodicRefs(),
     activity: getActivityStore(),
   });
 }
@@ -514,6 +589,10 @@ export function restoreWorkspaceBackup(data) {
         window.localStorage.setItem(STORAGE_KEY_APPRAISER_PROFILES, JSON.stringify(data.appraiserProfiles));
       }
     } catch {}
+  }
+
+  if (data.periodicRefs && typeof data.periodicRefs === 'object') {
+    savePeriodicRefs(data.periodicRefs);
   }
 
   if (data.activity && typeof data.activity === 'object') {

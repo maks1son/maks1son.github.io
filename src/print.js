@@ -36,6 +36,7 @@ function correctionsLine(row) {
   const parts = [];
   if (Math.abs(row.tradeAdjustment || 0) > 0.001) parts.push(`торг ${percent(row.tradeAdjustment)}`);
   if (Math.abs(row.finishAdj || 0) > 0.001) parts.push(`отделка ${percent(row.finishAdj)}`);
+  if (Math.abs(row.wallAdj || 0) > 0.001) parts.push(`стены ${percent(row.wallAdj)}`);
   if (Math.abs(row.floorAdj || 0) > 0.001) parts.push(`этаж ${percent(row.floorAdj)}`);
   if (Math.abs(row.areaAdj || 0) > 0.001) parts.push(`площадь ${percent(row.areaAdj)}`);
   return parts.length ? parts.join(', ') : 'без корректировок';

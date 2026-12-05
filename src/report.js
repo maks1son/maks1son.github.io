@@ -1232,6 +1232,16 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       })
     )
   );
+  xml = patchTableByIndex(xml, 8, rows => {
+    const customPolicy = String(options.periodicRefs?.companyPolicy || '').trim();
+    if (!customPolicy) return rows;
+    return rows.map((tr, rIdx) =>
+      replaceRowCells(tr, c => {
+        if (rIdx === 2 && c[1]) c[1] = setCellText(c[1], customPolicy);
+        return c;
+      })
+    );
+  });
   xml = patchTableByIndex(xml, 9, rows =>
     rows.map((tr, rIdx) =>
       replaceRowCells(tr, c => {
@@ -1482,11 +1492,11 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     19: r => fmtPct2(r.finishAdj),
     20: r => fmtNum(r.priceAfterFinish),
     21: r => r.wallMaterial || wallMaterial,
-    22: () => '0,00%',
-    23: r => fmtNum(r.priceAfterFinish),
+    22: r => fmtPct2(r.wallAdj || 0),
+    23: r => fmtNum(r.priceAfterWall ?? r.priceAfterFinish),
     24: r => r.furniture || 'да',
     25: () => '0,00%',
-    26: r => fmtNum(r.priceAfterFinish),
+    26: r => fmtNum(r.priceAfterWall ?? r.priceAfterFinish),
     27: r => `${r.floor}/${r.totalFloors}`,
     28: r => fmtPct2(r.floorAdj),
     29: r => fmtNum(r.priceAfterFloor),
@@ -1631,9 +1641,11 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   const floorAdjText = buildAdjustmentText(selectedRows, r => r.floorAdj, 'Корректировка на этаж расположения не требуется.');
 
   const wallMaterials = [...new Set(selectedRows.map(r => r.wallMaterial || wallMaterial))];
-  const wallMaterialText = wallMaterials.length === 1 && wallMaterials[0] === wallMaterial
+  const hasWallAdj = selectedRows.some(r => Math.abs(Number(r.wallAdj) || 0) > 0.001);
+  const wallAdjClause = buildAdjustmentText(selectedRows, r => r.wallAdj, 'Корректировка на материал стен в расчёте не вносилась.');
+  const wallMaterialText = wallMaterials.length === 1 && wallMaterials[0] === wallMaterial && !hasWallAdj
     ? `Корректировка не требуется, объект оценки и все объекты-аналоги расположены в домах с идентичным материалом стен – ${wallMaterial}.`
-    : `Материал стен объекта оценки – ${wallMaterial}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.wallMaterial || wallMaterial, false)} Корректировка на материал стен в расчёте не вносилась.`;
+    : `Материал стен объекта оценки – ${wallMaterial}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.wallMaterial || wallMaterial, false)} ${wallAdjClause}`;
 
   const furnitures = [...new Set(selectedRows.map(r => r.furniture || furniture))];
   const furnitureText = furnitures.length === 1 && furnitures[0] === furniture
@@ -1659,8 +1671,39 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   const cityShort = locInfo.city.replace(/^г\.\s*/, '');
   const customSro = (resolvedProfile?.sroName || '').trim();
   const hasCustomSro = Boolean(customSro && customSro !== 'СРО «Деловой Союз Оценщиков»');
+  const periodicRefs = options.periodicRefs || {};
+  const customMacroPeriod = String(periodicRefs.macroPeriod || '').trim();
+  const customStatrieltUrl = String(periodicRefs.statrieltUrl || '').trim();
+  const customCityOverview = String(periodicRefs.cityOverviews?.[cityShort] || '').trim();
 
   const paragraphMatchers = [
+    ...(customMacroPeriod && customMacroPeriod !== 'в июле 2026 года' ? [
+      {
+        test: t => t.includes('9.1.1. Основные тенденции социально-экономического развития Российской Федерации'),
+        replacements: () => [['в июле 2026 года', customMacroPeriod]],
+      },
+    ] : []),
+    ...(cityShort && cityShort.toLowerCase() !== 'тольятти' ? [
+      {
+        test: t => t.includes('9.3. Общая ситуация на рынке недвижимости г. Тольятти'),
+        replacements: () => [['г. Тольятти', locInfo.city]],
+      },
+    ] : []),
+    ...(customCityOverview ? [
+      {
+        test: t => t.includes('В городе Тольятти достаточно развиты все сегменты рынка недвижимости'),
+        replacements: (norm, full) => [[full, customCityOverview]],
+      },
+    ] : []),
+    ...(customStatrieltUrl && customStatrieltUrl !== 'https://statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g/korrektirovki-zhilykh-zdanij-i-pomeshchenij/366-korrektirovki-kvartir-opublikovano-19-01-2026-g' ? [
+      {
+        test: t => t.includes('statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g'),
+        replacements: () => [[
+          'https://statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g/korrektirovki-zhilykh-zdanij-i-pomeshchenij/366-korrektirovki-kvartir-opublikovano-19-01-2026-g',
+          customStatrieltUrl,
+        ]],
+      },
+    ] : []),
     ...(hasCustomSro ? [
       {
         test: t => t.includes('Деловой Союз Оценщиков') || t.includes('Деловой союз оценщиков'),
