@@ -1688,6 +1688,21 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
         test: t => t.includes('9.3. Общая ситуация на рынке недвижимости г. Тольятти'),
         replacements: () => [['г. Тольятти', locInfo.city]],
       },
+      {
+        test: t => t.includes('Рисунок 8.3. Географическое местоположение объекта оценки в плане г. Тольятти'),
+        replacements: () => [['г. Тольятти', locInfo.city]],
+      },
+      {
+        test: t => t.includes('https://2gis.ru/togliatti/'),
+        replacements: () => {
+          const slug = cityShort.toLowerCase().startsWith('самар') ? 'samara/' : '';
+          return [['https://2gis.ru/togliatti/', `https://2gis.ru/${slug}`]];
+        },
+      },
+      {
+        test: t => t.includes('Рынок жилой недвижимости является наиболее развитым в г. Тольятти'),
+        replacements: () => [['в г. Тольятти', `в ${locInfo.city}`]],
+      },
     ] : []),
     ...(customCityOverview ? [
       {

@@ -57,7 +57,7 @@ test('summarizeBackup: считает дела, аналоги и статусы
   assert.equal(s.caseCount, cases.length);
   assert.ok(s.analogCount >= 24, 'в делах по умолчанию должно быть не менее 24 аналогов');
   assert.equal(s.byStatus['Готов'], 1);
-  assert.equal(s.byStatus['В работе'], 4);
+  assert.equal(s.byStatus['В работе'], 5);
   assert.equal(s.byStatus['Черновик'], 1);
 });
 

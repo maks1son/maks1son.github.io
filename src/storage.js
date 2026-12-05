@@ -1,13 +1,13 @@
 import { defaultCases, normalizeObjectData, TEAM_MEMBERS } from './model.js';
 import { buildBackup } from './backup.js';
 
-const STORAGE_KEY_CASES = 'rosocenka_cases_v3';
-const STORAGE_KEY_ACTIVE = 'rosocenka_active_case_id_v3';
+const STORAGE_KEY_CASES = 'rosocenka_cases_v4';
+const STORAGE_KEY_ACTIVE = 'rosocenka_active_case_id_v4';
 const STORAGE_KEY_PROFILE = 'rosocenka_profile_v1';
 const STORAGE_KEY_ACTIVITY = 'rosocenka_activity_v1';
 const STORAGE_KEY_APPRAISER_PROFILES = 'rosocenka_appraiser_profiles_v1';
 const STORAGE_KEY_PERIODIC_REFS = 'rosocenka_periodic_refs_v1';
-const STORAGE_KEY_INITIALIZED = 'rosocenka_initialized_v1';
+const STORAGE_KEY_INITIALIZED = 'rosocenka_initialized_v2';
 
 export const STORAGE_KEYS = {
   CASES: STORAGE_KEY_CASES,
@@ -21,7 +21,7 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_PERIODIC_REFS = {
   macroPeriod: 'в июле 2026 года',
-  companyPolicy: 'Профессиональная ответственность Исполнителя застрахована на сумму 100 000 000 (сто миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/50003/26. Срок действия с 09.02.2026 г. по 08.02.2027г.',
+  companyPolicy: 'Профессиональная ответственность Исполнителя застрахована на сумму 100 000 000 (сто миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/500017/26. Срок действия с 22.05.2026 г. по 21.05.2027г.',
   statrieltUrl: 'https://statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g/korrektirovki-zhilykh-zdanij-i-pomeshchenij/366-korrektirovki-kvartir-opublikovano-19-01-2026-g',
   cityOverviews: {
     'Тольятти': '',

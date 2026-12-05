@@ -5,7 +5,7 @@ import { toggleCasePin } from '../src/storage.js';
 
 test('Реестр дел содержит эталонное, дела в работе по разным районам и черновик с поддержкой закрепления', () => {
   const cases = defaultCases();
-  assert.equal(cases.length, 6, 'В реестре по умолчанию должно быть 6 дел (эталон, 4 в работе по разным районам и черновик)');
+  assert.equal(cases.length, 7, 'В реестре по умолчанию должно быть 7 дел (эталон, 5 в работе по разным районам и черновик)');
 
   const annaCase = cases.find(c => c.number === '19/0826-2');
   assert.ok(annaCase, 'Дело № 19/0826-2 присутствует');
@@ -23,10 +23,10 @@ test('Реестр дел содержит эталонное, дела в ра�
   assert.equal(draftCase.number, '24/1105-3');
   assert.equal(draftCase.progress, 25);
 
-  // Проверяем, что виджет «1 м² по районам» заполнен 5 разными районами из дел по умолчанию
+  // Проверяем, что виджет «1 м² по районам» полностью заполнен 6 разными районами Самарской области
   const allSelected = cases.flatMap(c => (c.analogs || []).filter(a => a.selected));
   const districts = buildDistrictStats(allSelected);
-  assert.equal(districts.length, 5, 'По умолчанию должны быть представлены 5 районов');
+  assert.equal(districts.length, 6, 'По умолчанию должны быть представлены 6 районов');
 });
 
 test('toggleCasePin: корректно переключает статус закрепления дела', () => {
