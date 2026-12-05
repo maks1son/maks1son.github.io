@@ -49,6 +49,9 @@ import {
   resetPeriodicRefs,
   createWorkspaceBackup,
   restoreWorkspaceBackup,
+  getUserSettings,
+  saveUserSettings,
+  resetUserSettings,
   STORAGE_KEYS,
 } from './storage.js';
 import { parseBackup } from './backup.js';
@@ -94,9 +97,20 @@ let dashTableFilter = 'all'; // 'all' | 'pinned' | 'В работе' | 'Гото
 let dashChartView = 'chart'; // 'chart' | 'table'
 let dashDateFrom = `${new Date().getFullYear()}-01-01`;
 let dashDateTo = toLocalDateStr(new Date());
-let wordHighlightMode = 'clean'; // 'clean' | 'review'
+let userSettings = getUserSettings();
+let wordHighlightMode = userSettings.defaultWordMode || 'clean'; // 'clean' | 'review'
 let lastRenderedView = null;
 let lastRenderedTab = null;
+
+function applyUserSettings(settings = userSettings) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme === 'dark' ? 'dark' : 'light';
+  root.dataset.fontSize = settings.fontSize || 'large';
+  root.dataset.contrast = settings.highContrast ? 'high' : 'normal';
+  root.dataset.density = settings.tableDensity || 'comfortable';
+}
+applyUserSettings();
 
 // Temporary Profile & Control Zone State
 let currentProfile = getCurrentProfile();
@@ -352,7 +366,25 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
           <span class="nav-label">Готовый документ</span>
         </button>
       ` : ''}
+
+      <div class="sidebar-divider"></div>
+      <button class="nav-item ${currentView === 'settings' ? 'active' : ''}" data-nav="settings" title="Настройки">
+        <span class="nav-icon">${icon('settings')}</span>
+        <span class="nav-label">Настройки</span>
+      </button>
     </nav>
+
+    <!-- Минималистичный переключатель темы -->
+    <div class="sidebar-theme-wrap">
+      <button type="button" class="theme-pill-toggle ${userSettings.theme === 'dark' ? 'is-dark' : ''}" id="btn-sidebar-theme-toggle" role="switch" aria-checked="${userSettings.theme === 'dark' ? 'true' : 'false'}" title="${userSettings.theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'}">
+        <span class="theme-pill-track">
+          <span class="theme-pill-thumb"></span>
+          <span class="theme-pill-opt sun" aria-hidden="true">${icon('sun')}</span>
+          <span class="theme-pill-opt moon" aria-hidden="true">${icon('moon')}</span>
+        </span>
+        <span class="theme-pill-label">${userSettings.theme === 'dark' ? 'Тёмная' : 'Светлая'}</span>
+      </button>
+    </div>
 
     <!-- Временный переключатель профиля: Руководитель / Оценщик -->
     <div class="sidebar-role-box">
@@ -600,6 +632,10 @@ function renderTopbarContent(activeCase) {
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
           <strong>Мои заказы и отчёты</strong>
+        ` : currentView === 'settings' ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Настройки</strong>
         ` : `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -709,7 +745,9 @@ function render(opts = {}) {
             ? renderControlView()
             : currentView === 'productivity'
               ? renderProductivityView()
-              : renderCaseWorkspaceView(activeCase)}
+              : currentView === 'settings'
+                ? renderSettingsView()
+                : renderCaseWorkspaceView(activeCase)}
     </div>
   `;
 
@@ -2165,6 +2203,266 @@ function renderProductivityView() {
 }
 
 /**
+ * Раздел «Настройки» — оформление, удобство для глаз, параметры оценки и резервные копии
+ */
+function renderSettingsView() {
+  const s = userSettings;
+  const member = getActiveMember();
+  const isManager = currentProfile.role === 'manager';
+  const appraisers = TEAM_MEMBERS.filter(m => m.role === 'appraiser');
+  const inProgressCount = cases.filter(c => c.status === 'В работе').length;
+  const readyCount = cases.filter(c => c.status === 'Готов').length;
+
+  return `
+    <div class="settings-page">
+      <div class="dashboard-heading" style="margin-bottom: 24px;">
+        <div>
+          <h2 style="margin: 0 0 6px;">Настройки</h2>
+          <p style="margin: 0; color: var(--text-muted);">Оформление, размер шрифта, параметры новых дел и выгрузка Word</p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="btn-settings-reset">
+          ${icon('rotate-ccw')} Сбросить настройки
+        </button>
+      </div>
+
+      <div class="settings-grid">
+        <!-- 1. Внешний вид и комфорт для глаз -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${icon('eye')}</span>
+            <div>
+              <h3>Внешний вид и комфорт для глаз</h3>
+              <p>Крупный шрифт, контрастность и тема оформления</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Тема оформления</strong>
+              <span>Светлая дневная или мягкая тёмная для работы вечером</span>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${s.theme === 'light' ? 'active' : ''}" data-set-setting="theme" data-set-val="light">${icon('sun')} Светлая</button>
+              <button type="button" class="analogs-seg-btn ${s.theme === 'dark' ? 'active' : ''}" data-set-setting="theme" data-set-val="dark">${icon('moon')} Тёмная</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Размер шрифта</strong>
+              <span>Увеличивает текст, таблицы и кнопки во всей программе</span>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">Обычный</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'large' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="large">Крупный</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xlarge">Очень крупный</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Повышенная контрастность</strong>
+              <span>Более чёткие границы карточек, таблиц и подписей</span>
+            </div>
+            <button type="button" class="settings-switch ${s.highContrast ? 'on' : ''}" data-toggle-setting="highContrast" role="switch" aria-checked="${s.highContrast}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Плотность таблиц</strong>
+              <span>Больше воздуха между строками или больше строк на экране</span>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${s.tableDensity === 'comfortable' ? 'active' : ''}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
+              <button type="button" class="analogs-seg-btn ${s.tableDensity === 'compact' ? 'active' : ''}" data-set-setting="tableDensity" data-set-val="compact">Компактная</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Закрепить боковое меню</strong>
+              <span>Всегда показывать названия разделов слева без наведения</span>
+            </div>
+            <button type="button" class="settings-switch ${isSidebarPinned ? 'on' : ''}" data-toggle-setting="sidebarPinned" role="switch" aria-checked="${isSidebarPinned}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Параметры оценки по умолчанию -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${icon('sliders')}</span>
+            <div>
+              <h3>Параметры новых дел</h3>
+              <p>Подставляются автоматически при создании нового отчёта</p>
+            </div>
+          </div>
+
+          <div class="settings-form-grid">
+            <div class="form-field">
+              <label>Базовый город (Самарская область)</label>
+              <select data-select-setting="defaultCity">
+                ${['Тольятти', 'Самара', 'Сызрань', 'Новокуйбышевск', 'Жигулёвск'].map(city =>
+                  `<option value="${city}" ${s.defaultCity === city ? 'selected' : ''}>г. ${city}</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Скидка на торг по умолчанию</label>
+              <select data-select-setting="defaultTradeAdjustment">
+                ${[-5.0, -6.0, -7.0, -8.0, -10.0].map(v =>
+                  `<option value="${v}" ${Number(s.defaultTradeAdjustment) === v ? 'selected' : ''}>${v.toFixed(1).replace('.', ',')}%</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Типовой материал стен</label>
+              <select data-select-setting="defaultWallMaterial">
+                ${[['панель', 'Панель'], ['кирпич', 'Кирпич'], ['монолит', 'Монолит']].map(([val, lbl]) =>
+                  `<option value="${val}" ${s.defaultWallMaterial === val ? 'selected' : ''}>${lbl}</option>`
+                ).join('')}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Формат осмотра по умолчанию</label>
+              <select data-select-setting="defaultInspectionAccess">
+                <option value="provided" ${s.defaultInspectionAccess === 'provided' ? 'selected' : ''}>Натурный осмотр с фотофиксацией</option>
+                <option value="no_access" ${s.defaultInspectionAccess === 'no_access' ? 'selected' : ''}>Без доступа (по документам и фото)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field" style="margin-top: 4px; margin-bottom: 0;">
+            <label>Класс жилья по умолчанию (Лейфер, разд. 9.2)</label>
+            <select data-select-setting="defaultHousingClass">
+              ${[
+                'массовое жилье советской постройки',
+                'современное жилье эконом-класса',
+                'жилье комфорт-класса',
+                'жилье бизнес-класса',
+              ].map(cls => `<option value="${escAttr(cls)}" ${s.defaultHousingClass === cls ? 'selected' : ''}>${escAttr(cls)}</option>`).join('')}
+            </select>
+          </div>
+        </section>
+
+        <!-- 3. Генерация Word-отчёта и справочники -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${icon('file-text')}</span>
+            <div>
+              <h3>Word-отчёт (.docx) и справочники</h3>
+              <p>Формат выгрузки по мастер-шаблону ООО «РусОценка»</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Режим выгрузки Word по умолчанию</strong>
+              <span>Чистовой для клиента или с подсветкой жёлтых/зелёных зон для проверки</span>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${s.defaultWordMode === 'clean' ? 'active' : ''}" data-set-setting="defaultWordMode" data-set-val="clean">Чистовой</button>
+              <button type="button" class="analogs-seg-btn ${s.defaultWordMode === 'review' ? 'active' : ''}" data-set-setting="defaultWordMode" data-set-val="review">Проверка</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Предупреждать о критериях ФСО</strong>
+              <span>Спрашивать подтверждение, если выгружается черновик с неполным чеклистом</span>
+            </div>
+            <button type="button" class="settings-switch ${s.warnBeforeDraftWord ? 'on' : ''}" data-toggle-setting="warnBeforeDraftWord" role="switch" aria-checked="${s.warnBeforeDraftWord}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="settings-action-bar">
+            <button type="button" class="btn btn-secondary" id="btn-settings-periodic-refs">
+              ${icon('book-open')} Справочники отчёта (зелёная зона)
+            </button>
+          </div>
+        </section>
+
+        <!-- 4. Профиль оценщика и учёт времени -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${icon('user-check')}</span>
+            <div>
+              <h3>Профиль и учёт времени</h3>
+              <p>Текущий специалист, реквизиты СРО и порог простоя</p>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Режим работы</strong>
+              <span>Переключение между кабинетом оценщика и контролем руководителя</span>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${!isManager ? 'active' : ''}" data-role-switch="appraiser">Оценщик</button>
+              <button type="button" class="analogs-seg-btn ${isManager ? 'active' : ''}" data-role-switch="manager">Руководитель</button>
+            </div>
+          </div>
+
+          ${!isManager ? `
+            <div class="form-field" style="margin: 12px 0;">
+              <label>Текущий оценщик</label>
+              <select id="settings-emp-select">
+                ${appraisers.map(m => `<option value="${m.id}" ${m.id === member.id ? 'selected' : ''}>${m.name}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+
+          <div class="form-field" style="margin: 12px 0;">
+            <label>Порог простоя таймера активности</label>
+            <select data-select-setting="idleTimeoutSec">
+              ${[[30, '30 секунд'], [45, '45 секунд (стандарт)'], [60, '60 секунд'], [90, '90 секунд']].map(([sec, lbl]) =>
+                `<option value="${sec}" ${Number(s.idleTimeoutSec) === sec ? 'selected' : ''}>${lbl}</option>`
+              ).join('')}
+            </select>
+          </div>
+
+          <div class="settings-action-bar">
+            <button type="button" class="btn btn-secondary" id="btn-settings-edit-profile">
+              ${icon('id-card')} Реквизиты оценщика (СРО, полис, аттестат)
+            </button>
+          </div>
+        </section>
+
+        <!-- 5. Данные и резервные копии -->
+        <section class="settings-card settings-card-wide">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${icon('database')}</span>
+            <div>
+              <h3>Данные и резервные копии</h3>
+              <p>В реестре сейчас: <b>${cases.length}</b> дел (${inProgressCount} в работе, ${readyCount} готовых). Все данные хранятся локально в браузере.</p>
+            </div>
+          </div>
+
+          <div class="settings-action-bar" style="flex-wrap: wrap; gap: 10px;">
+            <button type="button" class="btn btn-primary" id="btn-settings-export-backup">
+              ${icon('download')} Скачать резервную копию (.json)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-settings-import-backup">
+              ${icon('upload')} Восстановить из копии
+            </button>
+            <button type="button" class="btn btn-danger" id="btn-settings-reset-demo" style="margin-left: auto;">
+              ${icon('refresh-cw')} Сбросить демо-дела
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  `;
+}
+
+/**
  * Рендер рабочего места по открытому делу
  */
 function renderCaseWorkspaceView(activeCase) {
@@ -2188,17 +2486,19 @@ function renderCaseWorkspaceView(activeCase) {
       <button class="case-tab-btn ${activeTab === 'report' ? 'active' : ''}" data-tab="report">
         ${icon('file-text')} 4. Готовый документ
       </button>
-      <div style="margin-left: auto; display: flex; align-items: center; gap: 10px;">
+      <div class="case-tabs-right">
         <button type="button" class="quality-pill ${quality.canMarkReady ? 'ok' : 'warn'}" id="btn-show-quality-gate" title="Показать детальный аудит готовности отчёта по ФСО">
           ${icon(quality.canMarkReady ? 'shield-check' : 'shield-alert')}
-          <span>ФСО: ${quality.score}% (${quality.passedCount}/${quality.totalChecks})</span>
+          <span>ФСО ${quality.score}% · ${quality.passedCount}/${quality.totalChecks}</span>
         </button>
-        <span style="font-size: 14px; color: var(--text-muted);">Статус:</span>
-        <select id="case-status-select" style="padding: 4px 8px; border-radius: 6px; font-size: 14px; border: 1px solid var(--border);">
-          <option value="В работе" ${activeCase.status === 'В работе' ? 'selected' : ''}>В работе</option>
-          <option value="Готов" ${activeCase.status === 'Готов' ? 'selected' : ''}>Готов</option>
-          <option value="Черновик" ${activeCase.status === 'Черновик' ? 'selected' : ''}>Черновик</option>
-        </select>
+        <span class="case-status-label">Статус:</span>
+        <div class="case-status-select-wrap">
+          <select id="case-status-select" class="compact-select">
+            <option value="В работе" ${activeCase.status === 'В работе' ? 'selected' : ''}>В работе</option>
+            <option value="Готов" ${activeCase.status === 'Готов' ? 'selected' : ''}>Готов</option>
+            <option value="Черновик" ${activeCase.status === 'Черновик' ? 'selected' : ''}>Черновик</option>
+          </select>
+        </div>
       </div>
     </div>
 
@@ -3680,6 +3980,103 @@ function bindEvents() {
     render();
   });
 
+  // Переключатель темы слева в боковом меню
+  document.getElementById('btn-sidebar-theme-toggle')?.addEventListener('click', () => {
+    const nextTheme = userSettings.theme === 'dark' ? 'light' : 'dark';
+    userSettings = saveUserSettings({ theme: nextTheme });
+    applyUserSettings();
+    render({ animate: false });
+  });
+
+  // Обработчики страницы «Настройки»
+  document.querySelectorAll('[data-set-setting]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.setSetting;
+      const val = btn.dataset.setVal;
+      userSettings = saveUserSettings({ [key]: val });
+      if (key === 'defaultWordMode') wordHighlightMode = val;
+      applyUserSettings();
+      render({ animate: false });
+      toast('Настройка сохранена');
+    });
+  });
+
+  document.querySelectorAll('[data-toggle-setting]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.toggleSetting;
+      if (key === 'sidebarPinned') {
+        isSidebarPinned = !isSidebarPinned;
+        try { localStorage.setItem('rosocenka_sidebar_pinned', String(isSidebarPinned)); } catch {}
+        userSettings = saveUserSettings({ sidebarPinned: isSidebarPinned });
+        const sb = document.getElementById('app-sidebar');
+        if (sb) {
+          sb.classList.toggle('is-pinned', isSidebarPinned);
+          sb.classList.toggle('is-expanded', isSidebarPinned);
+        }
+        render({ animate: false });
+        toast(isSidebarPinned ? 'Боковое меню закреплено' : 'Боковое меню откреплено');
+        return;
+      }
+      const next = !userSettings[key];
+      userSettings = saveUserSettings({ [key]: next });
+      applyUserSettings();
+      render({ animate: false });
+      toast('Настройка сохранена');
+    });
+  });
+
+  document.querySelectorAll('[data-select-setting]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const key = sel.dataset.selectSetting;
+      const raw = sel.value;
+      const val = (key === 'defaultTradeAdjustment' || key === 'idleTimeoutSec') ? Number(raw) : raw;
+      userSettings = saveUserSettings({ [key]: val });
+      applyUserSettings();
+      toast('Параметр по умолчанию обновлён');
+    });
+  });
+
+  document.getElementById('settings-emp-select')?.addEventListener('change', e => {
+    currentProfile = setCurrentProfile({ role: 'appraiser', employeeId: e.target.value });
+    render({ animate: false });
+    toast(`Специалист: ${getActiveMember().name}`);
+  });
+
+  document.getElementById('btn-settings-periodic-refs')?.addEventListener('click', () => {
+    openPeriodicRefsModal();
+  });
+
+  document.getElementById('btn-settings-edit-profile')?.addEventListener('click', () => {
+    openAppraiserProfileModal(currentProfile.employeeId);
+  });
+
+  document.getElementById('btn-settings-export-backup')?.addEventListener('click', () => {
+    handleExportBackup();
+  });
+
+  document.getElementById('btn-settings-import-backup')?.addEventListener('click', () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json,application/json';
+    inp.addEventListener('change', () => handleImportBackup(inp));
+    inp.click();
+  });
+
+  document.getElementById('btn-settings-reset')?.addEventListener('click', () => {
+    if (!confirm('Сбросить все персональные настройки интерфейса и параметров оценки?')) return;
+    userSettings = resetUserSettings();
+    wordHighlightMode = userSettings.defaultWordMode || 'clean';
+    isSidebarPinned = Boolean(userSettings.sidebarPinned);
+    try { localStorage.setItem('rosocenka_sidebar_pinned', String(isSidebarPinned)); } catch {}
+    applyUserSettings();
+    render({ animate: false });
+    toast('Настройки сброшены по умолчанию');
+  });
+
+  document.getElementById('btn-settings-reset-demo')?.addEventListener('click', () => {
+    document.getElementById('btn-reset-demo')?.click();
+  });
+
   // Navigation: Sidebar items with smooth view transition
   document.querySelectorAll('[data-nav]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -3691,6 +4088,8 @@ function bindEvents() {
           currentView = 'control';
         } else if (target === 'productivity') {
           currentView = 'productivity';
+        } else if (target === 'settings') {
+          currentView = 'settings';
         } else {
           currentView = 'cabinet';
           if (target === 'all-cases') filterStatus = 'all';
@@ -4561,8 +4960,8 @@ function openCreateCaseModal() {
       </div>
 
       <div class="form-group">
-        <label>Адрес объекта оценки (Любой регион РФ)</label>
-        <input type="text" name="address" placeholder="г. Москва / Санкт-Петербург / Самара / Казань / Тольятти, ул. ..." required>
+        <label>Адрес объекта оценки (Самарская область)</label>
+        <input type="text" name="address" value="Самарская область, г. ${escAttr(userSettings.defaultCity || 'Тольятти')}, " placeholder="Самарская область, г. Тольятти, ул. ..." required>
       </div>
 
       <div class="form-row">
@@ -4600,9 +4999,9 @@ function openCreateCaseModal() {
         <div class="form-group">
           <label>Материал стен</label>
           <select name="wallMaterial">
-            <option value="панель" selected>Панель</option>
-            <option value="кирпич">Кирпич</option>
-            <option value="монолит">Монолит</option>
+            <option value="панель" ${(userSettings.defaultWallMaterial || 'панель') === 'панель' ? 'selected' : ''}>Панель</option>
+            <option value="кирпич" ${userSettings.defaultWallMaterial === 'кирпич' ? 'selected' : ''}>Кирпич</option>
+            <option value="монолит" ${userSettings.defaultWallMaterial === 'монолит' ? 'selected' : ''}>Монолит</option>
           </select>
         </div>
         <div class="form-group">
@@ -4659,6 +5058,9 @@ function openCreateCaseModal() {
       status: includeAnalogs ? 'В работе' : 'Черновик',
       analogs: includeAnalogs ? defaultAnalogs() : [],
     });
+    newCase.objectData.tradeAdjustment = Number(userSettings.defaultTradeAdjustment ?? -6.0);
+    newCase.objectData.housingClass = userSettings.defaultHousingClass || 'массовое жилье советской постройки';
+    newCase.objectData.inspectionAccess = userSettings.defaultInspectionAccess || 'provided';
 
     cases.unshift(newCase);
     saveCases(cases);

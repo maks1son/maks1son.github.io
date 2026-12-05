@@ -644,3 +644,63 @@ export function restoreWorkspaceBackup(data) {
   setActiveCaseId(data.cases.length ? data.cases[0].id : null);
   return data.cases.length;
 }
+
+/* ============================================================================
+   Персональные настройки интерфейса и параметров оценки
+   ============================================================================ */
+
+const STORAGE_KEY_SETTINGS = 'rosocenka_settings_v1';
+
+export const DEFAULT_USER_SETTINGS = {
+  theme: 'light',                // 'light' | 'dark'
+  fontSize: 'large',             // 'normal' | 'large' | 'xlarge'
+  highContrast: false,           // повышенная контрастность рамок и текста
+  tableDensity: 'comfortable',   // 'comfortable' | 'compact'
+  sidebarPinned: false,          // всегда держать боковое меню раскрытым
+  defaultCity: 'Тольятти',
+  defaultTradeAdjustment: -6.0,
+  defaultWallMaterial: 'панель',
+  defaultHousingClass: 'массовое жилье советской постройки',
+  defaultInspectionAccess: 'provided',
+  defaultWordMode: 'clean',      // 'clean' | 'review'
+  warnBeforeDraftWord: true,
+  idleTimeoutSec: 45,
+};
+
+export function getUserSettings() {
+  try {
+    if (hasLocalStorage()) {
+      const raw = window.localStorage.getItem(STORAGE_KEY_SETTINGS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_USER_SETTINGS, ...parsed };
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Error loading settings:', e);
+  }
+  return { ...DEFAULT_USER_SETTINGS };
+}
+
+export function saveUserSettings(patch = {}) {
+  const next = { ...getUserSettings(), ...patch };
+  try {
+    if (hasLocalStorage()) {
+      window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(next));
+    }
+  } catch (e) {
+    console.warn('Error saving settings:', e);
+  }
+  return next;
+}
+
+export function resetUserSettings() {
+  try {
+    if (hasLocalStorage()) {
+      window.localStorage.removeItem(STORAGE_KEY_SETTINGS);
+    }
+  } catch {}
+  return { ...DEFAULT_USER_SETTINGS };
+}

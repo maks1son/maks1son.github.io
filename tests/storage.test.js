@@ -8,6 +8,9 @@ import {
   getPeriodicRefs,
   savePeriodicRefs,
   resetPeriodicRefs,
+  getUserSettings,
+  saveUserSettings,
+  resetUserSettings,
   STORAGE_KEYS,
 } from '../src/storage.js';
 
@@ -109,6 +112,28 @@ test('storage: периодические справочники зелёной 
 
     const afterReset = resetPeriodicRefs();
     assert.equal(afterReset.macroPeriod, 'в июле 2026 года');
+  } finally {
+    uninstallMockBrowser();
+  }
+});
+
+test('storage: персональные настройки темы, шрифта и параметров оценки сохраняются и сбрасываются', () => {
+  installMockBrowser();
+  try {
+    const initial = getUserSettings();
+    assert.equal(initial.theme, 'light');
+    assert.equal(initial.fontSize, 'large');
+
+    saveUserSettings({ theme: 'dark', fontSize: 'xlarge', defaultCity: 'Самара', highContrast: true });
+    const updated = getUserSettings();
+    assert.equal(updated.theme, 'dark');
+    assert.equal(updated.fontSize, 'xlarge');
+    assert.equal(updated.defaultCity, 'Самара');
+    assert.equal(updated.highContrast, true);
+
+    const afterReset = resetUserSettings();
+    assert.equal(afterReset.theme, 'light');
+    assert.equal(afterReset.fontSize, 'large');
   } finally {
     uninstallMockBrowser();
   }
