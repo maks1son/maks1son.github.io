@@ -169,6 +169,38 @@ export async function deleteAttachment(id) {
 }
 
 /**
+ * Удаляет все фотографии и документы указанного дела из IndexedDB.
+ */
+export async function deleteAttachmentsForCase(caseId) {
+  if (!caseId || typeof indexedDB === 'undefined') return 0;
+  const records = await listAttachments(caseId);
+  if (!records.length) return 0;
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    records.forEach(r => store.delete(r.id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Не удалось удалить вложения дела'));
+  });
+  return records.length;
+}
+
+/**
+ * Полностью очищает хранилище вложений IndexedDB (при сбросе или импорте JSON-бэкапа).
+ */
+export async function clearAllAttachments() {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Не удалось очистить хранилище вложений'));
+  });
+}
+
+/**
  * Готовит вложения для генерации отчёта:
  * фотографии — с бинарными данными, документы — только метаданными.
  */

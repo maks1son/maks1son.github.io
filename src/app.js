@@ -47,6 +47,7 @@ import {
   resetPeriodicRefs,
   createWorkspaceBackup,
   restoreWorkspaceBackup,
+  STORAGE_KEYS,
 } from './storage.js';
 import {
   buildAnalogLibrary,
@@ -60,6 +61,8 @@ import {
   listAttachments,
   addAttachments,
   deleteAttachment,
+  deleteAttachmentsForCase,
+  clearAllAttachments,
   getReportAttachments,
   summarizeAttachments,
   formatBytes,
@@ -73,6 +76,7 @@ import './styles.css';
 let cases = getStoredCases();
 let activeCaseId = getActiveCaseId() || (cases[0] ? cases[0].id : null);
 let lastSavedAt = null;
+let saveErrorMsg = null;
 let currentView = 'dashboard'; // 'dashboard' | 'cabinet' | 'case' | 'control'
 let activeTab = 'analogs'; // 'object' | 'analogs' | 'calculation' | 'report'
 let expandedAuditIds = new Set();
@@ -118,8 +122,14 @@ function escAttr(val) {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
     .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function safeHttpUrl(raw) {
+  const s = String(raw || '').trim();
+  return /^https?:\/\/.+/i.test(s) ? s : '';
 }
 
 function formatSavedTime(iso) {
@@ -587,15 +597,15 @@ function renderTopbarContent(activeCase) {
           <span>/</span>
           <a href="#" id="crumb-cabinet">Личный кабинет</a>
           <span>/</span>
-          <strong>Дело № ${activeCase ? activeCase.number : '—'}</strong>
-          ${activeCase ? `<span>(${activeCase.objectData.rooms}-к. кв., ${sqm(activeCase.objectData.area)})</span>` : ''}
+          <strong>Дело № ${activeCase ? escAttr(activeCase.number) : '—'}</strong>
+          ${activeCase ? `<span>(${escAttr(activeCase.objectData.rooms)}-к. кв., ${sqm(activeCase.objectData.area)})</span>` : ''}
         `}
       </div>
     </div>
 
     <div class="topbar-right">
-      <span class="save-status-badge" id="save-status-badge" title="Все изменения автоматически сохраняются на этом устройстве">
-        ${icon('check')} <span id="save-status-text">${lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено'}</span>
+      <span class="save-status-badge ${saveErrorMsg ? 'save-error' : ''}" id="save-status-badge" title="${escAttr(saveErrorMsg || 'Все изменения автоматически сохраняются на этом устройстве')}">
+        ${icon(saveErrorMsg ? 'alert-triangle' : 'check')} <span id="save-status-text">${saveErrorMsg ? 'Ошибка сохранения' : (lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено')}</span>
       </span>
       ${currentView === 'case' && activeCase ? `
         <button class="btn btn-secondary btn-sm" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
@@ -1064,17 +1074,17 @@ function renderDashRegistryTableBody(tableCases) {
                 </button>
               </td>
               <td class="reg-num-cell">
-                <strong>№ ${c.number}</strong>
-                <span>${c.objectData.client.split(' ').slice(0, 2).join(' ')}</span>
+                <strong>№ ${escAttr(c.number)}</strong>
+                <span>${escAttr((c.objectData.client || '').split(' ').slice(0, 2).join(' '))}</span>
               </td>
               <td class="reg-addr-cell">
-                <strong>${cleanDisplayAddress(c.objectData.address)}</strong>
+                <strong>${escAttr(cleanDisplayAddress(c.objectData.address))}</strong>
                 <span>${c.objectData.area} м² · ${c.objectData.floor}/${c.objectData.totalFloors} эт.</span>
               </td>
               <td>
-                <span class="badge-status ${statusClass}">${c.status}</span>
+                <span class="badge-status ${statusClass}">${escAttr(c.status)}</span>
               </td>
-              <td class="reg-date-cell">${c.objectData.valuationDate}</td>
+              <td class="reg-date-cell">${escAttr(c.objectData.valuationDate)}</td>
               <td class="reg-price-cell">${valText}</td>
               <td style="text-align: right;">
                 <div class="reg-actions-wrap">
@@ -1220,7 +1230,7 @@ function handleExportBackup() {
     details: `Дела: ${backup.cases.length}, аналоги: ${backup.cases.reduce((s, c) => s + (c.analogs?.length || 0), 0)}`,
   });
   document.querySelector('.data-menu')?.removeAttribute('open');
-  toast('Резервная копия сохранена в файл');
+  toast('Резервная копия сохранена (фото и сканы хранятся отдельно в браузере)');
 }
 
 /**
@@ -1252,12 +1262,18 @@ function handleImportBackup() {
       const ok = confirm(
         `Заменить данные в этом браузере?\n\n` +
         `В файле: ${s.caseCount} дел(а), ${s.analogCount} аналогов${statusLine ? ` (${statusLine})` : ''}.\n` +
-        `Текущие дела (${cases.length}) будут заменены.\n\n` +
+        `Текущие дела (${cases.length}) и локальные вложения (фото/документы) будут очищены.\n` +
+        `Внимание: JSON-бэкап не содержит прикреплённые фотографии и сканы.\n\n` +
         `Перед импортом рекомендуется сделать экспорт текущих данных.`
       );
       if (!ok) return;
 
       const restored = restoreWorkspaceBackup(parsed.data);
+      try {
+        await clearAllAttachments();
+      } catch (e) {
+        console.warn('Не удалось очистить старые вложения:', e);
+      }
       cases = getStoredCases();
       currentProfile = getCurrentProfile();
       activeCaseId = cases[0] ? cases[0].id : null;
@@ -2563,7 +2579,7 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
       <div class="audit-card-top">
         <div class="audit-card-title">
           <div class="audit-tag">${icon('calculator')} Формульный аудит расчёта (ФСО №7 + Лейфер)</div>
-          <h4>Аналог №${analogNum}: ${a.address}</h4>
+          <h4>Аналог №${analogNum}: ${escAttr(a.address)}</h4>
         </div>
         <div class="audit-card-badge">
           ${icon('check-circle')} Верификация: Citizen / Excel (округление шагов до 0,01 ₽)
@@ -2815,24 +2831,24 @@ function renderTabAnalogs(activeCase, res) {
                   </td>
                   <td>
                     <div class="analog-desc">
-                      <span class="analog-address">№${idx+1}. ${a.address.replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', '')}</span>
+                      <span class="analog-address">№${idx+1}. ${escAttr((a.address || '').replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', ''))}</span>
                       <div class="analog-meta">
                         <span>${a.area} м²</span>
                         <span>·</span>
                         <span>${a.floor}/${a.totalFloors} эт.</span>
                         <span>·</span>
-                        <span>${a.finish}</span>
+                        <span>${escAttr(a.finish)}</span>
                       </div>
                     </div>
                   </td>
                   <td style="text-align: center;">
-                    ${a.url ? `
-                      <a class="btn-source-link" href="${a.url}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${a.source || 'сайте'}">
-                        <span>${a.source || 'Ссылка'}</span>
+                    ${safeHttpUrl(a.url) ? `
+                      <a class="btn-source-link" href="${escAttr(safeHttpUrl(a.url))}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${escAttr(a.source || 'сайте')}">
+                        <span>${escAttr(a.source || 'Ссылка')}</span>
                         ${icon('external-link')}
                       </a>
                     ` : `
-                      <span class="btn-source-link empty" title="Ссылка на объявление не указана">—</span>
+                      <span class="btn-source-link empty" title="Ссылка на объявление не указана или некорректна">—</span>
                     `}
                   </td>
                   <td class="price-cell">
@@ -2940,7 +2956,7 @@ function renderTabCalculation(activeCase, res) {
             ${res.shares.map(s => `
               <div style="display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); padding: 12px 16px; border-radius: 8px;">
                 <div>
-                  <strong style="font-size: 16px; color: var(--text-dark);">${s.holder}</strong>
+                  <strong style="font-size: 16px; color: var(--text-dark);">${escAttr(s.holder)}</strong>
                   <div style="font-size: 14px; color: var(--text-muted); margin-top: 2px;">
                     Доля: <b>${s.shareFraction}</b> (${s.percentOfTotal}%)
                   </div>
@@ -3069,10 +3085,10 @@ function renderTabReport(activeCase, res) {
           </div>
 
           <h3 style="font-size: 18px; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
-            ОТЧЕТ ОБ ОЦЕНКЕ № ${o.reportNumber}
+            ОТЧЕТ ОБ ОЦЕНКЕ № ${escAttr(o.reportNumber)}
           </h3>
           <p style="margin-bottom: 12px; color: var(--text-body);">
-            Объект: ${o.propertyType}, кадастровый номер <b>${o.cadastralNumber}</b>, общая площадь <b>${sqm(o.area)}</b>, адрес: <b>${o.address}</b>
+            Объект: ${escAttr(o.propertyType)}, кадастровый номер <b>${escAttr(o.cadastralNumber)}</b>, общая площадь <b>${sqm(o.area)}</b>, адрес: <b>${escAttr(o.address)}</b>
           </p>
 
           <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 8px; padding: 14px 18px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center;">
@@ -3794,14 +3810,15 @@ function bindEvents() {
           activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'object' : 'analogs';
         });
       } else if (action === 'delete-case') {
-        if (confirm('Вы уверены, что хотите удалить это дело?')) {
+        if (confirm('Вы уверены, что хотите удалить это дело и его прикреплённые файлы?')) {
           cases = deleteCaseById(cases, id);
+          deleteAttachmentsForCase(id).catch(e => console.warn('Ошибка очистки вложений дела:', e));
           if (activeCaseId === id) {
             activeCaseId = cases[0] ? cases[0].id : null;
             setActiveCaseId(activeCaseId);
           }
           render();
-          toast('Дело удалено из базы');
+          toast('Дело и его вложения удалены');
         }
       } else if (action === 'export-word') {
         const c = findCaseById(cases, id);
@@ -3943,10 +3960,15 @@ function bindEvents() {
   document.getElementById('btn-export-word-sidebar')?.addEventListener('click', handleExportWord);
 
   // Reset demo cases
-  document.getElementById('btn-reset-demo')?.addEventListener('click', () => {
-    if (confirm('Сбросить реестр дел к исходным демонстрационным примерам Анны?')) {
+  document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
+    if (confirm('Сбросить реестр дел и вложения к исходным демонстрационным примерам?')) {
       cases = resetAllCases();
-      activeCaseId = cases[0].id;
+      try {
+        await clearAllAttachments();
+      } catch (e) {
+        console.warn('Не удалось очистить вложения при сбросе:', e);
+      }
+      activeCaseId = cases[0] ? cases[0].id : null;
       render();
       toast('Реестр дел восстановлен');
     }
@@ -5482,13 +5504,57 @@ function setupActivityTracker() {
   }, 5000);
 }
 
-// Initial render
+// Initial render & storage sync / error handling
 window.addEventListener('rosocenka:cases-saved', event => {
+  saveErrorMsg = null;
   lastSavedAt = event.detail?.at || new Date().toISOString();
+  const badge = document.getElementById('save-status-badge');
   const text = document.getElementById('save-status-text');
+  if (badge) {
+    badge.classList.remove('save-error');
+    badge.title = 'Все изменения автоматически сохраняются на этом устройстве';
+  }
   if (text) {
     text.textContent = `Сохранено в ${formatSavedTime(lastSavedAt)}`;
   }
 });
+
+window.addEventListener('rosocenka:cases-save-error', event => {
+  saveErrorMsg = event.detail?.message || 'Ошибка сохранения в хранилище браузера';
+  const badge = document.getElementById('save-status-badge');
+  const text = document.getElementById('save-status-text');
+  if (badge) {
+    badge.classList.add('save-error');
+    badge.title = saveErrorMsg;
+  }
+  if (text) {
+    text.textContent = 'Ошибка сохранения';
+  }
+  toast(`Ошибка сохранения: ${saveErrorMsg}`);
+});
+
+// Синхронизация между открытыми вкладками браузера (чтобы вкладки не перезаписывали друг друга)
+window.addEventListener('storage', event => {
+  if (!event.key) return;
+  const watchedKeys = [
+    STORAGE_KEYS.CASES,
+    STORAGE_KEYS.PROFILE,
+    STORAGE_KEYS.APPRAISER_PROFILES,
+    STORAGE_KEYS.PERIODIC_REFS,
+  ];
+  if (!watchedKeys.includes(event.key)) return;
+  cases = getStoredCases();
+  currentProfile = getCurrentProfile();
+  if (activeCaseId && !cases.some(c => c.id === activeCaseId)) {
+    activeCaseId = cases[0] ? cases[0].id : null;
+    setActiveCaseId(activeCaseId);
+    if (!activeCaseId && currentView === 'case') {
+      currentView = 'dashboard';
+    }
+  }
+  render({ animate: false });
+  toast('Данные синхронизированы с другой вкладкой');
+});
+
 setupActivityTracker();
 render();

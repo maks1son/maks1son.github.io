@@ -46,7 +46,7 @@ test('сервер: рабочее пространство сохраняетс
     const payload = {
       cases: [{ id: 'case_1', number: '19/0826-2', analogs: [] }],
       appraiserProfiles: { emp_anna: { name: 'Орлова Анна Александровна' } },
-      activity: [],
+      activity: { timeByDayEmp: {}, events: [] },
     };
     const put = await fetch(`${base}/api/workspace`, {
       method: 'PUT',
@@ -100,6 +100,8 @@ test('сервер: фото загружается, читается и уда�
     const fileRes = await fetch(`${base}${list.attachments[0].url}`);
     assert.equal(fileRes.status, 200);
     assert.equal(fileRes.headers.get('content-type'), 'image/png');
+    assert.equal(fileRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(fileRes.headers.get('content-disposition') || '', /^inline;/);
     const bytes = Buffer.from(await fileRes.arrayBuffer());
     assert.deepEqual(bytes, PNG);
 
@@ -124,5 +126,22 @@ test('сервер: неподдерживаемый файл отклоняет
     assert.equal(res.status, 400);
     const data = await res.json();
     assert.match(data.error, /JPG или PNG/);
+  });
+});
+
+test('сервер: PDF-документы отдаются с attachment и nosniff', async () => {
+  await withServer(async ({ base }) => {
+    const form = new FormData();
+    form.append('kind', 'document');
+    form.append('files', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'Выписка.pdf');
+
+    const upload = await fetch(`${base}/api/cases/case_1/attachments`, { method: 'POST', body: form });
+    assert.equal(upload.status, 201);
+    const { added } = await upload.json();
+
+    const docRes = await fetch(`${base}${added[0].url}`);
+    assert.equal(docRes.status, 200);
+    assert.equal(docRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(docRes.headers.get('content-disposition') || '', /^attachment;/);
   });
 });

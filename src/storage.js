@@ -7,6 +7,17 @@ const STORAGE_KEY_PROFILE = 'rosocenka_profile_v1';
 const STORAGE_KEY_ACTIVITY = 'rosocenka_activity_v1';
 const STORAGE_KEY_APPRAISER_PROFILES = 'rosocenka_appraiser_profiles_v1';
 const STORAGE_KEY_PERIODIC_REFS = 'rosocenka_periodic_refs_v1';
+const STORAGE_KEY_INITIALIZED = 'rosocenka_initialized_v1';
+
+export const STORAGE_KEYS = {
+  CASES: STORAGE_KEY_CASES,
+  ACTIVE: STORAGE_KEY_ACTIVE,
+  PROFILE: STORAGE_KEY_PROFILE,
+  ACTIVITY: STORAGE_KEY_ACTIVITY,
+  APPRAISER_PROFILES: STORAGE_KEY_APPRAISER_PROFILES,
+  PERIODIC_REFS: STORAGE_KEY_PERIODIC_REFS,
+  INITIALIZED: STORAGE_KEY_INITIALIZED,
+};
 
 export const DEFAULT_PERIODIC_REFS = {
   macroPeriod: 'в июле 2026 года',
@@ -41,9 +52,17 @@ export function getStoredCases() {
   try {
     if (hasLocalStorage()) {
       const raw = window.localStorage.getItem(STORAGE_KEY_CASES);
-      if (raw) {
+      const isInitialized = window.localStorage.getItem(STORAGE_KEY_INITIALIZED) === '1';
+      if (raw !== null) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
+          // Если пользователь осознанно удалил все дела, не воскрешаем демо-набор
+          if (parsed.length === 0) {
+            if (!isInitialized) {
+              try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
+            }
+            return [];
+          }
           let modified = false;
           parsed.forEach(c => {
             if (typeof c.isPinned !== 'boolean') {
@@ -79,9 +98,14 @@ export function getStoredCases() {
               modified = true;
             }
           });
+          if (!isInitialized) {
+            try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
+          }
           if (modified) saveCases(parsed);
           return parsed;
         }
+      } else if (isInitialized) {
+        return [];
       }
     }
   } catch (e) {
@@ -95,13 +119,28 @@ export function getStoredCases() {
 export function saveCases(cases) {
   try {
     if (hasLocalStorage()) {
+      const at = new Date().toISOString();
       window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
-      window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
-        detail: { at: new Date().toISOString() },
-      }));
+      window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1');
+      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
+          detail: { at },
+        }));
+      }
+      return { ok: true, at };
     }
+    return { ok: true, at: new Date().toISOString() };
   } catch (e) {
     console.error('Error saving cases:', e);
+    const message = e?.name === 'QuotaExceededError'
+      ? 'Недостаточно места в хранилище браузера — сделайте резервную копию и удалите лишние дела'
+      : (e?.message || 'Не удалось сохранить данные в браузере');
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('rosocenka:cases-save-error', {
+        detail: { message },
+      }));
+    }
+    return { ok: false, error: message };
   }
 }
 
@@ -577,7 +616,10 @@ export function restoreWorkspaceBackup(data) {
     throw new Error('Некорректная резервная копия: отсутствует список дел');
   }
 
-  saveCases(data.cases);
+  const saved = saveCases(data.cases);
+  if (!saved.ok) {
+    throw new Error(saved.error || 'Не удалось сохранить импортированные дела');
+  }
 
   if (data.profile) {
     setCurrentProfile(data.profile);

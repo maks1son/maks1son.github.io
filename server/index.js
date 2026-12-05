@@ -29,8 +29,8 @@ function validateWorkspacePayload(data) {
     && !Array.isArray(data.appraiserProfiles)) {
     return 'Поле appraiserProfiles должно быть объектом или массивом';
   }
-  if (data.activity != null && !Array.isArray(data.activity)) {
-    return 'Поле activity должно быть массивом';
+  if (data.activity != null && typeof data.activity !== 'object') {
+    return 'Поле activity должно быть объектом или массивом';
   }
   return null;
 }
@@ -154,10 +154,13 @@ export function createApp(overrides = {}) {
       return;
     }
 
-    res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+    const mime = row.mime || 'application/octet-stream';
+    const isSafeInlineImage = mime === 'image/jpeg' || mime === 'image/png';
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Type', mime);
     res.setHeader(
       'Content-Disposition',
-      `inline; filename*=UTF-8''${encodeURIComponent(row.name)}`
+      `${isSafeInlineImage ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name)}`
     );
     res.sendFile(path.resolve(row.storagePath));
   });
