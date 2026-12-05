@@ -9326,3 +9326,185 @@ dialog::backdrop {
   background: #162033 !important;
   color: #94a3b8 !important;
 }
+
+/* ============================================================================
+   11. Фикс белого overscroll в тёмной теме, симметрия вкладки Документ,
+       тултип «i» вверх-вправо/вверх-влево, чистые полоски без теней и масштаб
+   ============================================================================ */
+
+html {
+  overscroll-behavior-y: none;
+}
+
+:root[data-theme="dark"],
+:root[data-theme="dark"] html,
+:root[data-theme="dark"] body {
+  background-color: #0b1120 !important;
+  background: #0b1120 !important;
+}
+
+/* Симметричная 2-колоночная сетка вкладки «Готовый документ» */
+.report-tab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.85fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.report-tab-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+@media (max-width: 1080px) {
+  .report-tab-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Тултип «i» — всегда ВВЕРХ и ВПРАВО (а если справа нет места — ВВЕРХ и ВЛЕВО) */
+.info-tip-popover {
+  top: auto !important;
+  bottom: calc(100% + 10px) !important;
+  left: -4px !important;
+  right: auto !important;
+  width: 268px;
+  max-width: min(268px, calc(100vw - 28px));
+  font-size: 13.5px;
+  padding: 10px 13px;
+  transform: translateY(4px);
+  z-index: 120;
+}
+
+.info-tip-wrap.tip-align-left .info-tip-popover {
+  left: auto !important;
+  right: -4px !important;
+}
+
+.info-tip-wrap:hover .info-tip-popover,
+.info-tip-wrap.open .info-tip-popover {
+  transform: translateY(0);
+}
+
+/* Чистые, лёгкие, минималистичные полоски прогресса БЕЗ тяжёлых теней */
+.gw-panel,
+.dash-chart-panel,
+.dash-breakdown-panel,
+.dash-table-panel,
+.kpi-card {
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+:root[data-theme="dark"] .gw-panel,
+:root[data-theme="dark"] .dash-chart-panel,
+:root[data-theme="dark"] .dash-breakdown-panel,
+:root[data-theme="dark"] .dash-table-panel,
+:root[data-theme="dark"] .kpi-card {
+  box-shadow: none !important;
+}
+
+.dash-port-track {
+  height: 10px;
+  border-radius: 999px;
+  box-shadow: none !important;
+}
+
+.dash-port-fill,
+.dash-port-fill.good,
+.dash-port-fill.draft {
+  box-shadow: none !important;
+}
+
+.breakdown-track {
+  height: 8px;
+  box-shadow: none !important;
+}
+
+/* Чуть более крупный базовый текст по умолчанию (110%) + 120% и 130% без переполнений */
+:root[data-font-size="large"] body {
+  font-size: 18.5px;
+}
+
+:root[data-font-size="large"] .kpi-card-val {
+  font-size: 27px;
+}
+
+:root[data-font-size="large"] .gw-cashflow-title {
+  font-size: 18.5px;
+}
+
+:root[data-font-size="large"] .dash-port-title {
+  font-size: 15.5px;
+}
+
+:root[data-font-size="large"] .dash-port-addr {
+  font-size: 14px;
+}
+
+:root[data-font-size="large"] .dash-port-val {
+  font-size: 16px;
+}
+
+:root[data-font-size="large"] .dash-port-pct {
+  font-size: 13px;
+}
+
+:root[data-font-size="large"] .breakdown-row {
+  font-size: 15.5px;
+}
+
+:root[data-font-size="large"] .settings-row-info strong {
+  font-size: 16px;
+}
+
+:root[data-font-size="large"] .settings-row-info span {
+  font-size: 14.5px;
+}
+
+:root[data-font-size="xlarge"] body {
+  font-size: 20px;
+}
+
+:root[data-font-size="xlarge"] .gw-cashflow-title {
+  font-size: 20px;
+}
+
+:root[data-font-size="xlarge"] .dash-port-val {
+  font-size: 17px;
+}
+
+:root[data-font-size="xxlarge"] {
+  font-size: 21px;
+}
+
+:root[data-font-size="xxlarge"] body {
+  font-size: 21px;
+}
+
+:root[data-font-size="xxlarge"] .nav-item,
+:root[data-font-size="xxlarge"] .breadcrumb,
+:root[data-font-size="xxlarge"] .case-tab-btn,
+:root[data-font-size="xxlarge"] .btn,
+:root[data-font-size="xxlarge"] .dash-port-title,
+:root[data-font-size="xxlarge"] .breakdown-row,
+:root[data-font-size="xxlarge"] .dash-registry-row td,
+:root[data-font-size="xxlarge"] .analogs-calc-table td,
+:root[data-font-size="xxlarge"] .settings-row-info strong,
+:root[data-font-size="xxlarge"] .form-field input,
+:root[data-font-size="xxlarge"] .rc-select-trigger,
+:root[data-font-size="xxlarge"] .rc-date-trigger {
+  font-size: 18px;
+}
+
+:root[data-font-size="xxlarge"] .kpi-card-val {
+  font-size: 31px;
+}
+
+:root[data-font-size="xxlarge"] .dash-port-addr,
+:root[data-font-size="xxlarge"] .kpi-card-label,
+:root[data-font-size="xxlarge"] .settings-row-info span,
+:root[data-font-size="xxlarge"] .form-field label {
+  font-size: 16px;
+}

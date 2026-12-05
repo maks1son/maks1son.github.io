@@ -395,7 +395,22 @@ export function enhanceCustomDatePickers(root = document) {
   });
 }
 
+export function enhanceInfoTips(root = document) {
+  if (typeof document === 'undefined' || !root) return;
+  root.querySelectorAll('.info-tip-wrap:not([data-tip-ready="1"])').forEach(wrap => {
+    wrap.dataset.tipReady = '1';
+    const align = () => {
+      const rect = wrap.getBoundingClientRect();
+      const fitsRight = rect.left + 276 <= window.innerWidth - 14;
+      wrap.classList.toggle('tip-align-left', !fitsRight);
+    };
+    wrap.addEventListener('mouseenter', align);
+    wrap.addEventListener('focusin', align);
+  });
+}
+
 export function enhanceAllCustomControls(root = document) {
   enhanceCustomSelects(root);
   enhanceCustomDatePickers(root);
+  enhanceInfoTips(root);
 }

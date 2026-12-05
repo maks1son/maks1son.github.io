@@ -969,7 +969,7 @@ function renderDashboardView() {
                     <strong>№ ${c.number}</strong>
                     <span class="badge-status ${statusClass}">${c.status}</span>
                   </div>
-                  <span class="dash-port-addr">${cleanDisplayAddress(c.objectData.address)}</span>
+                  <span class="dash-port-addr">${escAttr(cleanDisplayAddress(c.objectData.address).replace(/^г\.\s*[^,]+,\s*/i, '').replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, ''))}</span>
                 </div>
                 <div class="dash-port-bar-wrap">
                   <div class="dash-port-track">
@@ -2272,13 +2272,14 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Размер текста во всей программе ${renderInfoBadge('Масштабирует размер всех шрифтов, таблиц, карточек и кнопок во всём приложении.')}</strong>
-              <span>Для комфортного чтения без напряжения глаз</span>
+              <strong>Масштаб интерфейса и текста ${renderInfoBadge('Увеличивает размер текста, кнопок и таблиц во всей программе. Выберите комфортный масштаб.')}</strong>
+              <span>Увеличивает текст и элементы во всей программе</span>
             </div>
             <div class="analogs-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">Обычный</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'large' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="large">Крупный</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xlarge">Очень крупный</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">100%</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'large' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="large">110%</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xlarge">120%</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xxlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xxlarge">130%</button>
             </div>
           </div>
 
@@ -3403,92 +3404,86 @@ function renderTabReport(activeCase, res) {
   const diagErrors = (quality.diagnostics || []).filter(d => d.severity === 'error');
   const diagWarnings = (quality.diagnostics || []).filter(d => d.severity !== 'error');
   return `
-    <div style="display: grid; grid-template-columns: 1fr 390px; gap: 24px; align-items: start;">
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <h3>Официальный отчёт об оценке № ${escAttr(o.reportNumber)}</h3>
-            <p>Фирменный официальный документ по утверждённому стандарту ООО «РосОценка» и требованиям ФСО</p>
+    <div class="report-tab-grid">
+      <div class="report-tab-col">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Отчёт об оценке № ${escAttr(o.reportNumber)}</h3>
+              <p>Официальный документ ООО «РосОценка» по стандартам ФСО</p>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
+                ${icon('book-open')} Справочники
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
+                ${icon('user-check')} Оценщик
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
+                ${icon('printer')} PDF
+              </button>
+              <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
+                ${icon('download')} Word (.docx)
+              </button>
+            </div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
-              ${icon('book-open')} Справочники (зелёная зона)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
-              ${icon('user-check')} Реквизиты оценщика
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
-              ${icon('printer')} Печать / PDF
-            </button>
-            <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
-              ${icon('download')} Скачать Word (.docx)
-            </button>
-          </div>
-        </div>
 
-        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 24px; font-size: 15px; line-height: 1.6; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 16px;">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
-              <div>
-                <strong style="color: var(--primary); font-size: 16px;">ООО «РосОценка»</strong><br>
-                <span style="font-size: 13px; color: var(--text-muted);">г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</span>
+          <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; font-size: 15.5px; line-height: 1.6;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
+                <div>
+                  <strong style="color: var(--primary); font-size: 16.5px;">ООО «РосОценка»</strong><br>
+                  <span style="font-size: 13.5px; color: var(--text-muted);">г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</span>
+                </div>
+              </div>
+              <div style="text-align: right; font-size: 14px; color: var(--text-muted);">
+                <strong>УТВЕРЖДАЮ</strong><br>
+                Директор ООО «РосОценка»<br>
+                ___________ А.А. Орлова
               </div>
             </div>
-            <div style="text-align: right; font-size: 14px; color: var(--text-muted);">
-              <strong>УТВЕРЖДАЮ</strong><br>
-              Директор ООО «РосОценка»<br>
-              ___________ А.А. Орлова
-            </div>
-          </div>
 
-          <h3 style="font-size: 18px; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
-            ОТЧЕТ ОБ ОЦЕНКЕ № ${escAttr(o.reportNumber)}
-          </h3>
-          <p style="margin-bottom: 12px; color: var(--text-body);">
-            Объект: ${escAttr(o.propertyType)}, кадастровый номер <b>${escAttr(o.cadastralNumber)}</b>, общая площадь <b>${sqm(o.area)}</b>, адрес: <b>${escAttr(o.address)}</b>
-          </p>
+            <h3 style="font-size: 18px; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
+              ОТЧЕТ ОБ ОЦЕНКЕ № ${escAttr(o.reportNumber)}
+            </h3>
+            <p style="margin-bottom: 12px; color: var(--text-body);">
+              Объект: ${escAttr(o.propertyType)}, КН <b>${escAttr(o.cadastralNumber)}</b>, площадь <b>${sqm(o.area)}</b>, адрес: <b>${escAttr(o.address)}</b>
+            </p>
 
-          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 8px; padding: 14px 18px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center;">
-            <div>
-              <div style="font-size: 14px; color: var(--text-muted);">Итоговая рыночная стоимость полного права:</div>
-              <div style="font-size: 22px; font-weight: 750; color: var(--primary);">${money(res.total)}</div>
+            <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 18px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 14px; color: var(--text-muted);">Итоговая рыночная стоимость:</div>
+                <div style="font-size: 24px; font-weight: 750; color: var(--primary);">${money(res.total)}</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 14px; color: var(--text-muted);">Цена за 1 кв.м:</div>
+                <div style="font-size: 19px; font-weight: 650; color: var(--text-dark);">${moneyPerSqm(res.pricePerSqm)}</div>
+              </div>
             </div>
-            <div style="text-align: right;">
-              <div style="font-size: 14px; color: var(--text-muted);">Цена за 1 кв.м:</div>
-              <div style="font-size: 18px; font-weight: 650; color: var(--text-dark);">${moneyPerSqm(res.pricePerSqm)}</div>
-            </div>
-          </div>
 
-          <div style="margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px;">
-            <div style="font-size: 14px; font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
-              Состав сформированного официального Word-документа (.docx):
+            <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
+              <div style="font-size: 13.5px; font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;">
+                Состав Word-документа (.docx):
+              </div>
+              <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
+                <li>Титульный лист ООО «РосОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
+                <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${escAttr(o.appraiser || 'Орлова Анна Александровна')}) и компании</li>
+                <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
+                <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
+                <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
+              </ul>
             </div>
-            <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
-              <li>Титульный лист с реквизитами ООО «РосОценка», печатью и грифом утверждения директора</li>
-              <li>Раздел 1: Основные факты и выводы (Сводная таблица 1.1 и расчет долей Таблица 1.2)</li>
-              <li>Раздел 2: Задание на оценку в строгом соответствии с требованиями ФСО IV (Таблица 2.1)</li>
-              <li>Раздел 3: Сведения о заказчике оценки, об оценщике (${o.appraiser || 'Орлова Анна Александровна'}) и оценочной компании</li>
-              <li>Раздел 4: Нормативная база стандартов оценки (135-ФЗ, ФСО I-VI № 200, ФСО № 7)</li>
-              <li>Раздел 5: Описание и характеристики объекта оценки (Таблица 5.1 с пометками для осмотра)</li>
-              <li>Раздел 6: Анализ рынка жилой недвижимости г. Тольятти и обоснование скидки на уторгование</li>
-              <li>Раздел 7: Сравнительный подход (Таблица 7.1 аналогов, Таблица 7.2 матрицы поправок Лейфера, Таблица 7.3 контроля вариации V ≤ 33%)</li>
-              <li>Раздел 8: Реестр источников информации и ссылок на открытые объявления-аналоги</li>
-              <li>Раздел 9: Заключение эксперта-оценщика, итоговая сумма цифрами и прописью, подписи и М.П.</li>
-              <li>Раздел 10: Приложения к отчету (квалификационные документы, выписка ЕГРН, скриншоты, фототаблица)</li>
-            </ul>
           </div>
         </div>
-      </div>
 
-      <!-- Right Column: Audit & Responsibilities -->
-      <div style="display: flex; flex-direction: column; gap: 16px;">
-        <!-- Умная автопроверка проекта (выявляет расхождения, дубли, незаполненные жёлтые поля и реквизиты) -->
+        <!-- Автопроверка проекта — перенесена под превью для симметрии колонок -->
         <div class="panel diag-panel">
           <div class="diag-panel-head">
             <div style="display: flex; align-items: center; gap: 8px;">
               ${icon(diagErrors.length ? 'alert-octagon' : (diagWarnings.length ? 'alert-triangle' : 'shield-check'))}
               <h4>Автопроверка проекта</h4>
+              ${renderInfoBadge('Автоматически проверяет дубли ссылок аналогов, разброс площадей, заполненность жёлтых полей и реквизиты оценщика.')}
             </div>
             <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
               ${quality.diagnostics.length ? `${quality.diagnostics.length} замеч.` : 'Всё чисто'}
@@ -3517,6 +3512,10 @@ function renderTabReport(activeCase, res) {
             </div>
           `}
         </div>
+      </div>
+
+      <!-- Right Column: Checklist & Word Export -->
+      <div class="report-tab-col">
 
         <!-- Зона самоконтроля оценщика перед выгрузкой (Чеклист) -->
         <div class="checklist-panel">
