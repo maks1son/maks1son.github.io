@@ -1397,7 +1397,7 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
       severity: 'error',
       code: 'analogs_shortage',
       title: `Недостаточно аналогов в выборке (${selected.length} из 3)`,
-      detail: 'Добавьте новые аналоги или подберите их из прошлых дел.',
+      detail: 'Добавьте минимум 3 сопоставимых аналога на вкладке «Аналоги и поправки».',
       targetTab: 'analogs',
     });
   }
@@ -1676,6 +1676,65 @@ export function buildMarketSeries(casesList, period = 'month', dateFrom = '', da
     count: 1,
   }));
   return { points, mode: 'analogs', deltaPct: null };
+}
+
+export const BASE_CITIES = ['Тольятти', 'Самара', 'Сызрань', 'Москва', 'Санкт-Петербург'];
+
+const KNOWN_CITY_PATTERNS = [
+  { re: /санкт[-\s]?петербург|спб/i, name: 'Санкт-Петербург' },
+  { re: /(?:^|[\s,])г\.\s*москв[аыеу]?|(?:^|,\s*)москва(?:[\s,]|$)/i, name: 'Москва' },
+  { re: /тольятти/i, name: 'Тольятти' },
+  { re: /самар[аыеу]?(?=[\s,.;:]|$)/i, name: 'Самара' },
+  { re: /сызран[ьи]?(?=[\s,.;:]|$)/i, name: 'Сызрань' },
+];
+
+/**
+ * Извлекает нормализованное название города из адреса.
+ */
+export function extractCityFromAddress(address) {
+  const raw = String(address || '').trim();
+  if (!raw) return '';
+
+  const explicitMatch = raw.match(/(?:^|[\s,])г\.\s*([А-ЯЁа-яё]+(?:-[А-ЯЁа-яё]+)?)/i);
+  if (explicitMatch) {
+    const token = explicitMatch[1].trim();
+    const low = token.toLowerCase();
+    if (low === 'санкт-петербург') return 'Санкт-Петербург';
+    if (low.startsWith('москв')) return 'Москва';
+    if (low.startsWith('самар')) return 'Самара';
+    if (low.startsWith('сызран')) return 'Сызрань';
+    if (low.startsWith('тольятт')) return 'Тольятти';
+    return token
+      .split('-')
+      .map(p => (p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : ''))
+      .join('-');
+  }
+
+  const withoutRegion = raw.replace(/[А-ЯЁа-яё-]+\s+область/gi, '').trim();
+  for (const item of KNOWN_CITY_PATTERNS) {
+    if (item.re.test(withoutRegion)) return item.name;
+  }
+  return '';
+}
+
+/**
+ * Формирует динамический список фильтров по городам с реальными счётчиками.
+ */
+export function buildCityOptions(analogsList = [], baseCities = BASE_CITIES) {
+  const counts = new Map();
+  for (const city of baseCities) {
+    counts.set(city, 0);
+  }
+  for (const a of analogsList || []) {
+    const city = a?.city || extractCityFromAddress(a?.address);
+    if (!city) continue;
+    counts.set(city, (counts.get(city) || 0) + 1);
+  }
+  const options = [{ name: 'Все города', value: 'all', count: (analogsList || []).length }];
+  for (const [city, count] of counts.entries()) {
+    options.push({ name: city, value: city, count });
+  }
+  return options;
 }
 
 

@@ -9,6 +9,8 @@ import {
   evaluateCaseQuality,
   sumSharesFraction,
   getRemainingShareFraction,
+  extractCityFromAddress,
+  buildCityOptions,
 } from '../src/model.js';
 
 test('Модель дает точное совпадение с официальным отчетом Анны (Дело № 19/0826-2)', () => {
@@ -139,4 +141,20 @@ test('evaluateCaseQuality: формирует умную диагностику 
   assert.ok(codes.includes('area_mismatch'), 'выявлено сильное расхождение площади');
   assert.ok(codes.includes('yellow_fields_empty'), 'выявлены незаполненные жёлтые поля');
   assert.ok(codes.includes('appraiser_profile_empty'), 'выявлены незаполненные реквизиты оценщика');
+});
+
+test('extractCityFromAddress и buildCityOptions: динамически определяют города без хардкода', () => {
+  assert.equal(extractCityFromAddress('Самарская область, г. Тольятти, ул. Мира, д. 1'), 'Тольятти');
+  assert.equal(extractCityFromAddress('г. Москва, ул. Тверская, д. 10'), 'Москва');
+  assert.equal(extractCityFromAddress('г. Санкт-Петербург, Невский пр-т, д. 15'), 'Санкт-Петербург');
+  assert.equal(extractCityFromAddress('г. Казань, ул. Баумана, д. 5'), 'Казань');
+
+  const opts = buildCityOptions([
+    { address: 'г. Тольятти, ул. Мира, д. 1' },
+    { address: 'г. Казань, ул. Баумана, д. 5' },
+  ]);
+  assert.equal(opts[0].value, 'all');
+  assert.equal(opts[0].count, 2);
+  assert.equal(opts.find(o => o.value === 'Казань')?.count, 1);
+  assert.equal(opts.find(o => o.value === 'Москва')?.count, 0);
 });

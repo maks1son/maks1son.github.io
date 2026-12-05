@@ -22,6 +22,8 @@ import {
   calculatePrimaryMarketStats,
   buildDistrictStats,
   buildMarketSeries,
+  extractCityFromAddress,
+  buildCityOptions,
 } from './model.js';
 import {
   getStoredCases,
@@ -49,13 +51,6 @@ import {
   restoreWorkspaceBackup,
   STORAGE_KEYS,
 } from './storage.js';
-import {
-  buildAnalogLibrary,
-  buildCityOptions,
-  extractCityFromAddress,
-  mergeAnalogsIntoCase,
-  analogDedupKey,
-} from './analogLibrary.js';
 import { parseBackup } from './backup.js';
 import {
   listAttachments,
@@ -2700,7 +2695,6 @@ function renderTabAnalogs(activeCase, res) {
   const selectedCount = allAnalogs.filter(a => a.selected).length;
   const primaryOnlyCount = allAnalogs.length - selectedCount;
   const cityOptions = buildCityOptions(allAnalogs);
-  const libraryCount = buildAnalogLibrary(cases, { excludeCaseId: activeCase.id }).length;
   const filteredAnalogs = allAnalogs.filter(a => {
     const cityOk = !analogCityFilter || analogCityFilter === 'all' || analogCityFilter === 'Все города'
       || extractCityFromAddress(a.address).toLowerCase() === analogCityFilter.toLowerCase()
@@ -2734,9 +2728,6 @@ function renderTabAnalogs(activeCase, res) {
             <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
             <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
           </div>
-          <button type="button" class="btn btn-secondary" id="btn-library-analogs-modal" style="padding: 8px 14px;" title="Подобрать проверенные аналоги из других дел">
-            ${icon('database')} Из других дел (${libraryCount})
-          </button>
           <button type="button" class="btn btn-secondary" id="btn-import-analogs-modal" style="padding: 8px 14px;">
             ${icon('list-plus')} Быстрый импорт списка
           </button>
@@ -4139,9 +4130,8 @@ function bindEvents() {
     });
   });
 
-  // Add, library & import analog modal buttons
+  // Add & import analog modal buttons
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
-  document.getElementById('btn-library-analogs-modal')?.addEventListener('click', () => openAnalogLibraryModal());
   document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
 
   // Attachments: upload triggers and inputs
@@ -5203,172 +5193,6 @@ function openEditAnalogModal(analogId) {
     render();
     toast('Аналог и поправки обновлены');
   };
-}
-
-/**
- * Модальное окно подбора аналогов из общей библиотеки других дел
- */
-function openAnalogLibraryModal() {
-  const dialog = document.getElementById('modal-dialog');
-  const c = getActiveCase();
-  if (!c) return;
-
-  const library = buildAnalogLibrary(cases, { excludeCaseId: c.id });
-  const existingKeys = new Set((c.analogs || []).map(analogDedupKey));
-  const objCity = extractCityFromAddress(c.objectData?.address);
-  let query = '';
-  let cityFilter = objCity && library.some(a => a.city === objCity) ? objCity : 'all';
-  let minArea = '';
-  let maxArea = '';
-  const pickedKeys = new Set();
-
-  const renderModal = () => {
-    const cityOptions = buildCityOptions(library);
-    const filtered = library.filter(a => {
-      if (cityFilter !== 'all' && a.city !== cityFilter) return false;
-      if (query) {
-        const hay = `${a.address} ${a.source} ${a.sourceCaseNumber} ${a.wallMaterial}`.toLowerCase();
-        if (!hay.includes(query.toLowerCase())) return false;
-      }
-      if (minArea !== '' && Number(a.area) < Number(minArea)) return false;
-      if (maxArea !== '' && Number(a.area) > Number(maxArea)) return false;
-      return true;
-    });
-
-    dialog.innerHTML = `
-      <div class="modal-header">
-        <div>
-          <h3>Подбор аналогов из других дел</h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
-            Объект: ${escAttr(cleanDisplayAddress(c.objectData.address))} · ${sqm(c.objectData.area)} · ${escAttr(c.objectData.wallMaterial || 'панель')}
-          </p>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
-      </div>
-      <div class="modal-form lib-modal-body">
-        <div class="lib-filters-row">
-          <input type="search" id="lib-search-input" value="${escAttr(query)}" placeholder="Поиск по адресу, источнику или номеру дела...">
-          <input type="number" step="0.1" id="lib-min-area" value="${escAttr(minArea)}" placeholder="S от (м²)" style="width: 110px;">
-          <input type="number" step="0.1" id="lib-max-area" value="${escAttr(maxArea)}" placeholder="S до (м²)" style="width: 110px;">
-        </div>
-        <div class="city-filter-bar" style="margin-bottom: 4px; flex-wrap: wrap;">
-          ${cityOptions.map(opt => `
-            <button type="button" class="city-pill ${cityFilter === opt.value ? 'active' : ''}" data-lib-city="${escAttr(opt.value)}">
-              ${escAttr(opt.name)} <span style="opacity: 0.8; font-size: 12px;">(${opt.count})</span>
-            </button>
-          `).join('')}
-        </div>
-        <div class="lib-items-list">
-          ${filtered.length === 0 ? `
-            <div style="padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 14px;">
-              По заданным фильтрам аналогов в других делах не найдено.
-            </div>
-          ` : filtered.map(a => {
-            const alreadyIn = existingKeys.has(a.dedupKey);
-            const checked = pickedKeys.has(a.dedupKey);
-            return `
-              <label class="lib-item-row ${alreadyIn ? 'is-existing' : ''} ${checked ? 'is-checked' : ''}">
-                <input type="checkbox" data-lib-pick="${escAttr(a.dedupKey)}" ${checked ? 'checked' : ''} ${alreadyIn ? 'disabled' : ''}>
-                <div class="lib-item-main">
-                  <div class="lib-item-addr">${escAttr(a.address)}</div>
-                  <div class="lib-item-meta">
-                    <span>${a.area} м²</span>
-                    <span>·</span>
-                    <span>${a.floor}/${a.totalFloors} эт.</span>
-                    <span>·</span>
-                    <span>${escAttr(a.wallMaterial || 'панель')}</span>
-                    <span>·</span>
-                    <span>${escAttr(a.finish || 'улучшенная')}</span>
-                    <span>·</span>
-                    <span class="lib-case-badge">Дело № ${escAttr(a.sourceCaseNumber)}</span>
-                    ${alreadyIn ? '<span class="lib-dup-badge">Уже в деле</span>' : ''}
-                  </div>
-                </div>
-                <div class="lib-item-price">
-                  <strong>${money(a.price)}</strong>
-                  <span>${moneyPerSqm(a.pricePerSqm)} · ${escAttr(a.source || 'Рынок')}</span>
-                </div>
-              </label>
-            `;
-          }).join('')}
-        </div>
-        <div class="modal-actions" style="justify-content: space-between; align-items: center;">
-          <span style="font-size: 13.5px; color: var(--text-muted);">
-            Выбрано: <b id="lib-picked-count">${pickedKeys.size}</b> · Поправок Лейфера пересчитаются под объект
-          </span>
-          <div style="display: flex; gap: 8px;">
-            <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-            <button type="button" class="btn btn-primary" id="btn-lib-apply" ${pickedKeys.size === 0 ? 'disabled' : ''}>
-              Добавить выбранные (${pickedKeys.size})
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
-    dialog.querySelector('#modal-close').onclick = () => dialog.close();
-    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
-
-    const searchEl = dialog.querySelector('#lib-search-input');
-    if (searchEl) {
-      searchEl.oninput = e => {
-        query = e.target.value;
-        const pos = e.target.selectionStart;
-        renderModal();
-        const nextEl = dialog.querySelector('#lib-search-input');
-        if (nextEl) {
-          nextEl.focus();
-          nextEl.setSelectionRange(pos, pos);
-        }
-      };
-    }
-    dialog.querySelector('#lib-min-area')?.addEventListener('change', e => {
-      minArea = e.target.value;
-      renderModal();
-    });
-    dialog.querySelector('#lib-max-area')?.addEventListener('change', e => {
-      maxArea = e.target.value;
-      renderModal();
-    });
-    dialog.querySelectorAll('[data-lib-city]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        cityFilter = btn.dataset.libCity;
-        renderModal();
-      });
-    });
-    dialog.querySelectorAll('[data-lib-pick]').forEach(cb => {
-      cb.addEventListener('change', () => {
-        const key = cb.dataset.libPick;
-        if (cb.checked) pickedKeys.add(key);
-        else pickedKeys.delete(key);
-        renderModal();
-      });
-    });
-    dialog.querySelector('#btn-lib-apply')?.addEventListener('click', () => {
-      const selectedItems = library.filter(a => pickedKeys.has(a.dedupKey));
-      if (!selectedItems.length) return;
-      const merged = mergeAnalogsIntoCase(c, selectedItems);
-      c.analogs = merged.analogs;
-      if (c.status === 'Черновик' && c.analogs.length > 0) {
-        c.status = 'В работе';
-      }
-      cases = updateCase(cases, c);
-      logActivityEvent({
-        employeeId: currentProfile.employeeId,
-        caseId: c.id,
-        caseNumber: c.number,
-        actionType: 'add_analog',
-        label: `Подобрано из библиотеки: ${merged.addedCount} аналог(ов)`,
-        details: `Источники: ${[...new Set(selectedItems.map(i => `№ ${i.sourceCaseNumber}`))].join(', ')}`,
-      });
-      dialog.close();
-      render();
-      toast(`Добавлено аналогов из других дел: ${merged.addedCount}`);
-    });
-  };
-
-  renderModal();
-  dialog.showModal();
 }
 
 /**
