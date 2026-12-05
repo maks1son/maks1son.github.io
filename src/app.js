@@ -2005,31 +2005,90 @@ function renderProductivityView() {
           </section>
         </div>
 
-        <!-- Правая колонка: Критерии ФСО -->
+        <!-- Правая колонка: Дашборд критериев ФСО -->
         <div class="prod-col-stack">
-          <section class="control-panel">
-            <div class="control-panel-head" style="display: flex; justify-content: space-between; align-items: center;">
-              <h3>${icon('bar-chart-3')} Критерии ФСО</h3>
-              ${renderInfoBadge('Показывает, какой процент ваших дел полностью соответствует каждому обязательному требованию ФСО.')}
+          <section class="control-panel fso-dashboard-card">
+            <div class="control-panel-head">
+              <h3>${icon('shield-check')} Критерии ФСО</h3>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <span class="fso-scope-pill">${scopedCases.length} ${scopedCases.length === 1 ? 'дело' : (scopedCases.length >= 2 && scopedCases.length <= 4 ? 'дела' : 'дел')}</span>
+                ${renderInfoBadge('Показывает, какой процент дел полностью соответствует каждому из 6 обязательных требований ФСО.')}
+              </div>
             </div>
 
             ${scopedCases.length === 0 ? `
               <div class="control-empty">Нет дел для анализа критериев.</div>
-            ` : `
-              <div class="prod-quality-list">
-                ${fsoCriteria.map(cr => `
-                  <div class="prod-quality-row">
-                    <div class="prod-quality-labels">
-                      <span>${cr.label}</span>
-                      <b>${cr.pct}%</b>
-                    </div>
-                    <div class="prod-quality-track">
-                      <div class="prod-quality-fill ${cr.pct >= 80 ? 'good' : (cr.pct >= 50 ? 'mid' : 'low')}" style="width: ${cr.pct}%;"></div>
+            ` : (() => {
+              const overallPct = avgQuality != null ? avgQuality : 0;
+              const ringRadius = 28;
+              const ringCirc = 2 * Math.PI * ringRadius;
+              const ringOffset = ringCirc * (1 - overallPct / 100);
+              const ringColor = overallPct >= 85 ? '#10b981' : (overallPct >= 60 ? '#2563eb' : (overallPct >= 40 ? '#f59e0b' : '#ef4444'));
+              const fullReadyCases = scopedCases.filter(i => i.quality.canMarkReady).length;
+              const weakCriterion = [...fsoCriteria].sort((a, b) => a.pct - b.pct)[0];
+              const failedCritCount = fsoCriteria.filter(cr => cr.pct < 100).length;
+
+              return `
+                <div class="fso-summary-hero">
+                  <div class="fso-ring-wrap" aria-label="Общее соответствие ФСО ${overallPct}%">
+                    <svg viewBox="0 0 68 68" class="fso-ring-svg">
+                      <circle class="fso-ring-bg" cx="34" cy="34" r="${ringRadius}" />
+                      <circle class="fso-ring-fg" cx="34" cy="34" r="${ringRadius}"
+                        stroke="${ringColor}"
+                        stroke-dasharray="${ringCirc.toFixed(2)}"
+                        stroke-dashoffset="${ringOffset.toFixed(2)}" />
+                    </svg>
+                    <div class="fso-ring-val">${overallPct}%</div>
+                  </div>
+                  <div class="fso-summary-meta">
+                    <div class="fso-summary-title">Индекс готовности по ФСО</div>
+                    <div class="fso-summary-stats">
+                      <span class="fso-stat-chip ok">${icon('check-circle-2')} ${fullReadyCases} из ${scopedCases.length} на 100%</span>
+                      ${failedCritCount > 0
+                        ? `<span class="fso-stat-chip warn">${icon('alert-circle')} ${failedCritCount} крит. требуют доработки</span>`
+                        : `<span class="fso-stat-chip ok">${icon('award')} Все 6 критериев выполнены</span>`
+                      }
                     </div>
                   </div>
-                `).join('')}
-              </div>
-            `}
+                </div>
+
+                <div class="prod-quality-list">
+                  ${fsoCriteria.map(cr => {
+                    const tier = cr.pct >= 80 ? 'good' : (cr.pct >= 50 ? 'mid' : 'low');
+                    const statusIcon = cr.pct === 100 ? 'check-circle-2' : (cr.pct >= 50 ? 'alert-circle' : 'x-circle');
+                    return `
+                      <div class="prod-quality-row fso-crit-tile ${tier}">
+                        <div class="prod-quality-labels">
+                          <span class="fso-crit-name">
+                            <span class="fso-crit-icon ${tier}">${icon(statusIcon)}</span>
+                            <span>${cr.label}</span>
+                          </span>
+                          <span class="fso-crit-right">
+                            <span class="fso-crit-frac">${cr.passed}/${cr.total}</span>
+                            <b class="fso-crit-pct ${tier}">${cr.pct}%</b>
+                          </span>
+                        </div>
+                        <div class="prod-quality-track">
+                          <div class="prod-quality-fill ${tier}" style="width: ${cr.pct}%;"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+
+                ${weakCriterion && weakCriterion.pct < 100 ? `
+                  <div class="fso-focus-foot">
+                    ${icon('info')}
+                    <span><b>Точка роста:</b> «${weakCriterion.label}» — выполнено у ${weakCriterion.passed} из ${weakCriterion.total} дел (${weakCriterion.pct}%).</span>
+                  </div>
+                ` : `
+                  <div class="fso-focus-foot ok">
+                    ${icon('check-circle')}
+                    <span>Все дела в выборке соответствуют требованиям ФСО и готовы к выгрузке.</span>
+                  </div>
+                `}
+              `;
+            })()}
           </section>
         </div>
       </div>
