@@ -156,5 +156,6 @@ test('extractCityFromAddress и buildCityOptions: динамически опр�
   assert.equal(opts[0].value, 'all');
   assert.equal(opts[0].count, 2);
   assert.equal(opts.find(o => o.value === 'Казань')?.count, 1);
-  assert.equal(opts.find(o => o.value === 'Москва')?.count, 0);
+  assert.equal(opts.find(o => o.value === 'Новокуйбышевск')?.count, 0);
+  assert.equal(opts.find(o => o.value === 'Жигулёвск')?.count, 0);
 });

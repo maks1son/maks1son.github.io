@@ -145,3 +145,22 @@ test('сервер: PDF-документы отдаются с attachment и nos
     assert.match(docRes.headers.get('content-disposition') || '', /^attachment;/);
   });
 });
+
+test('сервер: POST /api/extract/listing извлекает данные объявления по ссылке и тексту', async () => {
+  await withServer(async ({ base }) => {
+    const res = await fetch(`${base}/api/extract/listing`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_699_m_25_et._4504033738',
+        text: '3 750 000 ₽\nг. Тольятти, ул. 60 лет СССР, д. 9\nпанельный дом',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.extracted.price, 3750000);
+    assert.equal(data.extracted.area, 69.9);
+    assert.equal(data.extracted.source, 'Авито');
+  });
+});

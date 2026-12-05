@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseListingUrl,
+  extractListingData,
+  parseEgrnDocument,
+  checkAnalogComparability,
+} from '../src/extractors.js';
+
+test('parseListingUrl: извлекает площадку, город, комнаты, площадь и этаж из URL Авито', () => {
+  const res = parseListingUrl('https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_699_m_25_et._4504033738');
+  assert.equal(res.source, 'Авито');
+  assert.equal(res.city, 'г. Тольятти');
+  assert.equal(res.rooms, 3);
+  assert.equal(res.area, 69.9);
+  assert.equal(res.floor, 2);
+  assert.equal(res.totalFloors, 5);
+
+  const cian = parseListingUrl('https://samara.cian.ru/sale/flat/33188412/');
+  assert.equal(cian.source, 'Циан');
+  assert.equal(cian.city, 'г. Самара');
+});
+
+test('extractListingData: извлекает цену, площадь, этаж, материал стен, отделку и адрес из текста объявления', () => {
+  const text = `
+    3-к. квартира, 67,9 м², 1/4 эт.
+    3 590 000 ₽
+    г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Академика Вавилова, д. 21
+    Тип дома: панельный, хороший ремонт, есть балкон.
+  `;
+  const res = extractListingData({
+    url: 'https://www.avito.ru/tolyatti/kvartiry/3-k._kvartira_679_m_14_et._2861826719',
+    text,
+  });
+
+  assert.equal(res.price, 3590000);
+  assert.equal(res.area, 67.9);
+  assert.equal(res.floor, 1);
+  assert.equal(res.totalFloors, 4);
+  assert.equal(res.wallMaterial, 'панель');
+  assert.equal(res.finish, 'улучшенная');
+  assert.equal(res.balcony, 'да');
+  assert.ok(res.address.includes('Академика Вавилова, д. 21'));
+});
+
+test('parseEgrnDocument: парсит XML-выписку Росреестра с долевой собственностью', () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <extract_about_property_room>
+    <details_statement><date_formation>2025-11-25</date_formation></details_statement>
+    <room_record>
+      <object><common_data><cad_number>63:09:0201045:5015</cad_number></common_data></object>
+      <params><area>66.8</area></params>
+      <location_in_build><level><floor>3</floor></level></location_in_build>
+      <address_room><address><readable_address>Самарская область, г. Тольятти, ул. Новосадовая, д. 1, кв. 49</readable_address></address></address_room>
+    </room_record>
+    <right_records>
+      <right_record>
+        <right_holders><right_holder><individual><surname>Иванова</surname><name>Елена</name><patronymic>Ивановна</patronymic></individual></right_holder></right_holders>
+        <right_data><shares><share><numerator>193</numerator><denominator>461</denominator></share></shares></right_data>
+        <underlying_documents><underlying_document><document_name>Договор купли-продажи</document_name><document_date>2014-03-24</document_date></underlying_document></underlying_documents>
+      </right_record>
+      <right_record>
+        <right_holders><right_holder><individual><surname>Разрезов</surname><name>Александр</name><patronymic>Михайлович</patronymic></individual></right_holder></right_holders>
+        <right_data><shares><share><numerator>268</numerator><denominator>461</denominator></share></shares></right_data>
+      </right_record>
+    </right_records>
+  </extract_about_property_room>`;
+
+  const res = parseEgrnDocument(xml);
+  assert.equal(res.ok, true);
+  assert.equal(res.format, 'xml');
+  assert.equal(res.data.cadastralNumber, '63:09:0201045:5015');
+  assert.equal(res.data.area, 66.8);
+  assert.equal(res.data.floor, 3);
+  assert.equal(res.data.egrnDate, '2025-11-25');
+  assert.equal(res.data.shares.length, 2);
+  assert.equal(res.data.shares[0].holder, 'Иванова Елена Ивановна');
+  assert.equal(res.data.shares[0].num, 193);
+  assert.equal(res.data.shares[0].den, 461);
+  assert.ok(res.data.basisDoc.includes('Договор купли-продажи'));
+  assert.equal(res.data.encumbrances, 'Не зарегистрировано');
+});
+
+test('parseEgrnDocument: парсит скопированный текст выписки ЕГРН из PDF', () => {
+  const txt = `
+    Выписка из ЕГРН от 20.11.2026
+    Кадастровый номер: 63:01:0628002:4412
+    Адрес: Самарская область, г. Самара, Октябрьский район, ул. Мичурина, д. 52, кв. 18
+    Площадь, м2: 58,6
+    Этаж: 8
+    Правообладатель: Николаева Ольга Дмитриевна
+    Документ-основание: Договор купли-продажи от 12.05.2022г.
+    Ограничение прав и обременение: не зарегистрировано
+  `;
+  const res = parseEgrnDocument(txt);
+  assert.equal(res.ok, true);
+  assert.equal(res.format, 'text');
+  assert.equal(res.data.cadastralNumber, '63:01:0628002:4412');
+  assert.equal(res.data.area, 58.6);
+  assert.equal(res.data.floor, 8);
+  assert.equal(res.data.egrnDate, '2026-11-20');
+  assert.equal(res.data.client, 'Николаева Ольга Дмитриевна');
+  assert.equal(res.data.encumbrances, 'Не зарегистрировано');
+});
+
+test('checkAnalogComparability: объяснимо проверяет город, площадь, материал стен и ссылку', () => {
+  const obj = { address: 'г. Тольятти, ул. Мира, д. 1', area: 60, wallMaterial: 'панель' };
+
+  const good = checkAnalogComparability(obj, {
+    address: 'г. Тольятти, ул. Победы, д. 5',
+    area: 62,
+    wallMaterial: 'панель',
+    price: 3600000,
+    url: 'https://www.avito.ru/tolyatti/kvartiry/test',
+  });
+  assert.equal(good.status, 'good');
+  assert.equal(good.reasons.length, 0);
+
+  const badCity = checkAnalogComparability(obj, {
+    address: 'г. Самара, ул. Мичурина, д. 52',
+    area: 110,
+    wallMaterial: 'монолит',
+    price: 9000000,
+    url: '',
+  });
+  assert.equal(badCity.status, 'bad');
+  assert.ok(badCity.reasons.some(r => r.includes('Другой город')));
+  assert.ok(badCity.reasons.some(r => r.includes('Площадь отличается')));
+});

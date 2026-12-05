@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { openDatabase } from './db.js';
 import { saveUploadedFile, removeStoredFile, decodeFilename } from './files.js';
 import { validateAttachment, ATTACHMENT_LIMITS } from '../src/attachments.js';
+import { extractListingData } from '../src/extractors.js';
 
 const ATTACHMENT_PUBLIC_FIELDS = row => ({
   id: row.id,
@@ -89,6 +90,17 @@ export function createApp(overrides = {}) {
     }
     const saved = db.saveWorkspace(req.body);
     res.json({ ok: true, updatedAt: saved.updatedAt });
+  });
+
+  app.post('/api/extract/listing', (req, res) => {
+    const url = String(req.body?.url || '').trim();
+    const text = String(req.body?.text || '').trim();
+    if (!url && !text) {
+      res.status(400).json({ error: 'Передайте ссылку (url) или текст объявления (text)' });
+      return;
+    }
+    const extracted = extractListingData({ url, text });
+    res.json({ ok: true, extracted });
   });
 
   app.get('/api/cases/:caseId/attachments', (req, res) => {

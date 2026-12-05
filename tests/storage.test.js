@@ -105,7 +105,7 @@ test('storage: периодические справочники зелёной 
     const updated = getPeriodicRefs();
     assert.equal(updated.macroPeriod, 'в декабре 2026 года');
     assert.equal(updated.cityOverviews['Самара'], 'Новый обзор Самары');
-    assert.ok(updated.cityOverviews['Москва'], 'Остальные города сохраняются при частичном обновлении');
+    assert.ok(updated.cityOverviews['Сызрань'], 'Остальные города Самарской области сохраняются при частичном обновлении');
 
     const afterReset = resetPeriodicRefs();
     assert.equal(afterReset.macroPeriod, 'в июле 2026 года');

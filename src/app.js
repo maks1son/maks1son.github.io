@@ -64,6 +64,11 @@ import {
 } from './attachments.js';
 import { exportApartmentReport } from './report.js';
 import { renderPrintableReport } from './print.js';
+import {
+  extractListingData,
+  parseEgrnDocument,
+  checkAnalogComparability,
+} from './extractors.js';
 import '@fontsource-variable/onest';
 import './styles.css';
 
@@ -2213,7 +2218,12 @@ function renderTabObject(activeCase) {
           <h3>Параметры объекта оценки</h3>
           <p>Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра</p>
         </div>
-        <button class="btn btn-primary btn-sm" id="btn-save-obj">${icon('check')} Сохранить изменения</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Загрузить XML-выписку Росреестра или вставить текст ЕГРН">
+            ${icon('file-up')} Импорт из ЕГРН
+          </button>
+          <button class="btn btn-primary btn-sm" id="btn-save-obj">${icon('check')} Сохранить изменения</button>
+        </div>
       </div>
 
       <form id="form-case-object" class="object-steps">
@@ -2810,6 +2820,7 @@ function renderTabAnalogs(activeCase, res) {
               const rawPerSqm = Math.round(a.price / a.area);
               const isExpanded = expandedAuditIds.has(a.id);
               const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, o, o.tradeAdjustment, res.totalCorrections, res.selectedCount);
+              const comp = checkAnalogComparability(o, a);
 
               return `
                 <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}">
@@ -2829,6 +2840,7 @@ function renderTabAnalogs(activeCase, res) {
                         <span>${a.floor}/${a.totalFloors} эт.</span>
                         <span>·</span>
                         <span>${escAttr(a.finish)}</span>
+                        ${comp.status === 'bad' ? `<span style="color: #dc2626; font-weight: 600;" title="${escAttr(comp.reasons.join('; '))}">· ⚠ ${escAttr(comp.reasons[0])}</span>` : ''}
                       </div>
                     </div>
                   </td>
@@ -4130,7 +4142,8 @@ function bindEvents() {
     });
   });
 
-  // Add & import analog modal buttons
+  // Add & import analog modal buttons + EGRN import
+  document.getElementById('btn-import-egrn-modal')?.addEventListener('click', () => openImportEgrnModal());
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
   document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
 
@@ -4599,9 +4612,23 @@ function openAddAnalogModal() {
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
     </div>
     <form id="form-add-analog" class="modal-form">
+      <div class="form-group highlighted">
+        <label>Ссылка на объявление (Авито / Циан / Домклик / Волга-Инфо) <span class="badge-source">Обязательно для ФСО</span></label>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input type="url" name="url" id="add-analog-url" placeholder="https://www.avito.ru/tolyatti/kvartiry/..." required style="flex: 1;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-url" style="white-space: nowrap;">Извлечь из ссылки</button>
+        </div>
+        <details style="margin-top: 8px;">
+          <summary style="cursor: pointer; font-size: 13px; color: #2563eb; font-weight: 600;">Вставить текст объявления (автозаполнение цены, адреса, этажа)</summary>
+          <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+            <textarea id="add-analog-raw-text" rows="3" placeholder="Скопируйте сюда заголовок, цену, адрес и параметры со страницы Авито/Циан/Домклик..."></textarea>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-text" style="align-self: flex-start;">Распознать текст объявления</button>
+          </div>
+        </details>
+      </div>
       <div class="form-group">
         <label>Адрес предложения (аналога)</label>
-        <input type="text" name="address" placeholder="Любой город РФ, ул. ..." required>
+        <input type="text" name="address" placeholder="г. Тольятти / Самара / Сызрань, ул. ..." required>
       </div>
       <div class="form-row">
         <div class="form-group">
@@ -4643,11 +4670,7 @@ function openAddAnalogModal() {
           <input type="text" name="published" value="текущий месяц" placeholder="декабрь 2026г.">
         </div>
       </div>
-      <div class="form-group highlighted">
-        <label>Ссылка на объявление (Авито / Циан / ДомКлик) <span class="badge-source">Обязательно для ФСО</span></label>
-        <input type="url" name="url" placeholder="https://www.avito.ru/..." required>
-        <small style="color: var(--primary); font-size: 13px; margin-top: 4px; display: block;">Прямая ссылка для верификации цены и параметров оценщиком («Где взял?»)</small>
-      </div>
+      <div id="add-analog-comp-box" style="display: none; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.45;"></div>
       <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 8px;">
         <input type="checkbox" name="includeInLeifer" checked>
         <span>Сразу включить в расчёт Лейфера</span>
@@ -4662,6 +4685,69 @@ function openAddAnalogModal() {
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+
+  const form = dialog.querySelector('#form-add-analog');
+  const compBox = dialog.querySelector('#add-analog-comp-box');
+
+  const updateComparabilityPreview = () => {
+    const draft = {
+      address: form.querySelector('[name="address"]').value,
+      price: parseFloat(form.querySelector('[name="price"]').value),
+      area: parseFloat(form.querySelector('[name="area"]').value),
+      wallMaterial: form.querySelector('[name="wallMaterial"]').value,
+      url: form.querySelector('[name="url"]').value,
+    };
+    const comp = checkAnalogComparability(c.objectData, draft);
+    compBox.style.display = 'block';
+    if (comp.status === 'bad') {
+      compBox.style.background = '#fef2f2';
+      compBox.style.border = '1px solid #fecaca';
+      compBox.style.color = '#991b1b';
+    } else if (comp.status === 'warn') {
+      compBox.style.background = '#fffbeb';
+      compBox.style.border = '1px solid #fde68a';
+      compBox.style.color = '#92400e';
+    } else {
+      compBox.style.background = '#ecfdf5';
+      compBox.style.border = '1px solid #a7f3d0';
+      compBox.style.color = '#065f46';
+    }
+    compBox.innerHTML = comp.reasons.length
+      ? `<strong>Проверка сопоставимости:</strong> ${comp.reasons.map(r => escAttr(r)).join('; ')}.<br><span style="opacity:0.85;">${escAttr(comp.verifyHint)}</span>`
+      : `<strong>Аналог сопоставим с объектом.</strong> ${escAttr(comp.verifyHint)}`;
+  };
+
+  const applyExtractedListing = extracted => {
+    if (extracted.url && !form.querySelector('[name="url"]').value) {
+      form.querySelector('[name="url"]').value = extracted.url;
+    }
+    if (extracted.address) form.querySelector('[name="address"]').value = extracted.address;
+    if (extracted.price) form.querySelector('[name="price"]').value = extracted.price;
+    if (extracted.area) form.querySelector('[name="area"]').value = extracted.area;
+    if (extracted.floor) form.querySelector('[name="floor"]').value = extracted.floor;
+    if (extracted.totalFloors) form.querySelector('[name="totalFloors"]').value = extracted.totalFloors;
+    if (extracted.wallMaterial) form.querySelector('[name="wallMaterial"]').value = extracted.wallMaterial;
+    if (extracted.finish) form.querySelector('[name="finish"]').value = extracted.finish;
+    updateComparabilityPreview();
+    if (extracted.extractedFields.length) {
+      toast(`Извлечено: ${extracted.extractedFields.join(', ')}. Проверьте поля перед сохранением.`);
+    } else {
+      toast('Не удалось распознать параметры — заполните вручную');
+    }
+  };
+
+  dialog.querySelector('#btn-parse-listing-url').onclick = () => {
+    const url = form.querySelector('[name="url"]').value;
+    applyExtractedListing(extractListingData({ url }));
+  };
+  dialog.querySelector('#btn-parse-listing-text').onclick = () => {
+    const url = form.querySelector('[name="url"]').value;
+    const text = dialog.querySelector('#add-analog-raw-text').value;
+    applyExtractedListing(extractListingData({ url, text }));
+  };
+  ['address', 'price', 'area', 'wallMaterial', 'url'].forEach(name => {
+    form.querySelector(`[name="${name}"]`)?.addEventListener('change', updateComparabilityPreview);
+  });
   dialog.querySelector('#form-add-analog').onsubmit = e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -5195,6 +5281,120 @@ function openEditAnalogModal(analogId) {
   };
 }
 
+function openImportEgrnModal() {
+  const dialog = document.getElementById('modal-dialog');
+  const c = getActiveCase();
+  if (!c) return;
+
+  let parsed = null;
+
+  const renderModal = () => {
+    const d = parsed?.data || {};
+    const rows = [
+      d.cadastralNumber && ['Кадастровый номер', d.cadastralNumber],
+      d.address && ['Адрес', d.address],
+      d.area && ['Общая площадь', `${d.area} м²`],
+      d.floor && ['Этаж', String(d.floor)],
+      d.egrnDate && ['Дата выписки ЕГРН', d.egrnDate],
+      d.client && ['Правообладатель / Заказчик', d.client],
+      d.shares?.length && ['Доли собственности', d.shares.map(s => `${s.holder} (${s.num}/${s.den})`).join('; ')],
+      d.basisDoc && ['Документ-основание', d.basisDoc],
+      d.encumbrances && ['Обременения', d.encumbrances],
+    ].filter(Boolean);
+
+    dialog.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3>Импорт данных из выписки ЕГРН</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+            Работает локально в браузере — персональные данные никуда не передаются
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+      </div>
+      <div class="modal-form" style="gap: 12px;">
+        <div class="form-group">
+          <label>1. Загрузить XML-выписку Росреестра (.xml)</label>
+          <input type="file" id="egrn-file-input" accept=".xml,.txt,text/xml,application/xml,text/plain">
+        </div>
+        <div class="form-group">
+          <label>2. Или вставить текст из PDF / Word выписки ЕГРН</label>
+          <textarea id="egrn-text-input" rows="5" placeholder="Вставьте фрагмент выписки с кадастровым номером, адресом, площадью, этажом и правообладателями..."></textarea>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
+            Распознать текст ЕГРН
+          </button>
+        </div>
+        ${parsed ? (rows.length ? `
+          <div style="background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; font-size: 13px;">
+            <div style="font-weight: 700; color: #1e40af; margin-bottom: 8px;">
+              Распознано полей: ${rows.length} (формат: ${parsed.format === 'xml' ? 'XML Росреестра' : 'текст'})
+            </div>
+            <div style="display: grid; gap: 5px;">
+              ${rows.map(([k, v]) => `<div><span style="color: var(--text-muted);">${escAttr(k)}:</span> <b>${escAttr(v)}</b></div>`).join('')}
+            </div>
+          </div>
+        ` : `
+          <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #92400e;">
+            Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или вставьте текст с кадастровым номером и площадью.
+          </div>
+        `) : ''}
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length ? 'disabled' : ''}>
+            Подставить в карточку объекта
+          </button>
+        </div>
+      </div>
+    `;
+
+    dialog.querySelector('#modal-close').onclick = () => dialog.close();
+    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+
+    dialog.querySelector('#egrn-file-input').onchange = async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const content = await file.text();
+      parsed = parseEgrnDocument(content);
+      renderModal();
+    };
+    dialog.querySelector('#btn-parse-egrn-text').onclick = () => {
+      const content = dialog.querySelector('#egrn-text-input').value;
+      parsed = parseEgrnDocument(content);
+      renderModal();
+    };
+    dialog.querySelector('#btn-apply-egrn')?.addEventListener('click', () => {
+      if (!parsed?.ok) return;
+      const d = parsed.data;
+      const o = c.objectData;
+      if (d.cadastralNumber) o.cadastralNumber = d.cadastralNumber;
+      if (d.address) o.address = d.address;
+      if (d.area) o.area = d.area;
+      if (d.floor) o.floor = d.floor;
+      if (d.egrnDate) o.egrnDate = d.egrnDate;
+      if (d.basisDoc) o.basisDoc = d.basisDoc;
+      if (d.encumbrances) o.encumbrances = d.encumbrances;
+      if (d.client) o.client = d.client;
+      if (Array.isArray(d.shares) && d.shares.length) o.shares = d.shares;
+
+      cases = updateCase(cases, c);
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'save_object',
+        label: 'Импортированы реквизиты из ЕГРН',
+        details: `Заполнено полей: ${parsed.fieldsCount} (${d.cadastralNumber || 'без КН'})`,
+      });
+      dialog.close();
+      render();
+      toast(`Реквизиты ЕГРН подставлены (${parsed.fieldsCount} полей). Проверьте и сохраните.`);
+    });
+  };
+
+  renderModal();
+  dialog.showModal();
+}
+
 /**
  * Модальное окно редактирования периодических справочников «зелёной зоны» (обновление раз в 3–4 месяца)
  */
@@ -5203,7 +5403,7 @@ function openPeriodicRefsModal() {
   const activeCase = getActiveCase();
   const activeCity = extractCityFromAddress(activeCase?.objectData?.address) || 'Тольятти';
   let refs = getPeriodicRefs();
-  const cityList = [...new Set(['Тольятти', 'Самара', 'Сызрань', 'Москва', 'Санкт-Петербург', ...(activeCity ? [activeCity] : []), ...Object.keys(refs.cityOverviews || {})])];
+  const cityList = [...new Set(['Тольятти', 'Самара', 'Сызрань', 'Новокуйбышевск', 'Жигулёвск', ...(activeCity ? [activeCity] : []), ...Object.keys(refs.cityOverviews || {})])];
   let selectedCity = cityList.includes(activeCity) ? activeCity : 'Тольятти';
 
   const renderModal = () => {
