@@ -7665,3 +7665,13 @@ dialog::backdrop {
   height: 14px;
   flex-shrink: 0;
 }
+
+[data-card-open-case] {
+  cursor: pointer;
+}
+
+.case-card[data-card-open-case]:hover,
+.prod-task-card[data-card-open-case]:hover {
+  border-color: #bfdbfe;
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
+}

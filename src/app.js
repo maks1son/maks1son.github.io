@@ -751,7 +751,7 @@ function renderCaseDashboardCard(c) {
   const displayAddr = cleanDisplayAddress(c.objectData.address);
 
   return `
-    <div class="case-card ${c.isPinned ? 'is-pinned-card' : ''}">
+    <div class="case-card ${c.isPinned ? 'is-pinned-card' : ''}" data-card-open-case="${c.id}">
       <div class="case-card-main">
         <div class="case-card-header">
           <button class="btn-star ${c.isPinned ? 'pinned' : ''}" data-action="toggle-pin" data-id="${c.id}" title="${c.isPinned ? 'Открепить дело' : 'Закрепить дело на главной'}">
@@ -1078,7 +1078,7 @@ function renderDashRegistryTableBody(tableCases) {
           const valText = res.total ? money(res.total) : '—';
           const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
           return `
-            <tr class="dash-registry-row" data-case-row="${c.id}">
+            <tr class="dash-registry-row" data-case-row="${c.id}" data-card-open-case="${c.id}">
               <td style="text-align: center;">
                 <button type="button" class="btn-pin-star ${c.isPinned ? 'pinned' : ''}" data-action="toggle-pin" data-id="${c.id}" title="${c.isPinned ? 'Открепить' : 'Закрепить'}">
                   ${icon('star')}
@@ -1967,7 +1967,7 @@ function renderProductivityView() {
                   const statusClass = c.status === 'В работе' ? 'status-work' : 'status-draft';
                   const missingChecks = quality.checks.filter(ch => !ch.passed);
                   return `
-                    <article class="prod-task-card">
+                    <article class="prod-task-card" data-card-open-case="${c.id}">
                       <div class="prod-task-top">
                         <div>
                           <div class="prod-task-title-row">
@@ -3832,6 +3832,22 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       filterStatus = btn.dataset.filter;
       render();
+    });
+  });
+
+  // Клик по всей карточке или строке дела открывает его (игнорируя кнопки/ссылки внутри)
+  document.querySelectorAll('[data-card-open-case]').forEach(card => {
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, select, label, [data-action]')) return;
+      const id = card.dataset.cardOpenCase;
+      if (!id) return;
+      transitionRender(() => {
+        activeCaseId = id;
+        setActiveCaseId(id);
+        currentView = 'case';
+        const c = findCaseById(cases, id);
+        activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'object' : 'analogs';
+      });
     });
   });
 
