@@ -2829,7 +2829,7 @@ function renderTabCalculation(activeCase, res) {
     <div style="display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start;">
       <div style="display: flex; flex-direction: column; gap: 24px;">
         <!-- Valuation Card -->
-        <div style="background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); color: #ffffff; border-radius: 12px; padding: 28px; box-shadow: 0 4px 14px rgba(30, 64, 175, 0.2);">
+        <div style="background: #2563eb; color: #ffffff; border-radius: 12px; padding: 28px; border: 1px solid #2563eb;">
           <span style="font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #bfdbfe; font-weight: 600;">Итоговая рыночная стоимость объекта (100% доля)</span>
           <div style="font-size: 44px; font-weight: 750; letter-spacing: -1.2px; margin: 8px 0 4px; font-variant-numeric: tabular-nums;">
             ${res.total ? money(res.total) : '—'}
@@ -3102,7 +3102,7 @@ function renderTabReport(activeCase, res) {
         ` : ''}
 
         <!-- Large Action Button -->
-        <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 700; gap: 10px; box-shadow: 0 2px 8px rgba(30, 64, 175, 0.25);">
+        <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
           ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
         </button>
       </div>

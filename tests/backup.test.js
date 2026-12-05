@@ -20,7 +20,7 @@ test('buildBackup: собирает снимок дел и профилей бе
 
   assert.equal(backup.app, BACKUP_APP_ID);
   assert.equal(backup.version, BACKUP_VERSION);
-  assert.equal(backup.cases.length, 3);
+  assert.equal(backup.cases.length, cases.length);
   assert.ok(backup.exportedAt);
 
   // Изменение исходного дела не должно менять уже собранную копию
@@ -29,10 +29,11 @@ test('buildBackup: собирает снимок дел и профилей бе
 });
 
 test('validateBackup: принимает корректную копию', () => {
-  const backup = buildBackup({ cases: defaultCases() });
+  const cases = defaultCases();
+  const backup = buildBackup({ cases });
   const result = validateBackup(backup);
   assert.equal(result.ok, true, result.errors.join('; '));
-  assert.equal(result.caseCount, 3);
+  assert.equal(result.caseCount, cases.length);
 });
 
 test('validateBackup: отклоняет чужой файл, отсутствие дел и повреждённые записи', () => {
@@ -50,12 +51,13 @@ test('validateBackup: отклоняет чужой файл, отсутстви
 });
 
 test('summarizeBackup: считает дела, аналоги и статусы', () => {
-  const backup = buildBackup({ cases: defaultCases() });
+  const cases = defaultCases();
+  const backup = buildBackup({ cases });
   const s = summarizeBackup(backup);
-  assert.equal(s.caseCount, 3);
-  assert.ok(s.analogCount >= 15, 'в эталонных делах должно быть не менее 15 аналогов');
+  assert.equal(s.caseCount, cases.length);
+  assert.ok(s.analogCount >= 24, 'в делах по умолчанию должно быть не менее 24 аналогов');
   assert.equal(s.byStatus['Готов'], 1);
-  assert.equal(s.byStatus['В работе'], 1);
+  assert.equal(s.byStatus['В работе'], 4);
   assert.equal(s.byStatus['Черновик'], 1);
 });
 
@@ -64,7 +66,8 @@ test('parseBackup: отличает битый JSON от валидной коп
   assert.equal(bad.ok, false);
   assert.ok(bad.errors[0].includes('JSON'));
 
-  const good = parseBackup(JSON.stringify(buildBackup({ cases: defaultCases() })));
+  const cases = defaultCases();
+  const good = parseBackup(JSON.stringify(buildBackup({ cases })));
   assert.equal(good.ok, true);
-  assert.equal(good.summary.caseCount, 3);
+  assert.equal(good.summary.caseCount, cases.length);
 });

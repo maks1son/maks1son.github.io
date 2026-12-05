@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { defaultCases, buildDistrictStats, buildMarketSeries } from '../src/model.js';
 import { toggleCasePin } from '../src/storage.js';
 
-test('Реестр дел содержит эталонное, незаконченное и черновик дела с поддержкой закрепления', () => {
+test('Реестр дел содержит эталонное, дела в работе по разным районам и черновик с поддержкой закрепления', () => {
   const cases = defaultCases();
-  assert.equal(cases.length, 3, 'В реестре по умолчанию должно быть 3 дела');
+  assert.equal(cases.length, 6, 'В реестре по умолчанию должно быть 6 дел (эталон, 4 в работе по разным районам и черновик)');
 
   const annaCase = cases.find(c => c.number === '19/0826-2');
   assert.ok(annaCase, 'Дело № 19/0826-2 присутствует');
@@ -13,15 +13,20 @@ test('Реестр дел содержит эталонное, незаконч�
   assert.equal(annaCase.isPinned, true, 'Эталонное дело Анны закреплено на главной');
   assert.equal(annaCase.progress, 100);
 
-  const inProgressCase = cases.find(c => c.status === 'В работе');
-  assert.ok(inProgressCase, 'Есть дело в работе');
-  assert.equal(inProgressCase.number, '21/0926-1');
+  const inProgressCase = cases.find(c => c.number === '21/0926-1');
+  assert.ok(inProgressCase, 'Есть дело в работе № 21/0926-1');
+  assert.equal(inProgressCase.status, 'В работе');
   assert.equal(inProgressCase.progress, 75);
 
   const draftCase = cases.find(c => c.status === 'Черновик');
   assert.ok(draftCase, 'Есть незаконченное дело-черновик');
   assert.equal(draftCase.number, '24/1105-3');
   assert.equal(draftCase.progress, 25);
+
+  // Проверяем, что виджет «1 м² по районам» заполнен 5 разными районами из дел по умолчанию
+  const allSelected = cases.flatMap(c => (c.analogs || []).filter(a => a.selected));
+  const districts = buildDistrictStats(allSelected);
+  assert.equal(districts.length, 5, 'По умолчанию должны быть представлены 5 районов');
 });
 
 test('toggleCasePin: корректно переключает статус закрепления дела', () => {
@@ -42,6 +47,7 @@ test('buildDistrictStats: динамически группирует анало
     { address: 'г. Самара, Октябрьский район, ул. Осипенко, д. 2', price: 6600000, area: 60 },
     { address: 'г. Москва, ул. Тверская, д. 10', price: 20000000, area: 50 },
     { address: 'г. Тольятти, Комсомольский район, ул. Мира, д. 5', price: 3000000, area: 60 },
+    { address: 'тестовый мусор', price: 500, area: 55 },
   ]);
   assert.equal(stats.length, 3);
   assert.equal(stats[0].name, 'г. Москва');
