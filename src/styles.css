@@ -8155,23 +8155,40 @@ dialog::backdrop {
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b1120;
+  --bg-page: #0b1120;
+  --bg-card: #111827;
   --bg-subtle: #162033;
   --surface: #111827;
+  --sidebar-bg: #0f172a;
+  --sidebar-hover-bg: #1e293b;
+  --sidebar-active-bg: #1e293b;
+  --sidebar-border: #1e293b;
   --border: #253248;
   --border-light: #1e293b;
+  --text-dark: #f8fafc;
   --text-main: #f1f5f9;
   --text-body: #e2e8f0;
   --text-muted: #94a3b8;
   --text-dim: #64748b;
   --primary: #3b82f6;
   --primary-hover: #60a5fa;
+  --primary-active: #1d4ed8;
   --primary-light: rgba(59, 130, 246, 0.16);
+  --primary-border: rgba(59, 130, 246, 0.35);
   --green: #4ade80;
   --green-light: rgba(34, 197, 94, 0.16);
+  --green-border: rgba(34, 197, 94, 0.35);
   --red: #f87171;
   --red-light: rgba(239, 68, 68, 0.16);
   --amber: #fbbf24;
   --amber-light: rgba(245, 158, 11, 0.16);
+  --amber-border: rgba(245, 158, 11, 0.35);
+}
+
+:root[data-theme="dark"] .gw-glass {
+  background: rgba(15, 23, 42, 0.92) !important;
+  border-color: #1e293b !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
 }
 
 :root[data-theme="dark"] body {

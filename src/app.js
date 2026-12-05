@@ -1265,7 +1265,7 @@ function renderCabinetView() {
     <!-- Cases List Grid -->
     <div class="cases-grid">
       ${filtered.length ? filtered.map(c => renderCaseDashboardCard(c)).join('') : `
-        <div style="background: #ffffff; border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
+        <div style="background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
           <div style="font-size: 18px; font-weight: 600; margin-bottom: 6px;">Дел не найдено</div>
           <p style="font-size: 15px; margin-bottom: 16px;">Попробуйте изменить параметры поиска или создайте новое дело.</p>
           <button class="btn btn-primary" id="btn-empty-create">${icon('plus')} Добавить объект оценки</button>
@@ -3375,7 +3375,7 @@ function renderTabCalculation(activeCase, res) {
           <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 8px;">
             Взвешивание выполняется по правилу минимального вмешательства:
           </p>
-          <code style="display: block; background: #f8fafc; border: 1px solid var(--border); padding: 8px; border-radius: 4px; font-size: 13px; color: var(--primary);">
+          <code style="display: block; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); padding: 8px; border-radius: 4px; font-size: 13px; color: var(--primary);">
             Вес = (ΣK - Ki) / (ΣK × (N - 1))
           </code>
         </div>
@@ -3426,7 +3426,7 @@ function renderTabReport(activeCase, res) {
           </div>
         </div>
 
-        <div style="background: #ffffff; border: 1px solid var(--border); border-radius: 8px; padding: 24px; font-size: 15px; line-height: 1.6; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+        <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 24px; font-size: 15px; line-height: 1.6; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; border-bottom: 1px solid var(--border-light); padding-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 10px;">
               <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
@@ -4012,12 +4012,20 @@ function bindEvents() {
     render();
   });
 
-  // Переключатель темы слева в боковом меню и в Настройках
+  // Переключатель темы слева в боковом меню и в Настройках (с плавной анимацией без мгновенного пересоздания DOM)
   const handleThemeToggle = () => {
     const nextTheme = userSettings.theme === 'dark' ? 'light' : 'dark';
     userSettings = saveUserSettings({ theme: nextTheme });
     applyUserSettings();
-    render({ animate: false });
+    const isDark = nextTheme === 'dark';
+    document.querySelectorAll('#btn-sidebar-theme-toggle, #btn-settings-theme-toggle').forEach(el => {
+      el.classList.toggle('is-dark', isDark);
+      el.setAttribute('aria-checked', String(isDark));
+      const lbl = el.querySelector('.theme-pill-label');
+      if (lbl) lbl.textContent = isDark ? 'Тёмная' : 'Светлая';
+    });
+    const sub = document.querySelector('#btn-settings-theme-toggle')?.closest('.settings-row')?.querySelector('.settings-row-info span');
+    if (sub) sub.textContent = isDark ? 'Включена тёмная тема' : 'Включена светлая тема';
   };
   document.getElementById('btn-sidebar-theme-toggle')?.addEventListener('click', handleThemeToggle);
   document.getElementById('btn-settings-theme-toggle')?.addEventListener('click', handleThemeToggle);
@@ -4061,19 +4069,21 @@ function bindEvents() {
         isSidebarPinned = !isSidebarPinned;
         try { localStorage.setItem('rosocenka_sidebar_pinned', String(isSidebarPinned)); } catch {}
         userSettings = saveUserSettings({ sidebarPinned: isSidebarPinned });
+        btn.classList.toggle('on', isSidebarPinned);
+        btn.setAttribute('aria-checked', String(isSidebarPinned));
         const sb = document.getElementById('app-sidebar');
         if (sb) {
           sb.classList.toggle('is-pinned', isSidebarPinned);
           sb.classList.toggle('is-expanded', isSidebarPinned);
         }
-        render({ animate: false });
         toast(isSidebarPinned ? 'Боковое меню закреплено' : 'Боковое меню откреплено');
         return;
       }
       const next = !userSettings[key];
       userSettings = saveUserSettings({ [key]: next });
+      btn.classList.toggle('on', next);
+      btn.setAttribute('aria-checked', String(next));
       applyUserSettings();
-      render({ animate: false });
       toast('Настройка сохранена');
     });
   });
@@ -5073,7 +5083,7 @@ function openCreateCaseModal() {
         <input type="text" name="client" placeholder="Иванов Иван Иванович" required>
       </div>
 
-      <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 15px; color: var(--text-muted); display: flex; align-items: center; gap: 10px;">
+      <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 15px; color: var(--text-muted); display: flex; align-items: center; gap: 10px;">
         <input type="checkbox" id="check-include-sample-analogs" style="width: 16px; height: 16px; flex-shrink: 0;">
         <label for="check-include-sample-analogs" style="cursor: pointer;">
           Добавить демонстрационную выборку аналогов (для обучения)
