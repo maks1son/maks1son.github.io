@@ -3656,134 +3656,135 @@ function renderTabReport(activeCase, res) {
           </div>
         </div>
 
-        <!-- Автопроверка проекта — перенесена под превью для симметрии колонок -->
-        <div class="panel diag-panel">
-          <div class="diag-panel-head">
-            <div style="display: flex; align-items: center; gap: 8px;">
-              ${icon(diagErrors.length ? 'alert-octagon' : (diagWarnings.length ? 'alert-triangle' : 'shield-check'))}
-              <h4>Автопроверка проекта</h4>
-              ${renderInfoBadge('Автоматически проверяет дубли ссылок аналогов, разброс площадей, заполненность жёлтых полей и реквизиты оценщика.')}
+        <!-- Режим выгрузки и кнопка скачивания Word — прямо под превью для симметрии -->
+        <div class="panel report-export-box">
+          <div class="report-export-head">
+            <div>
+              <strong>Режим выгрузки Word (.docx)</strong>
+              <span>
+                ${wordHighlightMode === 'review'
+                  ? 'Сохраняется разметка зон: жёлтый — данные дела, зелёный — справочники.'
+                  : 'Чистовой документ без подсветки — готов к печати и передаче заказчику.'}
+              </span>
             </div>
-            <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
-              ${quality.diagnostics.length ? `${quality.diagnostics.length} замеч.` : 'Всё чисто'}
-            </span>
+            <div class="analogs-seg" role="group" aria-label="Режим выгрузки Word">
+              <button type="button" class="analogs-seg-btn ${wordHighlightMode === 'clean' ? 'active' : ''}" data-word-mode="clean">
+                Чистовой
+              </button>
+              <button type="button" class="analogs-seg-btn ${wordHighlightMode === 'review' ? 'active' : ''}" data-word-mode="review">
+                Для проверки
+              </button>
+            </div>
           </div>
-          ${quality.diagnostics.length === 0 ? `
-            <div class="diag-clean-box">
-              ${icon('check-circle-2')}
-              <span>Ошибок, дублей ссылок и пропущенных полей не обнаружено.</span>
+
+          ${!quality.canMarkReady ? `
+            <div class="report-draft-warn">
+              ${icon('alert-triangle')}
+              <span><strong>Проверка ФСО: ${quality.passedCount} из ${quality.totalChecks}.</strong> При выгрузке файл будет помечен как <b>ПРОЕКТ</b>.</span>
             </div>
-          ` : `
-            <div class="diag-list">
-              ${quality.diagnostics.map(d => `
-                <div class="diag-item ${d.severity}">
-                  <div class="diag-item-body">
-                    <div class="diag-item-title">${escAttr(d.title)}</div>
-                    <div class="diag-item-detail">${escAttr(d.detail)}</div>
-                  </div>
-                  ${d.targetTab ? `
-                    <button type="button" class="diag-fix-btn" data-diag-target="${escAttr(d.targetTab)}">
-                      Исправить →
-                    </button>
-                  ` : ''}
-                </div>
-              `).join('')}
-            </div>
-          `}
+          ` : ''}
+
+          <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
+            ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
+          </button>
         </div>
       </div>
 
-      <!-- Right Column: Checklist & Word Export -->
+      <!-- Right Column: Объединённый блок «Проверка и самоконтроль» -->
       <div class="report-tab-col">
-
-        <!-- Зона самоконтроля оценщика перед выгрузкой (Чеклист) -->
-        <div class="checklist-panel">
+        <div class="checklist-panel unified-check-panel">
           <div class="checklist-panel-header">
             <div class="checklist-panel-title">
-              <span class="checklist-tag">${icon('shield-alert')} Зона контроля оценщика</span>
-              <h4>Самоконтроль перед выгрузкой</h4>
-              <p>Обязательная персональная верификация данных перед печатью отчёта</p>
+              <span class="checklist-tag">${icon('shield-check')} Итоговый контроль ФСО</span>
+              <h4>Проверка и самоконтроль ${renderInfoBadge('Объединяет автоматическую проверку системы (дубли, пропуски, реквизиты) и личный чеклист оценщика перед выгрузкой.')}</h4>
             </div>
-            <div class="checklist-status-badge ${allChecked ? 'verified' : 'pending'}" id="checklist-status-badge">
-              ${icon(allChecked ? 'check-circle-2' : 'shield-check')}
-              <span id="checklist-status-text">${allChecked ? 'Отчёт полностью проверен (5 из 5)' : `Самоконтроль: пройдено ${checkedCount} из 5`}</span>
+            <div class="checklist-status-badge ${allChecked && diagErrors.length === 0 ? 'verified' : 'pending'}" id="checklist-status-badge">
+              ${icon(allChecked && diagErrors.length === 0 ? 'check-circle-2' : 'shield-alert')}
+              <span id="checklist-status-text">${allChecked ? 'Чеклист: 5 из 5' : `Чеклист: ${checkedCount} из 5`}</span>
             </div>
           </div>
 
-          <div class="checklist-items-wrap">
-            <label class="checklist-item ${cl.egrn ? 'checked' : ''}">
-              ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="egrn"', checked: !!cl.egrn, asSpan: true })}
-              <span class="checklist-text">
-                <strong>1. Сверка с ЕГРН:</strong> кадастровый номер <b>${o.cadastralNumber}</b>, площадь <b>${o.area} м²</b>, этаж <b>${o.floor}/${o.totalFloors}</b> сверены с выпиской.
+          <!-- Часть 1: Автопроверка системы -->
+          <div class="unified-diag-block">
+            <div class="unified-subhead">
+              <span>Автопроверка системы</span>
+              <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
+                ${quality.diagnostics.length ? `${quality.diagnostics.length} замеч.` : 'Всё чисто'}
               </span>
-            </label>
+            </div>
+            ${quality.diagnostics.length === 0 ? `
+              <div class="diag-clean-box">
+                ${icon('check-circle-2')}
+                <span>Ошибок, дублей ссылок и пропущенных полей не обнаружено.</span>
+              </div>
+            ` : `
+              <div class="diag-list">
+                ${quality.diagnostics.map(d => `
+                  <div class="diag-item ${d.severity}">
+                    <div class="diag-item-body">
+                      <div class="diag-item-title">${escAttr(d.title)}</div>
+                      <div class="diag-item-detail">${escAttr(d.detail)}</div>
+                    </div>
+                    ${d.targetTab ? `
+                      <button type="button" class="diag-fix-btn" data-diag-target="${escAttr(d.targetTab)}">
+                        Исправить →
+                      </button>
+                    ` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
 
-            <label class="checklist-item ${cl.inspection ? 'checked' : ''}">
-              ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="inspection"', checked: !!cl.inspection, asSpan: true })}
-              <span class="checklist-text">
-                <strong>2. Акт осмотра:</strong> класс отделки <b>«${o.finish}»</b> и состояние подтверждены актом натурного осмотра.
-              </span>
-            </label>
+          <!-- Часть 2: Личный самоконтроль оценщика -->
+          <div class="unified-checklist-block">
+            <div class="unified-subhead">
+              <span>Личный самоконтроль оценщика</span>
+              <span style="font-size: 12.5px; color: var(--text-muted);">${checkedCount} из 5</span>
+            </div>
+            <div class="checklist-items-wrap">
+              <label class="checklist-item ${cl.egrn ? 'checked' : ''}">
+                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="egrn"', checked: !!cl.egrn, asSpan: true })}
+                <span class="checklist-text">
+                  <strong>1. Сверка с ЕГРН:</strong> кадастровый номер <b>${escAttr(o.cadastralNumber)}</b>, площадь <b>${o.area} м²</b>, этаж <b>${o.floor}/${o.totalFloors}</b> сверены с выпиской.
+                </span>
+              </label>
 
-            <label class="checklist-item ${cl.market ? 'checked' : ''}">
-              ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="market"', checked: !!cl.market, asSpan: true })}
-              <span class="checklist-text">
-                <strong>3. Чистота аналогов:</strong> объявления проверены на открытом рынке (цены без скрытых условий и комиссии, ссылки активны).
-              </span>
-            </label>
+              <label class="checklist-item ${cl.inspection ? 'checked' : ''}">
+                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="inspection"', checked: !!cl.inspection, asSpan: true })}
+                <span class="checklist-text">
+                  <strong>2. Акт осмотра:</strong> класс отделки <b>«${escAttr(o.finish)}»</b> и состояние подтверждены актом натурного осмотра.
+                </span>
+              </label>
 
-            <label class="checklist-item ${cl.leifer ? 'checked' : ''}">
-              ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="leifer"', checked: !!cl.leifer, asSpan: true })}
-              <span class="checklist-text">
-                <strong>4. Таблица 12.2:</strong> поправки Лейфера (торг ${percent(o.tradeAdjustment)}, этаж, площадь, отделка) и веса согласованы.
-              </span>
-            </label>
+              <label class="checklist-item ${cl.market ? 'checked' : ''}">
+                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="market"', checked: !!cl.market, asSpan: true })}
+                <span class="checklist-text">
+                  <strong>3. Чистота аналогов:</strong> объявления проверены на открытом рынке (цены без скрытых условий, ссылки активны).
+                </span>
+              </label>
 
-            <label class="checklist-item ${cl.shares ? 'checked' : ''}">
-              ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="shares"', checked: !!cl.shares, asSpan: true })}
-              <span class="checklist-text">
-                <strong>5. Таблица 12.5:</strong> доли правообладателей (${(o.shares || []).length} чел.) проверены по документам собственности.
-              </span>
-            </label>
+              <label class="checklist-item ${cl.leifer ? 'checked' : ''}">
+                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="leifer"', checked: !!cl.leifer, asSpan: true })}
+                <span class="checklist-text">
+                  <strong>4. Таблица 12.2:</strong> поправки Лейфера (торг ${percent(o.tradeAdjustment)}, этаж, площадь, отделка, стены) и веса согласованы.
+                </span>
+              </label>
+
+              <label class="checklist-item ${cl.shares ? 'checked' : ''}">
+                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="shares"', checked: !!cl.shares, asSpan: true })}
+                <span class="checklist-text">
+                  <strong>5. Таблица 12.5:</strong> доли правообладателей (${(o.shares || []).length} чел.) проверены по документам собственности.
+                </span>
+              </label>
+            </div>
           </div>
 
           <div class="checklist-disclaimer">
             ${icon('info')}
-            <span>Программный комплекс гарантирует точность математических расчётов по методике ФСО №7 и Лейфера. Оценщик несёт персональную ответственность за достоверность первичных данных осмотра и отбор аналогов.</span>
+            <span>Расчёты выполняются программно по ФСО №7 и методике Лейфера. Оценщик отвечает за достоверность данных осмотра и отбор аналогов.</span>
           </div>
         </div>
-
-        <!-- Режим выгрузки Word (чистовой / с подсветкой зон шаблона) -->
-        <div class="panel" style="padding: 14px 16px;">
-          <div style="font-size: 13.5px; font-weight: 650; color: var(--text-dark); margin-bottom: 8px;">
-            Режим выгрузки Word (.docx)
-          </div>
-          <div class="gw-segment gw-segment-subtle" role="group" aria-label="Режим выгрузки Word" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;">
-            <button type="button" class="${wordHighlightMode === 'clean' ? 'active' : ''}" data-word-mode="clean">
-              Чистовой
-            </button>
-            <button type="button" class="${wordHighlightMode === 'review' ? 'active' : ''}" data-word-mode="review">
-              Для проверки
-            </button>
-          </div>
-          <p style="font-size: 12.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.45;">
-            ${wordHighlightMode === 'review'
-              ? 'Сохраняется разметка зон: жёлтый — данные дела, зелёный — периодические справочники.'
-              : 'Подсветка зон снята — документ готов к печати, подписанию и передаче заказчику.'}
-          </p>
-        </div>
-
-        ${!quality.canMarkReady ? `
-          <div style="background: var(--amber-light); color: #92400e; border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45;">
-            <strong>Проверка ФСО: ${quality.passedCount} из ${quality.totalChecks}.</strong>
-            При выгрузке потребуется подтверждение — файл будет помечен как <b>ПРОЕКТ</b>.
-          </div>
-        ` : ''}
-
-        <!-- Large Action Button -->
-        <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
-          ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
-        </button>
       </div>
     </div>
   `;
