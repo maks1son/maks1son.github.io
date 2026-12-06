@@ -956,13 +956,13 @@ function renderDashboardView() {
       <section class="gw-panel dash-chart-panel">
         <div class="dash-chart-head" style="margin-bottom: 14px;">
           <div>
-            <h2 class="gw-cashflow-title">Портфель и готовность дел по ФСО</h2>
+            <h2 class="gw-cashflow-title">Портфель и готовность дел</h2>
             <div class="dash-chart-kpi-line">
               <strong>${valuedCases.length ? money(totalValuation) : '—'}</strong>
               <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
             </div>
           </div>
-          ${renderInfoBadge('Оценочная стоимость каждого дела и процент его готовности к сдаче по стандартам ФСО (ЕГРН, аналоги, доли, чеклист).')}
+          ${renderInfoBadge('Оценочная стоимость каждого дела и процент его готовности к сдаче по стандартам ФСО.')}
         </div>
 
         <div class="dash-portfolio-bars">
@@ -970,74 +970,83 @@ function renderDashboardView() {
             const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
+            const selCount = (c.analogs || []).filter(a => a.selected).length;
+            const r = 15;
+            const circ = 2 * Math.PI * r;
+            const offset = circ * (1 - Math.max(0, Math.min(100, q.score)) / 100);
+            const shortStreet = cleanDisplayAddress(c.objectData.address)
+              .replace(/^г\.\s*[^,]+,\s*/i, '')
+              .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
             return `
-              <div class="dash-port-row" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
+              <div class="dash-port-row dash-port-row-clean" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
                 <div class="dash-port-meta">
                   <div class="dash-port-title">
                     <strong>№ ${c.number}</strong>
                     <span class="badge-status ${statusClass}">${c.status}</span>
+                    <span class="dash-port-submeta">${sqm(c.objectData.area)} · ${selCount ? `${selCount} анал.` : 'без аналогов'}</span>
                   </div>
-                  <span class="dash-port-addr">${escAttr(cleanDisplayAddress(c.objectData.address).replace(/^г\.\s*[^,]+,\s*/i, '').replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, ''))}</span>
+                  <span class="dash-port-addr">${escAttr(shortStreet)}</span>
                 </div>
-                <div class="dash-fso-meter" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев ФСО">
-                  <div class="fso-steps-grid">
-                    ${(q.checks || []).map(ch => `
-                      <span class="fso-step-seg ${ch.passed ? `filled ${tone}` : ''}" title="${escAttr(ch.label)}: ${escAttr(ch.reason)}"></span>
-                    `).join('')}
+
+                <div class="dash-port-right">
+                  <div class="dash-mini-ring ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
+                    <svg viewBox="0 0 38 38" width="38" height="38" aria-hidden="true">
+                      <circle class="mini-ring-bg" cx="19" cy="19" r="${r}" fill="none" stroke-width="3.2"/>
+                      <circle class="mini-ring-fg" cx="19" cy="19" r="${r}" fill="none" stroke-width="3.2" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 19 19)"/>
+                    </svg>
+                    <span>${q.score}%</span>
                   </div>
-                  <span class="dash-port-pct ${tone}">${q.score}%</span>
+                  <div class="dash-port-val-box">
+                    ${val > 0 ? `
+                      <strong>${money(val)}</strong>
+                      <small>${moneyPerSqm(res.pricePerSqm)}</small>
+                    ` : `
+                      <span class="dash-port-nodata">Нет расчёта</span>
+                    `}
+                  </div>
                 </div>
-                <div class="dash-port-val">${money(val)}</div>
               </div>
             `;
           }).join('')}
         </div>
       </section>
 
-      <!-- Ranked Heat-Fill District Tiles (без тонких полосок) -->
+      <!-- 2×3 Bento-сетка «1 м² по районам» (без полосок и заливок) -->
       <section class="gw-panel dash-breakdown-panel">
         <div class="panel-head-flex" style="margin-bottom: 14px;">
           <h2 class="gw-cashflow-title">1 м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="breakdown-total">₽/м²</span>
-            ${renderInfoBadge('Средняя ориентировочная стоимость квадратного метра по районам на основе активных аналогов.')}
+            ${renderInfoBadge('Средняя стоимость квадратного метра по районам и отклонение от средней по выборке.')}
           </div>
         </div>
 
-        <ul class="district-tiles-list">
-          ${districts.length ? districts.map((d, idx) => `
-            <li class="district-tile">
-              <div class="district-tile-fill" style="width: ${Math.max(14, d.pct)}%;"></div>
-              <div class="district-tile-content">
-                <span class="district-rank">${idx + 1}</span>
-                <span class="district-tile-name">${escAttr(d.name)} <small>(${d.count})</small></span>
-                <strong class="district-tile-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
-              </div>
-            </li>
-          `).join('') : `
-            <li class="district-tile-empty">
-              Добавьте аналоги в дела — разбивка по районам рассчитается автоматически.
-            </li>
-          `}
-        </ul>
-
-        ${districts.length >= 2 ? (() => {
-          const minD = districts[districts.length - 1];
-          const maxD = districts[0];
+        ${districts.length ? (() => {
           const avgD = Math.round(districts.reduce((s, d) => s + d.price, 0) / districts.length);
           return `
-            <div class="breakdown-mini-stats">
-              <div>
-                <span>Средняя по районам</span>
-                <strong>${avgD.toLocaleString('ru-RU')} ₽/м²</strong>
-              </div>
-              <div>
-                <span>Диапазон</span>
-                <strong>${Math.round(minD.price / 1000)}–${Math.round(maxD.price / 1000)} тыс. ₽</strong>
-              </div>
+            <div class="district-bento-grid">
+              ${districts.map(d => {
+                const diffPct = avgD > 0 ? Math.round(((d.price - avgD) / avgD) * 100) : 0;
+                const diffCls = diffPct > 5 ? 'up' : (diffPct < -5 ? 'down' : 'flat');
+                const diffTxt = diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`;
+                return `
+                  <div class="district-bento-card">
+                    <div class="district-bento-top">
+                      <span class="district-bento-name" title="${escAttr(d.name)}">${escAttr(d.name)}</span>
+                      <span class="district-bento-cnt">${d.count}</span>
+                    </div>
+                    <div class="district-bento-price">${d.price.toLocaleString('ru-RU')} ₽</div>
+                    <div class="district-bento-delta ${diffCls}">${diffTxt} к средн.</div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           `;
-        })() : ''}
+        })() : `
+          <div class="district-tile-empty">
+            Добавьте аналоги в дела — разбивка по районам рассчитается автоматически.
+          </div>
+        `}
 
         ${(() => {
           const r = 12;
@@ -3713,13 +3722,6 @@ function renderTabReport(activeCase, res) {
               <span>${quality.canMarkReady ? `Пройдено ${quality.passedCount} из ${quality.totalChecks}` : `Ошибки: ${quality.totalChecks - quality.passedCount}`}</span>
             </div>
           </div>
-
-          ${quality.canMarkReady ? `
-            <div class="audit-all-passed-banner">
-              ${icon('check-circle-2')}
-              <span>Все ${quality.totalChecks} обязательных критериев ФСО пройдены — отчёт готов к выгрузке.</span>
-            </div>
-          ` : ''}
 
           <!-- 6 обязательных программных критериев ФСО -->
           <div class="auto-audit-checks">
