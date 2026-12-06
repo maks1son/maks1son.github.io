@@ -3714,6 +3714,13 @@ function renderTabReport(activeCase, res) {
             </div>
           </div>
 
+          ${quality.canMarkReady ? `
+            <div class="audit-all-passed-banner">
+              ${icon('check-circle-2')}
+              <span>Все ${quality.totalChecks} обязательных критериев ФСО пройдены — отчёт готов к выгрузке.</span>
+            </div>
+          ` : ''}
+
           <!-- 6 обязательных программных критериев ФСО -->
           <div class="auto-audit-checks">
             ${quality.checks.map(ch => `
@@ -3732,12 +3739,14 @@ function renderTabReport(activeCase, res) {
             `).join('')}
           </div>
 
-          <!-- Детальные предупреждения и замечания -->
+          <!-- Замечания и необязательные рекомендации -->
           <div class="unified-diag-block" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
             <div class="unified-subhead">
-              <span>Замечания и предупреждения</span>
+              <span>${diagErrors.length > 0 ? 'Ошибки и замечания' : (diagWarnings.length > 0 ? 'Рекомендации (необязательно)' : 'Дополнительные замечания')}</span>
               <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
-                ${quality.diagnostics.length ? `${quality.diagnostics.length} найд.` : 'Всё чисто'}
+                ${diagErrors.length > 0
+                  ? `Ошибок: ${diagErrors.length}`
+                  : (diagWarnings.length > 0 ? `Реком.: ${diagWarnings.length}` : 'Всё чисто')}
               </span>
             </div>
             ${quality.diagnostics.length === 0 ? `

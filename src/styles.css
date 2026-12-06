@@ -10249,3 +10249,27 @@ html {
   color: var(--text-dark);
   white-space: nowrap;
 }
+
+.audit-all-passed-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--green-light);
+  border: 1px solid var(--green-border);
+  color: #047857;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.audit-all-passed-banner svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+:root[data-theme="dark"] .audit-all-passed-banner {
+  color: #4ade80;
+}
