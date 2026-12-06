@@ -986,7 +986,7 @@ function renderDashboardView() {
 
                 <div class="dash-clean-mid">
                   <strong>${sqm(c.objectData.area)}</strong>
-                  <span>${selCount ? `${selCount} анал. · ${moneyPerSqm(res.pricePerSqm)}` : 'аналоги не выбраны'}</span>
+                  <span>${selCount ? `${selCount} ${selCount % 10 === 1 && selCount % 100 !== 11 ? 'аналог' : (selCount % 10 >= 2 && selCount % 10 <= 4 && (selCount % 100 < 10 || selCount % 100 >= 20) ? 'аналога' : 'аналогов')} · ${moneyPerSqm(res.pricePerSqm)}` : 'аналоги не выбраны'}</span>
                 </div>
 
                 <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
@@ -1021,7 +1021,7 @@ function renderDashboardView() {
                 <span class="district-rank-num">${idx + 1}</span>
                 <div class="district-clean-info">
                   <span class="district-clean-name">${escAttr(d.name)}</span>
-                  <span class="district-clean-cnt">${d.count} анал.</span>
+                  <span class="district-clean-cnt">${d.count} ${d.count % 10 === 1 && d.count % 100 !== 11 ? 'аналог' : (d.count % 10 >= 2 && d.count % 10 <= 4 && (d.count % 100 < 10 || d.count % 100 >= 20) ? 'аналога' : 'аналогов')}</span>
                 </div>
                 <strong class="district-clean-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
               </div>
