@@ -10752,3 +10752,167 @@ html {
 :root[data-theme="dark"] .district-col-track {
   background: rgba(30, 41, 59, 0.7);
 }
+
+/* ============================================================================
+   16. Чистый швейцарский минимализм Главной (без полосок, квадратиков и лишних рамок)
+   ============================================================================ */
+
+.dash-port-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-clean-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 148px;
+  align-items: center;
+  gap: 16px;
+  padding: 15px 12px;
+  border-bottom: 1px solid var(--border-light);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+
+.dash-clean-row:last-child {
+  border-bottom: none;
+}
+
+.dash-clean-row:hover {
+  background: var(--bg-page);
+}
+
+:root[data-theme="dark"] .dash-clean-row:hover {
+  background: #162033;
+}
+
+.dash-clean-left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dash-clean-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dash-clean-top strong {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.dash-clean-addr {
+  font-size: 14.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dash-clean-score {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-clean-score.good {
+  color: #10b981;
+}
+
+.dash-clean-score.work {
+  color: #2563eb;
+}
+
+.dash-clean-score.draft {
+  color: #f59e0b;
+}
+
+:root[data-theme="dark"] .dash-clean-score.good {
+  color: #4ade80;
+}
+
+:root[data-theme="dark"] .dash-clean-score.work {
+  color: #60a5fa;
+}
+
+:root[data-theme="dark"] .dash-clean-score.draft {
+  color: #fbbf24;
+}
+
+.dash-clean-price {
+  text-align: right;
+  padding-right: 4px;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Чистая таблица «1 м² по районам» */
+.district-clean-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.district-clean-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.district-clean-row:last-child {
+  border-bottom: none;
+}
+
+.district-clean-name {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.district-clean-cnt {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.district-clean-price {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 96px;
+  text-align: right;
+}
+
+.district-clean-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.district-clean-footer strong {
+  color: var(--text-dark);
+  font-weight: 700;
+}

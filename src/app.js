@@ -965,118 +965,59 @@ function renderDashboardView() {
           ${renderInfoBadge('Оценочная стоимость каждого дела и процент его готовности к сдаче по стандартам ФСО.')}
         </div>
 
-        <div class="dash-portfolio-bars">
+        <div class="dash-port-list">
           ${caseStats.slice(0, 5).map(({ c, res, q }) => {
             const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
-            const selCount = (c.analogs || []).filter(a => a.selected).length;
             const shortStreet = cleanDisplayAddress(c.objectData.address)
               .replace(/^г\.\s*[^,]+,\s*/i, '')
               .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
             return `
-              <div class="dash-port-row dash-port-row-bold" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
-                <div class="dash-port-meta">
-                  <div class="dash-port-title">
+              <div class="dash-clean-row" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
+                <div class="dash-clean-left">
+                  <div class="dash-clean-top">
                     <strong>№ ${c.number}</strong>
                     <span class="badge-status ${statusClass}">${c.status}</span>
-                    <span class="dash-port-submeta">${sqm(c.objectData.area)} · ${selCount ? `${selCount} анал.` : 'без аналогов'}</span>
                   </div>
-                  <span class="dash-port-addr">${escAttr(shortStreet)}</span>
+                  <span class="dash-clean-addr">${escAttr(shortStreet)}</span>
                 </div>
-
-                <div class="dash-port-right">
-                  <div class="dash-capsule-meter ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев ФСО">
-                    <div class="dash-capsule-fill" style="width: ${Math.max(12, q.score)}%;"></div>
-                    <div class="dash-capsule-text">
-                      <strong>${q.score}%</strong>
-                      <span>${q.passedCount}/${q.totalChecks}</span>
-                    </div>
-                  </div>
-                  <div class="dash-port-val-box">
-                    ${val > 0 ? `
-                      <strong>${money(val)}</strong>
-                      <small>${moneyPerSqm(res.pricePerSqm)}</small>
-                    ` : `
-                      <span class="dash-port-nodata">Нет расчёта</span>
-                    `}
-                  </div>
-                </div>
+                <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">${q.score}%</div>
+                <div class="dash-clean-price">${val > 0 ? money(val) : '—'}</div>
               </div>
             `;
           }).join('')}
         </div>
       </section>
 
-      <!-- Вертикальный столбчатый график «1 м² по районам» (крупно и наглядно) -->
+      <!-- Чистый ранжированный список «1 м² по районам» (швейцарский минимализм) -->
       <section class="gw-panel dash-breakdown-panel">
-        <div class="panel-head-flex" style="margin-bottom: 12px;">
+        <div class="panel-head-flex" style="margin-bottom: 10px;">
           <h2 class="gw-cashflow-title">1 м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="breakdown-total">тыс. ₽/м²</span>
+            <span class="breakdown-total">₽/м²</span>
             ${renderInfoBadge('Средняя стоимость квадратного метра по районам на основе активных аналогов.')}
           </div>
         </div>
 
-        ${districts.length ? (() => {
-          const avgD = Math.round(districts.reduce((s, d) => s + d.price, 0) / districts.length);
-          const leader = districts[0];
-          const shortDistName = name => {
-            const clean = String(name || '').trim();
-            if (clean.length <= 7) return clean;
-            return clean.slice(0, 6) + '.';
-          };
-          return `
-            <div class="district-leader-strip">
-              <div>
-                <span>Лидер · ${escAttr(leader.name)}</span>
-                <strong>${leader.price.toLocaleString('ru-RU')} ₽/м²</strong>
-              </div>
-              <div style="text-align: right;">
-                <span>Средняя</span>
-                <strong>${avgD.toLocaleString('ru-RU')} ₽/м²</strong>
-              </div>
+        <div class="district-clean-list">
+          ${districts.length ? districts.map(d => `
+            <div class="district-clean-row">
+              <span class="district-clean-name">${escAttr(d.name)}</span>
+              <span class="district-clean-cnt">${d.count} анал.</span>
+              <strong class="district-clean-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
             </div>
+          `).join('') : `
+            <div class="district-tile-empty">
+              Добавьте аналоги в дела — разбивка по районам появится автоматически.
+            </div>
+          `}
+        </div>
 
-            <div class="district-col-chart" role="img" aria-label="Стоимость квадратного метра по районам">
-              ${districts.map((d, idx) => {
-                const heightPct = Math.max(22, Math.round(d.pct));
-                const kVal = Math.round(d.price / 1000);
-                return `
-                  <div class="district-col-item ${idx === 0 ? 'is-leader' : ''}" title="${escAttr(d.name)}: ${d.price.toLocaleString('ru-RU')} ₽/м² (${d.count} анал.)">
-                    <span class="district-col-val">${kVal}т</span>
-                    <div class="district-col-track">
-                      <div class="district-col-bar" style="height: ${heightPct}%;"></div>
-                    </div>
-                    <span class="district-col-lbl">${escAttr(shortDistName(d.name))}</span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
-        })() : `
-          <div class="district-tile-empty">
-            Добавьте аналоги в дела — график по районам построится автоматически.
-          </div>
-        `}
-
-        ${(() => {
-          const r = 13;
-          const circ = 2 * Math.PI * r;
-          const offset = circ * (1 - Math.max(0, Math.min(100, readyPct)) / 100);
-          return `
-            <div class="breakdown-footer breakdown-footer-ring">
-              <div class="breakdown-ring-left">
-                <svg class="breakdown-ring-svg" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">
-                  <circle class="breakdown-ring-bg" cx="17" cy="17" r="${r}" fill="none" stroke-width="3.5"/>
-                  <circle class="breakdown-ring-fg" cx="17" cy="17" r="${r}" fill="none" stroke-width="3.5" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 17 17)"/>
-                </svg>
-                <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
-              </div>
-              <strong class="breakdown-ring-val">${readyCases.length} из ${cases.length} · ${readyPct}%</strong>
-            </div>
-          `;
-        })()}
+        <div class="district-clean-footer">
+          <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
+          <strong>${readyCases.length} из ${cases.length} (${readyPct}%)</strong>
+        </div>
       </section>
     </div>
 
@@ -3759,8 +3700,8 @@ function renderTabReport(activeCase, res) {
               <span>${diagErrors.length > 0 ? 'Ошибки и замечания' : (diagWarnings.length > 0 ? 'Рекомендации' : 'Дополнительные замечания')}</span>
               <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
                 ${diagErrors.length > 0
-                  ? `Требуют правки · ${diagErrors.length}`
-                  : (diagWarnings.length > 0 ? `По желанию · ${diagWarnings.length}` : 'Всё чисто')}
+                  ? `Ошибок: ${diagErrors.length}`
+                  : (diagWarnings.length > 0 ? `${diagWarnings.length}` : 'Всё чисто')}
               </span>
             </div>
             ${quality.diagnostics.length === 0 ? `
