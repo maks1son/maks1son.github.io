@@ -990,7 +990,6 @@ function renderDashboardView() {
 
                 <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
                   <strong>${q.score}%</strong>
-                  <span>${q.passedCount}/${q.totalChecks}</span>
                 </div>
 
                 <div class="dash-clean-price ${val > 0 ? '' : 'is-empty'}">
