@@ -10818,6 +10818,8 @@ html {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 3px;
 }
 
@@ -10835,13 +10837,15 @@ html {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
   line-height: 1.25;
 }
 
 .dash-clean-score {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
+  text-align: center;
   gap: 2px;
   font-variant-numeric: tabular-nums;
 }
