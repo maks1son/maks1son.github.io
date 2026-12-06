@@ -971,14 +971,11 @@ function renderDashboardView() {
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
             const selCount = (c.analogs || []).filter(a => a.selected).length;
-            const r = 15;
-            const circ = 2 * Math.PI * r;
-            const offset = circ * (1 - Math.max(0, Math.min(100, q.score)) / 100);
             const shortStreet = cleanDisplayAddress(c.objectData.address)
               .replace(/^г\.\s*[^,]+,\s*/i, '')
               .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
             return `
-              <div class="dash-port-row dash-port-row-clean" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
+              <div class="dash-port-row dash-port-row-bold" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
                 <div class="dash-port-meta">
                   <div class="dash-port-title">
                     <strong>№ ${c.number}</strong>
@@ -989,12 +986,12 @@ function renderDashboardView() {
                 </div>
 
                 <div class="dash-port-right">
-                  <div class="dash-mini-ring ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
-                    <svg viewBox="0 0 38 38" width="38" height="38" aria-hidden="true">
-                      <circle class="mini-ring-bg" cx="19" cy="19" r="${r}" fill="none" stroke-width="3.2"/>
-                      <circle class="mini-ring-fg" cx="19" cy="19" r="${r}" fill="none" stroke-width="3.2" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 19 19)"/>
-                    </svg>
-                    <span>${q.score}%</span>
+                  <div class="dash-capsule-meter ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев ФСО">
+                    <div class="dash-capsule-fill" style="width: ${Math.max(12, q.score)}%;"></div>
+                    <div class="dash-capsule-text">
+                      <strong>${q.score}%</strong>
+                      <span>${q.passedCount}/${q.totalChecks}</span>
+                    </div>
                   </div>
                   <div class="dash-port-val-box">
                     ${val > 0 ? `
@@ -1011,32 +1008,47 @@ function renderDashboardView() {
         </div>
       </section>
 
-      <!-- 2×3 Bento-сетка «1 м² по районам» (без полосок и заливок) -->
+      <!-- Вертикальный столбчатый график «1 м² по районам» (крупно и наглядно) -->
       <section class="gw-panel dash-breakdown-panel">
-        <div class="panel-head-flex" style="margin-bottom: 14px;">
+        <div class="panel-head-flex" style="margin-bottom: 12px;">
           <h2 class="gw-cashflow-title">1 м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="breakdown-total">₽/м²</span>
-            ${renderInfoBadge('Средняя стоимость квадратного метра по районам и отклонение от средней по выборке.')}
+            <span class="breakdown-total">тыс. ₽/м²</span>
+            ${renderInfoBadge('Средняя стоимость квадратного метра по районам на основе активных аналогов.')}
           </div>
         </div>
 
         ${districts.length ? (() => {
           const avgD = Math.round(districts.reduce((s, d) => s + d.price, 0) / districts.length);
+          const leader = districts[0];
+          const shortDistName = name => {
+            const clean = String(name || '').trim();
+            if (clean.length <= 7) return clean;
+            return clean.slice(0, 6) + '.';
+          };
           return `
-            <div class="district-bento-grid">
-              ${districts.map(d => {
-                const diffPct = avgD > 0 ? Math.round(((d.price - avgD) / avgD) * 100) : 0;
-                const diffCls = diffPct > 5 ? 'up' : (diffPct < -5 ? 'down' : 'flat');
-                const diffTxt = diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`;
+            <div class="district-leader-strip">
+              <div>
+                <span>Лидер · ${escAttr(leader.name)}</span>
+                <strong>${leader.price.toLocaleString('ru-RU')} ₽/м²</strong>
+              </div>
+              <div style="text-align: right;">
+                <span>Средняя</span>
+                <strong>${avgD.toLocaleString('ru-RU')} ₽/м²</strong>
+              </div>
+            </div>
+
+            <div class="district-col-chart" role="img" aria-label="Стоимость квадратного метра по районам">
+              ${districts.map((d, idx) => {
+                const heightPct = Math.max(22, Math.round(d.pct));
+                const kVal = Math.round(d.price / 1000);
                 return `
-                  <div class="district-bento-card">
-                    <div class="district-bento-top">
-                      <span class="district-bento-name" title="${escAttr(d.name)}">${escAttr(d.name)}</span>
-                      <span class="district-bento-cnt">${d.count}</span>
+                  <div class="district-col-item ${idx === 0 ? 'is-leader' : ''}" title="${escAttr(d.name)}: ${d.price.toLocaleString('ru-RU')} ₽/м² (${d.count} анал.)">
+                    <span class="district-col-val">${kVal}т</span>
+                    <div class="district-col-track">
+                      <div class="district-col-bar" style="height: ${heightPct}%;"></div>
                     </div>
-                    <div class="district-bento-price">${d.price.toLocaleString('ru-RU')} ₽</div>
-                    <div class="district-bento-delta ${diffCls}">${diffTxt} к средн.</div>
+                    <span class="district-col-lbl">${escAttr(shortDistName(d.name))}</span>
                   </div>
                 `;
               }).join('')}
@@ -1044,20 +1056,20 @@ function renderDashboardView() {
           `;
         })() : `
           <div class="district-tile-empty">
-            Добавьте аналоги в дела — разбивка по районам рассчитается автоматически.
+            Добавьте аналоги в дела — график по районам построится автоматически.
           </div>
         `}
 
         ${(() => {
-          const r = 12;
+          const r = 13;
           const circ = 2 * Math.PI * r;
           const offset = circ * (1 - Math.max(0, Math.min(100, readyPct)) / 100);
           return `
             <div class="breakdown-footer breakdown-footer-ring">
               <div class="breakdown-ring-left">
-                <svg class="breakdown-ring-svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-                  <circle class="breakdown-ring-bg" cx="16" cy="16" r="${r}" fill="none" stroke-width="3.5"/>
-                  <circle class="breakdown-ring-fg" cx="16" cy="16" r="${r}" fill="none" stroke-width="3.5" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 16 16)"/>
+                <svg class="breakdown-ring-svg" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true">
+                  <circle class="breakdown-ring-bg" cx="17" cy="17" r="${r}" fill="none" stroke-width="3.5"/>
+                  <circle class="breakdown-ring-fg" cx="17" cy="17" r="${r}" fill="none" stroke-width="3.5" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 17 17)"/>
                 </svg>
                 <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
               </div>
@@ -3744,11 +3756,11 @@ function renderTabReport(activeCase, res) {
           <!-- Замечания и необязательные рекомендации -->
           <div class="unified-diag-block" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
             <div class="unified-subhead">
-              <span>${diagErrors.length > 0 ? 'Ошибки и замечания' : (diagWarnings.length > 0 ? 'Рекомендации (необязательно)' : 'Дополнительные замечания')}</span>
+              <span>${diagErrors.length > 0 ? 'Ошибки и замечания' : (diagWarnings.length > 0 ? 'Рекомендации' : 'Дополнительные замечания')}</span>
               <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
                 ${diagErrors.length > 0
-                  ? `Ошибок: ${diagErrors.length}`
-                  : (diagWarnings.length > 0 ? `Реком.: ${diagWarnings.length}` : 'Всё чисто')}
+                  ? `Требуют правки · ${diagErrors.length}`
+                  : (diagWarnings.length > 0 ? `По желанию · ${diagWarnings.length}` : 'Всё чисто')}
               </span>
             </div>
             ${quality.diagnostics.length === 0 ? `
