@@ -1392,80 +1392,141 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
   const res = valuationResult || calculateValuation(o, analogs, o.tradeAdjustment != null ? o.tradeAdjustment : -6.0);
   const shares = o.shares || [];
   const sharesSum = sumSharesFraction(shares);
-  const cl = caseItem?.checklist || {};
 
   // 1. Реквизиты объекта и ЕГРН
+  const hasReportNum = String(o.reportNumber || caseItem?.number || '').trim().length >= 1;
   const hasAddress = (o.address || '').trim().length >= 8;
-  const hasClient = (o.client || '').trim().length >= 3;
+  const hasClient = (o.client || '').trim().length >= 3 && !/\d{4,}/.test(String(o.client || ''));
   const hasCad = /^\d+:\d+:\d+:\d+$/.test((o.cadastralNumber || '').trim());
-  const validGeo = Number(o.area) >= 10 && Number(o.floor) >= 1 && Number(o.floor) <= Number(o.totalFloors);
-  const objectComplete = hasAddress && hasClient && hasCad && validGeo;
+  const areaNum = Number(o.area);
+  const floorNum = Number(o.floor);
+  const totalFloorsNum = Number(o.totalFloors);
+  const roomsNum = Number(o.rooms || 1);
+  const validGeo = areaNum >= 10 && areaNum <= 500
+    && floorNum >= 1 && floorNum <= totalFloorsNum && totalFloorsNum <= 60
+    && roomsNum >= 1 && roomsNum <= 10;
+  const objectComplete = hasReportNum && hasAddress && hasClient && hasCad && validGeo;
 
-  // 2. Долевая собственность = 100% (1/1)
-  const validHolders = shares.length >= 1 && shares.every(s => (s.holder || '').trim().length >= 2);
+  // 2. Автоматическая проверка логики дат, этажности и числовых границ (ловит глупые опечатки)
+  const logicErrors = [];
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const valDate = String(o.valuationDate || '').trim();
+  const repDate = String(o.reportDate || '').trim();
+  const egrnDate = String(o.egrnDate || '').trim();
+  if (!isoDateRe.test(valDate)) {
+    logicErrors.push('Не указана корректная дата оценки');
+  }
+  if (isoDateRe.test(valDate) && isoDateRe.test(repDate) && repDate < valDate) {
+    logicErrors.push(`Дата составления отчёта (${repDate}) раньше даты оценки (${valDate})`);
+  }
+  if (isoDateRe.test(egrnDate) && isoDateRe.test(repDate || valDate) && egrnDate > (repDate || valDate)) {
+    logicErrors.push(`Дата выписки ЕГРН (${egrnDate}) позже даты отчёта`);
+  }
+  if (String(o.buildYear || '').trim()) {
+    const by = Number(String(o.buildYear).match(/\d{4}/)?.[0]);
+    const maxYear = new Date().getFullYear() + 3;
+    if (!Number.isFinite(by) || by < 1850 || by > maxYear) {
+      logicErrors.push(`Некорректный год постройки дома («${o.buildYear}»)`);
+    }
+  }
+  const tradeAdjNum = o.tradeAdjustment != null ? Number(o.tradeAdjustment) : -6.0;
+  if (!Number.isFinite(tradeAdjNum) || tradeAdjNum > 0 || tradeAdjNum < -25) {
+    logicErrors.push(`Поправка на торг (${tradeAdjNum}%) выходит за разумные пределы от −25% до 0%`);
+  }
+  const badAnalogFloors = selected.filter(a => {
+    const fl = Number(a.floor);
+    const tf = Number(a.totalFloors);
+    return !Number.isFinite(fl) || !Number.isFinite(tf) || fl < 1 || tf < 1 || fl > tf || tf > 60;
+  });
+  if (badAnalogFloors.length > 0) {
+    logicErrors.push(`У ${badAnalogFloors.length} аналог(ов) этаж превышает этажность дома или не указан`);
+  }
+  const logicValid = logicErrors.length === 0;
+
+  // 3. Долевая собственность = 100% (1/1)
+  const validHolders = shares.length >= 1
+    && shares.every(s => (s.holder || '').trim().length >= 2 && Number(s.num) > 0 && Number(s.den) > 0);
   const sharesValid = validHolders && sharesSum.num === sharesSum.den && sharesSum.den > 0;
 
-  // 3. Достаточность выборки (>= 3 аналога)
+  // 4. Достаточность выборки (>= 3 аналога)
   const analogsCount = selected.length >= 3;
 
-  // 4. Доказательная база: ссылки-первоисточники и реальные цены/площади
+  // 5. Доказательная база: ссылки, рыночные цены (проверка на лишний/пропущенный ноль) и отсутствие дублей URL
+  const urlCounts = new Map();
+  selected.forEach(a => {
+    const raw = String(a.url || '').trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
+    if (/^https?:\/\/.+\/.+/.test(raw)) {
+      urlCounts.set(raw, (urlCounts.get(raw) || 0) + 1);
+    }
+  });
+  const dupUrls = [...urlCounts.values()].filter(cnt => cnt > 1).length;
+
   const missingSourceCount = selected.filter(a => {
     const urlOk = /^https?:\/\/.+\..+/i.test((a.url || '').trim());
-    const priceOk = Number(a.price) >= 100_000;
-    const areaOk = Number(a.area) >= 10;
+    const price = Number(a.price);
+    const area = Number(a.area);
+    const pSqm = area > 0 ? price / area : 0;
+    const priceOk = price >= 100_000 && pSqm >= 10_000 && pSqm <= 1_500_000;
+    const areaOk = area >= 10 && area <= 500;
     return !urlOk || !priceOk || !areaOk;
   }).length;
-  const analogsSources = selected.length > 0 && missingSourceCount === 0;
+  const analogsSources = selected.length > 0 && missingSourceCount === 0 && dupUrls === 0;
 
-  // 5. Однородность выборки (Коэффициент вариации V <= 33%)
-  const variationPass = analogsCount && Boolean(res.variationPass);
-
-  // 6. Самоконтроль оценщика (все 5 пунктов)
-  const checklistCount = ['egrn', 'inspection', 'market', 'leifer', 'shares'].filter(k => Boolean(cl[k])).length;
-  const checklistComplete = checklistCount === 5;
+  // 6. Однородность выборки (Коэффициент вариации V <= 33%) и ненулевой итог
+  const variationPass = analogsCount && Boolean(res.variationPass) && Number(res.total) > 0;
 
   const checks = [
     {
       key: 'objectComplete',
       label: 'ЕГРН и реквизиты объекта',
       passed: objectComplete,
-      reason: objectComplete ? 'Заполнены полностью' : 'Не заполнен адрес, заказчик, кадастровый номер или некорректны площадь/этаж',
+      targetTab: 'object',
+      reason: objectComplete ? 'Адрес, КН, заказчик, площадь и этаж корректны' : 'Проверьте адрес, заказчика, кадастровый номер, площадь или этаж',
+    },
+    {
+      key: 'logicValid',
+      label: 'Логика дат, этажности и границ',
+      passed: logicValid,
+      targetTab: badAnalogFloors.length ? 'analogs' : 'object',
+      reason: logicValid ? 'Даты отчёта, этажность и торг без противоречий' : logicErrors[0],
     },
     {
       key: 'sharesValid',
       label: 'Долевая собственность (100%)',
       passed: sharesValid,
-      reason: sharesValid ? 'Сумма долей 100% (1/1)' : `Распределено ${sharesSum.percent.toFixed(1)}% или не указаны ФИО собственников`,
+      targetTab: 'object',
+      reason: sharesValid ? 'Сумма долей строго 100% (1/1)' : `Распределено ${sharesSum.percent.toFixed(1)}% или не указаны ФИО собственников`,
     },
     {
       key: 'analogsCount',
       label: 'Минимум 3 аналога в выборке',
       passed: analogsCount,
+      targetTab: 'analogs',
       reason: analogsCount ? `Отобрано ${selected.length} аналогов` : `Отобрано ${selected.length} из 3 обязательных`,
     },
     {
       key: 'analogsSources',
-      label: 'Ссылки-источники и цены аналогов',
+      label: 'Ссылки, адекватность цен и нет дублей',
       passed: analogsSources,
+      targetTab: 'analogs',
       reason: analogsSources
-        ? 'Все аналоги подтверждены ссылками и рыночными ценами'
-        : (selected.length === 0 ? 'Нет выбранных аналогов' : `У ${missingSourceCount} аналог(ов) нет ссылки на объявление или некорректная цена`),
+        ? 'Ссылки активны, цены 1 м² в рынке, дублей нет'
+        : (selected.length === 0
+            ? 'Нет выбранных аналогов'
+            : (dupUrls > 0
+                ? `Найдены дублирующиеся ссылки (${dupUrls})`
+                : `У ${missingSourceCount} аналог(ов) нет ссылки или подозрительная цена/площадь`)),
     },
     {
       key: 'variationPass',
       label: 'Однородность выборки (V ≤ 33%)',
       passed: variationPass,
+      targetTab: 'calculation',
       reason: !analogsCount
         ? 'Требуется минимум 3 аналога для расчёта вариации'
         : (variationPass
             ? `V = ${res.variationCoeff.toFixed(2).replace('.', ',')}% ≤ 33%`
             : `Нарушение ФСО: разброс цен V = ${res.variationCoeff != null ? res.variationCoeff.toFixed(2).replace('.', ',') + '%' : '—'} > 33%`),
-    },
-    {
-      key: 'checklistComplete',
-      label: 'Чеклист самоконтроля оценщика',
-      passed: checklistComplete,
-      reason: checklistComplete ? 'Подтверждены все 5 пунктов' : `Пройдено ${checklistCount} из 5 пунктов на вкладке «Готовый документ»`,
     },
   ];
 
@@ -1474,17 +1535,26 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
   const blockers = checks.filter(ch => !ch.passed).map(ch => `${ch.label}: ${ch.reason}`);
   const canMarkReady = passedCount === checks.length;
 
-  // Умная автодиагностика проекта («Зона контроля» с переходами к проблемным местам)
+  // Умная автодиагностика проекта — ловит все критические ошибки и предупреждения с переходом к месту исправления
   const diagnostics = [];
   if (!objectComplete) {
     diagnostics.push({
       severity: 'error',
       code: 'object_incomplete',
-      title: 'Не заполнены обязательные реквизиты объекта',
-      detail: 'Проверьте адрес, заказчика, кадастровый номер, площадь и этаж.',
+      title: 'Не заполнены или некорректны реквизиты объекта',
+      detail: 'Проверьте адрес, ФИО заказчика, кадастровый номер (XX:XX:XXXXXXX:XXXX), площадь и этаж.',
       targetTab: 'object',
     });
   }
+  logicErrors.forEach((msg, idx) => {
+    diagnostics.push({
+      severity: 'error',
+      code: `logic_error_${idx}`,
+      title: msg,
+      detail: 'Исправьте противоречие в датах, этажности или параметрах расчёта.',
+      targetTab: msg.includes('аналог') ? 'analogs' : 'object',
+    });
+  });
   if (!sharesValid) {
     diagnostics.push({
       severity: 'error',
@@ -1503,12 +1573,21 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
       targetTab: 'analogs',
     });
   }
-  if (!analogsSources && selected.length > 0) {
+  if (selected.length > 0 && missingSourceCount > 0) {
     diagnostics.push({
       severity: 'error',
       code: 'analogs_sources',
-      title: `У ${missingSourceCount} аналог(ов) нет корректной ссылки или цены`,
-      detail: 'Для ФСО нужна прямая ссылка http(s)://, цена ≥ 100 000 ₽ и площадь ≥ 10 м².',
+      title: `У ${missingSourceCount} аналог(ов) ошибка в ссылке, цене или площади`,
+      detail: 'Нужна прямая ссылка http(s)://, площадь 10–500 м² и рыночная цена (10 тыс.–1,5 млн ₽/м² — проверка от пропущенного/лишнего нуля).',
+      targetTab: 'analogs',
+    });
+  }
+  if (dupUrls > 0) {
+    diagnostics.push({
+      severity: 'error',
+      code: 'duplicate_urls',
+      title: `Найдены повторяющиеся ссылки среди выбранных аналогов (${dupUrls})`,
+      detail: 'Одно и то же объявление не должно участвовать в расчёте дважды.',
       targetTab: 'analogs',
     });
   }
@@ -1522,26 +1601,25 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
     });
   }
 
-  // Проверка дублей ссылок среди выбранных аналогов
-  const urlCounts = new Map();
-  selected.forEach(a => {
-    const raw = String(a.url || '').trim().toLowerCase().split('?')[0].replace(/\/+$/, '');
-    if (/^https?:\/\/.+\/.+/.test(raw)) {
-      urlCounts.set(raw, (urlCounts.get(raw) || 0) + 1);
-    }
-  });
-  const dupUrls = [...urlCounts.values()].filter(cnt => cnt > 1).length;
-  if (dupUrls > 0) {
-    diagnostics.push({
-      severity: 'warning',
-      code: 'duplicate_urls',
-      title: `Найдены повторяющиеся ссылки среди выбранных аналогов (${dupUrls})`,
-      detail: 'Проверьте выборку — одно и то же объявление не должно участвовать дважды.',
-      targetTab: 'analogs',
+  // Предупреждение: аналог из другого города
+  const objCity = extractCityFromAddress(o.address);
+  if (objCity && selected.length > 0) {
+    const otherCity = selected.filter(a => {
+      const aCity = extractCityFromAddress(a.address);
+      return aCity && aCity.toLowerCase() !== objCity.toLowerCase();
     });
+    if (otherCity.length > 0) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'city_mismatch',
+        title: `У ${otherCity.length} аналог(ов) указан другой город (объект в г. ${objCity})`,
+        detail: 'Проверьте адреса аналогов — для сопоставимости они должны быть в том же населённом пункте.',
+        targetTab: 'analogs',
+      });
+    }
   }
 
-  // Проверка сильного расхождения площади аналогов (> 35% от площади объекта)
+  // Предупреждение: сильное расхождение площади (> 35%)
   const objAreaNum = Number(o.area) || 0;
   if (objAreaNum >= 10 && selected.length > 0) {
     const farArea = selected.filter(a => Number(a.area) > 0 && Math.abs(Number(a.area) - objAreaNum) / objAreaNum > 0.35);
@@ -1554,6 +1632,25 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
         targetTab: 'analogs',
       });
     }
+  }
+
+  // Предупреждение: валовая корректировка > 30% по модулю (ФСО №7)
+  const heavyAdjRows = (res.rows || []).filter(r => {
+    const gross = Math.abs(Number(tradeAdjNum) || 0)
+      + Math.abs(Number(r.finishAdj) || 0)
+      + Math.abs(Number(r.wallAdj) || 0)
+      + Math.abs(Number(r.floorAdj) || 0)
+      + Math.abs(Number(r.areaAdj) || 0);
+    return gross > 30;
+  });
+  if (heavyAdjRows.length > 0) {
+    diagnostics.push({
+      severity: 'warning',
+      code: 'heavy_gross_adjustment',
+      title: `У ${heavyAdjRows.length} аналог(ов) суммарная корректировка превышает 30%`,
+      detail: 'По практике ФСО №7 лучше подобрать более близкий аналог с меньшим объёмом поправок.',
+      targetTab: 'analogs',
+    });
   }
 
   // Незаполненные жёлтые поля для Word-отчёта

@@ -66,31 +66,40 @@ test('Пересчет корректно реагирует на отключе
   assert.ok(Math.abs(sumWeights - 1.0) < 0.001);
 });
 
-test('evaluateCaseQuality: блокирует фиктивный статус «Готов» и пропускает эталонное дело', () => {
-  const [annaCase, inProgressCase, draftCase] = defaultCases();
+test('evaluateCaseQuality: автоматически ловит все ошибки (даты, этажность, цены, дубли, доли) и пропускает эталонное дело', () => {
+  const [annaCase, , draftCase] = defaultCases();
 
   const annaQuality = evaluateCaseQuality(annaCase);
   assert.equal(annaQuality.score, 100);
   assert.equal(annaQuality.canMarkReady, true);
   assert.equal(annaQuality.blockers.length, 0);
 
-  // Дело без полного самоконтроля не может быть закрыто как «Готов»
-  const lyudaQuality = evaluateCaseQuality(inProgressCase);
-  assert.equal(lyudaQuality.canMarkReady, false);
-
-  // Черновик без аналогов и с неполным чеклистом блокируется
+  // Черновик без аналогов блокируется
   const draftQuality = evaluateCaseQuality(draftCase);
   assert.equal(draftQuality.canMarkReady, false);
   assert.ok(draftQuality.blockers.length >= 3);
 
-  // Дело с отсутствующими ссылками и долями != 100% блокируется
+  // Дело с отсутствующей ссылкой и долями != 100% блокируется
   const badCase = structuredClone(annaCase);
   badCase.analogs[0].url = '';
   badCase.objectData.shares = [{ id: 's1', holder: 'Тест', num: 1, den: 2 }];
   const badQuality = evaluateCaseQuality(badCase);
   assert.equal(badQuality.canMarkReady, false);
-  assert.ok(badQuality.blockers.some(b => b.includes('Ссылки-источники')));
+  assert.ok(badQuality.blockers.some(b => b.includes('Ссылки')));
   assert.ok(badQuality.blockers.some(b => b.includes('Долевая собственность')));
+
+  // Ловит глупые ошибки: дата отчёта раньше даты оценки, этаж аналога > этажности, пропущенный ноль в цене
+  const typoCase = structuredClone(annaCase);
+  typoCase.objectData.valuationDate = '2026-08-25';
+  typoCase.objectData.reportDate = '2026-08-20';
+  typoCase.analogs[0].floor = 12;
+  typoCase.analogs[0].totalFloors = 9;
+  typoCase.analogs[1].price = 350000; // пропущен ноль (~5 200 ₽/м²)
+  const typoQuality = evaluateCaseQuality(typoCase);
+  assert.equal(typoQuality.canMarkReady, false);
+  assert.ok(typoQuality.diagnostics.some(d => d.title.includes('раньше даты оценки')), 'Ловит дату отчёта раньше даты оценки');
+  assert.ok(typoQuality.diagnostics.some(d => d.title.includes('этаж превышает этажность')), 'Ловит невозможную этажность аналога');
+  assert.ok(typoQuality.diagnostics.some(d => d.code === 'analogs_sources'), 'Ловит подозрительную цену 1 м² (пропущенный ноль)');
 });
 
 test('sumSharesFraction и getRemainingShareFraction: точный расчёт остатка до 100%', () => {

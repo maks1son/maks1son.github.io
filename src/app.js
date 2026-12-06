@@ -3690,32 +3690,50 @@ function renderTabReport(activeCase, res) {
         </div>
       </div>
 
-      <!-- Right Column: Объединённый блок «Проверка и самоконтроль» -->
+      <!-- Right Column: Полностью автоматический аудит отчёта (без ручных галочек) -->
       <div class="report-tab-col">
         <div class="checklist-panel unified-check-panel">
           <div class="checklist-panel-header">
             <div class="checklist-panel-title">
-              <span class="checklist-tag">${icon('shield-check')} Итоговый контроль ФСО</span>
-              <h4>Проверка и самоконтроль ${renderInfoBadge('Объединяет автоматическую проверку системы (дубли, пропуски, реквизиты) и личный чеклист оценщика перед выгрузкой.')}</h4>
+              <span class="checklist-tag">${icon('shield-check')} Автоматический контроль ФСО</span>
+              <h4>Аудит отчёта системой ${renderInfoBadge('Программа сама проверяет все реквизиты, логику дат, этажность, доли 100%, ссылки, дубли, разброс цен V ≤ 33% и полноту данных для Word.')}</h4>
             </div>
-            <div class="checklist-status-badge ${allChecked && diagErrors.length === 0 ? 'verified' : 'pending'}" id="checklist-status-badge">
-              ${icon(allChecked && diagErrors.length === 0 ? 'check-circle-2' : 'shield-alert')}
-              <span id="checklist-status-text">${allChecked ? 'Чеклист: 5 из 5' : `Чеклист: ${checkedCount} из 5`}</span>
+            <div class="checklist-status-badge ${quality.canMarkReady ? 'verified' : 'pending'}">
+              ${icon(quality.canMarkReady ? 'check-circle-2' : 'shield-alert')}
+              <span>${quality.canMarkReady ? `Пройдено ${quality.passedCount} из ${quality.totalChecks}` : `Ошибки: ${quality.totalChecks - quality.passedCount}`}</span>
             </div>
           </div>
 
-          <!-- Часть 1: Автопроверка системы -->
-          <div class="unified-diag-block">
+          <!-- 6 обязательных программных критериев ФСО -->
+          <div class="auto-audit-checks">
+            ${quality.checks.map(ch => `
+              <div class="auto-audit-row ${ch.passed ? 'ok' : 'fail'}">
+                <span class="auto-audit-ico">${icon(ch.passed ? 'check-circle-2' : 'x-circle')}</span>
+                <div class="auto-audit-body">
+                  <strong>${escAttr(ch.label)}</strong>
+                  <span>${escAttr(ch.reason)}</span>
+                </div>
+                ${!ch.passed && ch.targetTab ? `
+                  <button type="button" class="diag-fix-btn" data-diag-target="${escAttr(ch.targetTab)}">
+                    Исправить →
+                  </button>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Детальные предупреждения и замечания -->
+          <div class="unified-diag-block" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
             <div class="unified-subhead">
-              <span>Автопроверка системы</span>
+              <span>Замечания и предупреждения</span>
               <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
-                ${quality.diagnostics.length ? `${quality.diagnostics.length} замеч.` : 'Всё чисто'}
+                ${quality.diagnostics.length ? `${quality.diagnostics.length} найд.` : 'Всё чисто'}
               </span>
             </div>
             ${quality.diagnostics.length === 0 ? `
               <div class="diag-clean-box">
                 ${icon('check-circle-2')}
-                <span>Ошибок, дублей ссылок и пропущенных полей не обнаружено.</span>
+                <span>Ошибок, противоречий в датах, дублей ссылок и пропущенных полей не обнаружено.</span>
               </div>
             ` : `
               <div class="diag-list">
@@ -3734,55 +3752,6 @@ function renderTabReport(activeCase, res) {
                 `).join('')}
               </div>
             `}
-          </div>
-
-          <!-- Часть 2: Личный самоконтроль оценщика -->
-          <div class="unified-checklist-block">
-            <div class="unified-subhead">
-              <span>Личный самоконтроль оценщика</span>
-              <span style="font-size: 12.5px; color: var(--text-muted);">${checkedCount} из 5</span>
-            </div>
-            <div class="checklist-items-wrap">
-              <label class="checklist-item ${cl.egrn ? 'checked' : ''}">
-                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="egrn"', checked: !!cl.egrn, asSpan: true })}
-                <span class="checklist-text">
-                  <strong>1. Сверка с ЕГРН:</strong> кадастровый номер <b>${escAttr(o.cadastralNumber)}</b>, площадь <b>${o.area} м²</b>, этаж <b>${o.floor}/${o.totalFloors}</b> сверены с выпиской.
-                </span>
-              </label>
-
-              <label class="checklist-item ${cl.inspection ? 'checked' : ''}">
-                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="inspection"', checked: !!cl.inspection, asSpan: true })}
-                <span class="checklist-text">
-                  <strong>2. Акт осмотра:</strong> класс отделки <b>«${escAttr(o.finish)}»</b> и состояние подтверждены актом натурного осмотра.
-                </span>
-              </label>
-
-              <label class="checklist-item ${cl.market ? 'checked' : ''}">
-                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="market"', checked: !!cl.market, asSpan: true })}
-                <span class="checklist-text">
-                  <strong>3. Чистота аналогов:</strong> объявления проверены на открытом рынке (цены без скрытых условий, ссылки активны).
-                </span>
-              </label>
-
-              <label class="checklist-item ${cl.leifer ? 'checked' : ''}">
-                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="leifer"', checked: !!cl.leifer, asSpan: true })}
-                <span class="checklist-text">
-                  <strong>4. Таблица 12.2:</strong> поправки Лейфера (торг ${percent(o.tradeAdjustment)}, этаж, площадь, отделка, стены) и веса согласованы.
-                </span>
-              </label>
-
-              <label class="checklist-item ${cl.shares ? 'checked' : ''}">
-                ${renderRosocenkaCheckbox({ attrs: 'data-checklist-key="shares"', checked: !!cl.shares, asSpan: true })}
-                <span class="checklist-text">
-                  <strong>5. Таблица 12.5:</strong> доли правообладателей (${(o.shares || []).length} чел.) проверены по документам собственности.
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div class="checklist-disclaimer">
-            ${icon('info')}
-            <span>Расчёты выполняются программно по ФСО №7 и методике Лейфера. Оценщик отвечает за достоверность данных осмотра и отбор аналогов.</span>
           </div>
         </div>
       </div>
