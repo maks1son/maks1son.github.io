@@ -10754,24 +10754,38 @@ html {
 }
 
 /* ============================================================================
-   16. Чистый швейцарский минимализм Главной (без полосок, квадратиков и лишних рамок)
+   16. Чистый швейцарский минимализм Главной — крупный шрифт, баланс колонок и градация
    ============================================================================ */
 
 .dash-port-list {
   display: flex;
   flex-direction: column;
+  gap: 4px;
 }
 
 .dash-clean-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 148px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(155px, 0.95fr) 76px 148px;
   align-items: center;
-  gap: 16px;
-  padding: 15px 12px;
+  gap: 14px;
+  padding: 14px 14px 14px 16px;
   border-bottom: 1px solid var(--border-light);
+  border-left: 3px solid transparent;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.dash-clean-row.tone-good {
+  border-left-color: #10b981;
+}
+
+.dash-clean-row.tone-work {
+  border-left-color: #2563eb;
+}
+
+.dash-clean-row.tone-draft {
+  border-left-color: #f59e0b;
 }
 
 .dash-clean-row:last-child {
@@ -10800,8 +10814,8 @@ html {
 }
 
 .dash-clean-top strong {
-  font-size: 16px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 750;
   color: var(--text-dark);
 }
 
@@ -10813,72 +10827,197 @@ html {
   text-overflow: ellipsis;
 }
 
+.dash-clean-mid {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-clean-mid strong {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-dark);
+}
+
+.dash-clean-mid span {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dash-clean-score {
-  text-align: right;
-  font-size: 16px;
-  font-weight: 750;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
   font-variant-numeric: tabular-nums;
 }
 
-.dash-clean-score.good {
+.dash-clean-score strong {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.dash-clean-score span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dash-clean-score.good strong {
   color: #10b981;
 }
 
-.dash-clean-score.work {
+.dash-clean-score.work strong {
   color: #2563eb;
 }
 
-.dash-clean-score.draft {
+.dash-clean-score.draft strong {
   color: #f59e0b;
 }
 
-:root[data-theme="dark"] .dash-clean-score.good {
+:root[data-theme="dark"] .dash-clean-score.good strong {
   color: #4ade80;
 }
 
-:root[data-theme="dark"] .dash-clean-score.work {
+:root[data-theme="dark"] .dash-clean-score.work strong {
   color: #60a5fa;
 }
 
-:root[data-theme="dark"] .dash-clean-score.draft {
+:root[data-theme="dark"] .dash-clean-score.draft strong {
   color: #fbbf24;
 }
 
 .dash-clean-price {
   text-align: right;
   padding-right: 4px;
-  font-size: 17px;
-  font-weight: 750;
+  font-size: 18px;
+  font-weight: 800;
   color: var(--text-dark);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* Чистая таблица «1 м² по районам» */
+.dash-clean-price.is-empty {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Крупная таблица «1 м² по районам» с чёткой градацией и идеальной центровкой */
 .district-clean-list {
   flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 4px;
 }
 
 .district-clean-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 4px;
-  border-bottom: 1px solid var(--border-light);
+  padding: 11px 10px 11px 12px;
+  border-radius: 10px;
+  border-left: 3px solid transparent;
+  transition: background-color 0.14s ease;
 }
 
-.district-clean-row:last-child {
-  border-bottom: none;
+.district-clean-row:hover {
+  background: var(--bg-page);
+}
+
+:root[data-theme="dark"] .district-clean-row:hover {
+  background: #162033;
+}
+
+.district-clean-row.tier-1 {
+  border-left-color: #10b981;
+}
+
+.district-clean-row.tier-2 {
+  border-left-color: #2563eb;
+}
+
+.district-clean-row.tier-3 {
+  border-left-color: #60a5fa;
+}
+
+.district-clean-row.tier-4 {
+  border-left-color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .district-clean-row.tier-4 {
+  border-left-color: #334155;
+}
+
+.district-rank-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.district-clean-row.tier-1 .district-rank-num {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+}
+
+.district-clean-row.tier-2 .district-rank-num {
+  background: rgba(37, 99, 235, 0.16);
+  color: #1d4ed8;
+}
+
+.district-clean-row.tier-3 .district-rank-num {
+  background: rgba(96, 165, 250, 0.18);
+  color: #2563eb;
+}
+
+:root[data-theme="dark"] .district-rank-num {
+  background: #1e293b;
+  color: #94a3b8;
+}
+
+:root[data-theme="dark"] .district-clean-row.tier-1 .district-rank-num {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+:root[data-theme="dark"] .district-clean-row.tier-2 .district-rank-num {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+:root[data-theme="dark"] .district-clean-row.tier-3 .district-rank-num {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+}
+
+.district-clean-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
 }
 
 .district-clean-name {
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: 17.5px;
+  font-weight: 700;
   color: var(--text-dark);
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10886,18 +11025,19 @@ html {
 
 .district-clean-cnt {
   font-size: 13.5px;
+  font-weight: 500;
   color: var(--text-muted);
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .district-clean-price {
-  font-size: 16px;
-  font-weight: 750;
+  font-size: 19px;
+  font-weight: 800;
   color: var(--text-dark);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  min-width: 96px;
   text-align: right;
+  flex-shrink: 0;
 }
 
 .district-clean-footer {
@@ -10908,11 +11048,20 @@ html {
   margin-top: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
-  font-size: 14px;
+  font-size: 14.5px;
   color: var(--text-muted);
 }
 
 .district-clean-footer strong {
   color: var(--text-dark);
-  font-weight: 700;
+  font-weight: 750;
+}
+
+@media (max-width: 820px) {
+  .dash-clean-row {
+    grid-template-columns: minmax(0, 1fr) 70px 124px;
+  }
+  .dash-clean-mid {
+    display: none;
+  }
 }

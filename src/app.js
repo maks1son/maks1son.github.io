@@ -970,11 +970,12 @@ function renderDashboardView() {
             const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
+            const selCount = (c.analogs || []).filter(a => a.selected).length;
             const shortStreet = cleanDisplayAddress(c.objectData.address)
               .replace(/^г\.\s*[^,]+,\s*/i, '')
               .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
             return `
-              <div class="dash-clean-row" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
+              <div class="dash-clean-row tone-${tone}" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
                 <div class="dash-clean-left">
                   <div class="dash-clean-top">
                     <strong>№ ${c.number}</strong>
@@ -982,32 +983,50 @@ function renderDashboardView() {
                   </div>
                   <span class="dash-clean-addr">${escAttr(shortStreet)}</span>
                 </div>
-                <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">${q.score}%</div>
-                <div class="dash-clean-price">${val > 0 ? money(val) : '—'}</div>
+
+                <div class="dash-clean-mid">
+                  <strong>${sqm(c.objectData.area)}</strong>
+                  <span>${selCount ? `${selCount} анал. · ${moneyPerSqm(res.pricePerSqm)}` : 'аналоги не выбраны'}</span>
+                </div>
+
+                <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
+                  <strong>${q.score}%</strong>
+                  <span>${q.passedCount}/${q.totalChecks}</span>
+                </div>
+
+                <div class="dash-clean-price ${val > 0 ? '' : 'is-empty'}">
+                  ${val > 0 ? money(val) : 'Нет расчёта'}
+                </div>
               </div>
             `;
           }).join('')}
         </div>
       </section>
 
-      <!-- Чистый ранжированный список «1 м² по районам» (швейцарский минимализм) -->
+      <!-- Крупный ранжированный список «1 м² по районам» с чёткой градацией -->
       <section class="gw-panel dash-breakdown-panel">
-        <div class="panel-head-flex" style="margin-bottom: 10px;">
+        <div class="panel-head-flex" style="margin-bottom: 12px;">
           <h2 class="gw-cashflow-title">1 м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="breakdown-total">₽/м²</span>
-            ${renderInfoBadge('Средняя стоимость квадратного метра по районам на основе активных аналогов.')}
+            ${renderInfoBadge('Средняя стоимость квадратного метра по районам от самых дорогих к доступным.')}
           </div>
         </div>
 
         <div class="district-clean-list">
-          ${districts.length ? districts.map(d => `
-            <div class="district-clean-row">
-              <span class="district-clean-name">${escAttr(d.name)}</span>
-              <span class="district-clean-cnt">${d.count} анал.</span>
-              <strong class="district-clean-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
-            </div>
-          `).join('') : `
+          ${districts.length ? districts.map((d, idx) => {
+            const tier = idx === 0 ? 'tier-1' : (idx === 1 ? 'tier-2' : (idx === 2 ? 'tier-3' : 'tier-4'));
+            return `
+              <div class="district-clean-row ${tier}">
+                <span class="district-rank-num">${idx + 1}</span>
+                <div class="district-clean-info">
+                  <span class="district-clean-name">${escAttr(d.name)}</span>
+                  <span class="district-clean-cnt">${d.count} анал.</span>
+                </div>
+                <strong class="district-clean-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
+              </div>
+            `;
+          }).join('') : `
             <div class="district-tile-empty">
               Добавьте аналоги в дела — разбивка по районам появится автоматически.
             </div>
