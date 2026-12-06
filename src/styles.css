@@ -10029,3 +10029,223 @@ html {
   background: rgba(239, 68, 68, 0.14) !important;
   border-color: rgba(239, 68, 68, 0.38) !important;
 }
+
+/* ============================================================================
+   13. Полный редизайн индикаторов на Главной:
+       - 6-сегментный ФСО-индикатор вместо полосок в «Портфеле»
+       - Тепловые плитки районов вместо полосок в «1 м² по районам»
+       - Мини-кольцо готовности реестра
+   ============================================================================ */
+
+.dash-port-row {
+  grid-template-columns: minmax(0, 1.35fr) 172px 128px;
+}
+
+.dash-fso-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fso-steps-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.fso-step-seg {
+  height: 11px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  transition: transform 0.16s ease, background-color 0.2s ease;
+}
+
+.dash-port-row:hover .fso-step-seg.filled {
+  transform: scaleY(1.12);
+}
+
+.fso-step-seg.filled.work {
+  background: #2563eb;
+}
+
+.fso-step-seg.filled.good {
+  background: #10b981;
+}
+
+.fso-step-seg.filled.draft {
+  background: #f59e0b;
+}
+
+:root[data-theme="dark"] .fso-step-seg {
+  background: #233049;
+}
+
+:root[data-theme="dark"] .fso-step-seg.filled.work {
+  background: #3b82f6;
+}
+
+:root[data-theme="dark"] .fso-step-seg.filled.good {
+  background: #22c55e;
+}
+
+:root[data-theme="dark"] .fso-step-seg.filled.draft {
+  background: #fbbf24;
+}
+
+/* Тепловые плитки «1 м² по районам» */
+.district-tiles-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.district-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+
+.district-tile:hover {
+  border-color: #93c5fd;
+  transform: translateX(2px);
+}
+
+.district-tile-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, rgba(59, 130, 246, 0.08) 100%);
+  border-left: 3px solid #2563eb;
+  pointer-events: none;
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.district-tile-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+}
+
+.district-rank {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.district-tile-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.district-tile-name small {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.district-tile-price {
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.district-tile-empty {
+  padding: 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+:root[data-theme="dark"] .district-tile {
+  background: #162033 !important;
+  border-color: #253248 !important;
+}
+
+:root[data-theme="dark"] .district-tile:hover {
+  border-color: #3b82f6 !important;
+}
+
+:root[data-theme="dark"] .district-tile-fill {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.24) 0%, rgba(59, 130, 246, 0.08) 100%);
+  border-left-color: #60a5fa;
+}
+
+:root[data-theme="dark"] .district-rank {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93c5fd;
+}
+
+/* Кольцо готовности реестра вместо полоски */
+.breakdown-footer-ring {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.breakdown-ring-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.breakdown-ring-svg {
+  flex-shrink: 0;
+}
+
+.breakdown-ring-bg {
+  stroke: #e2e8f0;
+}
+
+.breakdown-ring-fg {
+  stroke: #10b981;
+}
+
+:root[data-theme="dark"] .breakdown-ring-bg {
+  stroke: #233049;
+}
+
+:root[data-theme="dark"] .breakdown-ring-fg {
+  stroke: #22c55e;
+}
+
+.breakdown-ring-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-dark);
+  white-space: nowrap;
+}

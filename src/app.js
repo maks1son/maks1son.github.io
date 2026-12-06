@@ -969,6 +969,7 @@ function renderDashboardView() {
           ${caseStats.slice(0, 5).map(({ c, res, q }) => {
             const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
+            const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
             return `
               <div class="dash-port-row" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
                 <div class="dash-port-meta">
@@ -978,11 +979,13 @@ function renderDashboardView() {
                   </div>
                   <span class="dash-port-addr">${escAttr(cleanDisplayAddress(c.objectData.address).replace(/^г\.\s*[^,]+,\s*/i, '').replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, ''))}</span>
                 </div>
-                <div class="dash-port-bar-wrap">
-                  <div class="dash-port-track">
-                    <div class="dash-port-fill ${q.score >= 85 ? 'good' : (q.score < 50 ? 'draft' : '')}" style="width: ${Math.max(6, q.score)}%;"></div>
+                <div class="dash-fso-meter" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев ФСО">
+                  <div class="fso-steps-grid">
+                    ${(q.checks || []).map(ch => `
+                      <span class="fso-step-seg ${ch.passed ? `filled ${tone}` : ''}" title="${escAttr(ch.label)}: ${escAttr(ch.reason)}"></span>
+                    `).join('')}
                   </div>
-                  <span class="dash-port-pct ${q.score >= 85 ? 'good' : (q.score < 50 ? 'draft' : '')}">${q.score}%</span>
+                  <span class="dash-port-pct ${tone}">${q.score}%</span>
                 </div>
                 <div class="dash-port-val">${money(val)}</div>
               </div>
@@ -991,9 +994,9 @@ function renderDashboardView() {
         </div>
       </section>
 
-      <!-- Minimalist District Price Bars (Light, Monochrome Blue, Zero Clutter) -->
+      <!-- Ranked Heat-Fill District Tiles (без тонких полосок) -->
       <section class="gw-panel dash-breakdown-panel">
-        <div class="panel-head-flex" style="margin-bottom: 16px;">
+        <div class="panel-head-flex" style="margin-bottom: 14px;">
           <h2 class="gw-cashflow-title">1 м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
             <span class="breakdown-total">₽/м²</span>
@@ -1001,20 +1004,19 @@ function renderDashboardView() {
           </div>
         </div>
 
-        <ul class="breakdown-list">
-          ${districts.length ? districts.map(d => `
-            <li class="breakdown-item">
-              <div class="breakdown-row">
-                <span class="breakdown-name">${escAttr(d.name)} <small style="color: var(--text-muted); font-weight: 400;">(${d.count})</small></span>
-                <span class="breakdown-vals">${d.price.toLocaleString('ru-RU')} ₽</span>
-              </div>
-              <div class="breakdown-track">
-                <div class="breakdown-fill" style="width: ${d.pct}%; opacity: ${d.opacity};"></div>
+        <ul class="district-tiles-list">
+          ${districts.length ? districts.map((d, idx) => `
+            <li class="district-tile">
+              <div class="district-tile-fill" style="width: ${Math.max(14, d.pct)}%;"></div>
+              <div class="district-tile-content">
+                <span class="district-rank">${idx + 1}</span>
+                <span class="district-tile-name">${escAttr(d.name)} <small>(${d.count})</small></span>
+                <strong class="district-tile-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
               </div>
             </li>
           `).join('') : `
-            <li class="breakdown-item" style="color: var(--text-muted); font-size: 13.5px;">
-              Добавьте аналоги в дела — разбивка по районам и городам рассчитается автоматически.
+            <li class="district-tile-empty">
+              Добавьте аналоги в дела — разбивка по районам рассчитается автоматически.
             </li>
           `}
         </ul>
@@ -1037,15 +1039,23 @@ function renderDashboardView() {
           `;
         })() : ''}
 
-        <div class="breakdown-footer">
-          <div class="breakdown-goal-row">
-            <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
-            <strong>${readyCases.length} из ${cases.length} · ${readyPct}%</strong>
-          </div>
-          <div class="breakdown-track" style="margin-top: 8px;">
-            <div class="breakdown-fill ready-fill" style="width: ${Math.max(8, readyPct)}%;"></div>
-          </div>
-        </div>
+        ${(() => {
+          const r = 12;
+          const circ = 2 * Math.PI * r;
+          const offset = circ * (1 - Math.max(0, Math.min(100, readyPct)) / 100);
+          return `
+            <div class="breakdown-footer breakdown-footer-ring">
+              <div class="breakdown-ring-left">
+                <svg class="breakdown-ring-svg" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+                  <circle class="breakdown-ring-bg" cx="16" cy="16" r="${r}" fill="none" stroke-width="3.5"/>
+                  <circle class="breakdown-ring-fg" cx="16" cy="16" r="${r}" fill="none" stroke-width="3.5" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 16 16)"/>
+                </svg>
+                <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
+              </div>
+              <strong class="breakdown-ring-val">${readyCases.length} из ${cases.length} · ${readyPct}%</strong>
+            </div>
+          `;
+        })()}
       </section>
     </div>
 
