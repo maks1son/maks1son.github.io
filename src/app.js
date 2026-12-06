@@ -954,7 +954,7 @@ function renderDashboardView() {
     <!-- Tier 2: Case Portfolio & Readiness + Minimalist District Bars -->
     <div class="dash-analytics-grid anim-fade-up anim-delay-2">
       <section class="gw-panel dash-chart-panel">
-        <div class="dash-chart-head" style="margin-bottom: 14px;">
+        <div class="dash-chart-head" style="margin-bottom: 12px;">
           <div>
             <h2 class="gw-cashflow-title">Портфель и готовность дел</h2>
             <div class="dash-chart-kpi-line">
@@ -962,7 +962,7 @@ function renderDashboardView() {
               <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
             </div>
           </div>
-          ${renderInfoBadge('Оценочная стоимость каждого дела и процент его готовности к сдаче по стандартам ФСО.')}
+          ${renderInfoBadge('По каждому делу показаны: номер и адрес · общая площадь и цена 1 м² · готовность по 6 критериям ФСО · итоговая рыночная стоимость.')}
         </div>
 
         <div class="dash-port-list">
@@ -970,7 +970,6 @@ function renderDashboardView() {
             const val = res.total;
             const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
             const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
-            const selCount = (c.analogs || []).filter(a => a.selected).length;
             const shortStreet = cleanDisplayAddress(c.objectData.address)
               .replace(/^г\.\s*[^,]+,\s*/i, '')
               .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
@@ -986,7 +985,7 @@ function renderDashboardView() {
 
                 <div class="dash-clean-mid">
                   <strong>${sqm(c.objectData.area)}</strong>
-                  <span>${selCount ? `${selCount} ${selCount % 10 === 1 && selCount % 100 !== 11 ? 'аналог' : (selCount % 10 >= 2 && selCount % 10 <= 4 && (selCount % 100 < 10 || selCount % 100 >= 20) ? 'аналога' : 'аналогов')} · ${moneyPerSqm(res.pricePerSqm)}` : 'аналоги не выбраны'}</span>
+                  <span>${val > 0 ? moneyPerSqm(res.pricePerSqm) : '—'}</span>
                 </div>
 
                 <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
@@ -1019,10 +1018,7 @@ function renderDashboardView() {
             return `
               <div class="district-clean-row ${tier}">
                 <span class="district-rank-num">${idx + 1}</span>
-                <div class="district-clean-info">
-                  <span class="district-clean-name">${escAttr(d.name)}</span>
-                  <span class="district-clean-cnt">${d.count} ${d.count % 10 === 1 && d.count % 100 !== 11 ? 'аналог' : (d.count % 10 >= 2 && d.count % 10 <= 4 && (d.count % 100 < 10 || d.count % 100 >= 20) ? 'аналога' : 'аналогов')}</span>
-                </div>
+                <span class="district-clean-name" style="flex: 1; min-width: 0;">${escAttr(d.name)}</span>
                 <strong class="district-clean-price">${d.price.toLocaleString('ru-RU')} ₽</strong>
               </div>
             `;
