@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
-import { exportApartmentReport, numberToWordsRu, declineFioRu } from '../src/report.js';
+import {
+  exportApartmentReport,
+  numberToWordsRu,
+  declineFioRu,
+  REPORT_TEXT_GROUPS,
+  buildReportTextDrafts,
+} from '../src/report.js';
 import { defaultObject, defaultAnalogs, defaultCases } from '../src/model.js';
 
 test('numberToWordsRu: корректно переводит суммы в слова на русском', () => {
@@ -620,4 +626,41 @@ test('exportApartmentReport: заменяет карты 8.2, вставляет
   assert.ok(plainText.includes('жилье комфорт-класса'), 'В разделе 9.2 обновлён класс жилья');
   assert.ok(tables[12].includes('отсутствует (электроплиты)'), 'В Таблице 8.3 обновлено газоснабжение');
   assert.ok(plainText.includes('электроснабжение (электроплиты), слаботочные сети'), 'В разделе 8.3 обновлено описание инженерных сетей');
+});
+
+test('buildReportTextDrafts и exportApartmentReport: встроенный редактор текстов формирует 13 разделов и применяет ручные правки в .docx', async () => {
+  const obj = {
+    ...defaultObject(),
+    reportNumber: '88/2026-4',
+    address: 'Самарская область, г. Самара, Ленинский район, ул. Садовая, д. 200, кв. 15',
+  };
+  const analogs = defaultAnalogs();
+  const drafts = buildReportTextDrafts(obj, analogs);
+
+  const allKeys = REPORT_TEXT_GROUPS.flatMap(g => g.items.map(i => i.key));
+  assert.equal(allKeys.length, 13, 'В редакторе 13 структурированных текстовых разделов');
+  for (const k of allKeys) {
+    assert.ok(typeof drafts[k] === 'string' && drafts[k].length > 10, `Раздел ${k} сгенерирован непустым`);
+  }
+  assert.ok(drafts.tradeExplanation.includes('-6%'), 'Поправка на торг отражена в автотексте');
+
+  const customObj = {
+    ...obj,
+    reportTextOverrides: {
+      locationDistrictText: 'Пользовательское описание локации в историческом центре Самары рядом с набережной.',
+      tradeExplanation: 'Индивидуальное обоснование скидки на торг -6% по данным сделок IV квартала 2026 года.',
+      wallMaterialText: 'Авторское пояснение по конструктиву стен для объектов-аналогов.',
+      finalSummaryText: 'Итоговая авторская формулировка рыночной стоимости квартиры по результатам оценки:',
+    },
+  };
+
+  const buf = await exportApartmentReport(customObj, analogs);
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml').async('string');
+  const plainText = xml.replace(/<[^>]+>/g, '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+
+  assert.ok(plainText.includes('Пользовательское описание локации в историческом центре Самары'), 'Ручная правка раздела 8.2 попала в Word');
+  assert.ok(plainText.includes('Индивидуальное обоснование скидки на торг -6%'), 'Ручная правка поправки на торг попала в Word');
+  assert.ok(plainText.includes('Авторское пояснение по конструктиву стен'), 'Ручная правка по материалу стен попала в Word');
+  assert.ok(plainText.includes('Итоговая авторская формулировка рыночной стоимости квартиры'), 'Ручная правка итогового вывода попала в Word');
 });

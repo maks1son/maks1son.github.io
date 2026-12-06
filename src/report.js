@@ -1060,8 +1060,217 @@ async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
   };
 }
 
+/* ============================================================================
+   Редактор текстов отчёта: структурированный список и детерминированные черновики
+   ============================================================================ */
+
+export const REPORT_TEXT_GROUPS = [
+  {
+    id: 'location',
+    title: 'Осмотр и локация',
+    badge: 'Разд. 6 · 8.2',
+    items: [
+      {
+        key: 'inspectionAccessText',
+        section: 'Раздел 6',
+        title: 'Формат осмотра объекта',
+        hint: 'Описание натурного осмотра или причины оценки без доступа в помещение.',
+      },
+      {
+        key: 'locationDistrictText',
+        section: 'Раздел 8.2',
+        title: 'Расположение в районе / микрорайоне',
+        hint: 'Описание местоположения квартиры перед картами Рисунков 8.4–8.5.',
+      },
+    ],
+  },
+  {
+    id: 'market',
+    title: 'Анализ рынка',
+    badge: 'Разд. 9.3–9.4',
+    items: [
+      {
+        key: 'marketOverviewText',
+        section: 'Раздел 9.3',
+        title: 'Общий обзор рынка недвижимости города',
+        hint: 'Вводный абзац о состоянии рынка в городе расположения объекта.',
+      },
+      {
+        key: 'marketSummaryText',
+        section: 'Раздел 9.4',
+        title: 'Итоги первичной выборки предложений',
+        hint: 'Объём выборки, диапазон цен и площадей на дату оценки.',
+      },
+    ],
+  },
+  {
+    id: 'adjustments',
+    title: 'Поправки Лейфера',
+    badge: 'Раздел 12',
+    items: [
+      {
+        key: 'tradeExplanation',
+        section: 'Раздел 12',
+        title: 'Поправка на торг (уторгование)',
+        hint: 'Обоснование скидки к ценам предложений на открытом рынке.',
+      },
+      {
+        key: 'dateExplanation',
+        section: 'Раздел 12',
+        title: 'Поправка на дату предложения',
+        hint: 'Сравнение дат публикации аналогов с датой оценки.',
+      },
+      {
+        key: 'finishDescText',
+        section: 'Раздел 12',
+        title: 'Описание внутренней отделки',
+        hint: 'Категория отделки объекта оценки и сопоставление с аналогами.',
+      },
+      {
+        key: 'finishAdjText',
+        section: 'Раздел 12',
+        title: 'Обоснование поправки на отделку',
+        hint: 'Вводимые проценты поправок по справочнику Лейфера.',
+      },
+      {
+        key: 'wallMaterialText',
+        section: 'Раздел 12',
+        title: 'Материал стен дома и поправка',
+        hint: 'Сопоставление конструктива стен (панель / кирпич / монолит).',
+      },
+      {
+        key: 'floorAdjText',
+        section: 'Раздел 12',
+        title: 'Поправка на этаж расположения',
+        hint: 'Корректировка для крайних и средних этажей.',
+      },
+      {
+        key: 'conditionText',
+        section: 'Раздел 12',
+        title: 'Техническое состояние помещения',
+        hint: 'Сопоставление износа и состояния объекта с аналогами.',
+      },
+      {
+        key: 'balconyText',
+        section: 'Раздел 12',
+        title: 'Наличие балкона / лоджии',
+        hint: 'Сравнение обеспеченности балконом или лоджией.',
+      },
+    ],
+  },
+  {
+    id: 'summary',
+    title: 'Итоговый вывод',
+    badge: 'Разд. 12.5',
+    items: [
+      {
+        key: 'finalSummaryText',
+        section: 'Раздел 12.5',
+        title: 'Итоговая формулировка рыночной стоимости',
+        hint: 'Заключительный абзац перед итоговым расчётом стоимости полного права.',
+      },
+    ],
+  },
+];
+
 /**
- * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РусОценка»
+ * Детерминированно собирает все 13 ключевых текстовых абзацев отчёта
+ * из текущих данных дела и расчёта Лейфера (единый источник для редактора и .docx).
+ */
+export function buildReportTextDrafts(objectData, analogsList, options = {}) {
+  const tradeAdj = objectData.tradeAdjustment != null ? objectData.tradeAdjustment : -6.0;
+  const result = calculateValuation(objectData, analogsList, tradeAdj);
+  const selectedRows = result.rows || [];
+  const valDateIso = objectData.valuationDate || new Date().toISOString().slice(0, 10);
+  const valDateRu = formatDateRu(valDateIso);
+  const repMonthYear = formatMonthYearRu(valDateIso);
+  const address = objectData.address || 'Адрес не указан';
+  const locInfo = extractLocationInfo(address);
+  const cityShort = locInfo.city.replace(/^г\.\s*/, '');
+  const cadNum = objectData.cadastralNumber || 'Не указан';
+  const area = Number(objectData.area) || 0;
+  const areaStr = fmtDec1(area);
+  const rooms = objectData.rooms || 1;
+  const wallMaterial = objectData.wallMaterial || 'панель';
+  const finish = objectData.finish || 'улучшенная';
+  const condition = objectData.condition || 'хорошее';
+  const balcony = objectData.balcony || 'да';
+  const inspectionAccess = objectData.inspectionAccess || 'provided';
+  const marketStats = calculatePrimaryMarketStats(analogsList || []);
+  const periodicRefs = options.periodicRefs || {};
+  const customCityOverview = String(periodicRefs.cityOverviews?.[cityShort] || '').trim();
+
+  const inspectionAccessText = inspectionAccess === 'provided'
+    ? 'Оценщиком проведён натурный осмотр оцениваемого помещения с фотофиксацией. Определение рыночной стоимости объекта оценки проводится на основании предоставленных Заказчиком правоустанавливающих документов и материалов осмотра.'
+    : 'Оценщику не был предоставлен доступ в оцениваемое помещение. Определение рыночной стоимости объекта оценки проводится на основании предоставленных Заказчиком правоустанавливающих документов и фотографий.';
+
+  const locationDistrictText = locInfo.isPovolzhsky
+    ? `Объект оценки расположен в северо-восточной части Комсомольского района, в микрорайоне Поволжский, по адресу: ${address}. Местоположение объекта оценки представлено на рисунке.`
+    : `Объект оценки расположен ${locInfo.locIn}, по адресу: ${address}. Местоположение объекта оценки представлено на рисунке.`;
+
+  const marketOverviewText = customCityOverview
+    || `В городе ${cityShort || 'Тольятти'} достаточно развиты все сегменты рынка недвижимости. Оценщиком выполнен анализ состояния рынка недвижимости города ${cityShort || 'Тольятти'} на основании открытых предложений на дату оценки.`;
+
+  const marketSummaryText = marketStats.count
+    ? `Таким образом, на рынке присутствия объекта на дату оценки представлено ${marketStats.count} ${pluralRu(marketStats.count, 'предложение', 'предложения', 'предложений')} к продаже квартир (первичная выборка). Общий объем рынка составляет ${fmtNum(marketStats.sumArea)} кв.м. или ${(marketStats.sumPrice / 1_000_000).toFixed(2).replace('.', ',')} млн. руб. (в ценах предложения). Цены предложений объектов колеблются от ${fmtNum(marketStats.minPrice)} до ${fmtNum(marketStats.maxPrice)} руб. Площади – от ${fmtNum(marketStats.minArea)} кв.м. до ${fmtNum(marketStats.maxArea)} кв.м., среднее (медианное) значение площади составляет ${fmtNum(marketStats.medianArea)} кв.м.`
+    : 'Первичная выборка предложений на дату оценки отсутствует.';
+
+  const tradeExplanation = Math.abs(tradeAdj) < 0.001
+    ? 'Корректировка на торг не вносится (0%).'
+    : (tradeAdj < 0
+      ? `В цены всех объектов-аналогов вводится понижающая корректировка -${fmtPctPlain(Math.abs(tradeAdj))}%.`
+      : `В цены всех объектов-аналогов вводится повышающая корректировка ${fmtPctPlain(tradeAdj)}%.`);
+
+  const analogDates = [...new Set(selectedRows.map(r => (r.published || repMonthYear).trim()).filter(Boolean))];
+  const analogsDatesText = analogDates.length ? analogDates.join(', ') : repMonthYear;
+  const dateExplanation = `Корректировка на дату предложения не проводится в связи с тем, что дата предложения продажи объектов-аналогов (${analogsDatesText}) сопоставима с датой оценки (${valDateRu}г.) и не выходит за установленные рамки.`;
+
+  const finishGroupsDesc = describeCategoryGroups(selectedRows, r => r.finish || finish, true);
+  const finishDescText = `Тип отделки исследуемого Объекта в связи с данными осмотра принимается соответствующим категории «${finish}». Тип отделки всех объектов-аналогов был определен на основании телефонного разговора с контактными лицами, указанными в объявлении о продаже и анализа предоставленных в объявлении фотографий, и соответствует категории ${finishGroupsDesc}`;
+
+  const finishAdjText = buildAdjustmentText(selectedRows, r => r.finishAdj, 'Корректировка на тип отделки не требуется.');
+  const floorAdjText = buildAdjustmentText(selectedRows, r => r.floorAdj, 'Корректировка на этаж расположения не требуется.');
+
+  const wallMaterials = [...new Set(selectedRows.map(r => r.wallMaterial || wallMaterial))];
+  const hasWallAdj = selectedRows.some(r => Math.abs(Number(r.wallAdj) || 0) > 0.001);
+  const wallAdjClause = buildAdjustmentText(selectedRows, r => r.wallAdj, 'Корректировка на материал стен в расчёте не вносилась.');
+  const wallMaterialText = wallMaterials.length === 1 && wallMaterials[0] === wallMaterial && !hasWallAdj
+    ? `Корректировка не требуется, объект оценки и все объекты-аналоги расположены в домах с идентичным материалом стен – ${wallMaterial}.`
+    : `Материал стен объекта оценки – ${wallMaterial}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.wallMaterial || wallMaterial, false)} ${wallAdjClause}`;
+
+  const conditions = [...new Set(selectedRows.map(r => r.condition || condition))];
+  const conditionText = conditions.length === 1
+    ? `Техническое состояние исследуемого Объекта в связи с данными осмотра принимается соответствующим состоянию «${condition}». Техническое состояние всех объектов-аналогов было определено на основании телефонного разговора с контактными лицами, указанными в объявлении о продаже и анализа предоставленных в объявлении фотографий, и соответствует состоянию «${conditions[0]}» для всех объектов-аналогов. Корректировка не требуется.`
+    : `Техническое состояние исследуемого Объекта в связи с данными осмотра принимается соответствующим состоянию «${condition}». Техническое состояние объектов-аналогов соответствует состоянию ${describeCategoryGroups(selectedRows, r => r.condition || condition, true)} Корректировка не требуется.`;
+
+  const balconies = [...new Set(selectedRows.map(r => r.balcony || balcony))];
+  const balconyText = balconies.length === 1 && balconies[0] === balcony
+    ? (balcony === 'нет'
+      ? 'Объект оценки и все объекты-аналоги не обеспечены балконом/лоджией, корректировка не требуется.'
+      : 'Объект оценки и все объекты-аналоги обеспечены балконом/лоджией, корректировка не требуется.')
+    : `Наличие балкона/лоджии: объект оценки – ${balcony}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.balcony || balcony, false)} Корректировка не требуется.`;
+
+  const finalSummaryText = `Тогда, рыночная стоимость жилого помещения (${rooms}-комнатной квартиры) с кадастровым номером ${cadNum}, общей площадью ${areaStr} кв.м., расположенного по адресу: ${address}, составляет (округленно, в размере полного права собственности):`;
+
+  return {
+    inspectionAccessText,
+    locationDistrictText,
+    marketOverviewText,
+    marketSummaryText,
+    tradeExplanation,
+    dateExplanation,
+    finishDescText,
+    finishAdjText,
+    wallMaterialText,
+    floorAdjText,
+    conditionText,
+    balconyText,
+    finalSummaryText,
+  };
+}
+
+/**
+ * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РосОценка»
  * Сохраняет все фоны, изображения, шрифты, размеры текста, колонтитулы и стили оригинала.
  */
 export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null, options = {}) {
@@ -1698,28 +1907,22 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   );
 
   // 9. Динамические текстовые обоснования, сегмент и местоположение по фактическому расчёту
-  const tradeExplanation = Math.abs(tradeAdj) < 0.001
-    ? 'Корректировка на торг не вносится (0%).'
-    : (tradeAdj < 0
-      ? `В цены всех объектов-аналогов вводится понижающая корректировка -${fmtPctPlain(Math.abs(tradeAdj))}%.`
-      : `В цены всех объектов-аналогов вводится повышающая корректировка ${fmtPctPlain(tradeAdj)}%.`);
+  //    (с учётом ручных правок оценщика из встроенного редактора текстов reportTextOverrides)
+  const textDrafts = buildReportTextDrafts(objectData, analogsList, options);
+  const textOverrides = (objectData.reportTextOverrides && typeof objectData.reportTextOverrides === 'object')
+    ? objectData.reportTextOverrides
+    : {};
+  const pickText = (key, fallback) => {
+    const custom = String(textOverrides[key] || '').trim();
+    return custom || fallback;
+  };
 
-  const analogDates = [...new Set(selectedRows.map(r => (r.published || repMonthYear).trim()).filter(Boolean))];
-  const analogsDatesText = analogDates.length ? analogDates.join(', ') : repMonthYear;
-  const dateExplanation = `Корректировка на дату предложения не проводится в связи с тем, что дата предложения продажи объектов-аналогов (${analogsDatesText}) сопоставима с датой оценки (${valDateRu}г.) и не выходит за установленные рамки.`;
-
-  const finishGroupsDesc = describeCategoryGroups(selectedRows, r => r.finish || finish, true);
-  const finishDescText = `Тип отделки исследуемого Объекта в связи с данными осмотра принимается соответствующим категории «${finish}». Тип отделки всех объектов-аналогов был определен на основании телефонного разговора с контактными лицами, указанными в объявлении о продаже и анализа предоставленных в объявлении фотографий, и соответствует категории ${finishGroupsDesc}`;
-
-  const finishAdjText = buildAdjustmentText(selectedRows, r => r.finishAdj, 'Корректировка на тип отделки не требуется.');
-  const floorAdjText = buildAdjustmentText(selectedRows, r => r.floorAdj, 'Корректировка на этаж расположения не требуется.');
-
-  const wallMaterials = [...new Set(selectedRows.map(r => r.wallMaterial || wallMaterial))];
-  const hasWallAdj = selectedRows.some(r => Math.abs(Number(r.wallAdj) || 0) > 0.001);
-  const wallAdjClause = buildAdjustmentText(selectedRows, r => r.wallAdj, 'Корректировка на материал стен в расчёте не вносилась.');
-  const wallMaterialText = wallMaterials.length === 1 && wallMaterials[0] === wallMaterial && !hasWallAdj
-    ? `Корректировка не требуется, объект оценки и все объекты-аналоги расположены в домах с идентичным материалом стен – ${wallMaterial}.`
-    : `Материал стен объекта оценки – ${wallMaterial}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.wallMaterial || wallMaterial, false)} ${wallAdjClause}`;
+  const tradeExplanation = pickText('tradeExplanation', textDrafts.tradeExplanation);
+  const dateExplanation = pickText('dateExplanation', textDrafts.dateExplanation);
+  const finishDescText = pickText('finishDescText', textDrafts.finishDescText);
+  const finishAdjText = pickText('finishAdjText', textDrafts.finishAdjText);
+  const floorAdjText = pickText('floorAdjText', textDrafts.floorAdjText);
+  const wallMaterialText = pickText('wallMaterialText', textDrafts.wallMaterialText);
 
   const furnitures = [...new Set(selectedRows.map(r => r.furniture || furniture))];
   const furnitureText = furnitures.length === 1 && furnitures[0] === furniture
@@ -1728,17 +1931,13 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       : 'Объект оценки и все объекты – аналоги предполагаются к реализации с учетом мебели и бытовой техники, корректировка не требуется.')
     : `Наличие встроенной мебели и техники: объект оценки – ${furniture}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.furniture || furniture, false)} Корректировка не требуется.`;
 
-  const conditions = [...new Set(selectedRows.map(r => r.condition || condition))];
-  const conditionText = conditions.length === 1
-    ? `Техническое состояние исследуемого Объекта в связи с данными осмотра принимается соответствующим состоянию «${condition}». Техническое состояние всех объектов-аналогов было определено на основании телефонного разговора с контактными лицами, указанными в объявлении о продаже и анализа предоставленных в объявлении фотографий, и соответствует состоянию «${conditions[0]}» для всех объектов-аналогов. Корректировка не требуется.`
-    : `Техническое состояние исследуемого Объекта в связи с данными осмотра принимается соответствующим состоянию «${condition}». Техническое состояние объектов-аналогов соответствует состоянию ${describeCategoryGroups(selectedRows, r => r.condition || condition, true)} Корректировка не требуется.`;
-
-  const balconies = [...new Set(selectedRows.map(r => r.balcony || balcony))];
-  const balconyText = balconies.length === 1 && balconies[0] === balcony
-    ? (balcony === 'нет'
-      ? 'Объект оценки и все объекты-аналоги не обеспечены балконом/лоджией, корректировка не требуется.'
-      : 'Объект оценки и все объекты-аналоги обеспечены балконом/лоджией, корректировка не требуется.')
-    : `Наличие балкона/лоджии: объект оценки – ${balcony}; у объектов-аналогов: ${describeCategoryGroups(selectedRows, r => r.balcony || balcony, false)} Корректировка не требуется.`;
+  const conditionText = pickText('conditionText', textDrafts.conditionText);
+  const balconyText = pickText('balconyText', textDrafts.balconyText);
+  const customInspectionText = String(textOverrides.inspectionAccessText || '').trim();
+  const customLocationDistrictText = String(textOverrides.locationDistrictText || '').trim();
+  const customMarketOverviewText = String(textOverrides.marketOverviewText || '').trim();
+  const customMarketSummaryText = String(textOverrides.marketSummaryText || '').trim();
+  const finalSummaryText = pickText('finalSummaryText', textDrafts.finalSummaryText);
 
   const sourcesLabel = formatSourceNames(sourceAnalogs);
   const appraiserInitials = formatAppraiserInitials(appraiserName);
@@ -1748,7 +1947,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   const periodicRefs = options.periodicRefs || {};
   const customMacroPeriod = String(periodicRefs.macroPeriod || '').trim();
   const customStatrieltUrl = String(periodicRefs.statrieltUrl || '').trim();
-  const customCityOverview = String(periodicRefs.cityOverviews?.[cityShort] || '').trim();
+  const customCityOverview = customMarketOverviewText || String(periodicRefs.cityOverviews?.[cityShort] || '').trim();
 
   const paragraphMatchers = [
     ...(customMacroPeriod && customMacroPeriod !== 'в июле 2026 года' ? [
@@ -1821,10 +2020,10 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       replacements: () => [['Орловой Анной Александровной', declineFioRu(appraiserName, 'ins')]],
     },
     {
-      test: t => inspectionAccess === 'provided' && t.includes('Оценщику не был предоставлен доступ в оцениваемое помещение'),
+      test: t => (Boolean(customInspectionText) || inspectionAccess === 'provided') && t.includes('Оценщику не был предоставлен доступ в оцениваемое помещение'),
       replacements: (norm, full) => [[
         full,
-        'Оценщиком проведён натурный осмотр оцениваемого помещения с фотофиксацией. Определение рыночной стоимости объекта оценки проводится на основании предоставленных Заказчиком правоустанавливающих документов и материалов осмотра.',
+        customInspectionText || textDrafts.inspectionAccessText,
       ]],
     },
     {
@@ -1835,10 +2034,10 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       ]],
     },
     {
-      test: t => !locInfo.isPovolzhsky && t.includes('Объект оценки расположен в северо-восточной части Комсомольского района'),
+      test: t => (Boolean(customLocationDistrictText) || !locInfo.isPovolzhsky) && t.includes('Объект оценки расположен в северо-восточной части Комсомольского района'),
       replacements: (norm, full) => [[
         full,
-        `Объект оценки расположен ${locInfo.locIn}, по адресу: ${address}. Местоположение объекта оценки представлено на рисунке.`,
+        customLocationDistrictText || textDrafts.locationDistrictText,
       ]],
     },
     {
@@ -1871,9 +2070,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       test: t => t.includes('Таким образом, на рынке присутствия объекта на дату оценки представлено'),
       replacements: (norm, full) => [[
         full,
-        marketStats.count
-          ? `Таким образом, на рынке присутствия объекта на дату оценки представлено ${marketStats.count} ${pluralRu(marketStats.count, 'предложение', 'предложения', 'предложений')} к продаже квартир (первичная выборка). Общий объем рынка составляет ${fmtNum(marketStats.sumArea)} кв.м. или ${(marketStats.sumPrice / 1_000_000).toFixed(2).replace('.', ',')} млн. руб. (в ценах предложения). Цены предложений объектов колеблются от ${fmtNum(marketStats.minPrice)} до ${fmtNum(marketStats.maxPrice)} руб. Площади – от ${fmtNum(marketStats.minArea)} кв.м. до ${fmtNum(marketStats.maxArea)} кв.м., среднее (медианное) значение площади составляет ${fmtNum(marketStats.medianArea)} кв.м.`
-          : 'Первичная выборка предложений на дату оценки отсутствует.',
+        customMarketSummaryText || textDrafts.marketSummaryText,
       ]],
     },
     {
@@ -1958,7 +2155,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       test: t => t.includes('Тогда, рыночная стоимость жилого помещения (квартиры)'),
       replacements: (norm, full) => [[
         full,
-        `Тогда, рыночная стоимость жилого помещения (${rooms}-комнатной квартиры) с кадастровым номером ${cadNum}, общей площадью ${areaStr} кв.м., расположенного по адресу: ${address}, составляет (округленно, в размере полного права собственности):`,
+        finalSummaryText,
       ]],
     },
     {

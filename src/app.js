@@ -65,7 +65,11 @@ import {
   summarizeAttachments,
   formatBytes,
 } from './attachments.js';
-import { exportApartmentReport } from './report.js';
+import {
+  exportApartmentReport,
+  REPORT_TEXT_GROUPS,
+  buildReportTextDrafts,
+} from './report.js';
 import { renderPrintableReport } from './print.js';
 import {
   extractListingData,
@@ -99,6 +103,9 @@ let dashDateFrom = `${new Date().getFullYear()}-01-01`;
 let dashDateTo = toLocalDateStr(new Date());
 let userSettings = getUserSettings();
 let wordHighlightMode = userSettings.defaultWordMode || 'clean'; // 'clean' | 'review'
+let reportSubView = 'overview'; // 'overview' | 'editor'
+let rteActiveGroup = 'all';     // 'all' | 'location' | 'market' | 'adjustments' | 'summary'
+let rteOnlyEdited = false;
 let lastRenderedView = null;
 let lastRenderedTab = null;
 
@@ -3388,6 +3395,154 @@ function renderTabCalculation(activeCase, res) {
 /**
  * Вкладка 4: Готовый документ и предпросмотр
  */
+function renderReportTextEditor(activeCase, res) {
+  const o = activeCase.objectData;
+  const periodicRefs = getPeriodicRefs();
+  const drafts = buildReportTextDrafts(o, activeCase.analogs, { periodicRefs });
+  const overrides = (o.reportTextOverrides && typeof o.reportTextOverrides === 'object') ? o.reportTextOverrides : {};
+
+  const isEdited = key => {
+    const val = String(overrides[key] || '').trim();
+    return Boolean(val && val !== String(drafts[key] || '').trim());
+  };
+
+  const allItems = REPORT_TEXT_GROUPS.flatMap(g => g.items.map(item => ({ ...item, groupId: g.id, groupTitle: g.title })));
+  const totalCount = allItems.length;
+  const editedCount = allItems.filter(it => isEdited(it.key)).length;
+
+  const visibleItems = allItems.filter(it => {
+    if (rteActiveGroup !== 'all' && it.groupId !== rteActiveGroup) return false;
+    if (rteOnlyEdited && !isEdited(it.key)) return false;
+    return true;
+  });
+
+  const valDateRu = o.valuationDate
+    ? o.valuationDate.split('-').reverse().join('.') + 'г.'
+    : '';
+  const snippets = [
+    { label: '+ Адрес', val: o.address || '' },
+    { label: '+ Итог ₽', val: res.total ? money(res.total) : '' },
+    { label: '+ 1 м²', val: res.pricePerSqm ? moneyPerSqm(res.pricePerSqm) : '' },
+    { label: '+ Дата оценки', val: valDateRu },
+  ].filter(s => s.val);
+
+  const countWords = txt => {
+    const clean = String(txt || '').trim();
+    return clean ? clean.split(/\s+/).length : 0;
+  };
+
+  return `
+    <div class="rte-layout">
+      <aside class="rte-sidebar panel">
+        <div class="rte-sidebar-head">
+          <h4>Разделы отчёта</h4>
+          <span class="rte-edit-counter ${editedCount > 0 ? 'has-edits' : ''}">
+            ${editedCount > 0 ? `Правок: ${editedCount}` : 'Автотекст'}
+          </span>
+        </div>
+
+        <nav class="rte-nav">
+          <button type="button" class="rte-nav-btn ${rteActiveGroup === 'all' ? 'active' : ''}" data-rte-group="all">
+            <span>Все разделы</span>
+            <small>${totalCount}</small>
+          </button>
+          ${REPORT_TEXT_GROUPS.map(g => {
+            const gEdits = g.items.filter(it => isEdited(it.key)).length;
+            return `
+              <button type="button" class="rte-nav-btn ${rteActiveGroup === g.id ? 'active' : ''}" data-rte-group="${g.id}">
+                <span class="rte-nav-main">
+                  <strong>${escAttr(g.title)}</strong>
+                  <em>${escAttr(g.badge)}</em>
+                </span>
+                <small class="${gEdits ? 'edited' : ''}">${gEdits ? `✎ ${gEdits}` : g.items.length}</small>
+              </button>
+            `;
+          }).join('')}
+        </nav>
+
+        <div class="rte-sidebar-tools">
+          <label class="rte-filter-check">
+            <input type="checkbox" id="rte-only-edited" ${rteOnlyEdited ? 'checked' : ''}>
+            <span>Только изменённые (${editedCount})</span>
+          </label>
+
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-reset-all" ${editedCount === 0 ? 'disabled' : ''} style="width: 100%; justify-content: center;">
+            ${icon('rotate-ccw')} Сбросить все правки
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-word-rte" style="width: 100%; justify-content: center;">
+            ${icon('download')} Скачать Word (.docx)
+          </button>
+        </div>
+      </aside>
+
+      <div class="rte-canvas">
+        <div class="rte-intro-bar">
+          ${icon('file-pen-line')}
+          <div>
+            <strong>Прямое редактирование текстов перед выгрузкой в Word</strong>
+            <span>Все расчёты и таблицы ФСО остаются строго программными. Правки сохраняются автоматически в текущем деле и попадают прямо в <code>.docx</code>.</span>
+          </div>
+        </div>
+
+        ${visibleItems.length === 0 ? `
+          <div class="panel rte-empty">
+            <p>В выбранной категории нет изменённых вручную абзацев.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-show-all">Показать все разделы</button>
+          </div>
+        ` : visibleItems.map(item => {
+          const autoText = drafts[item.key] || '';
+          const edited = isEdited(item.key);
+          const currentVal = edited ? overrides[item.key] : autoText;
+          const rows = Math.max(3, Math.min(9, Math.ceil(currentVal.length / 86) + 1));
+
+          return `
+            <article class="rte-card ${edited ? 'is-edited' : ''}" data-rte-card="${item.key}">
+              <div class="rte-card-head">
+                <div class="rte-card-title-wrap">
+                  <span class="rte-section-badge">${escAttr(item.section)}</span>
+                  <h5>${escAttr(item.title)}</h5>
+                  ${renderInfoBadge(item.hint)}
+                </div>
+                <div class="rte-card-status-wrap">
+                  <span class="rte-status-pill ${edited ? 'edited' : 'auto'}" data-rte-pill="${item.key}">
+                    ${edited ? 'Изменено вручную' : 'Автотекст'}
+                  </span>
+                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${item.key}" title="Вернуть исходный автотекст" ${edited ? '' : 'style="display:none;"'}>
+                    ${icon('rotate-ccw')}
+                  </button>
+                </div>
+              </div>
+
+              <textarea class="rte-textarea" data-rte-key="${item.key}" rows="${rows}" spellcheck="true">${escAttr(currentVal)}</textarea>
+
+              <div class="rte-card-foot">
+                <div class="rte-snippets">
+                  ${snippets.map(sn => `
+                    <button type="button" class="rte-snippet-btn" data-rte-insert-key="${item.key}" data-rte-insert-val="${escAttr(sn.val)}" title="Вставить в текст: ${escAttr(sn.val)}">
+                      ${sn.label}
+                    </button>
+                  `).join('')}
+                </div>
+                <span class="rte-char-count" data-rte-count="${item.key}">
+                  ${currentVal.length} симв. · ${countWords(currentVal)} слов
+                </span>
+              </div>
+
+              ${edited ? `
+                <details class="rte-diff-box">
+                  <summary>Сравнить с исходным автотекстом</summary>
+                  <div class="rte-diff-orig">${escAttr(autoText)}</div>
+                </details>
+              ` : ''}
+            </article>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function renderTabReport(activeCase, res) {
   const o = activeCase.objectData;
   const appraiserProf = getResolvedAppraiserProfile(o.appraiserId || activeCase.assignedTo || o.appraiser);
@@ -3403,7 +3558,31 @@ function renderTabReport(activeCase, res) {
   const allChecked = checkedCount === 5;
   const diagErrors = (quality.diagnostics || []).filter(d => d.severity === 'error');
   const diagWarnings = (quality.diagnostics || []).filter(d => d.severity !== 'error');
+
+  const overrides = (o.reportTextOverrides && typeof o.reportTextOverrides === 'object') ? o.reportTextOverrides : {};
+  const manualEditsCount = Object.values(overrides).filter(v => String(v || '').trim().length > 0).length;
+
+  const subBarHtml = `
+    <div class="report-subbar">
+      <div class="analogs-seg" role="group" aria-label="Режим вкладки Готовый документ">
+        <button type="button" class="analogs-seg-btn ${reportSubView === 'overview' ? 'active' : ''}" data-report-subview="overview">
+          ${icon('file-check-2')} Обзор и выгрузка
+        </button>
+        <button type="button" class="analogs-seg-btn ${reportSubView === 'editor' ? 'active' : ''}" data-report-subview="editor">
+          ${icon('file-pen-line')} Редактор текстов отчёта
+          <span>${manualEditsCount > 0 ? `✎ ${manualEditsCount}` : '13'}</span>
+        </button>
+      </div>
+      ${renderInfoBadge('Во вкладке «Редактор текстов отчёта» можно вручную поправить формулировки разделов 6, 8.2, 9.3–9.4 и 12 перед скачиванием Word (.docx).')}
+    </div>
+  `;
+
+  if (reportSubView === 'editor') {
+    return `${subBarHtml}${renderReportTextEditor(activeCase, res)}`;
+  }
+
   return `
+    ${subBarHtml}
     <div class="report-tab-grid">
       <div class="report-tab-col">
         <div class="panel">
@@ -4436,7 +4615,7 @@ function bindEvents() {
 
     const quality = evaluateCaseQuality(c, res);
     const isDraft = !quality.canMarkReady;
-    if (isDraft) {
+    if (isDraft && userSettings.warnBeforeDraftWord !== false) {
       const blockersList = quality.blockers.map(b => `• ${b}`).join('\n');
       const ok = confirm(
         `Дело № ${c.number} не прошло полную проверку ФСО (${quality.passedCount} из ${quality.totalChecks}):\n\n`
@@ -4488,6 +4667,136 @@ function bindEvents() {
   document.getElementById('btn-top-word')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-tab')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-sidebar')?.addEventListener('click', handleExportWord);
+  document.getElementById('btn-export-word-rte')?.addEventListener('click', handleExportWord);
+
+  // Редактор текстов отчёта (Блок 6)
+  document.querySelectorAll('[data-report-subview]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.reportSubview === 'editor' ? 'editor' : 'overview';
+      if (reportSubView !== next) {
+        reportSubView = next;
+        render({ animate: false });
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-rte-group]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      rteActiveGroup = btn.dataset.rteGroup || 'all';
+      render({ animate: false });
+    });
+  });
+
+  document.getElementById('rte-only-edited')?.addEventListener('change', e => {
+    rteOnlyEdited = Boolean(e.target.checked);
+    render({ animate: false });
+  });
+
+  document.getElementById('btn-rte-show-all')?.addEventListener('click', () => {
+    rteActiveGroup = 'all';
+    rteOnlyEdited = false;
+    render({ animate: false });
+  });
+
+  const saveRteField = (key, rawVal, { rerender = false } = {}) => {
+    const c = getActiveCase();
+    if (!c || !key) return;
+    const drafts = buildReportTextDrafts(c.objectData, c.analogs, { periodicRefs: getPeriodicRefs() });
+    const autoVal = String(drafts[key] || '').trim();
+    const trimmed = String(rawVal || '').trim();
+    if (!c.objectData.reportTextOverrides || typeof c.objectData.reportTextOverrides !== 'object') {
+      c.objectData.reportTextOverrides = {};
+    }
+    const isCustom = Boolean(trimmed && trimmed !== autoVal);
+    if (isCustom) {
+      c.objectData.reportTextOverrides[key] = rawVal;
+    } else {
+      delete c.objectData.reportTextOverrides[key];
+    }
+    cases = updateCase(cases, c);
+
+    // Мгновенно обновляем счётчик и плашку без потери фокуса ввода
+    const card = document.querySelector(`[data-rte-card="${key}"]`);
+    if (card) card.classList.toggle('is-edited', isCustom);
+    const pill = document.querySelector(`[data-rte-pill="${key}"]`);
+    if (pill) {
+      pill.textContent = isCustom ? 'Изменено вручную' : 'Автотекст';
+      pill.classList.toggle('edited', isCustom);
+      pill.classList.toggle('auto', !isCustom);
+    }
+    const resetBtn = document.querySelector(`[data-rte-reset="${key}"]`);
+    if (resetBtn) resetBtn.style.display = isCustom ? '' : 'none';
+    const countEl = document.querySelector(`[data-rte-count="${key}"]`);
+    if (countEl) {
+      const words = trimmed ? trimmed.split(/\s+/).length : 0;
+      countEl.textContent = `${rawVal.length} симв. · ${words} слов`;
+    }
+    if (rerender) render({ animate: false });
+  };
+
+  document.querySelectorAll('.rte-textarea[data-rte-key]').forEach(ta => {
+    let timer = null;
+    ta.addEventListener('input', () => {
+      const key = ta.dataset.rteKey;
+      const val = ta.value;
+      const countEl = document.querySelector(`[data-rte-count="${key}"]`);
+      if (countEl) {
+        const words = val.trim() ? val.trim().split(/\s+/).length : 0;
+        countEl.textContent = `${val.length} симв. · ${words} слов`;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => saveRteField(key, val), 350);
+    });
+    ta.addEventListener('blur', () => {
+      clearTimeout(timer);
+      saveRteField(ta.dataset.rteKey, ta.value);
+    });
+  });
+
+  document.querySelectorAll('[data-rte-insert-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.rteInsertKey;
+      const snippet = btn.dataset.rteInsertVal || '';
+      const ta = document.querySelector(`.rte-textarea[data-rte-key="${key}"]`);
+      if (!ta || !snippet) return;
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      const before = ta.value.slice(0, start);
+      const after = ta.value.slice(end);
+      const sepBefore = before && !/\s$/.test(before) ? ' ' : '';
+      const sepAfter = after && !/^\s/.test(after) ? ' ' : '';
+      ta.value = `${before}${sepBefore}${snippet}${sepAfter}${after}`;
+      const nextPos = before.length + sepBefore.length + snippet.length;
+      ta.focus();
+      ta.setSelectionRange(nextPos, nextPos);
+      saveRteField(key, ta.value);
+    });
+  });
+
+  document.querySelectorAll('[data-rte-reset]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.rteReset;
+      const c = getActiveCase();
+      if (!c || !key) return;
+      if (c.objectData.reportTextOverrides) {
+        delete c.objectData.reportTextOverrides[key];
+      }
+      cases = updateCase(cases, c);
+      render({ animate: false });
+      toast('Восстановлен исходный автотекст');
+    });
+  });
+
+  document.getElementById('btn-rte-reset-all')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    if (!c) return;
+    if (!confirm('Сбросить все ручные правки текстов этого дела и вернуться к автотексту?')) return;
+    c.objectData.reportTextOverrides = {};
+    cases = updateCase(cases, c);
+    rteOnlyEdited = false;
+    render({ animate: false });
+    toast('Все тексты возвращены к автотексту');
+  });
 
   // Reset demo cases
   document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
