@@ -10765,27 +10765,14 @@ html {
 
 .dash-clean-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(155px, 0.95fr) 76px 148px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(190px, 1fr) 92px 158px;
   align-items: center;
-  gap: 14px;
-  padding: 14px 14px 14px 16px;
+  gap: 16px;
+  padding: 16px 14px;
   border-bottom: 1px solid var(--border-light);
-  border-left: 3px solid transparent;
   border-radius: 10px;
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.dash-clean-row.tone-good {
-  border-left-color: #10b981;
-}
-
-.dash-clean-row.tone-work {
-  border-left-color: #2563eb;
-}
-
-.dash-clean-row.tone-draft {
-  border-left-color: #f59e0b;
+  transition: background-color 0.14s ease;
 }
 
 .dash-clean-row:last-child {
@@ -10804,7 +10791,7 @@ html {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .dash-clean-top {
@@ -10814,13 +10801,13 @@ html {
 }
 
 .dash-clean-top strong {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 750;
   color: var(--text-dark);
 }
 
 .dash-clean-addr {
-  font-size: 14.5px;
+  font-size: 15.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -10831,41 +10818,45 @@ html {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .dash-clean-mid strong {
-  font-size: 15px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 700;
   color: var(--text-dark);
+  line-height: 1.2;
 }
 
 .dash-clean-mid span {
-  font-size: 13.5px;
+  font-size: 15.5px;
+  font-weight: 500;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.25;
 }
 
 .dash-clean-score {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 1px;
+  gap: 2px;
   font-variant-numeric: tabular-nums;
 }
 
 .dash-clean-score strong {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 800;
   line-height: 1.1;
 }
 
 .dash-clean-score span {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text-muted);
+  line-height: 1.2;
 }
 
 .dash-clean-score.good strong {
@@ -10895,7 +10886,7 @@ html {
 .dash-clean-price {
   text-align: right;
   padding-right: 4px;
-  font-size: 18px;
+  font-size: 19.5px;
   font-weight: 800;
   color: var(--text-dark);
   font-variant-numeric: tabular-nums;
@@ -10903,12 +10894,12 @@ html {
 }
 
 .dash-clean-price.is-empty {
-  font-size: 14px;
+  font-size: 15.5px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-/* Крупная таблица «1 м² по районам» с чёткой градацией и идеальной центровкой */
+/* Крупная таблица «1 м² по районам» с чёткой градацией без левых полосок */
 .district-clean-list {
   flex: 1;
   display: flex;
@@ -10920,11 +10911,15 @@ html {
 .district-clean-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 11px 10px 11px 12px;
+  gap: 13px;
+  padding: 12px 10px;
   border-radius: 10px;
-  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--border-light);
   transition: background-color 0.14s ease;
+}
+
+.district-clean-row:last-child {
+  border-bottom: none;
 }
 
 .district-clean-row:hover {
@@ -10933,26 +10928,6 @@ html {
 
 :root[data-theme="dark"] .district-clean-row:hover {
   background: #162033;
-}
-
-.district-clean-row.tier-1 {
-  border-left-color: #10b981;
-}
-
-.district-clean-row.tier-2 {
-  border-left-color: #2563eb;
-}
-
-.district-clean-row.tier-3 {
-  border-left-color: #60a5fa;
-}
-
-.district-clean-row.tier-4 {
-  border-left-color: #cbd5e1;
-}
-
-:root[data-theme="dark"] .district-clean-row.tier-4 {
-  border-left-color: #334155;
 }
 
 .district-rank-num {
