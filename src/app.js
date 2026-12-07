@@ -6113,6 +6113,7 @@ function openImportEgrnModal() {
   if (!c) return;
 
   let parsed = null;
+  let ocrStatus = null; // { stage, pct } | null
 
   const renderModal = () => {
     const d = parsed?.data || {};
@@ -6140,17 +6141,28 @@ function openImportEgrnModal() {
       </div>
       <div class="modal-form" style="gap: 12px;">
         <div class="form-group">
-          <label>1. Загрузить выписку ЕГРН файлом (.pdf, .docx, .xml, .zip с Госуслуг)</label>
-          <input type="file" id="egrn-file-input" accept=".pdf,.docx,.xml,.zip,.txt,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <label>1. Загрузить выписку ЕГРН файлом или фото (.pdf, .jpg, .png, .docx, .xml, .zip)</label>
+          <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         </div>
+        ${ocrStatus ? `
+          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: var(--text-dark);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600;">
+              <span>${escAttr(ocrStatus.stage)}</span>
+              <span>${ocrStatus.pct}%</span>
+            </div>
+            <div style="height: 6px; border-radius: 999px; background: var(--border); overflow: hidden;">
+              <div style="height: 100%; width: ${ocrStatus.pct}%; background: #2563eb; transition: width 0.2s ease;"></div>
+            </div>
+          </div>
+        ` : ''}
         <div class="form-group">
-          <label>2. Или вставить текст выписки вручную</label>
-          <textarea id="egrn-text-input" rows="5" placeholder="Вставьте фрагмент выписки с кадастровым номером, адресом, площадью, этажом и правообладателями..."></textarea>
+          <label>2. Распознанный текст (можно вставить или поправить вручную)</label>
+          <textarea id="egrn-text-input" rows="5" placeholder="Вставьте фрагмент выписки с кадастровым номером, адресом, площадью, этажом и правообладателями...">${escAttr(parsed?.rawText || '')}</textarea>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
             Распознать текст ЕГРН
           </button>
         </div>
-        ${parsed ? (rows.length ? `
+        ${parsed && !ocrStatus ? (rows.length ? `
           <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px;">
             <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
               Распознано полей: ${rows.length} (источник: ${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML Росреестра' : 'текст'))})
@@ -6161,12 +6173,12 @@ function openImportEgrnModal() {
           </div>
         ` : `
           <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: var(--text-dark);">
-            ${escAttr(parsed.error || 'Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или вставьте текст с кадастровым номером и площадью.')}
+            ${escAttr(parsed.error || 'Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или поправьте текст выше.')}
           </div>
         `) : ''}
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length || ocrStatus ? 'disabled' : ''}>
             Подставить в карточку объекта
           </button>
         </div>
@@ -6179,11 +6191,19 @@ function openImportEgrnModal() {
     dialog.querySelector('#egrn-file-input').onchange = async e => {
       const file = e.target.files?.[0];
       if (!file) return;
+      ocrStatus = { stage: `Чтение ${file.name}…`, pct: 5 };
+      renderModal();
       try {
-        toast(`Чтение файла ${file.name}…`);
-        parsed = await parseEgrnFile(file, file.name);
+        parsed = await parseEgrnFile(file, file.name, {
+          onProgress: info => {
+            ocrStatus = info;
+            renderModal();
+          },
+        });
       } catch (err) {
         parsed = { ok: false, data: {}, fieldsCount: 0, error: `Ошибка чтения файла: ${err.message}` };
+      } finally {
+        ocrStatus = null;
       }
       renderModal();
     };

@@ -549,11 +549,180 @@ export async function extractTextFromPdfBuffer(buffer) {
 }
 
 /**
- * Универсальный локальный парсер файла выписки ЕГРН:
- * поддерживает .pdf (Госуслуги/Росреестр с текстовым слоем), .docx, .xml, .zip (архив Росреестра) и .txt.
+ * Нормализация «сырого» текста после OCR (Tesseract) для выписок ЕГРН:
+ * исправляет типовые путаницы цифр/букв в кадастровых номерах, площадях, датах и дробях.
  */
-export async function parseEgrnFile(fileOrBuffer, fileName = '') {
+export function normalizeOcrEgrnText(rawText) {
+  let text = String(rawText || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/\u00a0/g, ' ');
+
+  // 1. Починка кадастровых номеров с OCR-опечатками (например «6З:О9;0201045:5015» -> «63:09:0201045:5015»)
+  text = text.replace(/([0-9ОOЗбIl|]{2})\s*[:;.]\s*([0-9ОOЗбIl|]{2})\s*[:;.]\s*([0-9ОOЗбIl|]{6,7})\s*[:;.]\s*([0-9ОOЗбIl|]{1,6})/g, (_, g1, g2, g3, g4) => {
+    const fixDigits = s => s
+      .replace(/[ОOоo]/g, '0')
+      .replace(/[Зз]/g, '3')
+      .replace(/[б]/g, '6')
+      .replace(/[Il|]/g, '1');
+    return `${fixDigits(g1)}:${fixDigits(g2)}:${fixDigits(g3)}:${fixDigits(g4)}`;
+  });
+
+  // 2. Убираем лишние пробелы вокруг запятой/точки в площадях и датах, вокруг «/» в долях
+  text = text
+    .replace(/(\d)\s*([,.])\s*(\d)/g, '$1$2$3')
+    .replace(/(\d{2})\s*\.\s*(\d{2})\s*\.\s*(\d{4})/g, '$1.$2.$3')
+    .replace(/(\d{1,3})\s*\/\s*(\d{1,3})/g, '$1/$2');
+
+  // 3. Замена случайных латинских букв-двойников внутри кириллических слов
+  const latinToCyr = { A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х', a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у' };
+  text = text.replace(/[А-Яа-яЁё][A-Za-zА-Яа-яЁё]*[А-Яа-яЁё]/g, word =>
+    word.replace(/[ABCEHKMOPTXaceopxy]/g, ch => latinToCyr[ch] || ch)
+  );
+
+  return text.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function preprocessImageForOcr(blobOrCanvas) {
+  if (typeof document === 'undefined') return blobOrCanvas;
+
+  let srcCanvas;
+  if (blobOrCanvas instanceof HTMLCanvasElement) {
+    srcCanvas = blobOrCanvas;
+  } else {
+    const url = URL.createObjectURL(blobOrCanvas);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Не удалось прочитать изображение'));
+        el.src = url;
+      });
+      const targetW = Math.min(2600, Math.max(1800, img.naturalWidth || img.width || 1800));
+      const scale = targetW / Math.max(1, img.naturalWidth || img.width);
+      const w = Math.round((img.naturalWidth || img.width) * scale);
+      const h = Math.round((img.naturalHeight || img.height) * scale);
+      srcCanvas = document.createElement('canvas');
+      srcCanvas.width = w;
+      srcCanvas.height = h;
+      const ctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  // Перевод в оттенки серого + адаптивное выравнивание контраста (2–98 перцентиль)
+  const ctx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+  const d = imgData.data;
+  const hist = new Uint32Array(256);
+  const totalPixels = d.length / 4;
+
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    hist[lum]++;
+    d[i] = d[i + 1] = d[i + 2] = lum;
+  }
+
+  let acc = 0;
+  let low = 0;
+  let high = 255;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= totalPixels * 0.02) { low = v; break; }
+  }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) {
+    acc += hist[v];
+    if (acc >= totalPixels * 0.02) { high = v; break; }
+  }
+  const span = Math.max(24, high - low);
+
+  for (let i = 0; i < d.length; i += 4) {
+    let norm = ((d[i] - low) * 255) / span;
+    // Мягкий S-контраст: тёмный текст темнее, светлая бумага белее
+    norm = norm < 128
+      ? Math.max(0, norm * 0.85)
+      : Math.min(255, 128 + (norm - 128) * 1.25);
+    const val = Math.max(0, Math.min(255, Math.round(norm)));
+    d[i] = d[i + 1] = d[i + 2] = val;
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return srcCanvas;
+}
+
+async function recognizeImageWithOcr(imageSource, onProgress = null) {
+  const { createWorker } = await import('tesseract.js');
+  if (onProgress) onProgress({ stage: 'Загрузка русского словаря OCR…', pct: 10 });
+  const worker = await createWorker('rus', 1, {
+    logger: m => {
+      if (!onProgress || !m) return;
+      if (m.status === 'loading tesseract core' || m.status === 'loading language traineddata') {
+        onProgress({ stage: 'Загрузка модели русского языка…', pct: Math.round(10 + (m.progress || 0) * 35) });
+      } else if (m.status === 'recognizing text') {
+        onProgress({ stage: 'Распознавание текста…', pct: Math.round(45 + (m.progress || 0) * 52) });
+      }
+    },
+  });
+  try {
+    const result = await worker.recognize(imageSource);
+    return {
+      text: result?.data?.text || '',
+      confidence: Math.round(Number(result?.data?.confidence) || 0),
+    };
+  } finally {
+    await worker.terminate();
+  }
+}
+
+async function ocrPdfPagesBuffer(buffer, onProgress = null, maxPages = 3) {
+  if (typeof document === 'undefined') return { text: '', confidence: 0 };
+  const pdfjs = await import('pdfjs-dist');
+  if (typeof window !== 'undefined' && pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
+  }
+  const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const pdf = await pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }).promise;
+  const pagesToRead = Math.min(pdf.numPages, maxPages);
+  const texts = [];
+  let confSum = 0;
+
+  for (let p = 1; p <= pagesToRead; p++) {
+    if (onProgress) onProgress({ stage: `OCR страницы ${p} из ${pagesToRead}…`, pct: Math.round(((p - 1) / pagesToRead) * 100) });
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 2.2 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const prepped = await preprocessImageForOcr(canvas);
+    const { text, confidence } = await recognizeImageWithOcr(prepped, info => {
+      if (onProgress) onProgress({ stage: `Стр. ${p}/${pagesToRead}: ${info.stage}`, pct: info.pct });
+    });
+    if (text) texts.push(text);
+    confSum += confidence;
+  }
+
+  return {
+    text: texts.join('\n\n'),
+    confidence: pagesToRead ? Math.round(confSum / pagesToRead) : 0,
+  };
+}
+
+/**
+ * Универсальный локальный парсер файла выписки ЕГРН:
+ * поддерживает .pdf (текст + авто-OCR для сканов), фото (.jpg/.png/.webp через локальный OCR),
+ * .docx, .xml, .zip (архив Росреестра) и .txt.
+ */
+export async function parseEgrnFile(fileOrBuffer, fileName = '', { onProgress } = {}) {
   const name = String(fileName || fileOrBuffer?.name || '').toLowerCase();
+  const mime = String(fileOrBuffer?.type || '').toLowerCase();
   const getArrayBuffer = async () => {
     if (fileOrBuffer && typeof fileOrBuffer.arrayBuffer === 'function') {
       return await fileOrBuffer.arrayBuffer();
@@ -565,11 +734,26 @@ export async function parseEgrnFile(fileOrBuffer, fileName = '') {
     throw new Error('Неподдерживаемый формат файла');
   };
 
+  // Фото / скан-картинка (JPG, PNG, WEBP) — локальный OCR с предобработкой контраста
+  if (/\.(jpe?g|png|webp|bmp)$/i.test(name) || mime.startsWith('image/')) {
+    if (onProgress) onProgress({ stage: 'Подготовка и очистка фото…', pct: 5 });
+    const prepped = await preprocessImageForOcr(fileOrBuffer);
+    const { text, confidence } = await recognizeImageWithOcr(prepped, onProgress);
+    const cleanText = normalizeOcrEgrnText(text);
+    const parsed = parseEgrnDocument(cleanText);
+    return {
+      ...parsed,
+      rawText: cleanText,
+      ocrConfidence: confidence,
+      sourceFormat: `фото (OCR · ${confidence}%)`,
+      error: parsed.ok ? undefined : 'Не удалось уверенно разобрать реквизиты на фото. Проверьте распознанный текст ниже или сделайте фото ровнее при хорошем свете.',
+    };
+  }
+
   if (name.endsWith('.zip')) {
     const { default: JSZip } = await import('jszip');
     const zip = await JSZip.loadAsync(await getArrayBuffer());
     const entries = Object.values(zip.files).filter(f => !f.dir);
-    // Приоритет — XML внутри архива Росреестра, затем PDF, затем DOCX
     const xmlEntry = entries.find(f => /\.xml$/i.test(f.name) && !/sig/i.test(f.name));
     if (xmlEntry) {
       const xmlText = await xmlEntry.async('string');
@@ -578,18 +762,7 @@ export async function parseEgrnFile(fileOrBuffer, fileName = '') {
     const pdfEntry = entries.find(f => /\.pdf$/i.test(f.name));
     if (pdfEntry) {
       const pdfBuf = await pdfEntry.async('arraybuffer');
-      const text = await extractTextFromPdfBuffer(pdfBuf);
-      if (!text || text.length < 20) {
-        return {
-          ok: false,
-          format: 'pdf_scan',
-          sourceFormat: 'zip/pdf',
-          data: {},
-          fieldsCount: 0,
-          error: 'В PDF внутри архива нет текстового слоя (это скан-картинка). Используйте электронную выписку с Госуслуг (.pdf/.xml).',
-        };
-      }
-      return { ...parseEgrnDocument(text), sourceFormat: 'zip/pdf' };
+      return await parseEgrnFile(pdfBuf, pdfEntry.name, { onProgress });
     }
     return {
       ok: false,
@@ -602,27 +775,41 @@ export async function parseEgrnFile(fileOrBuffer, fileName = '') {
 
   if (name.endsWith('.docx')) {
     const text = await extractTextFromDocxBuffer(await getArrayBuffer());
-    return { ...parseEgrnDocument(text), sourceFormat: 'docx' };
+    return { ...parseEgrnDocument(text), rawText: text, sourceFormat: 'docx' };
   }
 
   if (name.endsWith('.pdf')) {
-    const text = await extractTextFromPdfBuffer(await getArrayBuffer());
-    if (!text || text.length < 20) {
+    const buf = await getArrayBuffer();
+    const text = await extractTextFromPdfBuffer(buf);
+    if (text && text.length >= 25) {
+      return { ...parseEgrnDocument(text), rawText: text, sourceFormat: 'pdf' };
+    }
+    // Автоматический OCR для скан-PDF без текстового слоя
+    if (typeof document !== 'undefined') {
+      const { text: ocrText, confidence } = await ocrPdfPagesBuffer(buf, onProgress);
+      const cleanText = normalizeOcrEgrnText(ocrText);
+      const parsed = parseEgrnDocument(cleanText);
       return {
-        ok: false,
-        format: 'pdf_scan',
-        sourceFormat: 'pdf',
-        data: {},
-        fieldsCount: 0,
-        error: 'В этом PDF нет текстового слоя — это скан-картинка. Для автоматического чтения нужна электронная выписка с Госуслуг (.pdf / .xml / .zip) или OCR.',
+        ...parsed,
+        rawText: cleanText,
+        ocrConfidence: confidence,
+        sourceFormat: `PDF-скан (OCR · ${confidence}%)`,
+        error: parsed.ok ? undefined : 'Скан-PDF распознан не полностью. Проверьте текст ниже или загрузите электронную выписку с Госуслуг.',
       };
     }
-    return { ...parseEgrnDocument(text), sourceFormat: 'pdf' };
+    return {
+      ok: false,
+      format: 'pdf_scan',
+      sourceFormat: 'pdf',
+      data: {},
+      fieldsCount: 0,
+      error: 'В этом PDF нет текстового слоя (это скан-картинка).',
+    };
   }
 
   // XML или TXT
   const text = (fileOrBuffer && typeof fileOrBuffer.text === 'function')
     ? await fileOrBuffer.text()
     : new TextDecoder('utf-8').decode(await getArrayBuffer());
-  return { ...parseEgrnDocument(text), sourceFormat: name.endsWith('.xml') ? 'xml' : 'text' };
+  return { ...parseEgrnDocument(text), rawText: text, sourceFormat: name.endsWith('.xml') ? 'xml' : 'text' };
 }

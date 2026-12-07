@@ -20,7 +20,8 @@
     "jszip": "^3.10.1",
     "lucide": "^0.468.0",
     "multer": "^2.5.0",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "vite": "^7.1.5"

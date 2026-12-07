@@ -6,6 +6,7 @@ import {
   extractListingData,
   parseEgrnDocument,
   parseEgrnFile,
+  normalizeOcrEgrnText,
   checkAnalogComparability,
 } from '../src/extractors.js';
 
@@ -172,4 +173,26 @@ test('parseEgrnFile: напрямую читает .docx и .zip-архив Ро
   assert.equal(zipRes.data.cadastralNumber, '63:09:0101122:7788');
   assert.equal(zipRes.data.area, 54.2);
   assert.equal(zipRes.data.floor, 4);
+});
+
+test('normalizeOcrEgrnText: исправляет типовые OCR-опечатки в КН, площадях, датах и кириллице', () => {
+  const dirty = `
+    Выписка из ЕГРН от 25 . 11 . 2025
+    Кaдacтровый нoмер: 6З:О9;02О1045:5015
+    Площадь, м2: 66 , 8
+    Этаж: 3
+    Доля: 1 / 2
+  `;
+  const clean = normalizeOcrEgrnText(dirty);
+  assert.ok(clean.includes('63:09:0201045:5015'), 'Исправлен кадастровый номер с О/З/;');
+  assert.ok(clean.includes('25.11.2025'), 'Исправлена дата');
+  assert.ok(clean.includes('66,8'), 'Исправлена площадь');
+  assert.ok(clean.includes('1/2'), 'Исправлена дробь доли');
+
+  const parsed = parseEgrnDocument(clean);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.data.cadastralNumber, '63:09:0201045:5015');
+  assert.equal(parsed.data.area, 66.8);
+  assert.equal(parsed.data.floor, 3);
+  assert.equal(parsed.data.egrnDate, '2025-11-25');
 });
