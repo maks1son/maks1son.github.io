@@ -74,6 +74,7 @@ import { renderPrintableReport } from './print.js';
 import {
   extractListingData,
   parseEgrnDocument,
+  parseEgrnFile,
   checkAnalogComparability,
 } from './extractors.js';
 import { enhanceAllCustomControls, closeAllCustomPopovers } from './controls.js';
@@ -6139,28 +6140,28 @@ function openImportEgrnModal() {
       </div>
       <div class="modal-form" style="gap: 12px;">
         <div class="form-group">
-          <label>1. Загрузить XML-выписку Росреестра (.xml)</label>
-          <input type="file" id="egrn-file-input" accept=".xml,.txt,text/xml,application/xml,text/plain">
+          <label>1. Загрузить выписку ЕГРН файлом (.pdf, .docx, .xml, .zip с Госуслуг)</label>
+          <input type="file" id="egrn-file-input" accept=".pdf,.docx,.xml,.zip,.txt,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         </div>
         <div class="form-group">
-          <label>2. Или вставить текст из PDF / Word выписки ЕГРН</label>
+          <label>2. Или вставить текст выписки вручную</label>
           <textarea id="egrn-text-input" rows="5" placeholder="Вставьте фрагмент выписки с кадастровым номером, адресом, площадью, этажом и правообладателями..."></textarea>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
             Распознать текст ЕГРН
           </button>
         </div>
         ${parsed ? (rows.length ? `
-          <div style="background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; font-size: 13px;">
-            <div style="font-weight: 700; color: #1e40af; margin-bottom: 8px;">
-              Распознано полей: ${rows.length} (формат: ${parsed.format === 'xml' ? 'XML Росреестра' : 'текст'})
+          <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px;">
+            <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
+              Распознано полей: ${rows.length} (источник: ${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML Росреестра' : 'текст'))})
             </div>
             <div style="display: grid; gap: 5px;">
               ${rows.map(([k, v]) => `<div><span style="color: var(--text-muted);">${escAttr(k)}:</span> <b>${escAttr(v)}</b></div>`).join('')}
             </div>
           </div>
         ` : `
-          <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #92400e;">
-            Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или вставьте текст с кадастровым номером и площадью.
+          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: var(--text-dark);">
+            ${escAttr(parsed.error || 'Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или вставьте текст с кадастровым номером и площадью.')}
           </div>
         `) : ''}
         <div class="modal-actions">
@@ -6178,8 +6179,12 @@ function openImportEgrnModal() {
     dialog.querySelector('#egrn-file-input').onchange = async e => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const content = await file.text();
-      parsed = parseEgrnDocument(content);
+      try {
+        toast(`Чтение файла ${file.name}…`);
+        parsed = await parseEgrnFile(file, file.name);
+      } catch (err) {
+        parsed = { ok: false, data: {}, fieldsCount: 0, error: `Ошибка чтения файла: ${err.message}` };
+      }
       renderModal();
     };
     dialog.querySelector('#btn-parse-egrn-text').onclick = () => {

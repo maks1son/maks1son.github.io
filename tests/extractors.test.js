@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
 import {
   parseListingUrl,
   extractListingData,
   parseEgrnDocument,
+  parseEgrnFile,
   checkAnalogComparability,
 } from '../src/extractors.js';
 
@@ -126,4 +128,48 @@ test('checkAnalogComparability: объяснимо проверяет город
   assert.equal(badCity.status, 'bad');
   assert.ok(badCity.reasons.some(r => r.includes('Другой город')));
   assert.ok(badCity.reasons.some(r => r.includes('Площадь отличается')));
+});
+
+test('parseEgrnFile: напрямую читает .docx и .zip-архив Росреестра', async () => {
+  // 1. DOCX с выпиской ЕГРН
+  const docxZip = new JSZip();
+  docxZip.file('word/document.xml', `
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:body>
+        <w:p><w:r><w:t>Выписка из ЕГРН от 15.11.2026</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Кадастровый номер: 63:01:0711003:1122</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Адрес: Самарская область, г. Самара, Ленинский район, ул. Садовая, д. 200, кв. 15</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Площадь, м2: 71,4</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Этаж: 5</w:t></w:r></w:p>
+        <w:p><w:r><w:t>Правообладатель: Петров Иван Сергеевич</w:t></w:r></w:p>
+      </w:body>
+    </w:document>
+  `);
+  const docxBuf = await docxZip.generateAsync({ type: 'nodebuffer' });
+  const docxRes = await parseEgrnFile(docxBuf, 'extract_egrn.docx');
+  assert.equal(docxRes.ok, true);
+  assert.equal(docxRes.sourceFormat, 'docx');
+  assert.equal(docxRes.data.cadastralNumber, '63:01:0711003:1122');
+  assert.equal(docxRes.data.area, 71.4);
+  assert.equal(docxRes.data.floor, 5);
+  assert.equal(docxRes.data.client, 'Петров Иван Сергеевич');
+
+  // 2. ZIP-архив Росреестра с XML внутри
+  const rosZip = new JSZip();
+  rosZip.file('extract_about_property_room.xml', `<?xml version="1.0"?>
+    <extract_about_property_room>
+      <date_formation>2026-11-28</date_formation>
+      <cad_number>63:09:0101122:7788</cad_number>
+      <area>54.2</area>
+      <floor>4</floor>
+      <readable_address>Самарская область, г. Тольятти, ул. Карла Маркса, д. 54, кв. 21</readable_address>
+    </extract_about_property_room>
+  `);
+  const rosBuf = await rosZip.generateAsync({ type: 'nodebuffer' });
+  const zipRes = await parseEgrnFile(rosBuf, 'rosreestr_archive.zip');
+  assert.equal(zipRes.ok, true);
+  assert.equal(zipRes.sourceFormat, 'zip/xml');
+  assert.equal(zipRes.data.cadastralNumber, '63:09:0101122:7788');
+  assert.equal(zipRes.data.area, 54.2);
+  assert.equal(zipRes.data.floor, 4);
 });

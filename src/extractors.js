@@ -468,3 +468,161 @@ export function checkAnalogComparability(objectData = {}, analog = {}) {
     verifyHint: 'Проверьте актуальность цены и условий продажи звонком продавцу.',
   };
 }
+
+/* ============================================================================
+   Локальное извлечение текста из файлов ЕГРН (.pdf, .docx, .zip, .xml, .txt)
+   ============================================================================ */
+
+function decodeXmlText(xml) {
+  return String(xml || '')
+    .replace(/<w:tab\b[^>]*\/>/gi, ' ')
+    .replace(/<w:br\b[^>]*\/>/gi, '\n')
+    .replace(/<\/w:tc>/gi, '  ')
+    .replace(/<\/w:p>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\u00a0/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export async function extractTextFromDocxBuffer(buffer) {
+  const { default: JSZip } = await import('jszip');
+  const zip = await JSZip.loadAsync(buffer);
+  const docFile = zip.file('word/document.xml');
+  if (!docFile) {
+    throw new Error('Файл DOCX повреждён или не содержит word/document.xml');
+  }
+  const xml = await docFile.async('string');
+  return decodeXmlText(xml);
+}
+
+export async function extractTextFromPdfBuffer(buffer) {
+  const pdfjs = await import('pdfjs-dist');
+  if (typeof window !== 'undefined' && pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc) {
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
+  }
+  const data = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+  const loadingTask = pdfjs.getDocument({
+    data,
+    useSystemFonts: true,
+    isEvalSupported: false,
+    disableFontFace: typeof window === 'undefined',
+  });
+  const pdf = await loadingTask.promise;
+  const pageTexts = [];
+
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const lines = [];
+    let currentY = null;
+    let currentLine = [];
+
+    for (const item of tc.items || []) {
+      const str = String(item.str || '');
+      if (!str.trim() && !item.hasEOL) continue;
+      const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : currentY;
+      if (currentY !== null && y !== null && Math.abs(y - currentY) > 4) {
+        if (currentLine.length) lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+        currentLine = [];
+      }
+      if (str.trim()) currentLine.push(str);
+      currentY = y;
+      if (item.hasEOL && currentLine.length) {
+        lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+        currentLine = [];
+        currentY = null;
+      }
+    }
+    if (currentLine.length) lines.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+    pageTexts.push(lines.filter(Boolean).join('\n'));
+  }
+
+  return pageTexts.filter(Boolean).join('\n\n').trim();
+}
+
+/**
+ * Универсальный локальный парсер файла выписки ЕГРН:
+ * поддерживает .pdf (Госуслуги/Росреестр с текстовым слоем), .docx, .xml, .zip (архив Росреестра) и .txt.
+ */
+export async function parseEgrnFile(fileOrBuffer, fileName = '') {
+  const name = String(fileName || fileOrBuffer?.name || '').toLowerCase();
+  const getArrayBuffer = async () => {
+    if (fileOrBuffer && typeof fileOrBuffer.arrayBuffer === 'function') {
+      return await fileOrBuffer.arrayBuffer();
+    }
+    if (fileOrBuffer instanceof ArrayBuffer) return fileOrBuffer;
+    if (ArrayBuffer.isView(fileOrBuffer)) {
+      return fileOrBuffer.buffer.slice(fileOrBuffer.byteOffset, fileOrBuffer.byteOffset + fileOrBuffer.byteLength);
+    }
+    throw new Error('Неподдерживаемый формат файла');
+  };
+
+  if (name.endsWith('.zip')) {
+    const { default: JSZip } = await import('jszip');
+    const zip = await JSZip.loadAsync(await getArrayBuffer());
+    const entries = Object.values(zip.files).filter(f => !f.dir);
+    // Приоритет — XML внутри архива Росреестра, затем PDF, затем DOCX
+    const xmlEntry = entries.find(f => /\.xml$/i.test(f.name) && !/sig/i.test(f.name));
+    if (xmlEntry) {
+      const xmlText = await xmlEntry.async('string');
+      return { ...parseEgrnDocument(xmlText), sourceFormat: 'zip/xml' };
+    }
+    const pdfEntry = entries.find(f => /\.pdf$/i.test(f.name));
+    if (pdfEntry) {
+      const pdfBuf = await pdfEntry.async('arraybuffer');
+      const text = await extractTextFromPdfBuffer(pdfBuf);
+      if (!text || text.length < 20) {
+        return {
+          ok: false,
+          format: 'pdf_scan',
+          sourceFormat: 'zip/pdf',
+          data: {},
+          fieldsCount: 0,
+          error: 'В PDF внутри архива нет текстового слоя (это скан-картинка). Используйте электронную выписку с Госуслуг (.pdf/.xml).',
+        };
+      }
+      return { ...parseEgrnDocument(text), sourceFormat: 'zip/pdf' };
+    }
+    return {
+      ok: false,
+      format: 'zip_empty',
+      data: {},
+      fieldsCount: 0,
+      error: 'Внутри ZIP-архива не найдена выписка ЕГРН (.xml или .pdf).',
+    };
+  }
+
+  if (name.endsWith('.docx')) {
+    const text = await extractTextFromDocxBuffer(await getArrayBuffer());
+    return { ...parseEgrnDocument(text), sourceFormat: 'docx' };
+  }
+
+  if (name.endsWith('.pdf')) {
+    const text = await extractTextFromPdfBuffer(await getArrayBuffer());
+    if (!text || text.length < 20) {
+      return {
+        ok: false,
+        format: 'pdf_scan',
+        sourceFormat: 'pdf',
+        data: {},
+        fieldsCount: 0,
+        error: 'В этом PDF нет текстового слоя — это скан-картинка. Для автоматического чтения нужна электронная выписка с Госуслуг (.pdf / .xml / .zip) или OCR.',
+      };
+    }
+    return { ...parseEgrnDocument(text), sourceFormat: 'pdf' };
+  }
+
+  // XML или TXT
+  const text = (fileOrBuffer && typeof fileOrBuffer.text === 'function')
+    ? await fileOrBuffer.text()
+    : new TextDecoder('utf-8').decode(await getArrayBuffer());
+  return { ...parseEgrnDocument(text), sourceFormat: name.endsWith('.xml') ? 'xml' : 'text' };
+}
