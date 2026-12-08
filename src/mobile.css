@@ -1,0 +1,808 @@
+/* ============================================================================
+   РосОценка — Мобильная версия, PWA, тач-UX и связка «ПК ↔ Телефон»
+   Подключается после styles.css: десктоп (> 900px) остаётся на 100% неизменным.
+   ============================================================================ */
+
+/* Десктоп: мобильные элементы скрыты */
+.mobile-menu-btn,
+.mobile-topbar-title,
+.mobile-sidebar-backdrop,
+.mobile-bottom-nav,
+.btn-mobile-drawer-close,
+.btn-label-mobile,
+.btn-camera-mobile {
+  display: none;
+}
+
+/* Поддержка тап-открытия тултипов (controls.js: .is-open) */
+.info-tip-wrap.is-open .info-tip-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.info-tip-wrap.is-open .info-tip-btn {
+  background: var(--primary-light);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+/* Модалка связки «ПК ↔ Телефон» */
+.transfer-card {
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.transfer-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.transfer-card-head svg {
+  width: 22px;
+  height: 22px;
+  color: var(--primary);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.transfer-card-head strong {
+  display: block;
+  font-size: 15px;
+  color: var(--text-dark);
+  margin-bottom: 4px;
+}
+
+.transfer-card-head p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.transfer-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Строка загрузки ЕГРН + кнопка камеры */
+.egrn-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.egrn-upload-row input[type="file"] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.btn-egrn-camera {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .transfer-card {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.22);
+}
+
+/* ============================================================================
+   Планшеты и мобильные экраны (≤ 900px)
+   ============================================================================ */
+@media (max-width: 900px) {
+  html,
+  body {
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body.mobile-drawer-lock {
+    overflow: hidden;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  /* 1. Выдвижная боковая шторка вместо громоздкого верхнего сайдбара */
+  .mobile-sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 1190;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+
+  .mobile-sidebar-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .app-sidebar {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(304px, 86vw) !important;
+    height: 100dvh !important;
+    max-height: 100dvh;
+    z-index: 1200;
+    transform: translateX(-108%);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s ease;
+    box-shadow: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .app-sidebar.is-mobile-open {
+    transform: translateX(0);
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  }
+
+  .app-sidebar .brand-title,
+  .app-sidebar .profile-info,
+  .app-sidebar .nav-label,
+  .app-sidebar .nav-badge,
+  .app-sidebar .theme-pill-label {
+    display: inline-flex !important;
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+    visibility: visible !important;
+  }
+
+  .app-sidebar .nav-item,
+  .app-sidebar .btn-create-case {
+    width: 100% !important;
+    min-height: 46px;
+    justify-content: flex-start !important;
+    padding: 0 14px !important;
+    gap: 12px !important;
+  }
+
+  .app-sidebar .btn-sidebar-pin {
+    display: none !important;
+  }
+
+  .btn-mobile-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    margin-left: auto;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-dark);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .btn-mobile-drawer-close svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* 2. Основная область и нижний отступ под таббар */
+  .app-main {
+    margin-left: 0 !important;
+    width: 100% !important;
+    max-width: 100vw;
+    min-height: 100dvh;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  .page-container,
+  .page-container.page-container-wide {
+    padding: 14px 12px 24px !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* 3. Компактный мобильный топбар */
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 900;
+    min-height: 56px;
+    height: auto !important;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px !important;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .topbar-left .breadcrumb {
+    display: none !important;
+  }
+
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-dark);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mobile-menu-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .mobile-topbar-title {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.2;
+  }
+
+  .mobile-topbar-title strong {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-topbar-title span {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .topbar-right .save-status-badge {
+    padding: 6px 8px;
+    min-width: 34px;
+    justify-content: center;
+  }
+
+  .topbar-right #save-status-text,
+  .topbar-right .btn-label-desktop,
+  .topbar-right .btn-reset-demo-wrap,
+  .topbar-right .btn-top-print-wrap {
+    display: none !important;
+  }
+
+  .topbar-right .btn-label-mobile {
+    display: inline !important;
+  }
+
+  .topbar-right .btn {
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  /* 4. Нижняя панель навигации (Bottom Tab Bar) */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1050;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  .mobile-bnav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 50px;
+    padding: 4px 2px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+
+  .mobile-bnav-btn:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-bnav-btn svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .mobile-bnav-btn.active {
+    color: var(--primary);
+    background: rgba(37, 99, 235, 0.09);
+  }
+
+  .mobile-bnav-create {
+    color: var(--primary);
+  }
+
+  .mobile-bnav-plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    margin-top: -4px;
+  }
+
+  .mobile-bnav-plus svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* 5. Предотвращаем зум в iOS Safari при фокусе в поля ввода */
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  input[type="email"],
+  input[type="tel"],
+  input[type="url"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* 6. Внутри дела: верхняя панель вкладок превращается в компактную полосу статуса + ПК ↔ Телефон */
+  .case-tabs-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px !important;
+    margin-bottom: 14px !important;
+  }
+
+  .case-tabs-nav .case-tab-btn {
+    display: none !important;
+  }
+
+  .case-tabs-right {
+    width: 100%;
+    margin-left: 0 !important;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .case-tabs-right .btn-case-transfer {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: 40px;
+  }
+
+  .case-tabs-right .quality-pill {
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .case-tabs-right .case-status-label {
+    display: none;
+  }
+
+  .case-tabs-right .case-status-select-wrap {
+    flex: 1 1 130px;
+  }
+
+  /* Кнопка «Снять на камеру» видна на мобильных */
+  .btn-camera-mobile {
+    display: inline-flex !important;
+  }
+
+  /* 7. Главная (Dashboard) */
+  .dash-analytics-grid,
+  .dash-top-row {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  .dash-table-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+
+  .dash-filter-pills {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .dash-filter-pill {
+    flex-shrink: 0;
+    min-height: 36px;
+  }
+
+  .dash-clean-row {
+    grid-template-columns: 1fr auto !important;
+    grid-template-rows: auto auto;
+    gap: 6px 12px !important;
+    padding: 14px 12px !important;
+  }
+
+  .dash-clean-left {
+    grid-column: 1 / 2;
+    grid-row: 1 / 2;
+    min-width: 0;
+  }
+
+  .dash-clean-score {
+    grid-column: 2 / 3;
+    grid-row: 1 / 2;
+    justify-self: end;
+    font-size: 16px !important;
+  }
+
+  .dash-clean-mid {
+    grid-column: 1 / 2;
+    grid-row: 2 / 3;
+    text-align: left !important;
+    justify-self: start !important;
+    font-size: 13.5px !important;
+  }
+
+  .dash-clean-price {
+    grid-column: 2 / 3;
+    grid-row: 2 / 3;
+    justify-self: end;
+    font-size: 15px !important;
+  }
+
+  .district-clean-row {
+    padding: 12px 10px !important;
+    gap: 10px !important;
+  }
+
+  .district-clean-name {
+    font-size: 15.5px !important;
+    min-width: 0;
+  }
+
+  .district-clean-price {
+    font-size: 16px !important;
+    flex-shrink: 0;
+  }
+
+  .dash-chart-head {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+
+  .dash-chart-tools {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  /* 8. Личный кабинет */
+  .cabinet-heading-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cabinet-heading-actions .btn {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+
+  /* 9. Вкладка 1: Объект оценки */
+  .object-flow-top {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+
+  .object-flow-top > div:last-child {
+    width: 100%;
+  }
+
+  .object-flow-top > div:last-child .btn {
+    flex: 1 1 140px;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  .obj-step-card {
+    padding: 16px 14px !important;
+  }
+
+  .share-row {
+    display: grid !important;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px !important;
+    align-items: center;
+  }
+
+  .share-holder-input {
+    grid-column: 2 / 4;
+  }
+
+  .share-fraction-box {
+    grid-column: 1 / 3;
+  }
+
+  .attachments-actions {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px !important;
+    width: 100%;
+  }
+
+  .attachments-actions .btn-camera-mobile {
+    grid-column: 1 / -1;
+    min-height: 46px;
+    font-size: 15px;
+    justify-content: center;
+  }
+
+  .attachments-actions .btn {
+    justify-content: center;
+    min-height: 42px;
+    font-size: 13px;
+  }
+
+  .attachment-photo-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px !important;
+  }
+
+  /* 10. Вкладка 2: Аналоги и поправки */
+  .table-wrap,
+  .analogs-table-wrap,
+  .dash-chart-table-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .analogs-toolbar,
+  .smart-search-bar,
+  .smart-search-links {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .audit-steps-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .audit-card-top {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 8px;
+  }
+
+  /* 11. Вкладка 4: Готовый документ и Редактор текстов */
+  .report-tab-grid {
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+  }
+
+  .report-subbar {
+    width: 100%;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rte-layout {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .rte-sidebar {
+    position: static !important;
+    max-height: none !important;
+  }
+
+  .rte-nav {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .rte-nav-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .rte-snippets {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    padding-bottom: 4px;
+  }
+
+  .rte-snippet-btn {
+    flex-shrink: 0;
+  }
+
+  /* 12. Контроль команды, Мои заказы и Настройки */
+  .control-kpi-grid,
+  .control-bottom-grid,
+  .settings-grid,
+  .settings-form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  .control-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+
+  .control-filters-box {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .settings-action-bar {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .settings-action-bar .btn {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0 !important;
+    min-height: 44px;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 10px;
+  }
+
+  .settings-add-city-row {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  /* 13. Toast не перекрывается нижним таббаром */
+  #toast {
+    bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    transform: none !important;
+    max-width: calc(100vw - 24px);
+    text-align: center;
+  }
+
+  /* 14. Тёмная тема для мобильных элементов */
+  :root[data-theme="dark"] .mobile-menu-btn,
+  :root[data-theme="dark"] .btn-mobile-drawer-close {
+    background: rgba(30, 41, 59, 0.9);
+    border-color: rgba(148, 163, 184, 0.25);
+    color: #f1f5f9;
+  }
+
+  :root[data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(15, 23, 42, 0.94);
+    border-top-color: rgba(148, 163, 184, 0.16);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  }
+
+  :root[data-theme="dark"] .mobile-bnav-btn {
+    color: #94a3b8;
+  }
+
+  :root[data-theme="dark"] .mobile-bnav-btn.active {
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.18);
+  }
+}
+
+/* ============================================================================
+   Смартфоны (≤ 640px): Bottom-Sheet модалки и компактные формы
+   ============================================================================ */
+@media (max-width: 640px) {
+  dialog#modal-dialog[open] {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    max-height: 92dvh !important;
+    margin: auto 0 0 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom)) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  dialog#modal-dialog .modal-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+
+  dialog#modal-dialog .modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .form-row,
+  .form-row-2,
+  .form-row-3,
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .egrn-upload-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-egrn-camera {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px;
+  }
+}

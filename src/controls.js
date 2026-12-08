@@ -395,17 +395,69 @@ export function enhanceCustomDatePickers(root = document) {
   });
 }
 
+let infoTipGlobalBound = false;
+
+function closeAllInfoTips(exceptWrap = null) {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.info-tip-wrap.is-open').forEach(w => {
+    if (w !== exceptWrap) w.classList.remove('is-open');
+  });
+}
+
 export function enhanceInfoTips(root = document) {
   if (typeof document === 'undefined' || !root) return;
+
+  if (!infoTipGlobalBound) {
+    infoTipGlobalBound = true;
+    document.addEventListener('click', e => {
+      const wrap = e.target?.closest?.('.info-tip-wrap');
+      if (!wrap) closeAllInfoTips();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeAllInfoTips();
+    });
+  }
+
   root.querySelectorAll('.info-tip-wrap:not([data-tip-ready="1"])').forEach(wrap => {
     wrap.dataset.tipReady = '1';
     const align = () => {
       const rect = wrap.getBoundingClientRect();
-      const fitsRight = rect.left + 276 <= window.innerWidth - 14;
+      const vw = window.innerWidth;
+      const pop = wrap.querySelector('.info-tip-popover');
+      if (vw <= 540 && pop) {
+        const popW = Math.min(280, vw - 24);
+        pop.style.width = `${popW}px`;
+        const desiredLeft = Math.max(12, Math.min(rect.left - popW / 2 + rect.width / 2, vw - popW - 12));
+        pop.style.left = `${Math.round(desiredLeft - rect.left)}px`;
+        pop.style.right = 'auto';
+        wrap.classList.remove('tip-align-left');
+        return;
+      }
+      if (pop) {
+        pop.style.width = '';
+        pop.style.left = '';
+        pop.style.right = '';
+      }
+      const fitsRight = rect.left + 276 <= vw - 14;
       wrap.classList.toggle('tip-align-left', !fitsRight);
     };
     wrap.addEventListener('mouseenter', align);
     wrap.addEventListener('focusin', align);
+    const btn = wrap.querySelector('.info-tip-btn');
+    if (btn) {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const willOpen = !wrap.classList.contains('is-open');
+        closeAllInfoTips(willOpen ? wrap : null);
+        if (willOpen) {
+          align();
+          wrap.classList.add('is-open');
+        } else {
+          wrap.classList.remove('is-open');
+        }
+      });
+    }
   });
 }
 

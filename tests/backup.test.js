@@ -3,10 +3,14 @@ import assert from 'node:assert/strict';
 import {
   BACKUP_APP_ID,
   BACKUP_VERSION,
+  CASE_TRANSFER_TYPE,
   buildBackup,
   validateBackup,
   summarizeBackup,
   parseBackup,
+  buildCaseTransferPackage,
+  parseCaseTransferPackage,
+  mergeTransferredCase,
 } from '../src/backup.js';
 import { defaultCases } from '../src/model.js';
 
@@ -70,4 +74,46 @@ test('parseBackup: отличает битый JSON от валидной коп
   const good = parseBackup(JSON.stringify(buildBackup({ cases })));
   assert.equal(good.ok, true);
   assert.equal(good.summary.caseCount, cases.length);
+});
+
+test('case transfer (ПК ↔ Телефон): упаковывает дело с вложениями и корректно сливает в реестр', () => {
+  const cases = defaultCases();
+  const sample = cases[0];
+  const pkg = buildCaseTransferPackage(sample, [
+    {
+      id: 'att_1',
+      kind: 'photo',
+      name: 'kitchen.jpg',
+      mime: 'image/jpeg',
+      size: 1234,
+      dataBase64: 'AQID',
+    },
+  ], { device: 'mobile' });
+
+  assert.equal(pkg.app, BACKUP_APP_ID);
+  assert.equal(pkg.type, CASE_TRANSFER_TYPE);
+  assert.equal(pkg.attachments.length, 1);
+
+  const parsed = parseCaseTransferPackage(JSON.stringify(pkg));
+  assert.equal(parsed.ok, true, parsed.errors?.join('; '));
+  assert.equal(parsed.summary.caseId, sample.id);
+  assert.equal(parsed.summary.attachmentsCount, 1);
+
+  // Обновление существующего дела по id без потери остальных дел
+  const modified = { ...sample, status: 'В работе' };
+  const mergedUpdate = mergeTransferredCase(cases, modified);
+  assert.equal(mergedUpdate.action, 'updated');
+  assert.equal(mergedUpdate.cases.length, cases.length);
+  assert.equal(mergedUpdate.cases.find(c => c.id === sample.id).status, 'В работе');
+
+  // Добавление нового дела с телефона
+  const brandNew = { ...sample, id: 'case_mobile_new', number: '20/0826-9' };
+  const mergedAdd = mergeTransferredCase(cases, brandNew);
+  assert.equal(mergedAdd.action, 'added');
+  assert.equal(mergedAdd.cases.length, cases.length + 1);
+  assert.equal(mergedAdd.cases[0].id, 'case_mobile_new');
+
+  // Обычный полный бэкап не должен приниматься как пакет одного дела
+  const wrongType = parseCaseTransferPackage(JSON.stringify(buildBackup({ cases })));
+  assert.equal(wrongType.ok, false);
 });

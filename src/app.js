@@ -54,7 +54,12 @@ import {
   resetUserSettings,
   STORAGE_KEYS,
 } from './storage.js';
-import { parseBackup } from './backup.js';
+import {
+  parseBackup,
+  buildCaseTransferPackage,
+  parseCaseTransferPackage,
+  mergeTransferredCase,
+} from './backup.js';
 import {
   listAttachments,
   addAttachments,
@@ -88,6 +93,7 @@ import {
 import { enhanceAllCustomControls, closeAllCustomPopovers } from './controls.js';
 import '@fontsource-variable/onest';
 import './styles.css';
+import './mobile.css';
 
 function showEnhancedModal(dialog) {
   closeAllCustomPopovers();
@@ -121,10 +127,15 @@ let lastRenderedTab = null;
 function applyUserSettings(settings = userSettings) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.dataset.theme = settings.theme === 'dark' ? 'dark' : 'light';
+  const isDark = settings.theme === 'dark';
+  root.dataset.theme = isDark ? 'dark' : 'light';
   root.dataset.fontSize = settings.fontSize || 'large';
   root.dataset.contrast = settings.highContrast ? 'high' : 'normal';
   root.dataset.density = settings.tableDensity || 'comfortable';
+  const metaTheme = document.getElementById('meta-theme-color');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', isDark ? '#0f172a' : '#1e40af');
+  }
 }
 applyUserSettings();
 
@@ -155,6 +166,25 @@ let scrollObserver = null;
 let isSidebarHovered = false;
 let isSidebarPinned = typeof localStorage !== 'undefined' && localStorage.getItem('rosocenka_sidebar_pinned') === 'true';
 let sidebarLeaveTimer = null;
+let isMobileDrawerOpen = false;
+
+function isMobileViewport() {
+  return typeof window !== 'undefined' && window.innerWidth <= 900;
+}
+
+function setMobileDrawerOpen(open) {
+  isMobileDrawerOpen = Boolean(open);
+  if (typeof document === 'undefined') return;
+  const sidebar = document.getElementById('app-sidebar');
+  const backdrop = document.getElementById('mobile-sidebar-backdrop');
+  if (sidebar) sidebar.classList.toggle('is-mobile-open', isMobileDrawerOpen);
+  if (backdrop) backdrop.classList.toggle('is-open', isMobileDrawerOpen);
+  document.body.classList.toggle('mobile-drawer-lock', isMobileDrawerOpen);
+}
+
+function closeMobileDrawer() {
+  if (isMobileDrawerOpen) setMobileDrawerOpen(false);
+}
 
 function escAttr(val) {
   return String(val ?? '')
@@ -257,6 +287,7 @@ function transitionRender(actionFn) {
  */
 function setupSidebarEvents(sidebar) {
   sidebar.addEventListener('mouseenter', () => {
+    if (isMobileViewport()) return;
     isSidebarHovered = true;
     if (sidebarLeaveTimer) {
       clearTimeout(sidebarLeaveTimer);
@@ -266,6 +297,7 @@ function setupSidebarEvents(sidebar) {
   });
 
   sidebar.addEventListener('mousemove', () => {
+    if (isMobileViewport()) return;
     isSidebarHovered = true;
     if (sidebarLeaveTimer) {
       clearTimeout(sidebarLeaveTimer);
@@ -277,6 +309,7 @@ function setupSidebarEvents(sidebar) {
   });
 
   sidebar.addEventListener('mouseleave', () => {
+    if (isMobileViewport()) return;
     isSidebarHovered = false;
     if (sidebarLeaveTimer) {
       clearTimeout(sidebarLeaveTimer);
@@ -286,6 +319,37 @@ function setupSidebarEvents(sidebar) {
         sidebar.classList.remove('is-expanded');
       }
     }, 200);
+  });
+
+  // Свайп влево по мобильной шторке закрывает её
+  let touchStartX = null;
+  let touchStartY = null;
+  sidebar.addEventListener('touchstart', e => {
+    if (!isMobileDrawerOpen || !e.touches?.length) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  sidebar.addEventListener('touchend', e => {
+    if (touchStartX === null || !e.changedTouches?.length) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
+    touchStartX = null;
+    touchStartY = null;
+    if (dx < -55 && dy < 70) {
+      closeMobileDrawer();
+    }
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    if (!isMobileViewport() && isMobileDrawerOpen) {
+      setMobileDrawerOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && isMobileDrawerOpen) {
+      closeMobileDrawer();
+    }
   });
 }
 
@@ -321,6 +385,9 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
       </div>
       <button type="button" class="btn-sidebar-pin ${isSidebarPinned ? 'pinned' : ''}" id="btn-sidebar-pin" title="${isSidebarPinned ? 'Открепить боковую панель' : 'Закрепить боковую панель'}">
         ${icon(isSidebarPinned ? 'pin-off' : 'pin')}
+      </button>
+      <button type="button" class="btn-mobile-drawer-close" id="btn-mobile-drawer-close" aria-label="Закрыть меню">
+        ${icon('x')}
       </button>
     </div>
 
@@ -630,9 +697,76 @@ function renderFloatingDock() {
 /**
  * HTML содержимое верхней панели
  */
+function getMobileViewTitle(activeCase) {
+  if (currentView === 'dashboard') return 'РосОценка';
+  if (currentView === 'cabinet') return 'Дела';
+  if (currentView === 'control') return 'Контроль';
+  if (currentView === 'productivity') return 'Мои заказы';
+  if (currentView === 'settings') return 'Настройки';
+  return activeCase ? `Дело № ${activeCase.number}` : 'Дело';
+}
+
+function renderMobileBottomNav(activeCase) {
+  const isManager = currentProfile.role === 'manager';
+  if (currentView === 'case' && activeCase) {
+    return `
+      <button type="button" class="mobile-bnav-btn ${activeTab === 'object' ? 'active' : ''}" data-tab="object">
+        ${icon('home')}
+        <span>Объект</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${activeTab === 'analogs' ? 'active' : ''}" data-tab="analogs">
+        ${icon('layers')}
+        <span>Аналоги</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${activeTab === 'calculation' ? 'active' : ''}" data-tab="calculation">
+        ${icon('calculator')}
+        <span>Расчёт</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${activeTab === 'report' ? 'active' : ''}" data-tab="report">
+        ${icon('file-text')}
+        <span>Отчёт</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
+        ${icon('menu')}
+        <span>Меню</span>
+      </button>
+    `;
+  }
+
+  return `
+    <button type="button" class="mobile-bnav-btn ${currentView === 'dashboard' ? 'active' : ''}" data-nav="dashboard">
+      ${icon('layout-dashboard')}
+      <span>Главная</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases">
+      ${icon('folder-open')}
+      <span>Дела</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn mobile-bnav-create" data-mobile-action="new-case" aria-label="Создать дело">
+      <span class="mobile-bnav-plus">${icon('plus')}</span>
+      <span>Новое</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn ${currentView === (isManager ? 'control' : 'productivity') ? 'active' : ''}" data-nav="${isManager ? 'control' : 'productivity'}">
+      ${icon(isManager ? 'bar-chart-3' : 'clipboard-list')}
+      <span>${isManager ? 'Команда' : 'Заказы'}</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
+      ${icon('menu')}
+      <span>Меню</span>
+    </button>
+  `;
+}
+
 function renderTopbarContent(activeCase) {
   return `
     <div class="topbar-left">
+      <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Открыть меню">
+        ${icon('menu')}
+      </button>
+      <div class="mobile-topbar-title">
+        <strong>${escAttr(getMobileViewTitle(activeCase))}</strong>
+        ${currentView === 'case' && activeCase ? `<span>${escAttr(activeCase.objectData.rooms)}-к. · ${sqm(activeCase.objectData.area)}</span>` : ''}
+      </div>
       <div class="breadcrumb">
         ${currentView === 'dashboard' ? `
           <strong>Главная страница</strong>
@@ -668,18 +802,18 @@ function renderTopbarContent(activeCase) {
         ${icon(saveErrorMsg ? 'alert-triangle' : 'check')} <span id="save-status-text">${saveErrorMsg ? 'Ошибка сохранения' : (lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено')}</span>
       </span>
       ${currentView === 'case' && activeCase ? `
-        <button class="btn btn-secondary btn-sm" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
-          ${icon('printer')} Печать / PDF
+        <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
+          ${icon('printer')} <span class="btn-label-desktop">Печать / PDF</span>
         </button>
         <button class="btn btn-primary btn-sm" id="btn-top-word">
-          ${icon('file-text')} Скачать Word (.docx)
+          ${icon('file-text')} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
         </button>
       ` : `
-        <button class="btn btn-secondary btn-sm" id="btn-reset-demo" title="Восстановить эталонные дела">
-          ${icon('rotate-ccw')} Сброс демо-дел
+        <button class="btn btn-secondary btn-sm btn-reset-demo-wrap" id="btn-reset-demo" title="Восстановить эталонные дела">
+          ${icon('rotate-ccw')} <span class="btn-label-desktop">Сброс демо-дел</span>
         </button>
         <button class="btn btn-primary btn-sm" id="btn-top-new-case">
-          ${icon('plus')} Добавить объект
+          ${icon('plus')} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
         </button>
       `}
     </div>
@@ -692,6 +826,7 @@ function render(opts = {}) {
   let sidebar = document.getElementById('app-sidebar');
   let topbar = document.getElementById('app-topbar');
   let pageContainer = document.getElementById('page-container');
+  let mobileBottomNav = document.getElementById('mobile-bottom-nav');
 
   // Создаем постоянный каркас приложения один раз, чтобы сайдбар не пересоздавался и не захлопывался
   if (!sidebar || !topbar || !pageContainer) {
@@ -699,6 +834,9 @@ function render(opts = {}) {
       <!-- Atmospheric Room Background & Ambient Shade -->
       <div class="gw-room" style="background-image: url('/images/dashboard-hero.jpg');"></div>
       <div class="gw-room-shade"></div>
+
+      <!-- Mobile Drawer Backdrop -->
+      <div class="mobile-sidebar-backdrop" id="mobile-sidebar-backdrop"></div>
 
       <!-- Chrome-like Expandable Sidebar (White & Light Blue) -->
       <aside class="app-sidebar ${isSidebarPinned ? 'is-pinned is-expanded' : ''}" id="app-sidebar"></aside>
@@ -709,22 +847,28 @@ function render(opts = {}) {
         <main class="page-container" id="page-container"></main>
       </div>
 
+      <!-- Mobile Bottom Navigation -->
+      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Мобильная навигация"></nav>
+
       <div id="toast" role="status" aria-live="polite"></div>
       <dialog id="modal-dialog"></dialog>
     `;
     sidebar = document.getElementById('app-sidebar');
     topbar = document.getElementById('app-topbar');
     pageContainer = document.getElementById('page-container');
+    mobileBottomNav = document.getElementById('mobile-bottom-nav');
     setupSidebarEvents(sidebar);
+    document.getElementById('mobile-sidebar-backdrop')?.addEventListener('click', closeMobileDrawer);
   }
 
   // Сохраняем состояние раскрытия/закрепления при перерисовке
   if (isSidebarPinned) {
     sidebar.classList.add('is-pinned');
     sidebar.classList.add('is-expanded');
-  } else if (isSidebarHovered) {
+  } else if (isSidebarHovered && !isMobileViewport()) {
     sidebar.classList.add('is-expanded');
   }
+  sidebar.classList.toggle('is-mobile-open', isMobileDrawerOpen);
 
   if (currentView === 'control' && currentProfile.role !== 'manager') {
     currentView = 'productivity';
@@ -751,6 +895,9 @@ function render(opts = {}) {
 
   sidebar.innerHTML = renderSidebarContent(activeCase, inProgressCount, readyCount);
   topbar.innerHTML = renderTopbarContent(activeCase);
+  if (mobileBottomNav) {
+    mobileBottomNav.innerHTML = renderMobileBottomNav(activeCase);
+  }
   pageContainer.innerHTML = `
     <div class="view-pane" data-view-pane="${currentView}">
       ${currentView === 'dashboard'
@@ -1302,6 +1449,253 @@ function handleExportBackup() {
   toast('Резервная копия сохранена (фото и сканы хранятся отдельно в браузере)');
 }
 
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const str = String(reader.result || '');
+      const idx = str.indexOf(',');
+      resolve(idx >= 0 ? str.slice(idx + 1) : str);
+    };
+    reader.onerror = () => reject(new Error('Не удалось прочитать файл вложения'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function base64ToFile(base64, name, mime) {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const blob = new Blob([bytes], { type: mime || 'application/octet-stream' });
+  return typeof File !== 'undefined' ? new File([blob], name || 'file', { type: blob.type }) : Object.assign(blob, { name: name || 'file' });
+}
+
+async function exportSingleCaseTransfer(c, { preferShare = true } = {}) {
+  if (!c) return;
+  try {
+    const rawAttachments = await listAttachments(c.id).catch(() => []);
+    const serialized = [];
+    for (const att of rawAttachments) {
+      if (!att?.blob) continue;
+      const dataBase64 = await blobToBase64(att.blob);
+      serialized.push({
+        id: att.id,
+        kind: att.kind,
+        name: att.name,
+        mime: att.mime || att.blob.type || 'application/octet-stream',
+        size: att.size || att.blob.size || 0,
+        createdAt: att.createdAt,
+        analogNumber: att.analogNumber ?? null,
+        dataBase64,
+      });
+    }
+
+    const deviceLabel = isMobileViewport() ? 'mobile' : 'desktop';
+    const pkg = buildCaseTransferPackage(c, serialized, { device: deviceLabel });
+    const safeNum = String(c.number || 'case').replace(/[^\wа-яА-ЯёЁ-]+/g, '_');
+    const filename = `РосОценка_Дело_${safeNum}.json`;
+    const jsonBlob = new Blob([JSON.stringify(pkg)], { type: 'application/json' });
+
+    if (preferShare && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+      const shareFile = new File([jsonBlob], filename, { type: 'application/json' });
+      if (!navigator.canShare || navigator.canShare({ files: [shareFile] })) {
+        try {
+          await navigator.share({
+            title: `РосОценка · Дело № ${c.number}`,
+            text: `Дело № ${c.number} (${c.objectData?.address || 'без адреса'}), фото/файлов: ${serialized.length}`,
+            files: [shareFile],
+          });
+          toast(`Дело № ${c.number} отправлено (файлов: ${serialized.length})`);
+          return;
+        } catch (shareErr) {
+          if (shareErr?.name === 'AbortError') return;
+        }
+      }
+    }
+
+    const url = URL.createObjectURL(jsonBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast(`Пакет дела № ${c.number} сохранён (вложений: ${serialized.length})`);
+  } catch (err) {
+    console.error(err);
+    toast('Ошибка упаковки дела: ' + err.message);
+  }
+}
+
+async function importSingleCaseTransferText(text) {
+  const parsed = parseCaseTransferPackage(text);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+
+  const incoming = parsed.data.caseItem;
+  const incomingAttachments = Array.isArray(parsed.data.attachments) ? parsed.data.attachments : [];
+  const merged = mergeTransferredCase(cases, incoming);
+
+  cases = merged.cases;
+  const saved = saveCases(cases);
+  if (!saved.ok) {
+    toast('Не удалось сохранить дело: ' + (saved.error || 'недостаточно места'));
+    return { ok: false, errors: [saved.error || 'Ошибка сохранения'] };
+  }
+
+  let restoredFiles = 0;
+  if (incomingAttachments.length) {
+    try {
+      await deleteAttachmentsForCase(incoming.id);
+      const byKind = {};
+      incomingAttachments.forEach(att => {
+        const k = att.kind || 'photo';
+        if (!byKind[k]) byKind[k] = [];
+        byKind[k].push(base64ToFile(att.dataBase64, att.name, att.mime));
+      });
+      for (const [kind, fileList] of Object.entries(byKind)) {
+        const res = await addAttachments(incoming.id, fileList, kind);
+        restoredFiles += res.added || 0;
+      }
+    } catch (err) {
+      console.error('Ошибка восстановления вложений:', err);
+    }
+  }
+
+  activeCaseId = incoming.id;
+  setActiveCaseId(activeCaseId);
+  currentView = 'case';
+  activeTab = 'object';
+
+  logActivityEvent({
+    employeeId: currentProfile.employeeId,
+    caseId: incoming.id,
+    caseNumber: incoming.number,
+    actionType: 'import_case_transfer',
+    label: merged.action === 'updated' ? 'Обновлено дело с другого устройства' : 'Принято дело с другого устройства',
+    details: `Дело № ${incoming.number}, вложений: ${restoredFiles}`,
+  });
+
+  render();
+  toast(
+    `${merged.action === 'updated' ? 'Обновлено' : 'Принято'} дело № ${incoming.number}` +
+    (restoredFiles ? ` (вложений: ${restoredFiles})` : '')
+  );
+  return { ok: true, action: merged.action, restoredFiles };
+}
+
+function handleImportCaseTransfer() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,application/json';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+
+  const cleanup = () => input.remove();
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) {
+      cleanup();
+      return;
+    }
+    try {
+      const text = await file.text();
+      const res = await importSingleCaseTransferText(text);
+      if (!res.ok) {
+        // Если случайно выбрали полный бэкап — сообщим понятно
+        const asBackup = parseBackup(text);
+        if (asBackup.ok) {
+          alert('Это полная резервная копия всех дел. Чтобы восстановить её, нажмите «Восстановить из копии» в Настройках.');
+        } else {
+          alert('Не удалось принять дело:\n\n' + res.errors.slice(0, 6).join('\n'));
+        }
+      }
+    } catch (err) {
+      alert('Ошибка чтения файла: ' + err.message);
+    } finally {
+      cleanup();
+    }
+  });
+  input.click();
+}
+
+function openCaseTransferModal(c) {
+  const dialog = document.getElementById('modal-dialog');
+  if (!dialog || !c) return;
+
+  const isMob = isMobileViewport();
+  const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  dialog.innerHTML = `
+    <div class="modal-header">
+      <div>
+        <h3>Связка ПК ↔ Телефон</h3>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+          Дело № ${escAttr(c.number)} · перенос данных, ЕГРН и всех фото
+        </p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+    </div>
+    <div class="modal-form" style="gap: 14px;">
+      <div class="transfer-card">
+        <div class="transfer-card-head">
+          ${icon('share-2')}
+          <div>
+            <strong>${isMob ? 'Отправить дело на ПК' : 'Отправить дело на телефон'}</strong>
+            <p>Упакует карточку, аналоги, расчёты и все фотографии в один файл. ${canNativeShare ? 'Можно сразу отправить в Telegram, AirDrop или WhatsApp.' : 'Отправьте скачанный файл себе в Telegram или почту и откройте на другом устройстве.'}</p>
+          </div>
+        </div>
+        <div class="transfer-card-actions">
+          <button type="button" class="btn btn-primary" id="btn-transfer-send">
+            ${icon(canNativeShare && isMob ? 'share-2' : 'download')} ${canNativeShare && isMob ? 'Поделиться делом' : 'Скачать пакет дела (.json)'}
+          </button>
+          ${canNativeShare && !isMob ? `
+            <button type="button" class="btn btn-secondary" id="btn-transfer-share">
+              ${icon('share-2')} Поделиться
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="transfer-card">
+        <div class="transfer-card-head">
+          ${icon('upload')}
+          <div>
+            <strong>Принять дело с другого устройства</strong>
+            <p>Загрузите полученный файл <code>РосОценка_Дело_*.json</code> — дело обновится без потери остальных дел в реестре, а все фото с осмотра загрузятся автоматически.</p>
+          </div>
+        </div>
+        <div class="transfer-card-actions">
+          <button type="button" class="btn btn-secondary" id="btn-transfer-receive">
+            ${icon('upload')} Выбрать файл дела (.json)
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Закрыть</button>
+      </div>
+    </div>
+  `;
+
+  if (typeof createIcons === 'function') createIcons({ icons });
+  dialog.querySelector('#modal-close').onclick = () => dialog.close();
+  dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+
+  dialog.querySelector('#btn-transfer-send').onclick = async () => {
+    await exportSingleCaseTransfer(c, { preferShare: isMob });
+  };
+  dialog.querySelector('#btn-transfer-share')?.addEventListener('click', async () => {
+    await exportSingleCaseTransfer(c, { preferShare: true });
+  });
+  dialog.querySelector('#btn-transfer-receive').onclick = () => {
+    dialog.close();
+    handleImportCaseTransfer();
+  };
+
+  dialog.showModal();
+}
+
 /**
  * Восстановление данных из JSON-файла с подтверждением и валидацией.
  */
@@ -1321,7 +1715,14 @@ function handleImportBackup() {
       return;
     }
     try {
-      const parsed = parseBackup(await file.text());
+      const text = await file.text();
+      // Если пользователь загрузил пакет одного дела с телефона/ПК — аккуратно сливаем его
+      const asTransfer = parseCaseTransferPackage(text);
+      if (asTransfer.ok) {
+        await importSingleCaseTransferText(text);
+        return;
+      }
+      const parsed = parseBackup(text);
       if (!parsed.ok) {
         alert('Не удалось импортировать данные:\n\n' + parsed.errors.slice(0, 6).join('\n'));
         return;
@@ -2487,6 +2888,9 @@ function renderSettingsView() {
             <button type="button" class="btn btn-secondary" id="btn-settings-import-backup">
               ${icon('upload')} Восстановить из копии
             </button>
+            <button type="button" class="btn btn-secondary" id="btn-settings-import-case">
+              ${icon('smartphone')} Принять дело (ПК ↔ Телефон)
+            </button>
             <button type="button" class="btn btn-danger" id="btn-settings-reset-demo" style="margin-left: auto;">
               ${icon('refresh-cw')} Сбросить демо-дела
             </button>
@@ -2522,6 +2926,9 @@ function renderCaseWorkspaceView(activeCase) {
         ${icon('file-text')} 4. Готовый документ
       </button>
       <div class="case-tabs-right">
+        <button type="button" class="btn btn-secondary btn-sm btn-case-transfer" id="btn-case-transfer" title="Передать это дело с фотографиями между ПК и телефоном">
+          ${icon('smartphone')} <span>ПК ↔ Телефон</span>
+        </button>
         <button type="button" class="quality-pill ${quality.canMarkReady ? 'ok' : 'warn'}" id="btn-show-quality-gate" title="Показать детальный аудит готовности отчёта по ФСО">
           ${icon(quality.canMarkReady ? 'shield-check' : 'shield-alert')}
           <span>ФСО ${quality.score}% · ${quality.passedCount}/${quality.totalChecks}</span>
@@ -2927,6 +3334,9 @@ function renderTabObject(activeCase) {
             </div>
           </div>
           <div class="attachments-actions">
+            <button type="button" class="btn btn-primary btn-sm btn-camera-mobile" id="btn-camera-photos" title="Сделать фото объекта прямо на камеру телефона">
+              ${icon('camera')} Снять на камеру
+            </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
               ${icon('image-plus')} Добавить фото
             </button>
@@ -2939,6 +3349,7 @@ function renderTabObject(activeCase) {
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-docs">
               ${icon('file-plus')} Добавить документ
             </button>
+            <input type="file" id="input-camera-photos" accept="image/*" capture="environment" multiple hidden>
             <input type="file" id="input-upload-photos" accept="image/jpeg,image/png" multiple hidden>
             <input type="file" id="input-upload-maps" accept="image/jpeg,image/png" multiple hidden>
             <input type="file" id="input-upload-analog-shots" accept="image/jpeg,image/png" multiple hidden>
@@ -4152,19 +4563,19 @@ function bindEvents() {
     });
   });
 
-  // Minimalist (i) tooltip click toggle
-  document.querySelectorAll('.info-tip-btn').forEach(btn => {
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      const wrap = btn.closest('.info-tip-wrap');
-      if (!wrap) return;
-      const wasOpen = wrap.classList.contains('open');
-      document.querySelectorAll('.info-tip-wrap.open').forEach(w => w.classList.remove('open'));
-      if (!wasOpen) wrap.classList.add('open');
-    });
+  // Мобильная навигация: бургер, закрытие шторки и кнопки нижнего таббара
+  document.getElementById('btn-mobile-menu')?.addEventListener('click', () => {
+    setMobileDrawerOpen(!isMobileDrawerOpen);
   });
-  document.addEventListener('click', () => {
-    document.querySelectorAll('.info-tip-wrap.open').forEach(w => w.classList.remove('open'));
+  document.getElementById('btn-mobile-drawer-close')?.addEventListener('click', closeMobileDrawer);
+  document.querySelectorAll('[data-mobile-menu="toggle"]').forEach(btn => {
+    btn.addEventListener('click', () => setMobileDrawerOpen(!isMobileDrawerOpen));
+  });
+  document.querySelectorAll('[data-mobile-action="new-case"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      closeMobileDrawer();
+      openCreateCaseModal();
+    });
   });
 
   // Dashboard Registry Table Filter Pills (in-place, zero page jump)
@@ -4300,12 +4711,11 @@ function bindEvents() {
     handleExportBackup();
   });
 
-  document.getElementById('btn-settings-import-backup')?.addEventListener('click', () => {
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = '.json,application/json';
-    inp.addEventListener('change', () => handleImportBackup(inp));
-    inp.click();
+  document.getElementById('btn-settings-import-backup')?.addEventListener('click', handleImportBackup);
+  document.getElementById('btn-settings-import-case')?.addEventListener('click', handleImportCaseTransfer);
+  document.getElementById('btn-case-transfer')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    if (c) openCaseTransferModal(c);
   });
 
   document.getElementById('btn-settings-reset')?.addEventListener('click', () => {
@@ -4326,6 +4736,7 @@ function bindEvents() {
   // Navigation: Sidebar items with smooth view transition
   document.querySelectorAll('[data-nav]').forEach(btn => {
     btn.addEventListener('click', () => {
+      closeMobileDrawer();
       const target = btn.dataset.nav;
       transitionRender(() => {
         if (target === 'dashboard') {
@@ -4440,6 +4851,7 @@ function bindEvents() {
   // Open case tab with smooth tab transition
   document.querySelectorAll('[data-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
+      closeMobileDrawer();
       const targetTab = btn.dataset.tab;
       transitionRender(() => {
         currentView = 'case';
@@ -4449,7 +4861,10 @@ function bindEvents() {
   });
 
   // Create new case buttons
-  const openNewCaseModal = () => openCreateCaseModal();
+  const openNewCaseModal = () => {
+    closeMobileDrawer();
+    openCreateCaseModal();
+  };
   document.getElementById('btn-create-case-sidebar')?.addEventListener('click', openNewCaseModal);
   document.getElementById('btn-new-case-head')?.addEventListener('click', openNewCaseModal);
   document.getElementById('btn-export-backup')?.addEventListener('click', handleExportBackup);
@@ -5068,6 +5483,12 @@ function bindEvents() {
   document.getElementById('btn-auto-select-analogs')?.addEventListener('click', () => openAutoSelectAnalogsModal());
 
   // Attachments: upload triggers and inputs
+  document.getElementById('btn-camera-photos')?.addEventListener('click', () => {
+    document.getElementById('input-camera-photos')?.click();
+  });
+  document.getElementById('input-camera-photos')?.addEventListener('change', e => {
+    handleAttachmentUpload(e.target, 'photo');
+  });
   document.getElementById('btn-upload-photos')?.addEventListener('click', () => {
     document.getElementById('input-upload-photos')?.click();
   });
@@ -6419,7 +6840,13 @@ function openImportEgrnModal() {
       <div class="modal-form" style="gap: 12px;">
         <div class="form-group">
           <label>1. Загрузить выписку ЕГРН файлом или фото (.pdf, .jpg, .png, .docx, .xml, .zip)</label>
-          <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <div class="egrn-upload-row">
+            <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+            <button type="button" class="btn btn-secondary btn-sm btn-egrn-camera" id="btn-egrn-camera">
+              ${icon('camera')} Сфотографировать
+            </button>
+            <input type="file" id="egrn-camera-input" accept="image/*" capture="environment" hidden>
+          </div>
         </div>
         ${ocrStatus ? `
           <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: var(--text-dark);">
@@ -6465,7 +6892,7 @@ function openImportEgrnModal() {
     dialog.querySelector('#modal-close').onclick = () => dialog.close();
     dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
 
-    dialog.querySelector('#egrn-file-input').onchange = async e => {
+    const handleEgrnFileSelected = async e => {
       const file = e.target.files?.[0];
       if (!file) return;
       ocrStatus = { stage: `Чтение ${file.name}…`, pct: 5 };
@@ -6484,6 +6911,12 @@ function openImportEgrnModal() {
       }
       renderModal();
     };
+    dialog.querySelector('#egrn-file-input').onchange = handleEgrnFileSelected;
+    dialog.querySelector('#btn-egrn-camera')?.addEventListener('click', () => {
+      dialog.querySelector('#egrn-camera-input')?.click();
+    });
+    const camInp = dialog.querySelector('#egrn-camera-input');
+    if (camInp) camInp.onchange = handleEgrnFileSelected;
     dialog.querySelector('#btn-parse-egrn-text').onclick = () => {
       const content = dialog.querySelector('#egrn-text-input').value;
       parsed = parseEgrnDocument(content);
