@@ -1378,8 +1378,11 @@ dialog::backdrop {
 /* Toast */
 #toast {
   position: fixed;
+  inset: auto 24px 24px auto;
   bottom: 24px;
   right: 24px;
+  margin: 0;
+  border: none;
   background: #1e293b;
   color: #ffffff;
   padding: 12px 18px;
@@ -4047,6 +4050,76 @@ dialog::backdrop {
 .modal-form .form-group.highlighted label {
   color: var(--primary);
   font-weight: 700;
+}
+
+.extract-status-box {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.extract-status-box.is-ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.extract-status-box.is-partial {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  color: #0c4a6e;
+}
+
+.extract-status-box.is-warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.extract-status-line {
+  font-weight: 600;
+}
+
+.extract-status-miss {
+  margin-top: 2px;
+  font-size: 12.5px;
+  opacity: 0.9;
+}
+
+.modal-form input.is-extracted,
+.modal-form select.is-extracted {
+  animation: extractedFieldFlash 1.4s ease;
+}
+
+@keyframes extractedFieldFlash {
+  0% {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  }
+  100% {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+}
+
+:root[data-theme="dark"] .extract-status-box.is-ok {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+
+:root[data-theme="dark"] .extract-status-box.is-partial {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+}
+
+:root[data-theme="dark"] .extract-status-box.is-warn {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #fcd34d;
 }
 
 /* ==========================================================================

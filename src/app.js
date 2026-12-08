@@ -255,12 +255,28 @@ function renderInfoBadge(text) {
   `;
 }
 
+let toastHideTimer = null;
+let toastPopoverTimer = null;
 function toast(msg) {
   const el = document.getElementById('toast');
   if (!el) return;
   el.textContent = msg;
+  if (toastHideTimer) clearTimeout(toastHideTimer);
+  if (toastPopoverTimer) clearTimeout(toastPopoverTimer);
+  try {
+    if (typeof el.showPopover === 'function') el.showPopover();
+  } catch { /* fallback if popover is unavailable */ }
   el.classList.add('visible');
-  setTimeout(() => el.classList.remove('visible'), 3500);
+  toastHideTimer = setTimeout(() => {
+    el.classList.remove('visible');
+    toastPopoverTimer = setTimeout(() => {
+      try {
+        if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) {
+          el.hidePopover();
+        }
+      } catch { /* ignore */ }
+    }, 220);
+  }, 3500);
 }
 
 function getActiveCase() {
@@ -850,7 +866,7 @@ function render(opts = {}) {
       <!-- Mobile Bottom Navigation -->
       <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Мобильная навигация"></nav>
 
-      <div id="toast" role="status" aria-live="polite"></div>
+      <div id="toast" popover="manual" role="status" aria-live="polite"></div>
       <dialog id="modal-dialog"></dialog>
     `;
     sidebar = document.getElementById('app-sidebar');
@@ -5962,41 +5978,42 @@ function openAddAnalogModal() {
 
   dialog.innerHTML = `
     <div class="modal-header">
-      <h3>Добавить аналог в расчёт</h3>
+      <h3>Добавить аналог</h3>
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
     </div>
     <form id="form-add-analog" class="modal-form">
       <div class="form-group highlighted">
-        <label>Ссылка на объявление (Авито / Циан / Домклик / Волга-Инфо) <span class="badge-source">Обязательно для ФСО</span></label>
+        <label>Ссылка на объявление <span class="badge-source">ФСО</span></label>
         <div style="display: flex; gap: 8px; align-items: center;">
-          <input type="url" name="url" id="add-analog-url" placeholder="https://www.avito.ru/tolyatti/kvartiry/..." required style="flex: 1;">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-url" style="white-space: nowrap;">Извлечь из ссылки</button>
+          <input type="url" name="url" id="add-analog-url" placeholder="https://avito.ru/... или cian.ru/..." required style="flex: 1;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-url" style="white-space: nowrap;">Извлечь</button>
         </div>
-        <details style="margin-top: 8px;">
-          <summary style="cursor: pointer; font-size: 13px; color: #2563eb; font-weight: 600;">Вставить текст объявления (автозаполнение цены, адреса, этажа)</summary>
-          <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-            <textarea id="add-analog-raw-text" rows="3" placeholder="Скопируйте сюда заголовок, цену, адрес и параметры со страницы Авито/Циан/Домклик..."></textarea>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-text" style="align-self: flex-start;">Распознать текст объявления</button>
+        <div id="add-analog-extract-status" class="extract-status-box" style="display: none;"></div>
+        <details id="add-analog-text-details" style="margin-top: 6px;">
+          <summary style="cursor: pointer; font-size: 13px; color: var(--primary, #2563eb); font-weight: 600;">Вставить текст объявления</summary>
+          <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 6px;">
+            <textarea id="add-analog-raw-text" rows="2" placeholder="Скопируйте текст со страницы объявления..."></textarea>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-listing-text" style="align-self: flex-start;">Распознать</button>
           </div>
         </details>
       </div>
       <div class="form-group">
-        <label>Адрес предложения (аналога)</label>
-        <input type="text" name="address" placeholder="г. Тольятти / Самара / Сызрань, ул. ..." required>
+        <label>Адрес</label>
+        <input type="text" name="address" placeholder="г. Тольятти, ул. ..." required>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Цена предложения (руб.)</label>
+          <label>Цена, ₽</label>
           <input type="number" name="price" placeholder="3600000" required>
         </div>
         <div class="form-group">
-          <label>Площадь (м²)</label>
+          <label>Площадь, м²</label>
           <input type="number" step="0.01" name="area" placeholder="68.0" required>
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Этаж / Этажность</label>
+          <label>Этаж / Всего</label>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0;">
             <input type="number" name="floor" placeholder="Этаж" value="3" required>
             <input type="number" name="totalFloors" placeholder="Всего" value="5" required>
@@ -6014,7 +6031,7 @@ function openAddAnalogModal() {
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Материал стен</label>
+          <label>Стены</label>
           <select name="wallMaterial">
             <option value="панель" ${(c.objectData?.wallMaterial || 'панель') === 'панель' ? 'selected' : ''}>Панель</option>
             <option value="кирпич" ${c.objectData?.wallMaterial === 'кирпич' ? 'selected' : ''}>Кирпич</option>
@@ -6022,18 +6039,18 @@ function openAddAnalogModal() {
           </select>
         </div>
         <div class="form-group">
-          <label>Дата публикации</label>
+          <label>Дата</label>
           <input type="text" name="published" value="текущий месяц" placeholder="декабрь 2026г.">
         </div>
       </div>
-      <div id="add-analog-comp-box" style="display: none; padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.45;"></div>
-      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 8px;">
+      <div id="add-analog-comp-box" style="display: none; padding: 8px 11px; border-radius: 8px; font-size: 13px; line-height: 1.4;"></div>
+      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 2px 0 4px;">
         <input type="checkbox" name="includeInLeifer" checked>
-        <span>Сразу включить в расчёт Лейфера</span>
+        <span>Включить в расчёт</span>
       </label>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-        <button type="submit" class="btn btn-primary">Добавить в таблицу</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
       </div>
     </form>
   `;
@@ -6044,6 +6061,26 @@ function openAddAnalogModal() {
 
   const form = dialog.querySelector('#form-add-analog');
   const compBox = dialog.querySelector('#add-analog-comp-box');
+  const extractStatusBox = dialog.querySelector('#add-analog-extract-status');
+
+  const isCityOnlyAddress = val => /^г\.\s*[А-ЯЁа-яё-]+,\s*$/i.test(String(val || '').trim());
+
+  const normalizeUrlInput = raw => {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (/^(?:www\.)?(?:avito|cian|domclick|volgainfo|realty\.yandex)\./i.test(trimmed)) {
+      return `https://${trimmed}`;
+    }
+    return trimmed;
+  };
+
+  const flashField = el => {
+    if (!el) return;
+    el.classList.remove('is-extracted');
+    void el.offsetWidth;
+    el.classList.add('is-extracted');
+  };
 
   const updateComparabilityPreview = () => {
     const draft = {
@@ -6069,19 +6106,44 @@ function openAddAnalogModal() {
       compBox.style.color = '#065f46';
     }
     compBox.innerHTML = comp.reasons.length
-      ? `<strong>Проверка сопоставимости:</strong> ${comp.reasons.map(r => escAttr(r)).join('; ')}.<br><span style="opacity:0.85;">${escAttr(comp.verifyHint)}</span>`
-      : `<strong>Аналог сопоставим с объектом.</strong> ${escAttr(comp.verifyHint)}`;
+      ? `<strong>⚠</strong> ${comp.reasons.map(r => escAttr(r)).join(' · ')}`
+      : `<strong>✓</strong> Аналог сопоставим с объектом`;
   };
 
   const applyExtractedListing = extracted => {
-    if (extracted.url && !form.querySelector('[name="url"]').value) {
-      form.querySelector('[name="url"]').value = extracted.url;
+    const urlInput = form.querySelector('[name="url"]');
+    const addrInput = form.querySelector('[name="address"]');
+    const priceInput = form.querySelector('[name="price"]');
+    const areaInput = form.querySelector('[name="area"]');
+    const floorInput = form.querySelector('[name="floor"]');
+    const totalFloorsInput = form.querySelector('[name="totalFloors"]');
+
+    if (extracted.url && (!urlInput.value || normalizeUrlInput(urlInput.value) === extracted.url)) {
+      urlInput.value = extracted.url;
     }
-    if (extracted.address) form.querySelector('[name="address"]').value = extracted.address;
-    if (extracted.price) form.querySelector('[name="price"]').value = extracted.price;
-    if (extracted.area) form.querySelector('[name="area"]').value = extracted.area;
-    if (extracted.floor) form.querySelector('[name="floor"]').value = extracted.floor;
-    if (extracted.totalFloors) form.querySelector('[name="totalFloors"]').value = extracted.totalFloors;
+
+    const extractedHasStreet = Boolean(extracted.address && !isCityOnlyAddress(extracted.address));
+    const currentAddr = String(addrInput.value || '').trim();
+    if (extracted.address && (extractedHasStreet || !currentAddr || isCityOnlyAddress(currentAddr))) {
+      addrInput.value = extracted.address;
+      flashField(addrInput);
+    }
+    if (extracted.price) {
+      priceInput.value = extracted.price;
+      flashField(priceInput);
+    }
+    if (extracted.area) {
+      areaInput.value = extracted.area;
+      flashField(areaInput);
+    }
+    if (extracted.floor) {
+      floorInput.value = extracted.floor;
+      flashField(floorInput);
+    }
+    if (extracted.totalFloors) {
+      totalFloorsInput.value = extracted.totalFloors;
+      flashField(totalFloorsInput);
+    }
     if (extracted.wallMaterial) {
       const sel = form.querySelector('[name="wallMaterial"]');
       sel.value = extracted.wallMaterial;
@@ -6092,25 +6154,56 @@ function openAddAnalogModal() {
       sel.value = extracted.finish;
       sel.dispatchEvent(new Event('change'));
     }
-    updateComparabilityPreview();
-    if (extracted.extractedFields.length) {
-      toast(`Извлечено: ${extracted.extractedFields.join(', ')}. Проверьте поля перед сохранением.`);
+
+    const summaryParts = [];
+    if (extracted.source && extracted.source !== 'Открытый рынок') summaryParts.push(extracted.source);
+    if (extractedHasStreet) summaryParts.push(extracted.address);
+    else if (extracted.city) summaryParts.push(`г. ${extracted.city}`);
+    if (extracted.rooms) summaryParts.push(`${extracted.rooms}-к.`);
+    if (extracted.area) summaryParts.push(`${extracted.area} м²`);
+    if (extracted.floor && extracted.totalFloors) summaryParts.push(`${extracted.floor}/${extracted.totalFloors} эт.`);
+    if (extracted.price) summaryParts.push(money(extracted.price));
+    if (extracted.wallMaterial) summaryParts.push(extracted.wallMaterial);
+    if (extracted.finish) summaryParts.push(extracted.finish);
+
+    const missing = [];
+    if (!priceInput.value) missing.push('цена');
+    if (!String(addrInput.value || '').trim() || isCityOnlyAddress(addrInput.value)) missing.push('улица');
+    if (!areaInput.value) missing.push('площадь');
+
+    extractStatusBox.style.display = 'block';
+    if (summaryParts.length) {
+      extractStatusBox.className = `extract-status-box ${missing.length ? 'is-partial' : 'is-ok'}`;
+      extractStatusBox.innerHTML = `
+        <div class="extract-status-line"><strong>✓</strong> ${escAttr(summaryParts.join(' · '))}</div>
+        ${missing.length ? `<div class="extract-status-miss">Дозаполните: ${escAttr(missing.join(', '))}</div>` : ''}
+      `;
+      toast(`Извлечено: ${summaryParts.join(' · ')}`);
     } else {
+      extractStatusBox.className = 'extract-status-box is-warn';
+      extractStatusBox.innerHTML = `<div class="extract-status-line">Не удалось распознать параметры — вставьте текст объявления или заполните ниже</div>`;
       toast('Не удалось распознать параметры — заполните вручную');
     }
+
+    updateComparabilityPreview();
   };
 
   dialog.querySelector('#btn-parse-listing-url').onclick = () => {
-    const url = form.querySelector('[name="url"]').value;
-    applyExtractedListing(extractListingData({ url }));
+    const urlInput = form.querySelector('[name="url"]');
+    const url = normalizeUrlInput(urlInput.value);
+    if (url && url !== urlInput.value) urlInput.value = url;
+    const text = dialog.querySelector('#add-analog-raw-text')?.value || '';
+    applyExtractedListing(extractListingData({ url, text }));
   };
   dialog.querySelector('#btn-parse-listing-text').onclick = () => {
-    const url = form.querySelector('[name="url"]').value;
+    const url = normalizeUrlInput(form.querySelector('[name="url"]').value);
     const text = dialog.querySelector('#add-analog-raw-text').value;
     applyExtractedListing(extractListingData({ url, text }));
   };
   ['address', 'price', 'area', 'wallMaterial', 'url'].forEach(name => {
-    form.querySelector(`[name="${name}"]`)?.addEventListener('change', updateComparabilityPreview);
+    const el = form.querySelector(`[name="${name}"]`);
+    el?.addEventListener('change', updateComparabilityPreview);
+    el?.addEventListener('input', updateComparabilityPreview);
   });
   dialog.querySelector('#form-add-analog').onsubmit = e => {
     e.preventDefault();

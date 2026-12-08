@@ -104,13 +104,13 @@ export function parseListingUrl(rawUrl) {
     const roomsMatch = pathLow.match(/(?:^|\/|_)(\d)-k[._-]/);
     if (roomsMatch) rooms = parseInt(roomsMatch[1], 10);
 
-    const areaMatch = pathLow.match(/_(\d{2,4}(?:[.,]\d{1,2})?)_m_/);
+    const areaMatch = pathLow.match(/_(\d{2,4}(?:[.,]\d{1,2})?)_m(?:2)?(?:_|\.|$)/);
     if (areaMatch) {
       const rawA = areaMatch[1].replace(',', '.');
       if (rawA.includes('.')) {
         area = parseFloat(rawA);
-      } else if (rawA.length === 3 && Number(rawA) > 200) {
-        // Авито кодирует 69,9 м² как «699_m»
+      } else if (rawA.length === 4 || (rawA.length === 3 && Number(rawA) > 200)) {
+        // Авито кодирует дробную площадь без запятой: 69,9 м² -> «699_m», 133,8 м² -> «1338_m»
         area = Number(rawA) / 10;
       } else {
         area = Number(rawA);

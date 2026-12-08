@@ -19,6 +19,14 @@ test('parseListingUrl: извлекает площадку, город, комн
   assert.equal(res.floor, 2);
   assert.equal(res.totalFloors, 5);
 
+  const avitoFourRooms = parseListingUrl('https://www.avito.ru/tolyatti/kvartiry/4-k._kvartira_1338_m_1015_et._4504033738');
+  assert.equal(avitoFourRooms.source, 'Авито');
+  assert.equal(avitoFourRooms.city, 'г. Тольятти');
+  assert.equal(avitoFourRooms.rooms, 4);
+  assert.equal(avitoFourRooms.area, 133.8);
+  assert.equal(avitoFourRooms.floor, 10);
+  assert.equal(avitoFourRooms.totalFloors, 15);
+
   const cian = parseListingUrl('https://samara.cian.ru/sale/flat/33188412/');
   assert.equal(cian.source, 'Циан');
   assert.equal(cian.city, 'г. Самара');

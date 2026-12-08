@@ -754,6 +754,7 @@
 
   /* 13. Toast не перекрывается нижним таббаром */
   #toast {
+    top: auto !important;
     bottom: calc(82px + env(safe-area-inset-bottom)) !important;
     left: 12px !important;
     right: 12px !important;
