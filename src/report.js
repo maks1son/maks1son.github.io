@@ -2281,15 +2281,17 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const blob = await zip.generateAsync({ type: 'blob' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    const suffix = `${options.isDraft ? '_ПРОЕКТ' : ''}${options.preserveHighlights ? '_проверка' : ''}`;
-    a.download = `Отчет_об_оценке_№_${reportNum.replace(/[^\wа-яА-ЯёЁ-]/g, '_')}${suffix}.docx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!options.skipDownload) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const suffix = `${options.isDraft ? '_ПРОЕКТ' : ''}${options.preserveHighlights ? '_проверка' : ''}`;
+      a.download = `Отчет_об_оценке_№_${reportNum.replace(/[^\wа-яА-ЯёЁ-]/g, '_')}${suffix}.docx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
     return blob;
   } else {
     return await zip.generateAsync({ type: 'nodebuffer' });

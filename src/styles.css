@@ -11485,3 +11485,24 @@ html {
     transform: rotate(90deg);
   }
 }
+
+/* Дополнительные кнопки выгрузки Excel и ZIP-пакета под основной кнопкой Word */
+.report-export-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.report-export-secondary-row .btn {
+  justify-content: center;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .report-export-secondary-row {
+    grid-template-columns: 1fr;
+  }
+}

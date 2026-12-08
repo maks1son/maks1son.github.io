@@ -19,6 +19,101 @@ export const ATTACHMENT_LIMITS = {
   maxAnalogScreenshots: 10,
 };
 
+export const IMAGE_COMPRESSION_PRESETS = {
+  photo: { maxDimension: 1600, quality: 0.82, skipBelowBytes: 350 * 1024 },
+  map: { maxDimension: 1920, quality: 0.86, skipBelowBytes: 450 * 1024 },
+  analog_screenshot: { maxDimension: 1920, quality: 0.86, skipBelowBytes: 450 * 1024 },
+};
+
+/**
+ * Вычисляет новые размеры изображения с сохранением пропорций (не увеличивает мелкие фото).
+ */
+export function computeScaledDimensions(width, height, maxDimension = 1600) {
+  const w = Math.max(1, Math.round(Number(width) || 0));
+  const h = Math.max(1, Math.round(Number(height) || 0));
+  const maxDim = Math.max(100, Math.round(Number(maxDimension) || 1600));
+  if (w <= maxDim && h <= maxDim) {
+    return { width: w, height: h, scaled: false };
+  }
+  const ratio = w >= h ? maxDim / w : maxDim / h;
+  return {
+    width: Math.max(1, Math.round(w * ratio)),
+    height: Math.max(1, Math.round(h * ratio)),
+    scaled: true,
+  };
+}
+
+/**
+ * Локально сжимает тяжёлое фото/скриншот через Canvas перед сохранением в IndexedDB и вставкой в Word.
+ * Если сжатие не дало выигрыша или выполняется в Node (без DOM) — возвращает исходный файл.
+ */
+export async function compressImageFile(file, kind = 'photo') {
+  const originalSize = Number(file?.size) || 0;
+  const preset = IMAGE_COMPRESSION_PRESETS[kind];
+  if (!preset || !file || typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+  }
+  const mime = String(file.type || '').toLowerCase();
+  if (!IMAGE_TYPES.has(mime)) {
+    return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+  }
+  if (originalSize <= preset.skipBelowBytes) {
+    return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Не удалось декодировать изображение'));
+      el.src = objectUrl;
+    });
+
+    const natW = img.naturalWidth || img.width || 0;
+    const natH = img.naturalHeight || img.height || 0;
+    if (!natW || !natH) {
+      return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+    }
+
+    const { width, height } = computeScaledDimensions(natW, natH, preset.maxDimension);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', preset.quality));
+    if (!blob || blob.size >= originalSize * 0.92) {
+      return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+    }
+
+    const baseName = String(file.name || 'photo.jpg').replace(/\.png$/i, '.jpg');
+    const outFile = typeof File !== 'undefined'
+      ? new File([blob], baseName, { type: 'image/jpeg', lastModified: file.lastModified || Date.now() })
+      : Object.assign(blob, { name: baseName });
+
+    return {
+      file: outFile,
+      compressed: true,
+      originalSize,
+      compressedSize: outFile.size,
+      savedBytes: Math.max(0, originalSize - outFile.size),
+    };
+  } catch {
+    return { file, compressed: false, originalSize, compressedSize: originalSize, savedBytes: 0 };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png']);
 const DOCUMENT_TYPES = new Set([
   'application/pdf',
@@ -138,33 +233,45 @@ export async function listAttachments(caseId) {
 }
 
 /**
- * Добавляет файлы к делу. Возвращает { added, errors }.
+ * Добавляет файлы к делу с автоматическим сжатием тяжёлых изображений для Word.
+ * Возвращает { added, errors, savedBytes, compressedCount }.
  */
 export async function addAttachments(caseId, files, kind = 'document') {
   if (!caseId) throw new Error('Не выбрано дело');
   const existing = await listAttachments(caseId);
   const accepted = [];
   const errors = [];
+  let savedBytes = 0;
+  let compressedCount = 0;
 
-  Array.from(files || []).forEach(file => {
-    const error = validateAttachment(file, kind, existing.concat(accepted));
+  for (const rawFile of Array.from(files || [])) {
+    const error = validateAttachment(rawFile, kind, existing.concat(accepted));
     if (error) {
       errors.push(error);
-      return;
+      continue;
+    }
+    let finalFile = rawFile;
+    if (kind === 'photo' || kind === 'map' || kind === 'analog_screenshot') {
+      const comp = await compressImageFile(rawFile, kind);
+      finalFile = comp.file;
+      if (comp.compressed) {
+        savedBytes += comp.savedBytes;
+        compressedCount++;
+      }
     }
     accepted.push({
       id: makeId(),
       caseId,
       kind,
-      name: file.name,
-      mime: file.type || 'application/octet-stream',
-      size: file.size,
+      name: finalFile.name,
+      mime: finalFile.type || 'application/octet-stream',
+      size: finalFile.size,
       createdAt: new Date().toISOString(),
-      blob: file,
+      blob: finalFile,
     });
-  });
+  }
 
-  if (!accepted.length) return { added: 0, errors };
+  if (!accepted.length) return { added: 0, errors, savedBytes: 0, compressedCount: 0 };
 
   const db = await openDb();
   await new Promise((resolve, reject) => {
@@ -176,7 +283,7 @@ export async function addAttachments(caseId, files, kind = 'document') {
     tx.onabort = () => reject(tx.error || new Error('Не удалось сохранить файлы'));
   });
 
-  return { added: accepted.length, errors };
+  return { added: accepted.length, errors, savedBytes, compressedCount };
 }
 
 export async function deleteAttachment(id) {
@@ -227,7 +334,7 @@ export async function clearAllAttachments() {
  * фотографии, карты раздела 8.2 и скриншоты аналогов — с бинарными данными,
  * документы — метаданными.
  */
-export async function getReportAttachments(caseId) {
+export async function getReportAttachments(caseId, { includeDocumentData = false } = {}) {
   const records = await listAttachments(caseId);
   const photos = [];
   const documents = [];
@@ -246,7 +353,11 @@ export async function getReportAttachments(caseId) {
       else if (record.kind === 'map') maps.push(payload);
       else analogScreenshots.push(payload);
     } else {
-      documents.push({ id: record.id, name: record.name, mime: record.mime, size: record.size });
+      const docPayload = { id: record.id, name: record.name, mime: record.mime, size: record.size };
+      if (includeDocumentData && record.blob) {
+        docPayload.data = await record.blob.arrayBuffer();
+      }
+      documents.push(docPayload);
     }
   }
   return { photos, documents, maps, analogScreenshots };

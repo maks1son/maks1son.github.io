@@ -70,6 +70,8 @@ import {
   REPORT_TEXT_GROUPS,
   buildReportTextDrafts,
 } from './report.js';
+import { exportCalculationExcel } from './excel.js';
+import { exportCaseZipBundle } from './bundle.js';
 import { renderPrintableReport } from './print.js';
 import {
   extractListingData,
@@ -3619,6 +3621,9 @@ function renderTabReport(activeCase, res) {
               <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
                 ${icon('printer')} PDF
               </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-excel-tab" title="Выгрузить расчёт сравнительного подхода и Таблицы 15–16 в Excel с живыми формулами">
+                ${icon('file-spreadsheet')} Excel
+              </button>
               <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
                 ${icon('download')} Word (.docx)
               </button>
@@ -3705,6 +3710,15 @@ function renderTabReport(activeCase, res) {
           <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
             ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
           </button>
+
+          <div class="report-export-secondary-row">
+            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar" title="Выгрузить расчёт Лейфера и статистику рынка в Excel (.xlsx) с живыми формулами">
+              ${icon('file-spreadsheet')} Расчёт Excel (.xlsx)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-zip-sidebar" title="Скачать единый архив: Word + Excel + все фото, карты и документы дела">
+              ${icon('archive')} Пакет дела (.zip)
+            </button>
+          </div>
         </div>
       </div>
 
@@ -3909,7 +3923,7 @@ async function handleAttachmentUpload(input, kind) {
   if (!files.length) return;
 
   try {
-    const { added, errors } = await addAttachments(c.id, files, kind);
+    const { added, errors, savedBytes = 0 } = await addAttachments(c.id, files, kind);
     if (added) {
       const labelMap = {
         photo: 'Добавлены фотографии объекта',
@@ -3917,10 +3931,11 @@ async function handleAttachmentUpload(input, kind) {
         analog_screenshot: 'Добавлены скриншоты аналогов',
         document: 'Добавлены документы объекта',
       };
+      const savedNote = savedBytes > 20 * 1024 ? ` (сжато на ${formatBytes(savedBytes)} для Word)` : '';
       const toastMap = {
-        photo: `Добавлено фото: ${added}`,
-        map: `Добавлено карт (8.2): ${added}`,
-        analog_screenshot: `Добавлено скриншотов аналогов: ${added}`,
+        photo: `Добавлено фото: ${added}${savedNote}`,
+        map: `Добавлено карт (8.2): ${added}${savedNote}`,
+        analog_screenshot: `Добавлено скриншотов аналогов: ${added}${savedNote}`,
         document: `Добавлено документов: ${added}`,
       };
       logActivityEvent({
@@ -3929,7 +3944,7 @@ async function handleAttachmentUpload(input, kind) {
         caseNumber: c.number,
         actionType: 'upload_attachment',
         label: labelMap[kind] || 'Добавлены файлы объекта',
-        details: `Файлов: ${added}`,
+        details: `Файлов: ${added}${savedNote}`,
       });
       await hydrateAttachmentsPanel(c.id);
       toast(toastMap[kind] || `Добавлено файлов: ${added}`);
@@ -4658,6 +4673,84 @@ function bindEvents() {
   document.getElementById('btn-export-word-tab')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-sidebar')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-rte')?.addEventListener('click', handleExportWord);
+
+  const handleExportExcel = async () => {
+    const c = getActiveCase();
+    if (!c) return;
+    const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+    if (!Number.isFinite(res.total) || res.total <= 0) {
+      toast('Расчёт не сформирован: выберите аналоги на вкладке «Аналоги и поправки».');
+      return;
+    }
+    toast('Формирование расчёта Excel (.xlsx) с живыми формулами…');
+    try {
+      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      await exportCalculationExcel(c.objectData, c.analogs, {
+        caseItem: c,
+        appraiserProfile: prof,
+      });
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'export_excel',
+        label: 'Выгружен расчёт Excel (.xlsx)',
+        details: `Итого: ${money(res.total)}, V=${Number(res.variationPct || 0).toFixed(2)}%`,
+      });
+      toast('Расчёт Excel (.xlsx) с живыми формулами загружен');
+    } catch (err) {
+      console.error(err);
+      toast('Ошибка при формировании Excel: ' + err.message);
+    }
+  };
+  document.getElementById('btn-export-excel-tab')?.addEventListener('click', handleExportExcel);
+  document.getElementById('btn-export-excel-sidebar')?.addEventListener('click', handleExportExcel);
+
+  const handleExportZipBundle = async () => {
+    const c = getActiveCase();
+    if (!c) return;
+    const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+    if (!Number.isFinite(res.total) || res.total <= 0) {
+      toast('Расчёт не сформирован: выберите аналоги перед выгрузкой пакета дела.');
+      return;
+    }
+    const quality = evaluateCaseQuality(c, res);
+    const isDraft = !quality.canMarkReady;
+    const preserveHighlights = wordHighlightMode === 'review';
+    toast('Сборка полного пакета дела (.zip): Word + Excel + вложения…');
+    try {
+      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      let attachments = null;
+      try {
+        attachments = await getReportAttachments(c.id, { includeDocumentData: true });
+      } catch (attachErr) {
+        console.warn('Не удалось прочитать вложения дела для ZIP:', attachErr);
+      }
+      await exportCaseZipBundle(c, prof, {
+        attachments,
+        periodicRefs: getPeriodicRefs(),
+        preserveHighlights,
+        isDraft,
+      });
+      const attachCount = (attachments?.photos?.length || 0)
+        + (attachments?.maps?.length || 0)
+        + (attachments?.analogScreenshots?.length || 0)
+        + (attachments?.documents?.length || 0);
+      logActivityEvent({
+        employeeId: currentProfile.employeeId,
+        caseId: c.id,
+        caseNumber: c.number,
+        actionType: 'export_zip_bundle',
+        label: 'Выгружен пакет дела (.zip)',
+        details: `Word + Excel + вложений: ${attachCount}`,
+      });
+      toast('Пакет дела (.zip) сформирован и загружен');
+    } catch (err) {
+      console.error(err);
+      toast('Ошибка при сборке пакета дела: ' + err.message);
+    }
+  };
+  document.getElementById('btn-export-zip-sidebar')?.addEventListener('click', handleExportZipBundle);
 
   // Редактор текстов отчёта (Блок 6)
   document.querySelectorAll('[data-report-subview]').forEach(btn => {
