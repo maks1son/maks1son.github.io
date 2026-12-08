@@ -47,6 +47,7 @@ import {
   getPeriodicRefs,
   savePeriodicRefs,
   resetPeriodicRefs,
+  DEFAULT_PERIODIC_REFS,
   createWorkspaceBackup,
   restoreWorkspaceBackup,
   getUserSettings,
@@ -117,9 +118,8 @@ let dashChartView = 'chart'; // 'chart' | 'table'
 let dashDateFrom = `${new Date().getFullYear()}-01-01`;
 let dashDateTo = toLocalDateStr(new Date());
 let userSettings = getUserSettings();
-let wordHighlightMode = userSettings.defaultWordMode || 'clean'; // 'clean' | 'review'
 let reportSubView = 'overview'; // 'overview' | 'editor'
-let rteActiveGroup = 'all';     // 'all' | 'location' | 'market' | 'adjustments' | 'summary'
+let rteActiveGroup = 'all';     // 'all' | 'location' | 'market' | 'adjustments' | 'summary' | 'refs'
 let rteOnlyEdited = false;
 let lastRenderedView = null;
 let lastRenderedTab = null;
@@ -2799,17 +2799,6 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Режим выгрузки Word ${renderInfoBadge('«Чистовой» — готовый документ клиенту без цветной заливки. «Проверка» — сохраняет жёлтую и зелёную подсветку полей для сверки руководителем.')}</strong>
-              <span>Чистовой клиенту или с подсветкой для проверки</span>
-            </div>
-            <div class="analogs-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${s.defaultWordMode === 'clean' ? 'active' : ''}" data-set-setting="defaultWordMode" data-set-val="clean">Чистовой</button>
-              <button type="button" class="analogs-seg-btn ${s.defaultWordMode === 'review' ? 'active' : ''}" data-set-setting="defaultWordMode" data-set-val="review">Проверка</button>
-            </div>
-          </div>
-
-          <div class="settings-row">
-            <div class="settings-row-info">
               <strong>Предупреждать о критериях ФСО ${renderInfoBadge('Если в деле не хватает аналогов, ссылок или долей до 100%, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.')}</strong>
               <span>Спрашивать подтверждение для черновиков</span>
             </div>
@@ -2820,7 +2809,7 @@ function renderSettingsView() {
 
           <div class="settings-action-bar">
             <button type="button" class="btn btn-secondary" id="btn-settings-periodic-refs">
-              ${icon('book-open')} Справочники отчёта (зелёная зона)
+              ${icon('book-open')} Справочники отчёта (полис, 9.1, ссылки)
             </button>
           </div>
         </section>
@@ -3832,18 +3821,24 @@ function renderReportTextEditor(activeCase, res) {
   const drafts = buildReportTextDrafts(o, activeCase.analogs, { periodicRefs });
   const overrides = (o.reportTextOverrides && typeof o.reportTextOverrides === 'object') ? o.reportTextOverrides : {};
 
-  const isEdited = key => {
-    const val = String(overrides[key] || '').trim();
-    return Boolean(val && val !== String(drafts[key] || '').trim());
+  const isEdited = item => {
+    if (item.scope === 'periodic') {
+      const cur = String(periodicRefs[item.key] || '').trim();
+      const def = String(DEFAULT_PERIODIC_REFS[item.key] || '').trim();
+      return Boolean(cur && cur !== def);
+    }
+    const val = String(overrides[item.key] || '').trim();
+    return Boolean(val && val !== String(drafts[item.key] || '').trim());
   };
 
   const allItems = REPORT_TEXT_GROUPS.flatMap(g => g.items.map(item => ({ ...item, groupId: g.id, groupTitle: g.title })));
   const totalCount = allItems.length;
-  const editedCount = allItems.filter(it => isEdited(it.key)).length;
+  const editedCount = allItems.filter(it => isEdited(it)).length;
+  const caseEditedCount = allItems.filter(it => it.scope !== 'periodic' && isEdited(it)).length;
 
   const visibleItems = allItems.filter(it => {
     if (rteActiveGroup !== 'all' && it.groupId !== rteActiveGroup) return false;
-    if (rteOnlyEdited && !isEdited(it.key)) return false;
+    if (rteOnlyEdited && !isEdited(it)) return false;
     return true;
   });
 
@@ -3878,7 +3873,7 @@ function renderReportTextEditor(activeCase, res) {
             <small>${totalCount}</small>
           </button>
           ${REPORT_TEXT_GROUPS.map(g => {
-            const gEdits = g.items.filter(it => isEdited(it.key)).length;
+            const gEdits = g.items.filter(it => isEdited(it)).length;
             return `
               <button type="button" class="rte-nav-btn ${rteActiveGroup === g.id ? 'active' : ''}" data-rte-group="${g.id}">
                 <span class="rte-nav-main">
@@ -3897,8 +3892,8 @@ function renderReportTextEditor(activeCase, res) {
             <span>Только изменённые (${editedCount})</span>
           </label>
 
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-reset-all" ${editedCount === 0 ? 'disabled' : ''} style="width: 100%; justify-content: center;">
-            ${icon('rotate-ccw')} Сбросить все правки
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-reset-all" ${caseEditedCount === 0 ? 'disabled' : ''} style="width: 100%; justify-content: center;">
+            ${icon('rotate-ccw')} Сбросить правки дела
           </button>
 
           <button type="button" class="btn btn-primary btn-sm" id="btn-export-word-rte" style="width: 100%; justify-content: center;">
@@ -3911,45 +3906,51 @@ function renderReportTextEditor(activeCase, res) {
         <div class="rte-intro-bar">
           ${icon('file-pen-line')}
           <div>
-            <strong>Прямое редактирование текстов перед выгрузкой в Word</strong>
-            <span>Все расчёты и таблицы ФСО остаются строго программными. Правки сохраняются автоматически в текущем деле и попадают прямо в <code>.docx</code>.</span>
+            <strong>Единый редактор текстов отчёта и справочников</strong>
+            <span>Редактируйте формулировки дела и общие справочники компании (полис, макроэкономика, Статриелт) прямо здесь — все правки сразу попадают в чистовой <code>.docx</code>.</span>
           </div>
         </div>
 
         ${visibleItems.length === 0 ? `
           <div class="panel rte-empty">
-            <p>В выбранной категории нет изменённых вручную абзацев.</p>
+            <p>В выбранной категории нет изменённых вручную разделов.</p>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-show-all">Показать все разделы</button>
           </div>
         ` : visibleItems.map(item => {
-          const autoText = drafts[item.key] || '';
-          const edited = isEdited(item.key);
-          const currentVal = edited ? overrides[item.key] : autoText;
-          const rows = Math.max(3, Math.min(9, Math.ceil(currentVal.length / 86) + 1));
+          const isPeriodic = item.scope === 'periodic';
+          const autoText = isPeriodic ? (DEFAULT_PERIODIC_REFS[item.key] || '') : (drafts[item.key] || '');
+          const edited = isEdited(item);
+          const currentVal = isPeriodic
+            ? (String(periodicRefs[item.key] ?? autoText))
+            : (edited ? overrides[item.key] : autoText);
+          const rows = isPeriodic
+            ? Math.max(2, Math.min(5, Math.ceil(currentVal.length / 86) + 1))
+            : Math.max(3, Math.min(9, Math.ceil(currentVal.length / 86) + 1));
 
           return `
-            <article class="rte-card ${edited ? 'is-edited' : ''}" data-rte-card="${item.key}">
+            <article class="rte-card ${edited ? 'is-edited' : ''} ${isPeriodic ? 'is-periodic' : ''}" data-rte-card="${item.key}" data-rte-scope="${isPeriodic ? 'periodic' : 'case'}">
               <div class="rte-card-head">
                 <div class="rte-card-title-wrap">
                   <span class="rte-section-badge">${escAttr(item.section)}</span>
+                  ${isPeriodic ? `<span class="rte-scope-pill" title="Изменение сохраняется для всех дел компании">Общий справочник</span>` : ''}
                   <h5>${escAttr(item.title)}</h5>
                   ${renderInfoBadge(item.hint)}
                 </div>
                 <div class="rte-card-status-wrap">
                   <span class="rte-status-pill ${edited ? 'edited' : 'auto'}" data-rte-pill="${item.key}">
-                    ${edited ? 'Изменено вручную' : 'Автотекст'}
+                    ${edited ? 'Изменено вручную' : (isPeriodic ? 'Стандарт' : 'Автотекст')}
                   </span>
-                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${item.key}" title="Вернуть исходный автотекст" ${edited ? '' : 'style="display:none;"'}>
+                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${item.key}" data-rte-scope="${isPeriodic ? 'periodic' : 'case'}" title="${isPeriodic ? 'Вернуть стандартный справочник' : 'Вернуть исходный автотекст'}" ${edited ? '' : 'style="display:none;"'}>
                     ${icon('rotate-ccw')}
                   </button>
                 </div>
               </div>
 
-              <textarea class="rte-textarea" data-rte-key="${item.key}" rows="${rows}" spellcheck="true">${escAttr(currentVal)}</textarea>
+              <textarea class="rte-textarea" data-rte-key="${item.key}" data-rte-scope="${isPeriodic ? 'periodic' : 'case'}" rows="${rows}" spellcheck="true">${escAttr(currentVal)}</textarea>
 
               <div class="rte-card-foot">
                 <div class="rte-snippets">
-                  ${snippets.map(sn => `
+                  ${isPeriodic ? `<span class="rte-periodic-note">Сохраняется сразу для всех дел компании</span>` : snippets.map(sn => `
                     <button type="button" class="rte-snippet-btn" data-rte-insert-key="${item.key}" data-rte-insert-val="${escAttr(sn.val)}" title="Вставить в текст: ${escAttr(sn.val)}">
                       ${sn.label}
                     </button>
@@ -4090,24 +4091,12 @@ function renderTabReport(activeCase, res) {
           </div>
         </div>
 
-        <!-- Режим выгрузки и кнопка скачивания Word — прямо под превью для симметрии -->
+        <!-- Выгрузка чистового отчёта Word, Excel и ZIP-пакета -->
         <div class="panel report-export-box">
           <div class="report-export-head">
             <div>
-              <strong>Режим выгрузки Word (.docx)</strong>
-              <span>
-                ${wordHighlightMode === 'review'
-                  ? 'Сохраняется разметка зон: жёлтый — данные дела, зелёный — справочники.'
-                  : 'Чистовой документ без подсветки — готов к печати и передаче заказчику.'}
-              </span>
-            </div>
-            <div class="analogs-seg" role="group" aria-label="Режим выгрузки Word">
-              <button type="button" class="analogs-seg-btn ${wordHighlightMode === 'clean' ? 'active' : ''}" data-word-mode="clean">
-                Чистовой
-              </button>
-              <button type="button" class="analogs-seg-btn ${wordHighlightMode === 'review' ? 'active' : ''}" data-word-mode="review">
-                Для проверки
-              </button>
+              <strong>Выгрузка официального отчёта</strong>
+              <span>Чистовой документ по стандарту ООО «РосОценка». Все тексты и справочники можно поправить во вкладке «Редактор текстов».</span>
             </div>
           </div>
 
@@ -4119,7 +4108,7 @@ function renderTabReport(activeCase, res) {
           ` : ''}
 
           <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
-            ${icon('download')} ${wordHighlightMode === 'review' ? 'Скачать Word для проверки (.docx)' : 'Скачать официальный Word (.docx)'}
+            ${icon('download')} Скачать официальный Word (.docx)
           </button>
 
           <div class="report-export-secondary-row">
@@ -4649,7 +4638,6 @@ function bindEvents() {
       const key = btn.dataset.setSetting;
       const val = btn.dataset.setVal;
       userSettings = saveUserSettings({ [key]: val });
-      if (key === 'defaultWordMode') wordHighlightMode = val;
       applyUserSettings();
       render({ animate: false });
       toast('Настройка сохранена');
@@ -4721,7 +4709,6 @@ function bindEvents() {
   document.getElementById('btn-settings-reset')?.addEventListener('click', () => {
     if (!confirm('Сбросить все персональные настройки интерфейса и параметров оценки?')) return;
     userSettings = resetUserSettings();
-    wordHighlightMode = userSettings.defaultWordMode || 'clean';
     isSidebarPinned = Boolean(userSettings.sidebarPinned);
     try { localStorage.setItem('rosocenka_sidebar_pinned', String(isSidebarPinned)); } catch {}
     applyUserSettings();
@@ -5015,15 +5002,6 @@ function bindEvents() {
   // Topbar print & word (единый обработчик для реестра, шапки и вкладки отчёта)
   document.getElementById('btn-top-print')?.addEventListener('click', handlePrintReport);
   document.getElementById('btn-print-report-tab')?.addEventListener('click', handlePrintReport);
-  document.querySelectorAll('[data-word-mode]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.wordMode === 'review' ? 'review' : 'clean';
-      if (wordHighlightMode !== next) {
-        wordHighlightMode = next;
-        render({ animate: false });
-      }
-    });
-  });
 
   async function exportCaseWord(c) {
     if (!c) return;
@@ -5045,10 +5023,7 @@ function bindEvents() {
       if (!ok) return;
     }
 
-    const preserveHighlights = wordHighlightMode === 'review';
-    toast(preserveHighlights
-      ? 'Формирование Word для проверки (с подсветкой зон)...'
-      : 'Формирование чистового отчёта Word (.docx)...');
+    toast('Формирование чистового отчёта Word (.docx)...');
     try {
       const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
       let attachments = null;
@@ -5060,7 +5035,7 @@ function bindEvents() {
       await exportApartmentReport(c.objectData, c.analogs, prof, {
         attachments,
         periodicRefs: getPeriodicRefs(),
-        preserveHighlights,
+        preserveHighlights: false,
         isDraft,
       });
       const attachCount = (attachments?.photos?.length || 0) + (attachments?.documents?.length || 0);
@@ -5070,10 +5045,10 @@ function bindEvents() {
         caseNumber: c.number,
         actionType: 'export_word',
         label: isDraft ? 'Выгружен Word — ПРОЕКТ (.docx)' : 'Выгружен официальный Word (.docx)',
-        details: `Режим: ${preserveHighlights ? 'проверка (подсветка)' : 'чистовой'}, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
+        details: `Чистовой отчёт, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
         isWarning: isDraft,
       });
-      toast(preserveHighlights ? 'Отчёт для проверки сформирован и загружен' : 'Чистовой отчёт сформирован и загружен');
+      toast('Чистовой отчёт Word (.docx) сформирован и загружен');
     } catch (err) {
       console.error(err);
       toast('Ошибка при формировании отчёта: ' + err.message);
@@ -5131,7 +5106,6 @@ function bindEvents() {
     }
     const quality = evaluateCaseQuality(c, res);
     const isDraft = !quality.canMarkReady;
-    const preserveHighlights = wordHighlightMode === 'review';
     toast('Сборка полного пакета дела (.zip): Word + Excel + вложения…');
     try {
       const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
@@ -5144,7 +5118,7 @@ function bindEvents() {
       await exportCaseZipBundle(c, prof, {
         attachments,
         periodicRefs: getPeriodicRefs(),
-        preserveHighlights,
+        preserveHighlights: false,
         isDraft,
       });
       const attachCount = (attachments?.photos?.length || 0)
@@ -5196,29 +5170,38 @@ function bindEvents() {
     render({ animate: false });
   });
 
-  const saveRteField = (key, rawVal, { rerender = false } = {}) => {
+  const saveRteField = (key, rawVal, { rerender = false, scope = 'case' } = {}) => {
     const c = getActiveCase();
     if (!c || !key) return;
-    const drafts = buildReportTextDrafts(c.objectData, c.analogs, { periodicRefs: getPeriodicRefs() });
-    const autoVal = String(drafts[key] || '').trim();
     const trimmed = String(rawVal || '').trim();
-    if (!c.objectData.reportTextOverrides || typeof c.objectData.reportTextOverrides !== 'object') {
-      c.objectData.reportTextOverrides = {};
-    }
-    const isCustom = Boolean(trimmed && trimmed !== autoVal);
-    if (isCustom) {
-      c.objectData.reportTextOverrides[key] = rawVal;
+    let isCustom = false;
+
+    if (scope === 'periodic') {
+      const defVal = String(DEFAULT_PERIODIC_REFS[key] || '').trim();
+      const nextVal = trimmed || defVal;
+      savePeriodicRefs({ [key]: nextVal });
+      isCustom = Boolean(nextVal && nextVal !== defVal);
     } else {
-      delete c.objectData.reportTextOverrides[key];
+      const drafts = buildReportTextDrafts(c.objectData, c.analogs, { periodicRefs: getPeriodicRefs() });
+      const autoVal = String(drafts[key] || '').trim();
+      if (!c.objectData.reportTextOverrides || typeof c.objectData.reportTextOverrides !== 'object') {
+        c.objectData.reportTextOverrides = {};
+      }
+      isCustom = Boolean(trimmed && trimmed !== autoVal);
+      if (isCustom) {
+        c.objectData.reportTextOverrides[key] = rawVal;
+      } else {
+        delete c.objectData.reportTextOverrides[key];
+      }
+      cases = updateCase(cases, c);
     }
-    cases = updateCase(cases, c);
 
     // Мгновенно обновляем счётчик и плашку без потери фокуса ввода
     const card = document.querySelector(`[data-rte-card="${key}"]`);
     if (card) card.classList.toggle('is-edited', isCustom);
     const pill = document.querySelector(`[data-rte-pill="${key}"]`);
     if (pill) {
-      pill.textContent = isCustom ? 'Изменено вручную' : 'Автотекст';
+      pill.textContent = isCustom ? 'Изменено вручную' : (scope === 'periodic' ? 'Стандарт' : 'Автотекст');
       pill.classList.toggle('edited', isCustom);
       pill.classList.toggle('auto', !isCustom);
     }
@@ -5234,6 +5217,7 @@ function bindEvents() {
 
   document.querySelectorAll('.rte-textarea[data-rte-key]').forEach(ta => {
     let timer = null;
+    const scope = ta.dataset.rteScope || 'case';
     ta.addEventListener('input', () => {
       const key = ta.dataset.rteKey;
       const val = ta.value;
@@ -5243,11 +5227,11 @@ function bindEvents() {
         countEl.textContent = `${val.length} симв. · ${words} слов`;
       }
       clearTimeout(timer);
-      timer = setTimeout(() => saveRteField(key, val), 350);
+      timer = setTimeout(() => saveRteField(key, val, { scope }), 350);
     });
     ta.addEventListener('blur', () => {
       clearTimeout(timer);
-      saveRteField(ta.dataset.rteKey, ta.value);
+      saveRteField(ta.dataset.rteKey, ta.value, { scope });
     });
   });
 
@@ -5267,15 +5251,22 @@ function bindEvents() {
       const nextPos = before.length + sepBefore.length + snippet.length;
       ta.focus();
       ta.setSelectionRange(nextPos, nextPos);
-      saveRteField(key, ta.value);
+      saveRteField(key, ta.value, { scope: ta.dataset.rteScope || 'case' });
     });
   });
 
   document.querySelectorAll('[data-rte-reset]').forEach(btn => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.rteReset;
+      const scope = btn.dataset.rteScope || 'case';
       const c = getActiveCase();
       if (!c || !key) return;
+      if (scope === 'periodic') {
+        savePeriodicRefs({ [key]: DEFAULT_PERIODIC_REFS[key] || '' });
+        render({ animate: false });
+        toast('Восстановлен стандартный справочник');
+        return;
+      }
       if (c.objectData.reportTextOverrides) {
         delete c.objectData.reportTextOverrides[key];
       }
@@ -5529,7 +5520,10 @@ function bindEvents() {
     openAppraiserProfileModal(c?.objectData?.appraiserId || c?.assignedTo || 'emp_anna');
   });
   document.getElementById('btn-open-periodic-refs-tab')?.addEventListener('click', () => {
-    openPeriodicRefsModal();
+    reportSubView = 'editor';
+    rteActiveGroup = 'refs';
+    rteOnlyEdited = false;
+    render({ animate: false });
   });
 
   // Автопроверка проекта: быстрый переход к проблемному разделу

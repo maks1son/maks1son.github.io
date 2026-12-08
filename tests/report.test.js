@@ -631,7 +631,7 @@ test('exportApartmentReport: заменяет карты 8.2, вставляет
   assert.ok(plainText.includes('электроснабжение (электроплиты), слаботочные сети'), 'В разделе 8.3 обновлено описание инженерных сетей');
 });
 
-test('buildReportTextDrafts и exportApartmentReport: встроенный редактор текстов формирует 13 разделов и применяет ручные правки в .docx', async () => {
+test('buildReportTextDrafts и exportApartmentReport: встроенный редактор текстов формирует 16 разделов (дело + справочники компании) и применяет правки в .docx', async () => {
   const obj = {
     ...defaultObject(),
     reportNumber: '88/2026-4',
@@ -641,7 +641,7 @@ test('buildReportTextDrafts и exportApartmentReport: встроенный ре�
   const drafts = buildReportTextDrafts(obj, analogs);
 
   const allKeys = REPORT_TEXT_GROUPS.flatMap(g => g.items.map(i => i.key));
-  assert.equal(allKeys.length, 13, 'В редакторе 13 структурированных текстовых разделов');
+  assert.equal(allKeys.length, 16, 'В редакторе 16 разделов (13 текстов дела + 3 общих справочника компании)');
   for (const k of allKeys) {
     assert.ok(typeof drafts[k] === 'string' && drafts[k].length > 10, `Раздел ${k} сгенерирован непустым`);
   }

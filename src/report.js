@@ -1171,6 +1171,34 @@ export const REPORT_TEXT_GROUPS = [
       },
     ],
   },
+  {
+    id: 'refs',
+    title: 'Справочники компании',
+    badge: 'Табл. 8 · 9.1',
+    items: [
+      {
+        key: 'companyPolicy',
+        section: 'Таблица 8',
+        title: 'Полис страхования ответственности компании',
+        hint: 'Общий реквизит компании (обновляется раз в год для всех дел сразу).',
+        scope: 'periodic',
+      },
+      {
+        key: 'macroPeriod',
+        section: 'Раздел 9.1.1',
+        title: 'Период макроэкономического обзора РФ',
+        hint: 'Например: «в июле 2026 года» — подставляется в заголовок макрообзора.',
+        scope: 'periodic',
+      },
+      {
+        key: 'statrieltUrl',
+        section: 'Раздел 12',
+        title: 'Актуальная ссылка на справочник Статриелт / Лейфера',
+        hint: 'Источник рыночных корректировок, обновляется 1 раз в 3–4 месяца для всех дел.',
+        scope: 'periodic',
+      },
+    ],
+  },
 ];
 
 /**
@@ -1252,6 +1280,12 @@ export function buildReportTextDrafts(objectData, analogsList, options = {}) {
 
   const finalSummaryText = `Тогда, рыночная стоимость жилого помещения (${rooms}-комнатной квартиры) с кадастровым номером ${cadNum}, общей площадью ${areaStr} кв.м., расположенного по адресу: ${address}, составляет (округленно, в размере полного права собственности):`;
 
+  const companyPolicy = String(periodicRefs.companyPolicy || '').trim()
+    || 'Профессиональная ответственность Исполнителя застрахована на сумму 100 000 000 (сто миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/500017/26. Срок действия с 22.05.2026 г. по 21.05.2027г.';
+  const macroPeriod = String(periodicRefs.macroPeriod || '').trim() || 'в июле 2026 года';
+  const statrieltUrl = String(periodicRefs.statrieltUrl || '').trim()
+    || 'https://statrielt.ru/statistika-rynka/statistika-na-01-01-2026-g/korrektirovki-zhilykh-zdanij-i-pomeshchenij/366-korrektirovki-kvartir-opublikovano-19-01-2026-g';
+
   return {
     inspectionAccessText,
     locationDistrictText,
@@ -1266,6 +1300,9 @@ export function buildReportTextDrafts(objectData, analogsList, options = {}) {
     conditionText,
     balconyText,
     finalSummaryText,
+    companyPolicy,
+    macroPeriod,
+    statrieltUrl,
   };
 }
 
