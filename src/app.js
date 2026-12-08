@@ -6046,10 +6046,10 @@ function openAddAnalogModal() {
           <button type="button" class="btn btn-secondary" id="btn-paste-listing-clipboard" title="Вставить скопированный текст объявления или скриншот из буфера обмена">
             ${icon('clipboard')} Из буфера
           </button>
-          <button type="button" class="btn btn-secondary" id="btn-upload-listing-file" title="Распознать скриншот объявления (.png/.jpg), сохранённую страницу (.html), PDF или DOCX">
-            ${icon('image')} Скриншот / Файл
+          <button type="button" class="btn btn-secondary" id="btn-upload-listing-file" title="Распознать один или несколько скриншотов объявления (.png/.jpg), сохранённые страницы (.html), PDF или DOCX">
+            ${icon('image')} Скриншоты / Файлы
           </button>
-          <input type="file" id="input-listing-file" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,image/*" hidden>
+          <input type="file" id="input-listing-file" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,image/*" multiple hidden>
         </div>
         <div id="add-analog-ocr-progress" class="add-analog-ocr-progress" style="display: none;"></div>
         <details id="add-analog-text-details" class="add-analog-text-details">
@@ -6251,26 +6251,50 @@ function openAddAnalogModal() {
     `;
   };
 
-  const handleListingFile = async file => {
-    if (!file) return;
+  const handleListingFiles = async fileList => {
+    const files = [...(fileList || [])].filter(Boolean);
+    if (!files.length) return;
     const url = normalizeUrlInput(form.querySelector('[name="url"]').value);
-    setExtractProgress({ stage: `Обработка ${file.name || 'изображения'}…`, pct: 8 });
+    const mergedTexts = [];
+    let merged = null;
     try {
-      const extracted = await parseListingFile(file, file.name || 'screenshot.png', {
-        url,
-        onProgress: info => setExtractProgress(info),
-      });
-      if (extracted.rawText) {
-        const ta = dialog.querySelector('#add-analog-raw-text');
-        if (ta) ta.value = extracted.rawText;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const prefix = files.length > 1 ? `Файл ${i + 1} из ${files.length}: ` : '';
+        setExtractProgress({ stage: `${prefix}${file.name || 'изображение'}…`, pct: 8 });
+        const res = await parseListingFile(file, file.name || `file_${i + 1}.png`, {
+          url,
+          onProgress: info => setExtractProgress({ stage: `${prefix}${info.stage || 'Распознавание…'}`, pct: info.pct }),
+        });
+        if (res.rawText) mergedTexts.push(res.rawText);
+        if (!merged) {
+          merged = { ...res };
+        } else {
+          if (!merged.url && res.url) merged.url = res.url;
+          if ((!merged.address || isCityOnlyAddress(merged.address)) && res.address && !isCityOnlyAddress(res.address)) merged.address = res.address;
+          else if (!merged.address && res.address) merged.address = res.address;
+          if (!merged.price && res.price) merged.price = res.price;
+          if (!merged.area && res.area) merged.area = res.area;
+          if (!merged.rooms && res.rooms) merged.rooms = res.rooms;
+          if (!merged.floor && res.floor) merged.floor = res.floor;
+          if (!merged.totalFloors && res.totalFloors) merged.totalFloors = res.totalFloors;
+          if (!merged.wallMaterial && res.wallMaterial) merged.wallMaterial = res.wallMaterial;
+          if (!merged.finish && res.finish) merged.finish = res.finish;
+          if (!merged.published && res.published) merged.published = res.published;
+        }
       }
-      applyExtractedListing(extracted);
+      if (mergedTexts.length) {
+        const ta = dialog.querySelector('#add-analog-raw-text');
+        if (ta) ta.value = mergedTexts.join('\n\n');
+      }
+      if (merged) applyExtractedListing(merged);
     } catch (err) {
       toast('Не удалось прочитать файл: ' + err.message);
     } finally {
       setExtractProgress(null);
     }
   };
+  const handleListingFile = file => handleListingFiles(file ? [file] : []);
 
   const runUrlExtract = () => {
     const urlInput = form.querySelector('[name="url"]');
@@ -6297,8 +6321,7 @@ function openAddAnalogModal() {
     dialog.querySelector('#input-listing-file')?.click();
   });
   dialog.querySelector('#input-listing-file')?.addEventListener('change', e => {
-    const file = e.target.files?.[0];
-    if (file) handleListingFile(file);
+    if (e.target.files?.length) handleListingFiles(e.target.files);
     e.target.value = '';
   });
 
@@ -6432,27 +6455,40 @@ function openImportAnalogsModal() {
   const c = getActiveCase();
   if (!c) return;
 
+  dialog.classList.add('modal-add-analog');
+  dialog.addEventListener('close', () => dialog.classList.remove('modal-add-analog'), { once: true });
+
   dialog.innerHTML = `
     <div class="modal-header">
-      <h3>Быстрый импорт списка объявлений</h3>
+      <h3>Импорт аналогов</h3>
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
     </div>
     <form id="form-import-analogs" class="modal-form">
-      <div class="form-group">
-        <label>Вставьте скопированные объявления, список ссылок или строки из Excel</label>
-        <small style="color: var(--text-muted); display: block; margin-bottom: 6px;">
-          Поддерживаются: 1) карточки объявлений (разделённые пустой строкой), 2) список ссылок Авито/Циан/Домклик, 3) строки Excel (<code>Адрес ; Площадь ; Этаж/Этажность ; Цена ; Ссылка</code>). Дубликаты, выбросы и схожесть 0–100% определяются автоматически.
-        </small>
-        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="3-к. квартира, 67,5 м², 3/5 эт.&#10;3 620 000 ₽&#10;г. Тольятти, Комсомольский район, ул. Новосадовая, д. 12&#10;https://www.avito.ru/...&#10;&#10;или: г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://..."></textarea>
+      <div class="form-group highlighted">
+        <label>Загрузите файлы или вставьте объявления</label>
+        <div class="add-analog-quick-import" style="margin-top: 4px;">
+          <button type="button" class="btn btn-secondary" id="btn-import-analogs-files" title="Можно выбрать сразу несколько скриншотов, HTML-страниц, PDF, DOCX или TXT/CSV">
+            ${icon('upload')} Выбрать файлы (можно несколько)
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-import-analogs-clipboard" title="Вставить скопированный список объявлений или скриншот">
+            ${icon('clipboard')} Из буфера
+          </button>
+          <input type="file" id="import-analogs-files" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,.csv,image/*" multiple hidden>
+        </div>
+        <div id="import-analogs-progress" class="add-analog-ocr-progress" style="display: none;"></div>
       </div>
-      <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 10px;">
+      <div class="form-group">
+        <label>Текст объявлений, ссылки или строки из Excel</label>
+        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="Карточки объявлений (через пустую строку), ссылки или строки Excel:&#10;г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://..."></textarea>
+      </div>
+      <label class="add-analog-check">
         <input type="checkbox" name="includeInLeifer">
-        <span>Сразу включить импортированные строки в расчёт Лейфера</span>
+        <span>Сразу включить в расчёт</span>
       </label>
       <div id="import-preview-box" class="bulk-import-preview">
-        Вставьте объявления или таблицу выше — программа сразу проверит дубли и рассчитает схожесть…
+        Загрузите файлы выше или вставьте объявления — программа проверит дубли и рассчитает схожесть…
       </div>
-      <div class="modal-actions" style="margin-top: 12px;">
+      <div class="modal-actions" style="margin-top: 8px;">
         <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
         <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать выбранные</button>
       </div>
@@ -6462,8 +6498,143 @@ function openImportAnalogsModal() {
 
   const textarea = dialog.querySelector('#import-raw-list');
   const previewBox = dialog.querySelector('#import-preview-box');
+  const progressBox = dialog.querySelector('#import-analogs-progress');
   let lastParsed = null;
   const checkedIndexes = new Set();
+
+  const setBulkProgress = info => {
+    if (!progressBox) return;
+    if (!info) {
+      progressBox.style.display = 'none';
+      progressBox.innerHTML = '';
+      return;
+    }
+    progressBox.style.display = 'block';
+    progressBox.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
+        <span>${escAttr(info.stage || 'Обработка файлов…')}</span>
+        <span>${Number(info.pct) || 0}%</span>
+      </div>
+      <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
+        <div style="height:100%;width:${Number(info.pct) || 0}%;background:#2563eb;transition:width .2s ease;"></div>
+      </div>
+    `;
+  };
+
+  const formatExtractedAsCardBlock = res => {
+    const lines = [];
+    const headParts = [];
+    if (res.rooms) headParts.push(`${res.rooms}-к. квартира`);
+    if (res.area) headParts.push(`${res.area} м²`);
+    if (res.floor && res.totalFloors) headParts.push(`${res.floor}/${res.totalFloors} эт.`);
+    if (headParts.length) lines.push(headParts.join(', '));
+    if (res.price) lines.push(`${res.price} ₽`);
+    if (res.address) lines.push(`Адрес: ${res.address}`);
+    const attrs = [];
+    if (res.wallMaterial) attrs.push(`Тип дома: ${res.wallMaterial}`);
+    if (res.finish) attrs.push(`Ремонт: ${res.finish}`);
+    if (res.balcony) attrs.push(res.balcony === 'да' ? 'есть балкон' : 'без балкона');
+    if (attrs.length) lines.push(attrs.join(', '));
+    if (res.url) lines.push(res.url);
+    return lines.length >= 2 ? lines.join('\n') : (res.rawText || lines.join('\n'));
+  };
+
+  const handleBulkFiles = async fileList => {
+    const files = [...(fileList || [])].filter(Boolean);
+    if (!files.length) return;
+    const newBlocks = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const prefix = files.length > 1 ? `Файл ${i + 1} из ${files.length}: ` : '';
+        const lowName = String(file.name || '').toLowerCase();
+        setBulkProgress({ stage: `${prefix}${file.name || 'файл'}…`, pct: Math.round(((i + 0.15) / files.length) * 100) });
+
+        if (/\.(txt|csv)$/i.test(lowName)) {
+          const txt = (await file.text()).trim();
+          if (txt) newBlocks.push(txt);
+          continue;
+        }
+
+        const res = await parseListingFile(file, file.name || `file_${i + 1}.png`, {
+          onProgress: info => setBulkProgress({
+            stage: `${prefix}${info.stage || 'Распознавание…'}`,
+            pct: Math.round(((i + (Number(info.pct) || 0) / 100) / files.length) * 100),
+          }),
+        });
+        const cardText = formatExtractedAsCardBlock(res).trim();
+        if (cardText) newBlocks.push(cardText);
+      }
+
+      if (newBlocks.length) {
+        const prev = textarea.value.trim();
+        textarea.value = prev ? `${prev}\n\n${newBlocks.join('\n\n')}` : newBlocks.join('\n\n');
+        renderPreview();
+        toast(`Обработано файлов: ${files.length}`);
+      } else {
+        toast('Не удалось извлечь данные из выбранных файлов');
+      }
+    } catch (err) {
+      toast('Ошибка чтения файлов: ' + err.message);
+    } finally {
+      setBulkProgress(null);
+    }
+  };
+
+  dialog.querySelector('#btn-import-analogs-files')?.addEventListener('click', () => {
+    dialog.querySelector('#import-analogs-files')?.click();
+  });
+  dialog.querySelector('#import-analogs-files')?.addEventListener('change', e => {
+    if (e.target.files?.length) handleBulkFiles(e.target.files);
+    e.target.value = '';
+  });
+  dialog.querySelector('#btn-import-analogs-clipboard')?.addEventListener('click', async () => {
+    try {
+      if (navigator.clipboard?.read) {
+        try {
+          const items = await navigator.clipboard.read();
+          const imgFiles = [];
+          for (const item of items) {
+            const imgType = item.types.find(t => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              imgFiles.push(new File([blob], 'clipboard.png', { type: imgType }));
+            }
+          }
+          if (imgFiles.length) {
+            await handleBulkFiles(imgFiles);
+            return;
+          }
+        } catch { /* fallback to readText */ }
+      }
+      if (navigator.clipboard?.readText) {
+        const txt = (await navigator.clipboard.readText()).trim();
+        if (txt) {
+          const prev = textarea.value.trim();
+          textarea.value = prev ? `${prev}\n\n${txt}` : txt;
+          renderPreview();
+          return;
+        }
+      }
+      textarea.focus();
+      toast('Нажмите Ctrl+V, чтобы вставить объявления или скриншот');
+    } catch {
+      textarea.focus();
+      toast('Нажмите Ctrl+V прямо в поле ниже');
+    }
+  });
+  const onBulkPaste = e => {
+    const imgFiles = [...(e.clipboardData?.items || [])]
+      .filter(i => i.type.startsWith('image/'))
+      .map(i => i.getAsFile())
+      .filter(Boolean);
+    if (imgFiles.length) {
+      e.preventDefault();
+      handleBulkFiles(imgFiles);
+    }
+  };
+  dialog.addEventListener('paste', onBulkPaste);
+  dialog.addEventListener('close', () => dialog.removeEventListener('paste', onBulkPaste), { once: true });
 
   const renderPreview = () => {
     const parsed = parseBulkListings(textarea.value, c.objectData, c.analogs);
