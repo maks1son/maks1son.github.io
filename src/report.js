@@ -1308,6 +1308,9 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     || TEAM_MEMBERS[0];
   const appraiserName = objectData.appraiser || resolvedProfile?.name || 'Орлова Анна Александровна';
   const companyName = objectData.company || 'ООО «РосОценка»';
+  const companyFullName = /^ООО\s+/i.test(companyName)
+    ? companyName.replace(/^ООО\s+/i, 'Общество с ограниченной ответственностью ')
+    : companyName;
   const address = objectData.address || 'Адрес не указан';
   const buildingAddress = address.replace(/,?\s*кв\.?\s*\d+.*$/i, '').trim() || address;
   const shortAddress = address.replace(/^.*?(ул\.|пр-т|б-р|пр\.|пер\.)/i, '$1');
@@ -2239,6 +2242,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     ['3 505 597', fmtNum(rawTotal)],
     ['три миллиона пятьсот шесть тысяч', totalWords],
     ['52 479', fmtNum(pricePerSqm)],
+    ['Общество с ограниченной ответственностью «РусОценка»', companyFullName],
     ['ООО «РусОценка»', companyName],
   ];
 

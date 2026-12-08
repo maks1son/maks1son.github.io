@@ -77,6 +77,12 @@ import {
   parseEgrnFile,
   checkAnalogComparability,
 } from './extractors.js';
+import {
+  buildMarketplaceSearchUrls,
+  scoreAllAnalogs,
+  selectBestAnalogs,
+  parseBulkListings,
+} from './analogMatcher.js';
 import { enhanceAllCustomControls, closeAllCustomPopovers } from './controls.js';
 import '@fontsource-variable/onest';
 import './styles.css';
@@ -3075,6 +3081,8 @@ function renderTabAnalogs(activeCase, res) {
   const o = activeCase.objectData;
   const allAnalogs = activeCase.analogs || [];
   const marketStats = calculatePrimaryMarketStats(allAnalogs);
+  const scoreMap = scoreAllAnalogs(o, allAnalogs);
+  const marketSearch = buildMarketplaceSearchUrls(o);
   const selectedCount = allAnalogs.filter(a => a.selected).length;
   const primaryOnlyCount = allAnalogs.length - selectedCount;
   const cityOptions = buildCityOptions(allAnalogs);
@@ -3126,12 +3134,31 @@ function renderTabAnalogs(activeCase, res) {
             <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
             <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-select-analogs" title="Автоматически подобрать 3–5 лучших аналогов из выборки (ФСО №7, V ≤ 33%, без ИИ)" ${allAnalogs.length < 3 ? 'disabled' : ''}>
+            ${icon('sliders-horizontal')} Подобрать лучшие
+          </button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-analogs-modal">
             ${icon('list-plus')} Импорт
           </button>
           <button class="btn btn-primary btn-sm" id="btn-add-analog-modal">
             ${icon('plus')} Аналог
           </button>
+        </div>
+      </div>
+
+      <!-- Умный поиск на площадках в 1 клик (параметры объекта ±20% площади) -->
+      <div class="marketplace-search-bar">
+        <div class="marketplace-search-meta">
+          ${icon('search')}
+          <span class="marketplace-search-title">Поиск аналогов:</span>
+          <span class="marketplace-search-params">${escAttr(marketSearch.summary.label)}</span>
+        </div>
+        <div class="marketplace-search-links">
+          ${marketSearch.links.map(link => `
+            <a class="marketplace-link-btn" href="${escAttr(link.url)}" target="_blank" rel="noopener noreferrer" title="${escAttr(link.hint)}">
+              ${escAttr(link.name)} ${icon('external-link')}
+            </a>
+          `).join('')}
         </div>
       </div>
 
@@ -3187,6 +3214,7 @@ function renderTabAnalogs(activeCase, res) {
               const isExpanded = expandedAuditIds.has(a.id);
               const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, o, o.tradeAdjustment, res.totalCorrections, res.selectedCount);
               const comp = checkAnalogComparability(o, a);
+              const sc = scoreMap.get(a.id);
               const safeUrl = safeHttpUrl(a.url);
 
               return `
@@ -3202,6 +3230,9 @@ function renderTabAnalogs(activeCase, res) {
                     <div class="analog-desc">
                       <div class="analog-address-row">
                         <span class="analog-address">№${idx + 1}. ${escAttr((a.address || '').replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', ''))}</span>
+                        ${sc ? `
+                          <span class="score-pill score-${sc.grade}" title="${escAttr(sc.tooltipText)}">${sc.score}%</span>
+                        ` : ''}
                         ${safeUrl ? `
                           <a class="analog-inline-src" href="${escAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${escAttr(a.source || 'сайте')}">
                             ${escAttr(a.source || 'Ссылка')} ${icon('external-link')}
@@ -4937,10 +4968,11 @@ function bindEvents() {
     });
   });
 
-  // Add & import analog modal buttons + EGRN import
+  // Add & import analog modal buttons + EGRN import + Auto-select best analogs
   document.getElementById('btn-import-egrn-modal')?.addEventListener('click', () => openImportEgrnModal());
   document.getElementById('btn-add-analog-modal')?.addEventListener('click', () => openAddAnalogModal());
   document.getElementById('btn-import-analogs-modal')?.addEventListener('click', () => openImportAnalogsModal());
+  document.getElementById('btn-auto-select-analogs')?.addEventListener('click', () => openAutoSelectAnalogsModal());
 
   // Attachments: upload triggers and inputs
   document.getElementById('btn-upload-photos')?.addEventListener('click', () => {
@@ -5638,43 +5670,6 @@ function openImportAnalogsModal() {
   const c = getActiveCase();
   if (!c) return;
 
-  const parseImportLines = rawText => {
-    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    return lines.map((line, idx) => {
-      const sep = line.includes('\t') ? '\t' : ';';
-      const cols = line.split(sep).map(s => s.trim());
-      if (cols.length < 4) {
-        return { lineNum: idx + 1, valid: false, reason: 'Мало колонок (нужно 4–5)', raw: line };
-      }
-      const [address, areaRaw, floorRaw, priceRaw, urlRaw = ''] = cols;
-      const area = parseFloat(String(areaRaw).replace(',', '.').replace(/[^\d.]/g, ''));
-      const floorMatch = String(floorRaw).match(/(\d+)\s*\/\s*(\d+)/);
-      const floor = floorMatch ? parseInt(floorMatch[1], 10) : parseInt(floorRaw, 10);
-      const totalFloors = floorMatch ? parseInt(floorMatch[2], 10) : (floor || 5);
-      const price = parseFloat(String(priceRaw).replace(',', '.').replace(/[^\d.]/g, ''));
-      const valid = Boolean(address) && Number.isFinite(area) && area > 0 && Number.isFinite(price) && price > 0 && Number.isFinite(floor) && floor > 0;
-      if (!valid) {
-        return { lineNum: idx + 1, valid: false, reason: 'Проверьте площадь, этаж или цену', raw: line };
-      }
-      let source = 'Открытый рынок';
-      if (urlRaw.includes('avito')) source = 'Авито';
-      else if (urlRaw.includes('cian')) source = 'Циан';
-      else if (urlRaw.includes('volga')) source = 'Волга-Инфо';
-      else if (urlRaw.includes('domclick')) source = 'ДомКлик';
-      return {
-        lineNum: idx + 1,
-        valid: true,
-        address,
-        area,
-        floor,
-        totalFloors,
-        price,
-        url: urlRaw,
-        source,
-      };
-    });
-  };
-
   dialog.innerHTML = `
     <div class="modal-header">
       <h3>Быстрый импорт списка объявлений</h3>
@@ -5682,22 +5677,22 @@ function openImportAnalogsModal() {
     </div>
     <form id="form-import-analogs" class="modal-form">
       <div class="form-group">
-        <label>Вставьте строки из Excel или буфера (разделитель <code>;</code> или Tab)</label>
+        <label>Вставьте скопированные объявления, список ссылок или строки из Excel</label>
         <small style="color: var(--text-muted); display: block; margin-bottom: 6px;">
-          Формат: <code>Адрес ; Площадь ; Этаж/Этажность ; Цена ; Ссылка</code>
+          Поддерживаются: 1) карточки объявлений (разделённые пустой строкой), 2) список ссылок Авито/Циан/Домклик, 3) строки Excel (<code>Адрес ; Площадь ; Этаж/Этажность ; Цена ; Ссылка</code>). Дубликаты, выбросы и схожесть 0–100% определяются автоматически.
         </small>
-        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://www.avito.ru/..."></textarea>
+        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="3-к. квартира, 67,5 м², 3/5 эт.&#10;3 620 000 ₽&#10;г. Тольятти, Комсомольский район, ул. Новосадовая, д. 12&#10;https://www.avito.ru/...&#10;&#10;или: г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://..."></textarea>
       </div>
       <label style="display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; margin: 4px 0 10px;">
         <input type="checkbox" name="includeInLeifer">
         <span>Сразу включить импортированные строки в расчёт Лейфера</span>
       </label>
-      <div id="import-preview-box" style="max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-size: 12.5px; background: #f8fafc;">
-        Введите или вставьте строки выше для предпросмотра...
+      <div id="import-preview-box" class="bulk-import-preview">
+        Вставьте объявления или таблицу выше — программа сразу проверит дубли и рассчитает схожесть по ФСО №7…
       </div>
       <div class="modal-actions" style="margin-top: 12px;">
         <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-        <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать в выборку</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать выбранные</button>
       </div>
     </form>
   `;
@@ -5705,46 +5700,95 @@ function openImportAnalogsModal() {
 
   const textarea = dialog.querySelector('#import-raw-list');
   const previewBox = dialog.querySelector('#import-preview-box');
+  let lastParsed = null;
+  const checkedIndexes = new Set();
+
   const renderPreview = () => {
-    const parsed = parseImportLines(textarea.value);
-    if (!parsed.length) {
-      previewBox.innerHTML = 'Введите или вставьте строки выше для предпросмотра...';
+    const parsed = parseBulkListings(textarea.value, c.objectData, c.analogs);
+    lastParsed = parsed;
+    checkedIndexes.clear();
+    parsed.items.forEach(item => {
+      if (item.valid && item.recommended) checkedIndexes.add(item.index);
+    });
+
+    if (!parsed.items.length) {
+      previewBox.innerHTML = 'Вставьте объявления или таблицу выше — программа сразу проверит дубли и рассчитает схожесть по ФСО №7…';
       return;
     }
-    const validCount = parsed.filter(p => p.valid).length;
+
+    const modeLabels = {
+      tabular: 'Таблица Excel/CSV',
+      urls: 'Список ссылок',
+      cards: 'Карточки объявлений',
+    };
+
     previewBox.innerHTML = `
-      <div style="margin-bottom: 6px; font-weight: 600;">Распознано корректно: ${validCount} из ${parsed.length}</div>
-      <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+      <div class="bulk-import-stats">
+        <span>Режим: <b>${modeLabels[parsed.mode] || 'Авто'}</b></span>
+        <span>Найдено: <b>${parsed.stats.total}</b></span>
+        <span style="color: var(--success, #16a34a);">Подходят: <b>${parsed.stats.recommended}</b></span>
+        ${parsed.stats.duplicates ? `<span style="color: #d97706;">Дублей: <b>${parsed.stats.duplicates}</b></span>` : ''}
+        ${parsed.stats.outliers ? `<span style="color: #dc2626;">Проблемных: <b>${parsed.stats.outliers}</b></span>` : ''}
+      </div>
+      <table class="bulk-import-table">
         <thead>
-          <tr style="text-align: left; border-bottom: 1px solid var(--border);">
-            <th style="padding: 4px;">#</th>
-            <th style="padding: 4px;">Адрес</th>
-            <th style="padding: 4px;">Пл.</th>
-            <th style="padding: 4px;">Эт.</th>
-            <th style="padding: 4px;">Цена</th>
-            <th style="padding: 4px;">Статус</th>
+          <tr>
+            <th style="width: 28px; text-align: center;">✓</th>
+            <th>Объект</th>
+            <th>Пл. / Эт.</th>
+            <th>Цена</th>
+            <th style="width: 66px;">Схож.</th>
+            <th>Статус</th>
           </tr>
         </thead>
         <tbody>
-          ${parsed.map(r => r.valid ? `
-            <tr style="border-bottom: 1px solid var(--border-light);">
-              <td style="padding: 4px;">${r.lineNum}</td>
-              <td style="padding: 4px;">${escAttr(r.address)}</td>
-              <td style="padding: 4px;">${r.area}</td>
-              <td style="padding: 4px;">${r.floor}/${r.totalFloors}</td>
-              <td style="padding: 4px;">${money(r.price)}</td>
-              <td style="padding: 4px; color: var(--success, #16a34a);">OK</td>
-            </tr>
-          ` : `
-            <tr style="border-bottom: 1px solid var(--border-light); color: #dc2626;">
-              <td style="padding: 4px;">${r.lineNum}</td>
-              <td colspan="4" style="padding: 4px;">${escAttr(r.raw)}</td>
-              <td style="padding: 4px;">${r.reason}</td>
-            </tr>
-          `).join('')}
+          ${parsed.items.map(r => {
+            if (!r.valid) {
+              return `
+                <tr class="bulk-row-invalid">
+                  <td style="text-align: center;">—</td>
+                  <td colspan="4">${escAttr(r.raw || 'Пустой блок')}</td>
+                  <td><span class="bulk-status-bad">${escAttr(r.reason)}</span></td>
+                </tr>
+              `;
+            }
+            const sc = r.scoring;
+            const isChecked = checkedIndexes.has(r.index);
+            let statusHtml = '<span class="bulk-status-ok">Подходит</span>';
+            if (r.duplicateOf === 'case') statusHtml = '<span class="bulk-status-dup">Дубль (уже в деле)</span>';
+            else if (r.duplicateOf === 'batch') statusHtml = '<span class="bulk-status-dup">Дубль в списке</span>';
+            else if (sc && !sc.isEligible) statusHtml = `<span class="bulk-status-bad" title="${escAttr(sc.blockers.join('; '))}">⚠ ${escAttr(sc.blockers[0])}</span>`;
+            else if (sc && sc.score < 55) statusHtml = '<span class="bulk-status-warn">Низкая схожесть</span>';
+
+            return `
+              <tr class="${r.duplicateOf || (sc && !sc.isEligible) ? 'bulk-row-muted' : ''}">
+                <td style="text-align: center;">
+                  <input type="checkbox" class="bulk-item-check" data-bulk-idx="${r.index}" ${isChecked ? 'checked' : ''}>
+                </td>
+                <td>
+                  <div class="bulk-addr">${escAttr(r.address || 'Без адреса')}</div>
+                  ${r.source ? `<small style="color: var(--text-muted);">${escAttr(r.source)}</small>` : ''}
+                </td>
+                <td>${r.area} м² · ${r.floor}/${r.totalFloors}</td>
+                <td>${money(r.price)}</td>
+                <td>
+                  ${sc ? `<span class="score-pill score-${sc.grade}" title="${escAttr(sc.tooltipText)}">${sc.score}%</span>` : '—'}
+                </td>
+                <td>${statusHtml}</td>
+              </tr>
+            `;
+          }).join('')}
         </tbody>
       </table>
     `;
+
+    previewBox.querySelectorAll('.bulk-item-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const idx = Number(cb.dataset.bulkIdx);
+        if (cb.checked) checkedIndexes.add(idx);
+        else checkedIndexes.delete(idx);
+      });
+    });
   };
   textarea.addEventListener('input', renderPreview);
 
@@ -5752,16 +5796,19 @@ function openImportAnalogsModal() {
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
   dialog.querySelector('#form-import-analogs').onsubmit = e => {
     e.preventDefault();
-    const parsed = parseImportLines(textarea.value).filter(p => p.valid);
-    if (!parsed.length) {
-      toast('Нет корректных строк для импорта');
+    const parsed = lastParsed || parseBulkListings(textarea.value, c.objectData, c.analogs);
+    const chosen = parsed.items.filter(p => p.valid && checkedIndexes.has(p.index));
+    if (!chosen.length) {
+      toast('Нет выбранных корректных объявлений для импорта');
       return;
     }
     const fd = new FormData(e.target);
     const includeInLeifer = fd.get('includeInLeifer') === 'on';
     const o = c.objectData;
     const baseTs = Date.now();
-    parsed.forEach((item, idx) => {
+    chosen.forEach((item, idx) => {
+      const wallMat = item.wallMaterial || o.wallMaterial || 'панель';
+      const fin = item.finish || o.finish || 'улучшенная';
       c.analogs.push({
         id: `a_${baseTs}_${idx}`,
         number: c.analogs.length + 1,
@@ -5769,20 +5816,22 @@ function openImportAnalogsModal() {
         address: item.address,
         price: item.price,
         area: item.area,
+        rooms: item.rooms || o.rooms || null,
         floor: item.floor,
         totalFloors: item.totalFloors,
-        wallMaterial: 'панель',
-        finish: 'улучшенная',
+        wallMaterial: wallMat,
+        finish: fin,
         condition: 'хорошее',
-        balcony: 'да',
+        balcony: item.balcony || 'да',
         furniture: 'да',
         source: item.source,
         url: item.url,
         published: 'текущий месяц',
         floorAdj: calculateFloorAdjustment(o.floor, o.totalFloors, item.floor, item.totalFloors),
-        finishAdj: calculateFinishAdjustment(o.finish, 'улучшенная'),
+        finishAdj: calculateFinishAdjustment(o.finish, fin),
+        wallAdj: calculateWallAdjustment(o.wallMaterial, wallMat),
         areaAdj: calculateAreaAdjustment(o.area, item.area),
-        note: 'Импортировано списком в первичную выборку.',
+        note: `Импортировано списком (схожесть ${item.scoring ? item.scoring.score + '%' : '—'}).`,
       });
     });
     cases = updateCase(cases, c);
@@ -5791,13 +5840,148 @@ function openImportAnalogsModal() {
       caseId: c.id,
       caseNumber: c.number,
       actionType: 'import_analogs',
-      label: `Импортировано ${parsed.length} предл. в выборку`,
+      label: `Импортировано ${chosen.length} предл. в выборку`,
       details: includeInLeifer ? 'Включены в расчёт Лейфера' : 'Добавлены в первичную выборку',
     });
     dialog.close();
     render();
-    toast(`Импортировано предложений: ${parsed.length}`);
+    toast(`Импортировано предложений: ${chosen.length}`);
   };
+}
+
+/**
+ * Модальное окно детерминированного автоподбора лучших 3–5 аналогов (ФСО №7 / Лейфер, без ИИ)
+ * с наглядным предпросмотром «Было → Станет» перед применением.
+ */
+function openAutoSelectAnalogsModal() {
+  const dialog = document.getElementById('modal-dialog');
+  const c = getActiveCase();
+  if (!c) return;
+
+  let targetCount = 'auto';
+
+  const renderModalContent = () => {
+    const result = selectBestAnalogs(c.objectData, c.analogs || [], { targetCount });
+    const fmtV = v => `${Number(v || 0).toFixed(1).replace('.', ',')}%`;
+
+    dialog.innerHTML = `
+      <div class="modal-header">
+        <h3>Автоподбор лучших аналогов (ФСО №7)</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
+      </div>
+      <div class="modal-form">
+        <div class="auto-select-controls">
+          <span class="auto-select-label">Размер выборки в расчёте:</span>
+          <div class="analogs-seg" role="group">
+            ${[
+              { val: 'auto', label: 'Авто (3–5)' },
+              { val: 3, label: '3 аналога' },
+              { val: 4, label: '4 аналога' },
+              { val: 5, label: '5 аналогов' },
+            ].map(opt => `
+              <button type="button" class="analogs-seg-btn ${String(targetCount) === String(opt.val) ? 'active' : ''}" data-target-k="${opt.val}">
+                ${opt.label}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        ${!result.ok ? `
+          <div class="auto-select-error">
+            ${icon('alert-triangle')} <span>${escAttr(result.reason)}</span>
+          </div>
+        ` : `
+          <div class="auto-select-compare">
+            <div class="auto-compare-card">
+              <div class="auto-compare-title">Было</div>
+              <div class="auto-compare-row"><span>Аналогов в расчёте</span><b>${result.before.count}</b></div>
+              <div class="auto-compare-row"><span>Вариация V</span><b class="${result.before.variationPct > 33 ? 'text-danger' : ''}">${fmtV(result.before.variationPct)}</b></div>
+              <div class="auto-compare-row"><span>Средняя схожесть</span><b>${result.before.avgScore}%</b></div>
+              <div class="auto-compare-row"><span>Стоимость (100%)</span><b>${result.before.total ? money(result.before.total) : '—'}</b></div>
+            </div>
+            <div class="auto-compare-arrow">${icon('arrow-right')}</div>
+            <div class="auto-compare-card auto-compare-after">
+              <div class="auto-compare-title">Станет ${result.withinFso ? '<span class="fso-ok-pill">V ≤ 33% ФСО</span>' : '<span class="fso-warn-pill">V > 33%</span>'}</div>
+              <div class="auto-compare-row"><span>Аналогов в расчёте</span><b>${result.after.count}</b></div>
+              <div class="auto-compare-row"><span>Вариация V</span><b class="${result.after.variationPct <= 33 ? 'text-success' : 'text-danger'}">${fmtV(result.after.variationPct)}</b></div>
+              <div class="auto-compare-row"><span>Средняя схожесть</span><b class="text-success">${result.after.avgScore}%</b></div>
+              <div class="auto-compare-row"><span>Стоимость (100%)</span><b>${money(result.after.total)}</b></div>
+            </div>
+          </div>
+
+          <div class="auto-select-list-title">Выбранные аналоги (${result.selectedAnalogs.length}):</div>
+          <div class="auto-select-list">
+            ${result.selectedAnalogs.map((item, idx) => `
+              <div class="auto-select-item">
+                <span class="score-pill score-${item.grade}">${item.score}%</span>
+                <div class="auto-select-item-body">
+                  <div class="auto-select-item-addr">${idx + 1}. ${escAttr(item.analog.address)}</div>
+                  <div class="auto-select-item-meta">
+                    ${item.analog.area} м² · ${item.analog.floor}/${item.analog.totalFloors} эт. · ${money(item.analog.price)} · ${escAttr(item.reasons.join(' · '))}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          ${result.excludedReasons.length ? `
+            <details class="auto-select-excluded">
+              <summary>Автоматически отсеяны (${result.excludedReasons.length})</summary>
+              <ul>
+                ${result.excludedReasons.map(ex => `
+                  <li><b>${escAttr(ex.analog.address || 'Без адреса')}</b> — ${escAttr(ex.reason)}</li>
+                `).join('')}
+              </ul>
+            </details>
+          ` : ''}
+        `}
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+          <button type="button" class="btn btn-primary" id="btn-apply-auto-select" ${!result.ok ? 'disabled' : ''}>
+            ${icon('check')} Применить выборку
+          </button>
+        </div>
+      </div>
+    `;
+
+    createIcons({ icons, root: dialog });
+
+    dialog.querySelector('#modal-close').onclick = () => dialog.close();
+    dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+    dialog.querySelectorAll('[data-target-k]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const raw = btn.dataset.targetK;
+        targetCount = raw === 'auto' ? 'auto' : Number(raw);
+        renderModalContent();
+      });
+    });
+
+    const applyBtn = dialog.querySelector('#btn-apply-auto-select');
+    if (applyBtn && result.ok) {
+      applyBtn.addEventListener('click', () => {
+        const chosenIds = new Set(result.after.ids);
+        c.analogs.forEach(a => {
+          a.selected = chosenIds.has(a.id);
+        });
+        cases = updateCase(cases, c);
+        logActivityEvent({
+          employeeId: currentProfile.employeeId,
+          caseId: c.id,
+          caseNumber: c.number,
+          actionType: 'auto_select_analogs',
+          label: `Автоподбор: выбрано ${result.after.count} аналогов (V=${result.after.variationPct}%)`,
+          details: `Средняя схожесть ${result.after.avgScore}%, итого ${money(result.after.total)}`,
+        });
+        dialog.close();
+        render();
+        toast(`Выбрано ${result.after.count} лучших аналогов (V = ${result.after.variationPct}%, схожесть ${result.after.avgScore}%)`);
+      });
+    }
+  };
+
+  renderModalContent();
+  showEnhancedModal(dialog);
 }
 
 /**

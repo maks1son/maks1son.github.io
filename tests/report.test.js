@@ -447,6 +447,9 @@ test('exportApartmentReport: режимы подсветки (чистовой �
   const cleanZip = await JSZip.loadAsync(cleanBuf);
   const cleanXml = await cleanZip.file('word/document.xml').async('string');
   assert.equal((cleanXml.match(/<w:highlight\b/g) || []).length, 0, 'В чистовом отчёте не должно оставаться цветной подсветки');
+  const cleanPlainText = cleanXml.replace(/<[^>]+>/g, '');
+  assert.ok(cleanPlainText.includes('Общество с ограниченной ответственностью «РосОценка»'), 'Полное наименование компании должно заменяться на «РосОценка»');
+  assert.ok(!cleanPlainText.includes('РусОценка'), 'В документе с ООО «РосОценка» не должно оставаться «РусОценка»');
 
   const footerNames = Object.keys(cleanZip.files).filter(n => /^word\/footer\d*\.xml$/.test(n));
   assert.ok(footerNames.length > 0, 'В отчёте есть колонтитулы');
