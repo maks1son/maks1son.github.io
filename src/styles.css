@@ -4154,23 +4154,21 @@ dialog.modal-add-analog .add-analog-check input[type="checkbox"] {
   cursor: pointer;
 }
 
-/* Жёлтая подсветка полей, которые не удалось извлечь автоматически */
+/* Жёлтая рамка полей, которые не удалось извлечь автоматически */
 dialog.modal-add-analog input.field-missing,
 dialog.modal-add-analog select.field-missing,
 dialog.modal-add-analog textarea.field-missing,
 dialog.modal-add-analog .rc-select-trigger.field-missing {
-  background: #fef9c3 !important;
-  border-color: #eab308 !important;
-  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.22);
+  border: 2px solid #eab308 !important;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.16);
 }
 
 :root[data-theme="dark"] dialog.modal-add-analog input.field-missing,
 :root[data-theme="dark"] dialog.modal-add-analog select.field-missing,
 :root[data-theme="dark"] dialog.modal-add-analog textarea.field-missing,
 :root[data-theme="dark"] dialog.modal-add-analog .rc-select-trigger.field-missing {
-  background: rgba(234, 179, 8, 0.18) !important;
-  border-color: #eab308 !important;
-  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.25);
+  border: 2px solid #facc15 !important;
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.2);
 }
 
 /* ==========================================================================
