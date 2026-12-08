@@ -4052,74 +4052,125 @@ dialog::backdrop {
   font-weight: 700;
 }
 
-.extract-status-box {
-  margin-top: 6px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  font-size: 13px;
-  line-height: 1.35;
+/* Крупное и читаемое окно добавления аналога */
+dialog.modal-add-analog {
+  width: min(680px, calc(100vw - 24px));
 }
 
-.extract-status-box.is-ok {
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  color: #065f46;
+dialog.modal-add-analog .modal-header {
+  padding: 20px 26px 16px;
 }
 
-.extract-status-box.is-partial {
-  background: #f0f9ff;
-  border: 1px solid #bae6fd;
-  color: #0c4a6e;
+dialog.modal-add-analog .modal-header h3 {
+  font-size: 24px;
 }
 
-.extract-status-box.is-warn {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
+dialog.modal-add-analog .modal-form {
+  gap: 15px;
+  padding: 18px 26px 24px;
 }
 
-.extract-status-line {
+dialog.modal-add-analog .form-group {
+  gap: 7px;
+}
+
+dialog.modal-add-analog .form-group.highlighted {
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+dialog.modal-add-analog .form-group label {
+  font-size: 16.5px;
+  font-weight: 650;
+  color: var(--text-dark);
+}
+
+dialog.modal-add-analog .form-group.highlighted label {
+  color: var(--primary);
+}
+
+dialog.modal-add-analog .form-group input,
+dialog.modal-add-analog .form-group select,
+dialog.modal-add-analog .form-group textarea,
+dialog.modal-add-analog .rc-select-trigger {
+  font-size: 18px !important;
+  padding: 12px 14px !important;
+  min-height: 50px !important;
+  border-radius: 10px !important;
+}
+
+dialog.modal-add-analog .form-group textarea {
+  min-height: 84px !important;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+dialog.modal-add-analog .add-analog-url-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+dialog.modal-add-analog .btn:not(#modal-close) {
+  font-size: 16.5px;
+  font-weight: 600;
+  padding: 11px 22px;
+  min-height: 50px;
+  border-radius: 10px;
+}
+
+dialog.modal-add-analog .add-analog-text-details {
+  margin-top: 8px;
+}
+
+dialog.modal-add-analog .add-analog-text-details summary {
+  cursor: pointer;
+  font-size: 16px;
+  color: var(--primary, #2563eb);
   font-weight: 600;
 }
 
-.extract-status-miss {
-  margin-top: 2px;
-  font-size: 12.5px;
-  opacity: 0.9;
+dialog.modal-add-analog .add-analog-comp-box {
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 15.5px;
+  line-height: 1.45;
 }
 
-.modal-form input.is-extracted,
-.modal-form select.is-extracted {
-  animation: extractedFieldFlash 1.4s ease;
+dialog.modal-add-analog .add-analog-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16.5px;
+  font-weight: 500;
+  cursor: pointer;
+  margin: 2px 0 4px;
 }
 
-@keyframes extractedFieldFlash {
-  0% {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
-  }
-  100% {
-    border-color: var(--border);
-    box-shadow: none;
-  }
+dialog.modal-add-analog .add-analog-check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
-:root[data-theme="dark"] .extract-status-box.is-ok {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #6ee7b7;
+/* Жёлтая подсветка полей, которые не удалось извлечь автоматически */
+dialog.modal-add-analog input.field-missing,
+dialog.modal-add-analog select.field-missing,
+dialog.modal-add-analog textarea.field-missing,
+dialog.modal-add-analog .rc-select-trigger.field-missing {
+  background: #fef9c3 !important;
+  border-color: #eab308 !important;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.22);
 }
 
-:root[data-theme="dark"] .extract-status-box.is-partial {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.35);
-  color: #7dd3fc;
-}
-
-:root[data-theme="dark"] .extract-status-box.is-warn {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: rgba(245, 158, 11, 0.35);
-  color: #fcd34d;
+:root[data-theme="dark"] dialog.modal-add-analog input.field-missing,
+:root[data-theme="dark"] dialog.modal-add-analog select.field-missing,
+:root[data-theme="dark"] dialog.modal-add-analog textarea.field-missing,
+:root[data-theme="dark"] dialog.modal-add-analog .rc-select-trigger.field-missing {
+  background: rgba(234, 179, 8, 0.18) !important;
+  border-color: #eab308 !important;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.25);
 }
 
 /* ==========================================================================

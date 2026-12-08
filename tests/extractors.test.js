@@ -19,7 +19,7 @@ test('parseListingUrl: извлекает площадку, город, комн
   assert.equal(res.floor, 2);
   assert.equal(res.totalFloors, 5);
 
-  const avitoFourRooms = parseListingUrl('https://www.avito.ru/tolyatti/kvartiry/4-k._kvartira_1338_m_1015_et._4504033738');
+  const avitoFourRooms = parseListingUrl('https://www.avito.ru/tolyatti/kvartiry/4-k._kvartira_1338_m_1015_et._7632848216?context=H4sIAAAAAAAA_wE_AMD_YToyOntzOjEzOiJsb2NhbFByaW9yaXR5IjtiOjA7czoxOiJ4IjtzOjE2OiJCT3VNSElIZDc5eWhqcjUzIjt9bzwCmT8AAAA');
   assert.equal(avitoFourRooms.source, 'Авито');
   assert.equal(avitoFourRooms.city, 'г. Тольятти');
   assert.equal(avitoFourRooms.rooms, 4);

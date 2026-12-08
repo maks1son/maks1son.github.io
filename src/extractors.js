@@ -458,7 +458,7 @@ export function checkAnalogComparability(objectData = {}, analog = {}) {
   }
 
   if (!/^https?:\/\/.+\..+/i.test(String(analog.url || '').trim())) {
-    reasons.push('Нет прямой ссылки на объявление — требуется для ФСО');
+    reasons.push('Нет прямой ссылки на объявление');
   }
 
   const status = hasBlocker ? 'bad' : (reasons.length > 0 ? 'warn' : 'good');
