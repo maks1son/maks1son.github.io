@@ -81,6 +81,7 @@ import { exportCaseZipBundle } from './bundle.js';
 import { renderPrintableReport } from './print.js';
 import {
   extractListingData,
+  parseListingFile,
   parseEgrnDocument,
   parseEgrnFile,
   checkAnalogComparability,
@@ -99,6 +100,7 @@ import './mobile.css';
 function showEnhancedModal(dialog) {
   closeAllCustomPopovers();
   enhanceAllCustomControls(dialog);
+  if (typeof createIcons === 'function') createIcons({ icons, root: dialog });
   dialog.addEventListener('close', () => closeAllCustomPopovers(), { once: true });
   dialog.showModal();
 }
@@ -2930,9 +2932,6 @@ function renderSettingsView() {
             <button type="button" class="btn btn-secondary" id="btn-settings-import-backup">
               ${icon('upload')} Восстановить из копии
             </button>
-            <button type="button" class="btn btn-secondary" id="btn-settings-import-case">
-              ${icon('smartphone')} Принять дело (ПК ↔ Телефон)
-            </button>
             <button type="button" class="btn btn-danger" id="btn-settings-reset-demo" style="margin-left: auto;">
               ${icon('refresh-cw')} Сбросить демо-дела
             </button>
@@ -2968,13 +2967,6 @@ function renderCaseWorkspaceView(activeCase) {
         ${icon('file-text')} 4. Готовый документ
       </button>
       <div class="case-tabs-right">
-        <button type="button" class="btn btn-secondary btn-sm btn-case-transfer" id="btn-case-transfer" title="Передать это дело с фотографиями между ПК и телефоном">
-          ${icon('smartphone')} <span>ПК ↔ Телефон</span>
-        </button>
-        <button type="button" class="quality-pill ${quality.canMarkReady ? 'ok' : 'warn'}" id="btn-show-quality-gate" title="Показать детальный аудит готовности отчёта">
-          ${icon(quality.canMarkReady ? 'shield-check' : 'shield-alert')}
-          <span>Готовность ${quality.score}% · ${quality.passedCount}/${quality.totalChecks}</span>
-        </button>
         <span class="case-status-label">Статус:</span>
         <div class="case-status-select-wrap">
           <select id="case-status-select" class="compact-select">
@@ -3014,8 +3006,8 @@ function renderTabObject(activeCase) {
           <p>Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра</p>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Загрузить XML-выписку Росреестра или вставить текст ЕГРН">
-            ${icon('file-up')} Импорт из ЕГРН
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
+            ${icon('file-up')} Импорт данных
           </button>
           <button class="btn btn-primary btn-sm" id="btn-save-obj">${icon('check')} Сохранить изменения</button>
         </div>
@@ -3321,20 +3313,14 @@ function renderTabObject(activeCase) {
           <div style="display: flex; align-items: center; gap: 12px;">
             <span class="obj-step-num">4</span>
             <div>
-              <h4>Долевая собственность</h4>
-              <p>Единица (100%) распределяется между собственниками</p>
+              <h4>Собственность и доли</h4>
+              <p>${shares.length <= 1 && isFull100 ? 'Единоличная собственность на всю квартиру' : 'Распределение права собственности между владельцами'}</p>
             </div>
           </div>
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span class="share-total-badge ${isFull100 ? 'ok' : 'warn'}">
-              ${isFull100
-                ? `${icon('check-circle')} Сумма: 100% (1/1)`
-                : `${icon('alert-circle')} Сумма: ${sharesSum.percent.toFixed(1).replace('.', ',')}% · Остаток ${remShare.num}/${remShare.den}`
-              }
-            </span>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             ${shares.length > 1 ? `
               <button type="button" class="btn btn-secondary btn-sm" id="btn-equal-shares" title="Разделить 100% поровну на всех">
-                Поровну (1/${shares.length})
+                Поровну
               </button>
             ` : ''}
             <button type="button" class="btn btn-secondary btn-sm" id="btn-add-share">
@@ -3342,6 +3328,34 @@ function renderTabObject(activeCase) {
             </button>
           </div>
         </div>
+
+        ${(() => {
+          const pctNum = Math.max(0, Math.min(100, Number(sharesSum.percent) || 0));
+          const isOver = sharesSum.percent > 100.01;
+          const statusClass = isOver ? 'is-err' : (isFull100 ? 'is-ok' : 'is-warn');
+          const remPct = Math.max(0, 100 - sharesSum.percent).toFixed(1).replace('.', ',');
+          const statusTitle = isOver
+            ? `Сумма долей превышает 100% (${sharesSum.percent.toFixed(1).replace('.', ',')}%)`
+            : isFull100
+              ? (shares.length <= 1 ? 'Единоличная собственность' : 'Все доли распределены полностью')
+              : `Распределено ${sharesSum.percent.toFixed(1).replace('.', ',')}% — осталось ${remPct}%`;
+          const statusRight = isOver
+            ? 'Уменьшите доли'
+            : isFull100
+              ? '100%'
+              : `Остаток: ${remShare.num}/${remShare.den}`;
+          return `
+            <div class="share-status-panel ${statusClass}">
+              <div class="share-status-top">
+                <span class="share-status-title"><span class="share-status-dot"></span>${statusTitle}</span>
+                <span class="share-status-meta">${statusRight}</span>
+              </div>
+              <div class="share-progress-track">
+                <div class="share-progress-fill" style="width: ${isOver ? 100 : pctNum}%;"></div>
+              </div>
+            </div>
+          `;
+        })()}
 
         <div class="shares-list">
           ${shares.map((s, idx) => {
@@ -6028,10 +6042,20 @@ function openAddAnalogModal() {
           <input type="url" name="url" id="add-analog-url" placeholder="https://avito.ru/... или cian.ru/..." required style="flex: 1;">
           <button type="button" class="btn btn-secondary" id="btn-parse-listing-url" style="white-space: nowrap;">Извлечь</button>
         </div>
+        <div class="add-analog-quick-import">
+          <button type="button" class="btn btn-secondary" id="btn-paste-listing-clipboard" title="Вставить скопированный текст объявления или скриншот из буфера обмена">
+            ${icon('clipboard')} Из буфера
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-upload-listing-file" title="Распознать скриншот объявления (.png/.jpg), сохранённую страницу (.html), PDF или DOCX">
+            ${icon('image')} Скриншот / Файл
+          </button>
+          <input type="file" id="input-listing-file" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,image/*" hidden>
+        </div>
+        <div id="add-analog-ocr-progress" class="add-analog-ocr-progress" style="display: none;"></div>
         <details id="add-analog-text-details" class="add-analog-text-details">
-          <summary>Вставить текст объявления</summary>
+          <summary>Вставить текст объявления вручную</summary>
           <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
-            <textarea id="add-analog-raw-text" rows="2" placeholder="Скопируйте текст со страницы объявления..."></textarea>
+            <textarea id="add-analog-raw-text" rows="3" placeholder="Выделите на Авито/Циан/Домклик заголовок, цену, адрес и параметры (Ctrl+C) и вставьте сюда..."></textarea>
             <button type="button" class="btn btn-secondary" id="btn-parse-listing-text" style="align-self: flex-start;">Распознать</button>
           </div>
         </details>
@@ -6181,6 +6205,10 @@ function openAddAnalogModal() {
       finishSelect.value = extracted.finish;
       finishSelect.dispatchEvent(new Event('change'));
     }
+    if (extracted.published) {
+      const pubInput = form.querySelector('[name="published"]');
+      if (pubInput) pubInput.value = extracted.published;
+    }
 
     const addrMissing = !String(addrInput.value || '').trim() || isCityOnlyAddress(addrInput.value);
     setFieldMissing(urlInput, !String(urlInput.value || '').trim());
@@ -6203,6 +6231,47 @@ function openAddAnalogModal() {
     updateComparabilityPreview();
   };
 
+  const progressEl = dialog.querySelector('#add-analog-ocr-progress');
+  const setExtractProgress = info => {
+    if (!progressEl) return;
+    if (!info) {
+      progressEl.style.display = 'none';
+      progressEl.innerHTML = '';
+      return;
+    }
+    progressEl.style.display = 'block';
+    progressEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
+        <span>${escAttr(info.stage || 'Распознавание…')}</span>
+        <span>${Number(info.pct) || 0}%</span>
+      </div>
+      <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
+        <div style="height:100%;width:${Number(info.pct) || 0}%;background:#2563eb;transition:width .2s ease;"></div>
+      </div>
+    `;
+  };
+
+  const handleListingFile = async file => {
+    if (!file) return;
+    const url = normalizeUrlInput(form.querySelector('[name="url"]').value);
+    setExtractProgress({ stage: `Обработка ${file.name || 'изображения'}…`, pct: 8 });
+    try {
+      const extracted = await parseListingFile(file, file.name || 'screenshot.png', {
+        url,
+        onProgress: info => setExtractProgress(info),
+      });
+      if (extracted.rawText) {
+        const ta = dialog.querySelector('#add-analog-raw-text');
+        if (ta) ta.value = extracted.rawText;
+      }
+      applyExtractedListing(extracted);
+    } catch (err) {
+      toast('Не удалось прочитать файл: ' + err.message);
+    } finally {
+      setExtractProgress(null);
+    }
+  };
+
   const runUrlExtract = () => {
     const urlInput = form.querySelector('[name="url"]');
     const url = normalizeUrlInput(urlInput.value);
@@ -6223,6 +6292,62 @@ function openAddAnalogModal() {
     const text = dialog.querySelector('#add-analog-raw-text').value;
     applyExtractedListing(extractListingData({ url, text }));
   };
+
+  dialog.querySelector('#btn-upload-listing-file')?.addEventListener('click', () => {
+    dialog.querySelector('#input-listing-file')?.click();
+  });
+  dialog.querySelector('#input-listing-file')?.addEventListener('change', e => {
+    const file = e.target.files?.[0];
+    if (file) handleListingFile(file);
+    e.target.value = '';
+  });
+
+  dialog.querySelector('#btn-paste-listing-clipboard')?.addEventListener('click', async () => {
+    try {
+      if (navigator.clipboard?.read) {
+        try {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType = item.types.find(t => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              await handleListingFile(new File([blob], 'clipboard.png', { type: imgType }));
+              return;
+            }
+          }
+        } catch { /* fallback to readText */ }
+      }
+      if (navigator.clipboard?.readText) {
+        const clipText = await navigator.clipboard.readText();
+        if (clipText && clipText.trim()) {
+          const ta = dialog.querySelector('#add-analog-raw-text');
+          if (ta) ta.value = clipText;
+          const url = normalizeUrlInput(form.querySelector('[name="url"]').value);
+          applyExtractedListing(extractListingData({ url, text: clipText }));
+          return;
+        }
+      }
+      dialog.querySelector('#add-analog-text-details').open = true;
+      dialog.querySelector('#add-analog-raw-text')?.focus();
+      toast('Нажмите Ctrl+V, чтобы вставить текст или скриншот объявления');
+    } catch {
+      dialog.querySelector('#add-analog-text-details').open = true;
+      dialog.querySelector('#add-analog-raw-text')?.focus();
+      toast('Браузер ограничил доступ к буферу — нажмите Ctrl+V прямо здесь');
+    }
+  });
+
+  const onDialogPaste = e => {
+    const items = [...(e.clipboardData?.items || [])];
+    const imgItem = items.find(i => i.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      const file = imgItem.getAsFile();
+      if (file) handleListingFile(file);
+    }
+  };
+  dialog.addEventListener('paste', onDialogPaste);
+  dialog.addEventListener('close', () => dialog.removeEventListener('paste', onDialogPaste), { once: true });
 
   ['url', 'address', 'price', 'area', 'floor', 'totalFloors', 'finish', 'wallMaterial'].forEach(name => {
     const el = form.querySelector(`[name="${name}"]`);
@@ -6935,44 +7060,140 @@ function openImportEgrnModal() {
 
   let parsed = null;
   let ocrStatus = null; // { stage, pct } | null
+  let cameraStream = null;
+  let cameraOpen = false;
+  let cameraError = '';
+
+  const stopCamera = () => {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(t => {
+        try { t.stop(); } catch { /* ignore */ }
+      });
+      cameraStream = null;
+    }
+    cameraOpen = false;
+  };
+
+  dialog.classList.add('modal-add-analog');
+  dialog.addEventListener('close', () => {
+    stopCamera();
+    dialog.classList.remove('modal-add-analog');
+  }, { once: true });
+
+  const processIncomingFile = async file => {
+    if (!file) return;
+    stopCamera();
+    ocrStatus = { stage: `Чтение ${file.name || 'снимка'}…`, pct: 6 };
+    renderModal();
+    try {
+      parsed = await parseEgrnFile(file, file.name || 'photo.jpg', {
+        onProgress: info => {
+          ocrStatus = info;
+          renderModal();
+        },
+      });
+    } catch (err) {
+      parsed = { ok: false, data: {}, fieldsCount: 0, error: `Ошибка чтения файла: ${err.message}` };
+    } finally {
+      ocrStatus = null;
+    }
+    renderModal();
+  };
+
+  const startLiveCamera = async () => {
+    cameraError = '';
+    if (!navigator.mediaDevices?.getUserMedia) {
+      // На устройствах без getUserMedia — фолбэк на системную камеру/файл
+      dialog.querySelector('#egrn-camera-input')?.click();
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      cameraOpen = true;
+      renderModal();
+      const video = dialog.querySelector('#live-camera-video');
+      if (video && cameraStream) {
+        video.srcObject = cameraStream;
+        await video.play().catch(() => {});
+      }
+    } catch (err) {
+      stopCamera();
+      cameraError = err?.name === 'NotAllowedError'
+        ? 'Доступ к камере запрещён в браузере. Разрешите камеру или выберите фото файлом.'
+        : 'Камера не найдена или занята другим приложением. Можно выбрать фото файлом.';
+      renderModal();
+    }
+  };
 
   const renderModal = () => {
     const d = parsed?.data || {};
     const rows = [
       d.cadastralNumber && ['Кадастровый номер', d.cadastralNumber],
       d.address && ['Адрес', d.address],
+      d.rooms && ['Комнат', String(d.rooms)],
       d.area && ['Общая площадь', `${d.area} м²`],
-      d.floor && ['Этаж', String(d.floor)],
-      d.egrnDate && ['Дата выписки ЕГРН', d.egrnDate],
-      d.client && ['Правообладатель / Заказчик', d.client],
+      d.livingArea && ['Жилая площадь', `${d.livingArea} м²`],
+      d.kitchenArea && ['Кухня', `${d.kitchenArea} м²`],
+      d.floor && ['Этаж', d.totalFloors ? `${d.floor} / ${d.totalFloors}` : String(d.floor)],
+      !d.floor && d.totalFloors && ['Этажность дома', String(d.totalFloors)],
+      d.buildYear && ['Год постройки', String(d.buildYear)],
+      d.wallMaterial && ['Материал стен', d.wallMaterial],
+      d.finish && ['Отделка', d.finish],
+      d.balcony && ['Балкон / лоджия', d.balcony === 'да' ? 'Есть' : 'Нет'],
+      d.bathroom && ['Санузел', d.bathroom],
+      d.ceilingHeight && ['Высота потолков', `${d.ceilingHeight} м`],
+      d.egrnDate && ['Дата документа', d.egrnDate],
+      d.client && ['Заказчик / собственник', d.client],
       d.shares?.length && ['Доли собственности', d.shares.map(s => `${s.holder} (${s.num}/${s.den})`).join('; ')],
       d.basisDoc && ['Документ-основание', d.basisDoc],
       d.encumbrances && ['Обременения', d.encumbrances],
+      d.purpose && ['Цель оценки', d.purpose],
     ].filter(Boolean);
 
     dialog.innerHTML = `
       <div class="modal-header">
         <div>
-          <h3>Импорт данных из выписки ЕГРН</h3>
-          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
-            Работает локально в браузере — персональные данные никуда не передаются
+          <h3>Импорт данных объекта</h3>
+          <p style="font-size: 15px; color: var(--text-muted); margin-top: 3px;">
+            ЕГРН · Техпаспорт БТИ · Договор / ДДУ · Заявка клиента · Скриншот (Ctrl+V)
           </p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
       </div>
-      <div class="modal-form" style="gap: 12px;">
-        <div class="form-group">
-          <label>1. Загрузить выписку ЕГРН файлом или фото (.pdf, .jpg, .png, .docx, .xml, .zip)</label>
-          <div class="egrn-upload-row">
-            <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-            <button type="button" class="btn btn-secondary btn-sm btn-egrn-camera" id="btn-egrn-camera">
+      <div class="modal-form" style="gap: 14px;">
+        <div class="form-group highlighted">
+          <label>Выберите способ загрузки</label>
+          <div class="add-analog-quick-import" style="margin-top: 4px;">
+            <button type="button" class="btn btn-secondary" id="btn-egrn-choose-file">
+              ${icon('upload')} Выбрать файл
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-egrn-camera">
               ${icon('camera')} Сфотографировать
             </button>
+            <button type="button" class="btn btn-secondary" id="btn-egrn-clipboard">
+              ${icon('clipboard')} Из буфера
+            </button>
+            <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             <input type="file" id="egrn-camera-input" accept="image/*" capture="environment" hidden>
           </div>
+          ${cameraError ? `<div style="margin-top: 8px; color: #b45309; font-size: 14.5px; font-weight: 500;">${escAttr(cameraError)}</div>` : ''}
         </div>
+
+        ${cameraOpen ? `
+          <div class="live-camera-box">
+            <video id="live-camera-video" autoplay playsinline muted></video>
+            <div class="live-camera-actions">
+              <button type="button" class="btn btn-primary" id="btn-capture-shot">${icon('camera')} Сделать снимок</button>
+              <button type="button" class="btn btn-secondary" id="btn-cancel-camera">Закрыть камеру</button>
+            </div>
+          </div>
+        ` : ''}
+
         ${ocrStatus ? `
-          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: var(--text-dark);">
+          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600;">
               <span>${escAttr(ocrStatus.stage)}</span>
               <span>${ocrStatus.pct}%</span>
@@ -6982,67 +7203,108 @@ function openImportEgrnModal() {
             </div>
           </div>
         ` : ''}
+
         <div class="form-group">
-          <label>2. Распознанный текст (можно вставить или поправить вручную)</label>
-          <textarea id="egrn-text-input" rows="5" placeholder="Вставьте фрагмент выписки с кадастровым номером, адресом, площадью, этажом и правообладателями...">${escAttr(parsed?.rawText || '')}</textarea>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
-            Распознать текст ЕГРН
+          <label>Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
+          <textarea id="egrn-text-input" rows="4" placeholder="Вставьте текст из ЕГРН, техпаспорта БТИ, договора купли-продажи, сообщения клиента из WhatsApp/Telegram или ссылку...">${escAttr(parsed?.rawText || '')}</textarea>
+          <button type="button" class="btn btn-secondary" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
+            Распознать текст
           </button>
         </div>
+
         ${parsed && !ocrStatus ? (rows.length ? `
-          <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 13.5px;">
+          <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
             <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
-              Распознано полей: ${rows.length} (источник: ${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML Росреестра' : 'текст'))})
+              Распознано полей: ${rows.length} (${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML' : 'текст'))})
             </div>
-            <div style="display: grid; gap: 5px;">
+            <div style="display: grid; gap: 6px;">
               ${rows.map(([k, v]) => `<div><span style="color: var(--text-muted);">${escAttr(k)}:</span> <b>${escAttr(v)}</b></div>`).join('')}
             </div>
           </div>
         ` : `
-          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: var(--text-dark);">
-            ${escAttr(parsed.error || 'Не удалось распознать реквизиты ЕГРН. Проверьте формат файла или поправьте текст выше.')}
+          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+            ${escAttr(parsed.error || 'Не удалось распознать данные. Попробуйте другой файл или вставьте текст вручную.')}
           </div>
         `) : ''}
+
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
           <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length || ocrStatus ? 'disabled' : ''}>
-            Подставить в карточку объекта
+            Подставить в объект
           </button>
         </div>
       </div>
     `;
 
+    if (typeof createIcons === 'function') createIcons({ icons, root: dialog });
+
     dialog.querySelector('#modal-close').onclick = () => dialog.close();
     dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
 
-    const handleEgrnFileSelected = async e => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      ocrStatus = { stage: `Чтение ${file.name}…`, pct: 5 };
-      renderModal();
-      try {
-        parsed = await parseEgrnFile(file, file.name, {
-          onProgress: info => {
-            ocrStatus = info;
-            renderModal();
-          },
-        });
-      } catch (err) {
-        parsed = { ok: false, data: {}, fieldsCount: 0, error: `Ошибка чтения файла: ${err.message}` };
-      } finally {
-        ocrStatus = null;
-      }
-      renderModal();
-    };
-    dialog.querySelector('#egrn-file-input').onchange = handleEgrnFileSelected;
-    dialog.querySelector('#btn-egrn-camera')?.addEventListener('click', () => {
-      dialog.querySelector('#egrn-camera-input')?.click();
+    dialog.querySelector('#btn-egrn-choose-file')?.addEventListener('click', () => {
+      dialog.querySelector('#egrn-file-input')?.click();
     });
-    const camInp = dialog.querySelector('#egrn-camera-input');
-    if (camInp) camInp.onchange = handleEgrnFileSelected;
+    dialog.querySelector('#egrn-file-input').onchange = e => {
+      const file = e.target.files?.[0];
+      if (file) processIncomingFile(file);
+    };
+    dialog.querySelector('#btn-egrn-camera')?.addEventListener('click', startLiveCamera);
+    dialog.querySelector('#egrn-camera-input').onchange = e => {
+      const file = e.target.files?.[0];
+      if (file) processIncomingFile(file);
+    };
+
+    dialog.querySelector('#btn-cancel-camera')?.addEventListener('click', () => {
+      stopCamera();
+      renderModal();
+    });
+    dialog.querySelector('#btn-capture-shot')?.addEventListener('click', async () => {
+      const video = dialog.querySelector('#live-camera-video');
+      if (!video || !video.videoWidth) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        processIncomingFile(new File([blob], 'camera_doc.jpg', { type: 'image/jpeg' }));
+      }, 'image/jpeg', 0.92);
+    });
+
+    dialog.querySelector('#btn-egrn-clipboard')?.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard?.read) {
+          try {
+            const items = await navigator.clipboard.read();
+            for (const item of items) {
+              const imgType = item.types.find(t => t.startsWith('image/'));
+              if (imgType) {
+                const blob = await item.getType(imgType);
+                await processIncomingFile(new File([blob], 'clipboard.png', { type: imgType }));
+                return;
+              }
+            }
+          } catch { /* fallback to readText */ }
+        }
+        if (navigator.clipboard?.readText) {
+          const txt = await navigator.clipboard.readText();
+          if (txt && txt.trim()) {
+            parsed = { ...parseEgrnDocument(txt), rawText: txt, sourceFormat: 'буфер обмена' };
+            renderModal();
+            return;
+          }
+        }
+        dialog.querySelector('#egrn-text-input')?.focus();
+        toast('Нажмите Ctrl+V, чтобы вставить текст или скриншот');
+      } catch {
+        dialog.querySelector('#egrn-text-input')?.focus();
+        toast('Браузер ограничил доступ к буферу — нажмите Ctrl+V в поле ниже');
+      }
+    });
+
     dialog.querySelector('#btn-parse-egrn-text').onclick = () => {
       const content = dialog.querySelector('#egrn-text-input').value;
-      parsed = parseEgrnDocument(content);
+      parsed = { ...parseEgrnDocument(content), rawText: content, sourceFormat: 'текст' };
       renderModal();
     };
     dialog.querySelector('#btn-apply-egrn')?.addEventListener('click', () => {
@@ -7051,11 +7313,22 @@ function openImportEgrnModal() {
       const o = c.objectData;
       if (d.cadastralNumber) o.cadastralNumber = d.cadastralNumber;
       if (d.address) o.address = d.address;
+      if (d.rooms) o.rooms = d.rooms;
       if (d.area) o.area = d.area;
+      if (d.livingArea) o.livingArea = d.livingArea;
+      if (d.kitchenArea) o.kitchenArea = d.kitchenArea;
       if (d.floor) o.floor = d.floor;
+      if (d.totalFloors) o.totalFloors = d.totalFloors;
+      if (d.buildYear) o.buildYear = d.buildYear;
+      if (d.wallMaterial) o.wallMaterial = d.wallMaterial;
+      if (d.finish) o.finish = d.finish;
+      if (d.balcony) o.balcony = d.balcony;
+      if (d.bathroom) o.bathroom = d.bathroom;
+      if (d.ceilingHeight) o.ceilingHeight = d.ceilingHeight;
       if (d.egrnDate) o.egrnDate = d.egrnDate;
       if (d.basisDoc) o.basisDoc = d.basisDoc;
       if (d.encumbrances) o.encumbrances = d.encumbrances;
+      if (d.purpose) o.purpose = d.purpose;
       if (d.client) o.client = d.client;
       if (Array.isArray(d.shares) && d.shares.length) o.shares = d.shares;
 
@@ -7065,14 +7338,26 @@ function openImportEgrnModal() {
         caseId: c.id,
         caseNumber: c.number,
         actionType: 'save_object',
-        label: 'Импортированы реквизиты из ЕГРН',
-        details: `Заполнено полей: ${parsed.fieldsCount} (${d.cadastralNumber || 'без КН'})`,
+        label: 'Импортированы данные объекта',
+        details: `Заполнено полей: ${parsed.fieldsCount}`,
       });
       dialog.close();
       render();
-      toast(`Реквизиты ЕГРН подставлены (${parsed.fieldsCount} полей). Проверьте и сохраните.`);
+      toast(`Подставлено полей: ${parsed.fieldsCount}`);
     });
   };
+
+  const onImportPaste = e => {
+    const items = [...(e.clipboardData?.items || [])];
+    const imgItem = items.find(i => i.type.startsWith('image/'));
+    if (imgItem) {
+      e.preventDefault();
+      const file = imgItem.getAsFile();
+      if (file) processIncomingFile(file);
+    }
+  };
+  dialog.addEventListener('paste', onImportPaste);
+  dialog.addEventListener('close', () => dialog.removeEventListener('paste', onImportPaste), { once: true });
 
   renderModal();
   showEnhancedModal(dialog);

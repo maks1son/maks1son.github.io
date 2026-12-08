@@ -4,6 +4,7 @@ import JSZip from 'jszip';
 import {
   parseListingUrl,
   extractListingData,
+  parseListingFile,
   parseEgrnDocument,
   parseEgrnFile,
   normalizeOcrEgrnText,
@@ -203,4 +204,80 @@ test('normalizeOcrEgrnText: исправляет типовые OCR-опечат
   assert.equal(parsed.data.area, 66.8);
   assert.equal(parsed.data.floor, 3);
   assert.equal(parsed.data.egrnDate, '2025-11-25');
+});
+
+test('extractListingData и parseListingFile: разбирают многострочный текст Авито и сохранённый HTML с JSON-LD', async () => {
+  const avitoCopy = `
+    4-к. квартира, 133,8 м², 10/15 эт.
+    12 500 000 ₽
+    Адрес
+    Самарская область, Тольятти, Автозаводский р-н, ул. Спортивная, д. 18
+    Общая площадь
+    133,8 м²
+    Этаж
+    10 из 15
+    Тип дома
+    Кирпичный
+    Ремонт
+    Дизайнерский
+    Балкон или лоджия
+    Лоджия
+  `;
+  const res = extractListingData({ text: avitoCopy });
+  assert.equal(res.price, 12500000);
+  assert.equal(res.area, 133.8);
+  assert.equal(res.floor, 10);
+  assert.equal(res.totalFloors, 15);
+  assert.equal(res.wallMaterial, 'кирпич');
+  assert.equal(res.finish, 'дизайнерская');
+  assert.equal(res.balcony, 'да');
+  assert.ok(res.address.includes('Спортивная'));
+
+  const html = `<!doctype html><html><head>
+    <link rel="canonical" href="https://www.avito.ru/tolyatti/kvartiry/4-k._kvartira_1338_m_1015_et._7632848216">
+    <script type="application/ld+json">
+      {"@type":"Product","name":"4-к. квартира, 133,8 м², 10/15 эт.","offers":{"price":"12500000"},"address":{"addressLocality":"Тольятти","streetAddress":"ул. Спортивная, д. 18"}}
+    </script>
+  </head><body>Тип дома: кирпичный. Ремонт: дизайнерский.</body></html>`;
+  const fromHtml = await parseListingFile(new TextEncoder().encode(html), 'avito.html');
+  assert.equal(fromHtml.price, 12500000);
+  assert.equal(fromHtml.area, 133.8);
+  assert.equal(fromHtml.floor, 10);
+  assert.equal(fromHtml.totalFloors, 15);
+  assert.equal(fromHtml.wallMaterial, 'кирпич');
+  assert.equal(fromHtml.finish, 'дизайнерская');
+  assert.ok(fromHtml.address.includes('Спортивная'));
+});
+
+test('parseEgrnDocument: разбирает техпаспорт БТИ и заявку клиента (год постройки, этажность, стены, цель)', () => {
+  const btiText = `
+    Технический паспорт жилого помещения (БТИ)
+    Адрес: Самарская область, г. Тольятти, ул. Юбилейная, д. 25, кв. 42
+    Количество комнат: 3
+    Общая площадь: 68,4 м²
+    Жилая площадь: 44,2 м²
+    Площадь кухни: 9,1 м²
+    Этаж: 5 из 9
+    Год постройки: 1986
+    Материал стен: панельный
+    Высота потолков: 2,65 м
+    Санузел: раздельный, есть лоджия
+    Заказчик: Смирнов Алексей Петрович
+    Для оформления ипотеки в Сбербанке
+  `;
+  const parsed = parseEgrnDocument(btiText);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.data.rooms, 3);
+  assert.equal(parsed.data.area, 68.4);
+  assert.equal(parsed.data.livingArea, 44.2);
+  assert.equal(parsed.data.kitchenArea, 9.1);
+  assert.equal(parsed.data.floor, 5);
+  assert.equal(parsed.data.totalFloors, 9);
+  assert.equal(parsed.data.buildYear, 1986);
+  assert.equal(parsed.data.wallMaterial, 'панель');
+  assert.equal(parsed.data.ceilingHeight, 2.65);
+  assert.equal(parsed.data.bathroom, 'раздельный');
+  assert.equal(parsed.data.balcony, 'да');
+  assert.equal(parsed.data.client, 'Смирнов Алексей Петрович');
+  assert.ok(parsed.data.purpose.includes('ипотек'));
 });

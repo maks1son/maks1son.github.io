@@ -158,43 +158,138 @@ export function parseListingUrl(rawUrl) {
 }
 
 /**
- * Извлекает данные аналога из скопированного текста объявления и/или URL.
+ * Извлекает структурированные метаданные из сохранённой HTML-страницы объявления
+ * (JSON-LD, OpenGraph, canonical, очищенный текст).
+ */
+function parseListingHtml(htmlStr) {
+  const html = String(htmlStr || '');
+  let url = '';
+  let price = null;
+  let address = '';
+  const chunks = [];
+
+  const canonical = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)
+    || html.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i);
+  if (canonical) url = decodeXmlEntities(canonical[1]).trim();
+
+  const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+    || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (ogTitle) chunks.push(decodeXmlEntities(ogTitle[1]));
+
+  const metaDesc = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)
+    || html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i);
+  if (metaDesc) chunks.push(decodeXmlEntities(metaDesc[1]));
+
+  // JSON-LD (Авито / Циан / Домклик / Яндекс)
+  const ldBlocks = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const m of ldBlocks) {
+    try {
+      const parsed = JSON.parse(m[1].trim());
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.name) chunks.push(String(item.name));
+        if (item.description) chunks.push(String(item.description));
+        const p = item.offers?.price ?? item.price;
+        if (p != null && !price) {
+          const num = parseNumberRu(String(p));
+          if (num && num >= 100_000 && num <= 500_000_000) price = Math.round(num);
+        }
+        const addrObj = item.address || item.offers?.availableAtOrFrom?.address;
+        if (addrObj && !address) {
+          if (typeof addrObj === 'string') {
+            address = addrObj.trim();
+          } else if (typeof addrObj === 'object') {
+            address = [addrObj.addressRegion, addrObj.addressLocality, addrObj.streetAddress]
+              .filter(Boolean).join(', ').trim();
+          }
+        }
+        if (item.url && !url && /^https?:\/\//i.test(item.url)) url = item.url;
+      }
+    } catch { /* ignore invalid JSON-LD */ }
+  }
+
+  const plainBody = decodeXmlEntities(
+    html
+      .replace(/<script\b[\s\S]*?<\/script>/gi, '\n')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, '\n')
+      .replace(/<(?:br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/dd|\/dt)\b[^>]*>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (plainBody) chunks.push(plainBody.slice(0, 18000));
+
+  return {
+    url,
+    price,
+    address,
+    text: chunks.filter(Boolean).join('\n'),
+  };
+}
+
+/**
+ * Извлекает данные аналога из скопированного текста объявления, сохранённого HTML и/или URL.
  * Работает без внешних API (идеально при блокировке парсинга на Авито/Циан).
  */
-export function extractListingData({ url = '', text = '' } = {}) {
-  const fromUrl = parseListingUrl(url);
-  const raw = String(text || '').replace(/\u00a0/g, ' ');
-  const foundUrl = fromUrl.url || (raw.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || '');
+export function extractListingData({ url = '', text = '', html = '' } = {}) {
+  const inputText = String(text || '');
+  const looksLikeHtml = Boolean(html) || /^\s*<!doctype\s+html|<html\b|<meta\s+property=["']og:/i.test(inputText);
+  const htmlMeta = looksLikeHtml ? parseListingHtml(html || inputText) : null;
+
+  const fromUrl = parseListingUrl(url || htmlMeta?.url || '');
+  const raw = String(htmlMeta ? htmlMeta.text : inputText)
+    .replace(/\u00a0|\u202f|\u2009/g, ' ')
+    .replace(/\r/g, '');
+  const foundUrl = fromUrl.url || htmlMeta?.url || (raw.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || '');
   const urlMeta = foundUrl && !fromUrl.url ? parseListingUrl(foundUrl) : fromUrl;
 
-  // Цена: «3 750 000 ₽», «3 750 000 руб», «3,75 млн»
-  let price = null;
-  const mlnMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*млн/i);
-  if (mlnMatch) {
-    const val = parseNumberRu(mlnMatch[1]);
-    if (val && val >= 0.5 && val <= 500) price = Math.round(val * 1_000_000);
+  // Цена: «3 750 000 ₽», «3 750 000 руб», «3,75 млн», «Цена: 12 500 000»
+  let price = htmlMeta?.price || null;
+  if (!price) {
+    const mlnMatch = raw.match(/(\d+(?:[.,]\d+)?)\s*млн/i);
+    if (mlnMatch) {
+      const val = parseNumberRu(mlnMatch[1]);
+      if (val && val >= 0.5 && val <= 500) price = Math.round(val * 1_000_000);
+    }
   }
   if (!price) {
-    const rubMatch = raw.match(/(\d{1,3}(?:[\s\u00a0]\d{3}){2,}|\d{6,9})\s*(?:₽|руб|р\.?)/i);
+    const rubMatch = raw.match(/(\d{1,3}(?:[ .]\d{3}){2,}|\d{6,9})\s*(?:₽|руб\.?|р\.?(?:\s|$)|P(?:\s|$))/i);
     if (rubMatch) {
-      const val = parseNumberRu(rubMatch[1]);
+      const val = parseNumberRu(rubMatch[1].replace(/\./g, ''));
+      if (val && val >= 100_000 && val <= 500_000_000) price = Math.round(val);
+    }
+  }
+  if (!price) {
+    const labeledPrice = raw.match(/(?:цена|стоимость)[:\s\n]+(\d{1,3}(?:[ .]\d{3}){2,}|\d{6,9})/i);
+    if (labeledPrice) {
+      const val = parseNumberRu(labeledPrice[1].replace(/\./g, ''));
       if (val && val >= 100_000 && val <= 500_000_000) price = Math.round(val);
     }
   }
 
-  // Площадь: «69,9 м²», «Общая площадь: 69.9 кв.м»
+  // Площадь: «69,9 м²», «Общая площадь:\n133,8 м²», «Общая площадь 69.9»
   let area = null;
-  const areaMatch = raw.match(/(?:общая\s+площадь[:\s]*)?(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:м²|м2|кв\.?\s*м)/i);
-  if (areaMatch) {
-    const val = parseNumberRu(areaMatch[1]);
+  const totalAreaMatch = raw.match(/общая\s+площадь[:\s\n]+(\d{2,3}(?:[.,]\d{1,2})?)/i);
+  if (totalAreaMatch) {
+    const val = parseNumberRu(totalAreaMatch[1]);
     if (val && val >= 10 && val <= 500) area = val;
+  }
+  if (area == null) {
+    const areaMatch = raw.match(/(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:м²|м2|кв\.?\s*м)/i);
+    if (areaMatch) {
+      const val = parseNumberRu(areaMatch[1]);
+      if (val && val >= 10 && val <= 500) area = val;
+    }
   }
   if (area == null) area = urlMeta.area;
 
-  // Этаж / этажность: «3/9 эт», «Этаж: 3 из 9», «3 из 9»
+  // Этаж / этажность: «3/9 эт», «Этаж:\n10 из 15», «3 из 9», или раздельно «Этаж: 10» + «Этажей в доме: 15»
   let floor = null;
   let totalFloors = null;
-  const floorMatch = raw.match(/(?:этаж[:\s]*)?(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})(?:\s*(?:эт|этаж))?/i);
+  const floorMatch = raw.match(/(?:этаж[:\s\n]*)?(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})(?:\s*(?:эт|этаж))?/i);
   if (floorMatch) {
     const f = parseInt(floorMatch[1], 10);
     const t = parseInt(floorMatch[2], 10);
@@ -204,41 +299,77 @@ export function extractListingData({ url = '', text = '' } = {}) {
     }
   }
   if (floor == null) {
+    const fOnly = raw.match(/(?:^|\n)\s*этаж[:\s\n]+(\d{1,2})\b/i);
+    const tOnly = raw.match(/(?:этажей\s+в\s+доме|этажность)[:\s\n]+(\d{1,2})\b/i);
+    if (fOnly) {
+      const f = parseInt(fOnly[1], 10);
+      if (f >= 1 && f <= 60) floor = f;
+    }
+    if (tOnly) {
+      const t = parseInt(tOnly[1], 10);
+      if (t >= 1 && t <= 60) totalFloors = t;
+    }
+  }
+  if (floor == null) {
     floor = urlMeta.floor;
+    totalFloors = urlMeta.totalFloors;
+  } else if (totalFloors == null && urlMeta.totalFloors) {
     totalFloors = urlMeta.totalFloors;
   }
 
   // Комнатность
   let rooms = urlMeta.rooms;
-  const roomsMatch = raw.match(/(\d)\s*[-–]?\s*(?:к\.|комн|комнатная)/i);
+  const roomsMatch = raw.match(/(?:количество\s+комнат[:\s\n]+)?(\d)\s*[-–]?\s*(?:к\.|комн|комнатная|\b(?=\n))/i)
+    || raw.match(/количество\s+комнат[:\s\n]+(\d)/i);
   if (roomsMatch) rooms = parseInt(roomsMatch[1], 10);
 
   // Материал стен
   let wallMaterial = '';
-  if (/монолит/i.test(raw)) wallMaterial = 'монолит';
+  const wallCtx = raw.match(/(?:тип\s+дома|материал\s+стен)[:\s\n]+([^\n]{2,40})/i)?.[1] || raw;
+  if (/монолит/i.test(wallCtx)) wallMaterial = 'монолит';
+  else if (/кирпич/i.test(wallCtx)) wallMaterial = 'кирпич';
+  else if (/панел|блочн/i.test(wallCtx)) wallMaterial = 'панель';
+  else if (/монолит/i.test(raw)) wallMaterial = 'монолит';
   else if (/кирпич/i.test(raw)) wallMaterial = 'кирпич';
   else if (/панел|блочн/i.test(raw)) wallMaterial = 'панель';
 
   // Отделка
   let finish = '';
-  if (/евроремонт|дизайнерск|улучшенн|хороший ремонт|современный ремонт/i.test(raw)) finish = 'улучшенная';
-  else if (/косметическ|простая|требует ремонта|без ремонта|чернов/i.test(raw)) finish = 'простая';
+  const repairCtx = raw.match(/(?:ремонт|отделка)[:\s\n]+([^\n]{2,50})/i)?.[1] || raw;
+  if (/дизайнерск/i.test(repairCtx)) finish = 'дизайнерская';
+  else if (/чернов|без\s+отделки|предчистов/i.test(repairCtx)) finish = 'черновая';
+  else if (/евро|улучшенн|хороший\s+ремонт|современный\s+ремонт|капитальн/i.test(repairCtx)) finish = 'улучшенная';
+  else if (/косметическ|простая|требует\s+ремонта|без\s+ремонта/i.test(repairCtx)) finish = 'простая';
+  else if (/евроремонт|улучшенн|хороший\s+ремонт|современный\s+ремонт/i.test(raw)) finish = 'улучшенная';
+  else if (/дизайнерск/i.test(raw)) finish = 'дизайнерская';
+  else if (/чернов|без\s+отделки/i.test(raw)) finish = 'черновая';
+  else if (/косметическ|простая|требует\s+ремонта|без\s+ремонта/i.test(raw)) finish = 'простая';
 
   // Балкон
   let balcony = '';
-  if (/без\s+балкона|балкона\s+нет/i.test(raw)) balcony = 'нет';
+  if (/без\s+балкона|балкона\s+нет|балкон[^:\n]*:\s*нет/i.test(raw)) balcony = 'нет';
   else if (/балкон|лоджи/i.test(raw)) balcony = 'да';
 
+  // Дата публикации
+  let published = '';
+  const pubMatch = raw.match(/(?:размещено|опубликовано|дата\s+публикации)[:\s\n]+([^\n]{3,35})/i);
+  if (pubMatch) published = pubMatch[1].trim();
+
   // Адрес
-  let address = '';
-  const addrExplicit = raw.match(/(?:адрес[:\s]+)([^\n]+)/i);
-  if (addrExplicit) {
-    address = addrExplicit[1].trim();
-  } else {
-    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let address = htmlMeta?.address || '';
+  if (!address) {
+    const addrExplicit = raw.match(/(?:^|\n)\s*(?:адрес|расположение|местоположение)[:\s]*\n?\s*([^\n]{6,180})/i);
+    if (addrExplicit && !/^(?:показать\s+на\s+карте|на\s+карте)$/i.test(addrExplicit[1].trim())) {
+      address = addrExplicit[1].trim();
+    }
+  }
+  if (!address) {
+    const lines = raw.split(/\n/).map(l => l.trim()).filter(Boolean);
     const addrLine = lines.find(l =>
-      /(?:ул\.|улица|пр-т|проспект|б-р|бульвар|ш\.|шоссе|пер\.|мкрн|район|р-н)/i.test(l)
+      /(?:ул\.|улица|пр-т|проспект|б-р|бульвар|ш\.|шоссе|пер\.|переулок|мкрн|район|р-н|самарская\s+область|г\.\s*тольятти|г\.\s*самара|г\.\s*сызрань)/i.test(l)
       && !/^https?:\/\//i.test(l)
+      && !/^(?:показать|открыть|смотреть)\s/i.test(l)
+      && l.length >= 10
       && l.length <= 180
     );
     if (addrLine) address = addrLine;
@@ -271,6 +402,7 @@ export function extractListingData({ url = '', text = '' } = {}) {
     wallMaterial,
     finish,
     balcony,
+    published,
     extractedFields,
   };
 }
@@ -363,23 +495,109 @@ export function parseEgrnDocument(content) {
       data.encumbrances = 'Не зарегистрировано';
     }
   } else {
-    // Текстовый режим (скопировано из PDF / Word выписки ЕГРН)
-    const text = raw.replace(/\u00a0/g, ' ');
+    // Текстовый режим (ЕГРН, техпаспорт БТИ, договор / ДДУ, заявка клиента, ссылка на объявление)
+    const text = raw.replace(/\u00a0|\u202f/g, ' ');
+
+    // Если в тексте есть ссылка на объявление — извлекаем базовые параметры из неё
+    const urlInText = text.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || '';
+    const urlMeta = urlInText ? parseListingUrl(urlInText) : null;
 
     const cadMatch = text.match(/\b(\d{2}:\d{2}:\d{6,7}:\d+)\b/);
     if (cadMatch) data.cadastralNumber = cadMatch[1];
 
-    const areaMatch = text.match(/Площадь(?:,\s*м2|,\s*кв\.?\s*м)?[:\s]+(\d{2,3}(?:[.,]\d{1,2})?)/i);
+    const areaMatch = text.match(/(?:Общая\s+площадь|Площадь)(?:,\s*м2|,\s*кв\.?\s*м)?[:\s]+(\d{2,3}(?:[.,]\d{1,2})?)/i)
+      || text.match(/(\d{2,3}(?:[.,]\d{1,2})?)\s*(?:м²|м2|кв\.?\s*м)/i);
     if (areaMatch) {
       const a = parseNumberRu(areaMatch[1]);
-      if (a && a >= 10) data.area = a;
+      if (a && a >= 10 && a <= 500) data.area = a;
+    } else if (urlMeta?.area) {
+      data.area = urlMeta.area;
     }
 
-    const floorMatch = text.match(/(?:Номер\s+этажа|Этаж)[:\s]+(?:№\s*)?(\d{1,2})/i);
-    if (floorMatch) data.floor = parseInt(floorMatch[1], 10);
+    const livingMatch = text.match(/Жилая\s+площадь(?:,\s*м2|,\s*кв\.?\s*м)?[:\s]+(\d{1,3}(?:[.,]\d{1,2})?)/i);
+    if (livingMatch) {
+      const la = parseNumberRu(livingMatch[1]);
+      if (la && la >= 5 && la <= 400) data.livingArea = la;
+    }
 
-    const addrMatch = text.match(/(?:Адрес|Местоположение)[^:\n]*:\s*([^\n]+)/i);
-    if (addrMatch) data.address = addrMatch[1].trim();
+    const kitchenMatch = text.match(/(?:Площадь\s+кухни|Кухня)(?:,\s*м2|,\s*кв\.?\s*м)?[:\s]+(\d{1,2}(?:[.,]\d{1,2})?)/i);
+    if (kitchenMatch) {
+      const ka = parseNumberRu(kitchenMatch[1]);
+      if (ka && ka >= 3 && ka <= 100) data.kitchenArea = ka;
+    }
+
+    const ceilMatch = text.match(/(?:Высота\s+потолков|Высота\s+помещений)[^:\n]*[:\s]+(\d(?:[.,]\d{1,2})?)/i);
+    if (ceilMatch) {
+      const ch = parseNumberRu(ceilMatch[1]);
+      if (ch && ch >= 2 && ch <= 6) data.ceilingHeight = ch;
+    }
+
+    const floorPairMatch = text.match(/Этаж[:\s]+(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})/i)
+      || text.match(/(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})\s*(?:эт\.?|этаж)/i);
+    if (floorPairMatch) {
+      const f = parseInt(floorPairMatch[1], 10);
+      const t = parseInt(floorPairMatch[2], 10);
+      if (f >= 1 && t >= f && t <= 60) {
+        data.floor = f;
+        data.totalFloors = t;
+      }
+    }
+    if (!data.floor) {
+      const floorMatch = text.match(/(?:Номер\s+этажа|Этаж)[:\s]+(?:№\s*)?(\d{1,2})/i);
+      if (floorMatch) data.floor = parseInt(floorMatch[1], 10);
+      else if (urlMeta?.floor) data.floor = urlMeta.floor;
+    }
+    if (!data.totalFloors) {
+      const tfMatch = text.match(/(?:Этажность|Количество\s+этажей|Этажей\s+в\s+доме)[^:\n]*[:\s]+(\d{1,2})/i);
+      if (tfMatch) data.totalFloors = parseInt(tfMatch[1], 10);
+      else if (urlMeta?.totalFloors) data.totalFloors = urlMeta.totalFloors;
+    }
+
+    const roomsMatch = text.match(/(?:Количество\s+комнат|Комнат)[:\s]+(\d)/i)
+      || text.match(/\b(\d)\s*[-–]?\s*(?:к\.|комн|комнатная)/i);
+    if (roomsMatch) data.rooms = parseInt(roomsMatch[1], 10);
+    else if (urlMeta?.rooms) data.rooms = urlMeta.rooms;
+
+    const yearMatch = text.match(/(?:Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i)
+      || text.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?\s*п\.?|года\s+постройки)/i);
+    if (yearMatch) data.buildYear = parseInt(yearMatch[1], 10);
+
+    const wallCtx = text.match(/(?:Материал\s+стен|Тип\s+дома|Стены)[^:\n]*[:\s]+([^\n]{2,45})/i)?.[1] || '';
+    const wallSrc = wallCtx || (/техпаспорт|бти|год\s+постройки|этажей\s+в\s+доме|тип\s+дома/i.test(text) ? text : '');
+    if (wallSrc) {
+      if (/монолит/i.test(wallSrc)) data.wallMaterial = 'монолит';
+      else if (/кирпич/i.test(wallSrc)) data.wallMaterial = 'кирпич';
+      else if (/панел|блочн/i.test(wallSrc)) data.wallMaterial = 'панель';
+    }
+
+    const repairCtx = text.match(/(?:Отделка|Ремонт|Состояние\s+отделки)[^:\n]*[:\s]+([^\n]{2,50})/i)?.[1] || '';
+    if (repairCtx) {
+      if (/дизайнерск/i.test(repairCtx)) data.finish = 'дизайнерская';
+      else if (/чернов|без\s+отделки|предчистов/i.test(repairCtx)) data.finish = 'черновая';
+      else if (/евро|улучшенн|хорош|современн/i.test(repairCtx)) data.finish = 'улучшенная';
+      else if (/косметическ|простая|требует|без\s+ремонта/i.test(repairCtx)) data.finish = 'простая';
+    }
+
+    if (/санузел[^\n]{0,20}раздельн|раздельный\s+санузел/i.test(text)) data.bathroom = 'раздельный';
+    else if (/санузел[^\n]{0,20}совмещ|совмещ[её]нный\s+санузел/i.test(text)) data.bathroom = 'совмещённый';
+
+    if (/без\s+балкона|балкона\s+нет|балкон[^:\n]*:\s*нет/i.test(text)) data.balcony = 'нет';
+    else if (/(?:балкон|лоджи[яюи])/i.test(text)) data.balcony = 'да';
+
+    const addrMatch = text.match(/(?:Адрес|Местоположение|Объект\s+оценки)[^:\n]*:\s*([^\n]+)/i);
+    if (addrMatch) {
+      data.address = addrMatch[1].trim();
+    } else {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const addrLine = lines.find(l =>
+        /(?:ул\.|улица|пр-т|проспект|б-р|бульвар|ш\.|шоссе|пер\.|мкрн|самарская\s+область|г\.\s*тольятти|г\.\s*самара|г\.\s*сызрань)/i.test(l)
+        && !/^https?:\/\//i.test(l)
+        && l.length >= 10
+        && l.length <= 180
+      );
+      if (addrLine) data.address = addrLine;
+      else if (urlMeta?.city) data.address = `${urlMeta.city}, `;
+    }
 
     const dateMatch = text.match(/(?:Дата\s+выдачи|от|Выписка[^\n]*?)\s*(\d{2}\.\d{2}\.\d{4})/i);
     if (dateMatch) data.egrnDate = normalizeRuDateToIso(dateMatch[1]);
@@ -390,8 +608,16 @@ export function parseEgrnDocument(content) {
       data.encumbrances = /не\s+зарегистр/i.test(val) ? 'Не зарегистрировано' : val;
     }
 
-    const basisMatch = text.match(/(?:Документы-основания|Документ-основание)[^:\n]*:\s*([^\n]+)/i);
+    const basisMatch = text.match(/(?:Документы-основания|Документ-основание)[^:\n]*:\s*([^\n]+)/i)
+      || text.match(/((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/i);
     if (basisMatch) data.basisDoc = basisMatch[1].trim();
+
+    const purposeMatch = text.match(/(?:Цель\s+оценки|Для\s+чего)[^:\n]*:\s*([^\n]+)/i);
+    if (purposeMatch) data.purpose = purposeMatch[1].trim();
+    else if (/ипотек|сбербанк|домклик|втб|альфа-банк/i.test(text)) data.purpose = 'Для оформления ипотеки / залога в банке';
+    else if (/нотариус|наследств/i.test(text)) data.purpose = 'Для нотариуса (оформление наследства)';
+    else if (/опек/i.test(text)) data.purpose = 'Для органов опеки и попечительства';
+    else if (/суд|раздел\s+имуществ/i.test(text)) data.purpose = 'Для суда / раздела имущества';
 
     // Поиск правообладателей с долями: «Иванова Елена Ивановна ... 193/461»
     const shareLines = [...text.matchAll(/([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+)[^\n]{0,60}?(\d+)\s*\/\s*(\d+)/g)];
@@ -404,7 +630,7 @@ export function parseEgrnDocument(content) {
       }));
       data.client = data.shares[0].holder;
     } else {
-      const ownerMatch = text.match(/Правообладател[ьи][^:\n]*:\s*([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+)/i);
+      const ownerMatch = text.match(/(?:Правообладател[ьи]|Собственник|Заказчик|Покупатель|Клиент)[^:\n]*:\s*([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+)/i);
       if (ownerMatch) {
         data.client = ownerMatch[1].trim();
         data.shares = [{ id: 's_1', holder: data.client, num: 1, den: 1 }];
@@ -812,4 +1038,60 @@ export async function parseEgrnFile(fileOrBuffer, fileName = '', { onProgress } 
     ? await fileOrBuffer.text()
     : new TextDecoder('utf-8').decode(await getArrayBuffer());
   return { ...parseEgrnDocument(text), rawText: text, sourceFormat: name.endsWith('.xml') ? 'xml' : 'text' };
+}
+
+/**
+ * Универсальный локальный парсер файла объявления-аналога:
+ * поддерживает скриншоты (.png/.jpg/.webp через OCR), сохранённые веб-страницы (.html/.htm),
+ * .pdf (текст + авто-OCR), .docx и .txt.
+ */
+export async function parseListingFile(fileOrBuffer, fileName = '', { url = '', onProgress } = {}) {
+  const name = String(fileName || fileOrBuffer?.name || '').toLowerCase();
+  const mime = String(fileOrBuffer?.type || '').toLowerCase();
+  const getArrayBuffer = async () => {
+    if (fileOrBuffer && typeof fileOrBuffer.arrayBuffer === 'function') {
+      return await fileOrBuffer.arrayBuffer();
+    }
+    if (fileOrBuffer instanceof ArrayBuffer) return fileOrBuffer;
+    if (ArrayBuffer.isView(fileOrBuffer)) {
+      return fileOrBuffer.buffer.slice(fileOrBuffer.byteOffset, fileOrBuffer.byteOffset + fileOrBuffer.byteLength);
+    }
+    throw new Error('Неподдерживаемый формат файла');
+  };
+
+  if (/\.(jpe?g|png|webp|bmp)$/i.test(name) || mime.startsWith('image/')) {
+    if (onProgress) onProgress({ stage: 'Распознавание скриншота…', pct: 8 });
+    const prepped = await preprocessImageForOcr(fileOrBuffer);
+    const { text, confidence } = await recognizeImageWithOcr(prepped, onProgress);
+    const extracted = extractListingData({ url, text });
+    return { ...extracted, rawText: text, ocrConfidence: confidence, sourceFormat: `скриншот (OCR · ${confidence}%)` };
+  }
+
+  if (/\.(html?|mhtml?)$/i.test(name) || mime.includes('html')) {
+    const html = (fileOrBuffer && typeof fileOrBuffer.text === 'function')
+      ? await fileOrBuffer.text()
+      : new TextDecoder('utf-8').decode(await getArrayBuffer());
+    const extracted = extractListingData({ url, html });
+    return { ...extracted, sourceFormat: 'HTML-страница' };
+  }
+
+  if (name.endsWith('.docx')) {
+    const text = await extractTextFromDocxBuffer(await getArrayBuffer());
+    return { ...extractListingData({ url, text }), rawText: text, sourceFormat: 'docx' };
+  }
+
+  if (name.endsWith('.pdf')) {
+    const buf = await getArrayBuffer();
+    let text = await extractTextFromPdfBuffer(buf);
+    if ((!text || text.length < 25) && typeof document !== 'undefined') {
+      const ocr = await ocrPdfPagesBuffer(buf, onProgress);
+      text = ocr.text;
+    }
+    return { ...extractListingData({ url, text }), rawText: text, sourceFormat: 'pdf' };
+  }
+
+  const text = (fileOrBuffer && typeof fileOrBuffer.text === 'function')
+    ? await fileOrBuffer.text()
+    : new TextDecoder('utf-8').decode(await getArrayBuffer());
+  return { ...extractListingData({ url, text }), rawText: text, sourceFormat: 'текст' };
 }

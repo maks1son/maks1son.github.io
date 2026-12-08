@@ -11630,3 +11630,251 @@ html {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================================
+   Быстрые способы импорта, живая камера, обновлённый статус долей и крупный шрифт
+   ============================================================================ */
+
+.add-analog-quick-import {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.add-analog-quick-import .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.add-analog-ocr-progress {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--primary-border);
+  font-size: 14.5px;
+  color: var(--text-dark);
+}
+
+.live-camera-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #0f172a;
+  border: 1px solid #334155;
+}
+
+.live-camera-box video {
+  width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+  background: #020617;
+  object-fit: cover;
+}
+
+.live-camera-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Передизайн статуса долевой собственности (без «1/1» и сиреневого цвета) */
+.share-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.share-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.share-status-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 16.5px;
+  font-weight: 650;
+  color: #0f172a;
+}
+
+.share-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: #16a34a;
+}
+
+.share-status-panel.is-warn .share-status-dot {
+  background: #d97706;
+}
+
+.share-status-panel.is-err .share-status-dot {
+  background: #dc2626;
+}
+
+.share-status-meta {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #15803d;
+}
+
+.share-status-panel.is-warn .share-status-meta {
+  color: #b45309;
+}
+
+.share-status-panel.is-err .share-status-meta {
+  color: #b91c1c;
+}
+
+.share-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.share-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #16a34a;
+  transition: width 0.25s ease;
+}
+
+.share-status-panel.is-warn .share-progress-fill {
+  background: #f59e0b;
+}
+
+.share-status-panel.is-err .share-progress-fill {
+  background: #ef4444;
+}
+
+:root[data-theme="dark"] .share-status-panel {
+  background: #111827;
+  border-color: #253248;
+}
+
+:root[data-theme="dark"] .share-status-title {
+  color: #f1f5f9;
+}
+
+:root[data-theme="dark"] .share-status-meta {
+  color: #4ade80;
+}
+
+:root[data-theme="dark"] .share-status-panel.is-warn .share-status-meta {
+  color: #fbbf24;
+}
+
+:root[data-theme="dark"] .share-status-panel.is-err .share-status-meta {
+  color: #f87171;
+}
+
+:root[data-theme="dark"] .share-progress-track {
+  background: #1e293b;
+}
+
+/* Глобальное увеличение читаемости текста на всех экранах */
+:root[data-font-size="large"] body {
+  font-size: 19px;
+}
+
+:root[data-font-size="large"] .breadcrumb,
+:root[data-font-size="large"] .nav-item,
+:root[data-font-size="large"] .case-tab-btn,
+:root[data-font-size="large"] .btn {
+  font-size: 16.5px;
+}
+
+:root[data-font-size="large"] .btn-sm {
+  font-size: 15.5px;
+  padding: 8px 14px;
+}
+
+:root[data-font-size="large"] .form-field label,
+:root[data-font-size="large"] .form-group label,
+:root[data-font-size="large"] .obj-step-head p,
+:root[data-font-size="large"] .analogs-summary-strip,
+:root[data-font-size="large"] .analogs-seg-btn,
+:root[data-font-size="large"] .city-pill-sm,
+:root[data-font-size="large"] .marketplace-search-bar,
+:root[data-font-size="large"] .marketplace-link-btn,
+:root[data-font-size="large"] .case-status-label {
+  font-size: 16px;
+}
+
+:root[data-font-size="large"] .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-font-size="large"] .form-field textarea,
+:root[data-font-size="large"] .form-field select,
+:root[data-font-size="large"] .rc-select-trigger,
+:root[data-font-size="large"] .rc-date-trigger,
+:root[data-font-size="large"] .share-holder-input,
+:root[data-font-size="large"] .share-fraction-box input {
+  font-size: 17.5px;
+  min-height: 44px;
+}
+
+:root[data-font-size="large"] .obj-step-head h4,
+:root[data-font-size="large"] .object-flow-top h3 {
+  font-size: 20px;
+}
+
+:root[data-font-size="large"] .object-flow-top p,
+:root[data-font-size="large"] .share-pct,
+:root[data-font-size="large"] .analog-meta,
+:root[data-font-size="large"] .price-sub,
+:root[data-font-size="large"] .analogs-footnote,
+:root[data-font-size="large"] .adj-chip,
+:root[data-font-size="large"] .score-pill,
+:root[data-font-size="large"] .analog-inline-src,
+:root[data-font-size="large"] .dash-port-addr,
+:root[data-font-size="large"] .kpi-card-label,
+:root[data-font-size="large"] .kpi-delta,
+:root[data-font-size="large"] .case-tag,
+:root[data-font-size="large"] .settings-row-info span {
+  font-size: 15px;
+}
+
+:root[data-font-size="large"] .analogs-calc-table th,
+:root[data-font-size="large"] .calc-table th {
+  font-size: 15.5px;
+}
+
+:root[data-font-size="large"] .analogs-calc-table td,
+:root[data-font-size="large"] .calc-table td,
+:root[data-font-size="large"] .analog-address,
+:root[data-font-size="large"] .dash-port-title,
+:root[data-font-size="large"] .dash-port-val,
+:root[data-font-size="large"] .dash-registry-row td,
+:root[data-font-size="large"] .breakdown-row,
+:root[data-font-size="large"] .settings-row-info strong,
+:root[data-font-size="large"] .case-addr,
+:root[data-font-size="large"] .prod-task-addr {
+  font-size: 17px;
+}
+
+:root[data-font-size="large"] .kpi-card-val {
+  font-size: 30px;
+}
+
+:root[data-font-size="large"] .weight-label {
+  font-size: 15px;
+}
