@@ -2005,8 +2005,8 @@ function renderControlView() {
       <div class="control-kpi-grid">
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('check-circle-2')} Верифицировано ФСО</div>
-            ${renderInfoBadge('Количество дел, прошедших все проверки (ЕГРН, аналоги, вариация ≤ 33%, чеклист) и готовых к сдаче.')}
+            <div class="kpi-label">${icon('check-circle-2')} Проверено и готово</div>
+            ${renderInfoBadge('Количество дел, прошедших все автоматические проверки (ЕГРН, аналоги, вариация ≤ 33%, доли 100%) и готовых к сдаче.')}
           </div>
           <div class="kpi-val">${verifiedCasesTotal} <span class="kpi-sub">дел 100%</span></div>
           <div class="kpi-foot">${issueCasesTotal > 0 ? `<span class="kpi-warn">Ещё ${issueCasesTotal} в работе</span>` : '<span class="kpi-ok">Нарушений нет</span>'}</div>
@@ -2023,20 +2023,20 @@ function renderControlView() {
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('award')} Индекс качества ФСО</div>
-            ${renderInfoBadge('Средняя полнота заполнения дел по команде: реквизиты, ссылки на аналоги, доли 100% и самоконтроль.')}
+            <div class="kpi-label">${icon('award')} Готовность и качество дел</div>
+            ${renderInfoBadge('Средняя полнота заполнения дел по команде: реквизиты, ссылки на аналоги, доли 100% и проверка ошибок.')}
           </div>
           <div class="kpi-val" style="color: ${avgTeamQuality >= 85 ? 'var(--green)' : (avgTeamQuality >= 65 ? 'var(--amber)' : 'var(--red)')};">${avgTeamQuality}%</div>
-          <div class="kpi-foot"><span>Полнота данных и чеклиста</span></div>
+          <div class="kpi-foot"><span>Полнота данных и проверок</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">${icon('activity')} Средняя вариация (Vср)</div>
-            ${renderInfoBadge('Средний коэффициент вариации стоимости аналогов. По ФСО №7 выборка однородна при V ≤ 33%.')}
+            ${renderInfoBadge('Средний коэффициент вариации стоимости аналогов. Выборка считается однородной при V ≤ 33%.')}
           </div>
           <div class="kpi-val">${avgTeamVar != null ? `${avgTeamVar.toFixed(2).replace('.', ',')}%` : '—'}</div>
-          <div class="kpi-foot"><span class="${avgTeamVar != null && avgTeamVar <= 33 ? 'kpi-ok' : ''}">Порог ФСО: ≤ 33,0%</span></div>
+          <div class="kpi-foot"><span class="${avgTeamVar != null && avgTeamVar <= 33 ? 'kpi-ok' : ''}">Порог нормы: ≤ 33,0%</span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2059,33 +2059,33 @@ function renderControlView() {
       </div>
 
       <!-- Таблица эффективности оценщиков -->
-      <div class="panel" style="margin-bottom: 20px; margin-top: 16px;">
+      <div class="panel control-team-panel" style="margin-bottom: 20px; margin-top: 16px;">
         <div class="panel-header">
           <div class="panel-title">
             <h3>Объективные показатели по сотрудникам</h3>
           </div>
-          ${renderInfoBadge('Оценивается реальная активность за экраном (пауза после 45 сек простоя), выгрузки Word и прохождение критериев ФСО.')}
+          ${renderInfoBadge('Оценивается реальная активность за экраном (пауза после 45 сек простоя), выгрузки Word и полнота заполнения дел.')}
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap control-table-wrap">
           <table class="calc-table control-table">
             <thead>
               <tr>
-                <th style="min-width: 265px;">Сотрудник</th>
-                <th>
-                  <span class="th-with-info">Активное время / Простой ${renderInfoBadge('Чистое время работы на экране и время бездействия (простой фиксируется после 45 сек без активности).')}</span>
+                <th class="col-emp">Сотрудник</th>
+                <th class="col-time">
+                  <span class="th-with-info">Активность ${renderInfoBadge('Чистое время работы на экране и время бездействия (простой фиксируется после 45 сек без активности).')}</span>
                 </th>
-                <th>
-                  <span class="th-with-info">КПД активности ${renderInfoBadge('Доля чистого активного времени от общего времени открытой вкладки.')}</span>
+                <th class="col-eff">
+                  <span class="th-with-info">КПД ${renderInfoBadge('Доля чистого активного времени от общего времени открытой вкладки.')}</span>
                 </th>
-                <th style="text-align: center;">Выгрузки Word</th>
-                <th>
-                  <span class="th-with-info">Качество ФСО ${renderInfoBadge('Средняя полнота дел по стандартам ФСО (ЕГРН, аналоги, доли 100%, самоконтроль).')}</span>
+                <th class="col-word">Word</th>
+                <th class="col-qual">
+                  <span class="th-with-info">Готовность ${renderInfoBadge('Средняя полнота и качество заполнения дел сотрудника (ЕГРН, аналоги, доли 100%, без ошибок).')}</span>
                 </th>
-                <th>
+                <th class="col-links">
                   <span class="th-with-info">Ссылки / Vср ${renderInfoBadge('Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (норма ≤ 33%).')}</span>
                 </th>
-                <th>Ср. время на отчёт</th>
-                <th>Последнее действие</th>
+                <th class="col-avg">Ср. время</th>
+                <th class="col-last">Последнее</th>
               </tr>
             </thead>
             <tbody>
@@ -2096,15 +2096,15 @@ function renderControlView() {
                 const qColor = s.avgQuality == null ? 'var(--text-muted)' : (s.avgQuality >= 85 ? 'var(--green)' : (s.avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'));
                 return `
                   <tr class="${isSelectedEmp ? 'active-row' : ''}">
-                    <td>
-                      <div style="display: flex; align-items: center; gap: 11px;">
-                        <div class="profile-avatar" style="width: 34px; height: 34px; font-size: 11.5px; flex-shrink: 0;">${s.emp.initials}</div>
-                        <div style="min-width: 0;">
-                          <div style="font-weight: 700; font-size: 13px; color: var(--text-dark); white-space: nowrap;">
-                            ${s.emp.name}
+                    <td class="col-emp">
+                      <div class="control-emp-cell">
+                        <div class="profile-avatar" style="width: 32px; height: 32px; font-size: 11px; flex-shrink: 0;">${s.emp.initials}</div>
+                        <div class="control-emp-meta">
+                          <div class="control-emp-name" title="${escAttr(s.emp.name)}">
+                            ${escAttr(s.emp.shortName)}
                             ${isLive ? '<span class="live-dot" title="Текущий активный профиль">●</span>' : ''}
                           </div>
-                          <div style="font-size: 11.5px; color: var(--text-muted); white-space: nowrap;">${s.emp.roleLabel} · ${s.verifiedCount + s.inProgressCount} дел</div>
+                          <div class="control-emp-sub">${s.emp.roleLabel} · ${s.verifiedCount + s.inProgressCount} дел</div>
                         </div>
                       </div>
                     </td>
@@ -2115,12 +2115,12 @@ function renderControlView() {
                       </div>
                     </td>
                     <td>
-                      <div class="weight-bar-wrap">
+                      <div class="weight-bar-wrap control-eff-wrap">
                         <div class="weight-track"><div class="weight-fill" style="width: ${s.efficiencyPct}%; background: ${effColor};"></div></div>
                         <span class="weight-label" style="color: ${effColor};">${s.efficiencyPct}%</span>
                       </div>
                     </td>
-                    <td style="text-align: center; font-weight: 700; font-size: 14px;">
+                    <td style="font-weight: 700; font-size: 14px;">
                       ${s.wordExports}
                     </td>
                     <td>
@@ -2141,10 +2141,10 @@ function renderControlView() {
                     <td style="font-variant-numeric: tabular-nums; white-space: nowrap;">
                       ${s.avgMinPerReport != null ? `<b>${s.avgMinPerReport} мин</b>` : '<span style="color: var(--text-dim);">—</span>'}
                     </td>
-                    <td style="min-width: 200px; max-width: 250px;">
+                    <td class="col-last">
                       ${s.lastEvent ? `
-                        <div style="font-size: 12px; font-weight: 600; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${s.lastEvent.label}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); white-space: nowrap;">${new Date(s.lastEvent.timestamp).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · № ${s.lastEvent.caseNumber}</div>
+                        <div class="control-last-title" title="${escAttr(s.lastEvent.label)}">${s.lastEvent.label}</div>
+                        <div class="control-last-sub">${new Date(s.lastEvent.timestamp).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · № ${s.lastEvent.caseNumber}</div>
                       ` : '<span style="color: var(--text-dim); font-size: 12px;">Нет активности</span>'}
                     </td>
                   </tr>

@@ -11876,3 +11876,145 @@ html {
 :root[data-font-size="large"] .weight-label {
   font-size: 15px;
 }
+
+/* ============================================================================
+   Экран «Зона управления и контроля»: диагональные подсказки (i) снизу,
+   таблица сотрудников по центру и без горизонтального скролла
+   ============================================================================ */
+.control-view .control-kpi-card,
+.control-view .control-team-panel {
+  overflow: visible !important;
+  position: relative;
+}
+
+.control-view .control-kpi-card:hover,
+.control-view .control-kpi-card:focus-within,
+.control-view .control-team-panel:hover,
+.control-view .control-team-panel:focus-within {
+  z-index: 90;
+}
+
+.control-view .info-tip-wrap {
+  position: relative;
+  z-index: 15;
+}
+
+.control-view .info-tip-wrap:hover,
+.control-view .info-tip-wrap:focus-within,
+.control-view .info-tip-wrap.is-open {
+  z-index: 350;
+}
+
+/* Подсказка (i) открывается по диагонали СНИЗУ (вниз-вправо, а у правого края — вниз-влево) */
+.control-view .info-tip-popover {
+  top: calc(100% + 8px) !important;
+  bottom: auto !important;
+  left: calc(100% + 6px) !important;
+  right: auto !important;
+  transform: translateY(-4px);
+  z-index: 400 !important;
+}
+
+.control-view .info-tip-wrap.tip-align-left .info-tip-popover {
+  left: auto !important;
+  right: calc(100% + 6px) !important;
+}
+
+.control-view .info-tip-wrap:hover .info-tip-popover,
+.control-view .info-tip-wrap.is-open .info-tip-popover {
+  transform: translateY(0);
+}
+
+.control-table-wrap {
+  overflow: visible;
+}
+
+.control-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.control-table th,
+.control-table td {
+  text-align: center !important;
+  padding: 11px 8px !important;
+  vertical-align: middle;
+}
+
+.control-table .th-with-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.control-table th.col-emp { width: 20%; }
+.control-table th.col-time { width: 12%; }
+.control-table th.col-eff { width: 12%; }
+.control-table th.col-word { width: 7%; }
+.control-table th.col-qual { width: 11%; }
+.control-table th.col-links { width: 13%; }
+.control-table th.col-avg { width: 9%; }
+.control-table th.col-last { width: 16%; }
+
+.control-emp-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.control-emp-meta {
+  min-width: 0;
+  text-align: center;
+}
+
+.control-emp-name {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-emp-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-eff-wrap {
+  justify-content: center;
+}
+
+.control-last-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.control-last-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1100px) {
+  .control-table-wrap {
+    overflow-x: auto;
+  }
+  .control-table {
+    table-layout: auto;
+    min-width: 780px;
+  }
+}
