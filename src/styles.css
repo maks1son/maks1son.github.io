@@ -5542,11 +5542,12 @@ dialog.modal-add-analog .rc-select-trigger.field-missing {
   padding: 10px 12px;
   border-radius: 10px;
   background: #1e293b;
-  color: #f8fafc;
-  font-size: 12px;
-  font-weight: 450;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 13px;
+  font-weight: 450 !important;
   line-height: 1.45;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.28);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-4px);
@@ -7846,108 +7847,8 @@ dialog.modal-add-analog .rc-select-trigger.field-missing {
 }
 
 /* ============================================================================
-   2. Крупная читаемая типографика (по умолчанию 'large' для возрастных оценщиков)
+   2. Масштаб размера текста (только шрифт, без раздувания элементов)
    ============================================================================ */
-
-:root[data-font-size="large"] {
-  font-size: 17px;
-}
-
-:root[data-font-size="xlarge"] {
-  font-size: 19px;
-}
-
-:root[data-font-size="large"] body,
-:root[data-font-size="xlarge"] body {
-  font-size: 1rem;
-}
-
-:root[data-font-size="large"] .analogs-calc-table th {
-  font-size: 14px;
-  padding: 12px 12px;
-}
-
-:root[data-font-size="large"] .analogs-calc-table td {
-  font-size: 15px;
-  padding: 13px 12px;
-}
-
-:root[data-font-size="large"] .analog-address {
-  font-size: 15.5px;
-}
-
-:root[data-font-size="large"] .analog-meta,
-:root[data-font-size="large"] .price-sub {
-  font-size: 13.5px;
-}
-
-:root[data-font-size="large"] .analogs-summary-strip,
-:root[data-font-size="large"] .analogs-seg-btn,
-:root[data-font-size="large"] .city-pill-sm {
-  font-size: 14.5px;
-}
-
-:root[data-font-size="large"] .analogs-footnote {
-  font-size: 13.5px;
-}
-
-:root[data-font-size="large"] .adj-chip {
-  font-size: 14px;
-  padding: 4px 9px;
-}
-
-:root[data-font-size="large"] .form-field label,
-:root[data-font-size="large"] .form-group label {
-  font-size: 14.5px;
-}
-
-:root[data-font-size="large"] .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-:root[data-font-size="large"] .form-field textarea,
-:root[data-font-size="large"] .rc-select-trigger,
-:root[data-font-size="large"] .rc-date-trigger {
-  font-size: 15.5px;
-  min-height: 44px;
-}
-
-:root[data-font-size="xlarge"] .analogs-calc-table th {
-  font-size: 15px;
-  padding: 13px 12px;
-}
-
-:root[data-font-size="xlarge"] .analogs-calc-table td {
-  font-size: 16.5px;
-  padding: 14px 12px;
-}
-
-:root[data-font-size="xlarge"] .analog-address {
-  font-size: 17px;
-}
-
-:root[data-font-size="xlarge"] .analog-meta,
-:root[data-font-size="xlarge"] .price-sub,
-:root[data-font-size="xlarge"] .analogs-footnote {
-  font-size: 15px;
-}
-
-:root[data-font-size="xlarge"] .analogs-summary-strip,
-:root[data-font-size="xlarge"] .analogs-seg-btn,
-:root[data-font-size="xlarge"] .city-pill-sm,
-:root[data-font-size="xlarge"] .adj-chip {
-  font-size: 15.5px;
-}
-
-:root[data-font-size="xlarge"] .form-field label,
-:root[data-font-size="xlarge"] .form-group label {
-  font-size: 15.5px;
-}
-
-:root[data-font-size="xlarge"] .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-:root[data-font-size="xlarge"] .form-field textarea,
-:root[data-font-size="xlarge"] .rc-select-trigger,
-:root[data-font-size="xlarge"] .rc-date-trigger {
-  font-size: 16.5px;
-  min-height: 46px;
-}
 
 /* Плотность таблиц */
 :root[data-density="compact"] .calc-table td,
@@ -9007,58 +8908,6 @@ dialog.modal-add-analog .rc-select-trigger.field-missing {
    8. Глобальное масштабирование текста во всей программе (Обычный / Крупный / Очень крупный)
    ============================================================================ */
 
-:root[data-font-size="large"] .nav-item,
-:root[data-font-size="large"] .breadcrumb,
-:root[data-font-size="large"] .case-tab-btn,
-:root[data-font-size="large"] .btn,
-:root[data-font-size="large"] .dash-port-title,
-:root[data-font-size="large"] .breakdown-row,
-:root[data-font-size="large"] .dash-registry-row td {
-  font-size: 15px;
-}
-
-:root[data-font-size="large"] .dash-port-addr,
-:root[data-font-size="large"] .kpi-card-label,
-:root[data-font-size="large"] .kpi-delta,
-:root[data-font-size="large"] .case-tag,
-:root[data-font-size="large"] .prod-task-meta {
-  font-size: 13.5px;
-}
-
-:root[data-font-size="large"] .case-addr,
-:root[data-font-size="large"] .prod-task-addr {
-  font-size: 17px;
-}
-
-:root[data-font-size="xlarge"] .nav-item,
-:root[data-font-size="xlarge"] .breadcrumb,
-:root[data-font-size="xlarge"] .case-tab-btn,
-:root[data-font-size="xlarge"] .btn,
-:root[data-font-size="xlarge"] .dash-port-title,
-:root[data-font-size="xlarge"] .breakdown-row,
-:root[data-font-size="xlarge"] .dash-registry-row td,
-:root[data-font-size="xlarge"] .settings-row-info strong {
-  font-size: 16.5px;
-}
-
-:root[data-font-size="xlarge"] .dash-port-addr,
-:root[data-font-size="xlarge"] .kpi-card-label,
-:root[data-font-size="xlarge"] .kpi-delta,
-:root[data-font-size="xlarge"] .case-tag,
-:root[data-font-size="xlarge"] .prod-task-meta,
-:root[data-font-size="xlarge"] .settings-row-info span {
-  font-size: 15px;
-}
-
-:root[data-font-size="xlarge"] .case-addr,
-:root[data-font-size="xlarge"] .prod-task-addr {
-  font-size: 18.5px;
-}
-
-:root[data-font-size="xlarge"] .kpi-card-val {
-  font-size: 28px;
-}
-
 /* ============================================================================
    9. ПОЛНОЕ покрытие тёмной темы (устраняем все оставшиеся белые блоки и тёмный текст)
    ============================================================================ */
@@ -9542,93 +9391,6 @@ html {
 .breakdown-track {
   height: 8px;
   box-shadow: none !important;
-}
-
-/* Чуть более крупный базовый текст по умолчанию (110%) + 120% и 130% без переполнений */
-:root[data-font-size="large"] body {
-  font-size: 18.5px;
-}
-
-:root[data-font-size="large"] .kpi-card-val {
-  font-size: 27px;
-}
-
-:root[data-font-size="large"] .gw-cashflow-title {
-  font-size: 18.5px;
-}
-
-:root[data-font-size="large"] .dash-port-title {
-  font-size: 15.5px;
-}
-
-:root[data-font-size="large"] .dash-port-addr {
-  font-size: 14px;
-}
-
-:root[data-font-size="large"] .dash-port-val {
-  font-size: 16px;
-}
-
-:root[data-font-size="large"] .dash-port-pct {
-  font-size: 13px;
-}
-
-:root[data-font-size="large"] .breakdown-row {
-  font-size: 15.5px;
-}
-
-:root[data-font-size="large"] .settings-row-info strong {
-  font-size: 16px;
-}
-
-:root[data-font-size="large"] .settings-row-info span {
-  font-size: 14.5px;
-}
-
-:root[data-font-size="xlarge"] body {
-  font-size: 20px;
-}
-
-:root[data-font-size="xlarge"] .gw-cashflow-title {
-  font-size: 20px;
-}
-
-:root[data-font-size="xlarge"] .dash-port-val {
-  font-size: 17px;
-}
-
-:root[data-font-size="xxlarge"] {
-  font-size: 21px;
-}
-
-:root[data-font-size="xxlarge"] body {
-  font-size: 21px;
-}
-
-:root[data-font-size="xxlarge"] .nav-item,
-:root[data-font-size="xxlarge"] .breadcrumb,
-:root[data-font-size="xxlarge"] .case-tab-btn,
-:root[data-font-size="xxlarge"] .btn,
-:root[data-font-size="xxlarge"] .dash-port-title,
-:root[data-font-size="xxlarge"] .breakdown-row,
-:root[data-font-size="xxlarge"] .dash-registry-row td,
-:root[data-font-size="xxlarge"] .analogs-calc-table td,
-:root[data-font-size="xxlarge"] .settings-row-info strong,
-:root[data-font-size="xxlarge"] .form-field input,
-:root[data-font-size="xxlarge"] .rc-select-trigger,
-:root[data-font-size="xxlarge"] .rc-date-trigger {
-  font-size: 18px;
-}
-
-:root[data-font-size="xxlarge"] .kpi-card-val {
-  font-size: 31px;
-}
-
-:root[data-font-size="xxlarge"] .dash-port-addr,
-:root[data-font-size="xxlarge"] .kpi-card-label,
-:root[data-font-size="xxlarge"] .settings-row-info span,
-:root[data-font-size="xxlarge"] .form-field label {
-  font-size: 16px;
 }
 
 /* ============================================================================
@@ -11790,91 +11552,200 @@ html {
   background: #1e293b;
 }
 
-/* Глобальное увеличение читаемости текста на всех экранах */
-:root[data-font-size="large"] body {
-  font-size: 19px;
+/* ============================================================================
+   Единый монотонный масштаб ТОЛЬКО размера текста: 100% / 110% / 120% / 130% / 140% / 150%
+   Элементы, кнопки и отступы остаются стабильными — увеличивается только шрифт.
+   ============================================================================ */
+:root {
+  --text-scale: 1;
+}
+:root[data-font-size="normal"]   { --text-scale: 1; }
+:root[data-font-size="large"]    { --text-scale: 1.1; }
+:root[data-font-size="xlarge"]   { --text-scale: 1.2; }
+:root[data-font-size="xxlarge"]  { --text-scale: 1.3; }
+:root[data-font-size="xxxlarge"] { --text-scale: 1.4; }
+:root[data-font-size="max"]      { --text-scale: 1.5; }
+
+:root[data-font-size] body {
+  font-size: calc(15px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .breadcrumb,
-:root[data-font-size="large"] .nav-item,
-:root[data-font-size="large"] .case-tab-btn,
-:root[data-font-size="large"] .btn {
-  font-size: 16.5px;
+:root[data-font-size] .breadcrumb,
+:root[data-font-size] .nav-item,
+:root[data-font-size] .case-tab-btn,
+:root[data-font-size] .btn,
+:root[data-font-size] .city-pill,
+:root[data-font-size] .analogs-seg-btn,
+:root[data-font-size] .city-pill-sm {
+  font-size: calc(14px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .btn-sm {
-  font-size: 15.5px;
-  padding: 8px 14px;
+:root[data-font-size] .btn-sm {
+  font-size: calc(13px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .form-field label,
-:root[data-font-size="large"] .form-group label,
-:root[data-font-size="large"] .obj-step-head p,
-:root[data-font-size="large"] .analogs-summary-strip,
-:root[data-font-size="large"] .analogs-seg-btn,
-:root[data-font-size="large"] .city-pill-sm,
-:root[data-font-size="large"] .marketplace-search-bar,
-:root[data-font-size="large"] .marketplace-link-btn,
-:root[data-font-size="large"] .case-status-label {
-  font-size: 16px;
+:root[data-font-size] .form-field label,
+:root[data-font-size] .form-group label,
+:root[data-font-size] .obj-step-head p,
+:root[data-font-size] .analogs-summary-strip,
+:root[data-font-size] .marketplace-search-bar,
+:root[data-font-size] .marketplace-link-btn,
+:root[data-font-size] .case-status-label,
+:root[data-font-size] .kpi-label,
+:root[data-font-size] .kpi-foot,
+:root[data-font-size] .settings-row-info span,
+:root[data-font-size] .dash-port-addr,
+:root[data-font-size] .kpi-card-label,
+:root[data-font-size] .kpi-delta,
+:root[data-font-size] .case-tag,
+:root[data-font-size] .prod-task-meta,
+:root[data-font-size] .analog-meta,
+:root[data-font-size] .price-sub,
+:root[data-font-size] .analogs-footnote,
+:root[data-font-size] .adj-chip,
+:root[data-font-size] .score-pill,
+:root[data-font-size] .analog-inline-src,
+:root[data-font-size] .share-pct {
+  font-size: calc(13.5px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-:root[data-font-size="large"] .form-field textarea,
-:root[data-font-size="large"] .form-field select,
-:root[data-font-size="large"] .rc-select-trigger,
-:root[data-font-size="large"] .rc-date-trigger,
-:root[data-font-size="large"] .share-holder-input,
-:root[data-font-size="large"] .share-fraction-box input {
-  font-size: 17.5px;
-  min-height: 44px;
+:root[data-font-size] .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-font-size] .form-field textarea,
+:root[data-font-size] .form-field select,
+:root[data-font-size] .rc-select-trigger,
+:root[data-font-size] .rc-date-trigger,
+:root[data-font-size] .share-holder-input,
+:root[data-font-size] .share-fraction-box input {
+  font-size: calc(15px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .obj-step-head h4,
-:root[data-font-size="large"] .object-flow-top h3 {
-  font-size: 20px;
+:root[data-font-size] .analogs-calc-table th,
+:root[data-font-size] .calc-table th {
+  font-size: calc(13.5px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .object-flow-top p,
-:root[data-font-size="large"] .share-pct,
-:root[data-font-size="large"] .analog-meta,
-:root[data-font-size="large"] .price-sub,
-:root[data-font-size="large"] .analogs-footnote,
-:root[data-font-size="large"] .adj-chip,
-:root[data-font-size="large"] .score-pill,
-:root[data-font-size="large"] .analog-inline-src,
-:root[data-font-size="large"] .dash-port-addr,
-:root[data-font-size="large"] .kpi-card-label,
-:root[data-font-size="large"] .kpi-delta,
-:root[data-font-size="large"] .case-tag,
-:root[data-font-size="large"] .settings-row-info span {
-  font-size: 15px;
+:root[data-font-size] .analogs-calc-table td,
+:root[data-font-size] .calc-table td,
+:root[data-font-size] .analog-address,
+:root[data-font-size] .dash-port-title,
+:root[data-font-size] .dash-port-val,
+:root[data-font-size] .dash-registry-row td,
+:root[data-font-size] .breakdown-row,
+:root[data-font-size] .settings-row-info strong,
+:root[data-font-size] .case-addr,
+:root[data-font-size] .prod-task-addr,
+:root[data-font-size] .control-emp-name {
+  font-size: calc(15px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .analogs-calc-table th,
-:root[data-font-size="large"] .calc-table th {
-  font-size: 15.5px;
+:root[data-font-size] .obj-step-head h4,
+:root[data-font-size] .object-flow-top h3,
+:root[data-font-size] .control-panel-head h3,
+:root[data-font-size] .settings-card-head h3 {
+  font-size: calc(17px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .analogs-calc-table td,
-:root[data-font-size="large"] .calc-table td,
-:root[data-font-size="large"] .analog-address,
-:root[data-font-size="large"] .dash-port-title,
-:root[data-font-size="large"] .dash-port-val,
-:root[data-font-size="large"] .dash-registry-row td,
-:root[data-font-size="large"] .breakdown-row,
-:root[data-font-size="large"] .settings-row-info strong,
-:root[data-font-size="large"] .case-addr,
-:root[data-font-size="large"] .prod-task-addr {
-  font-size: 17px;
+:root[data-font-size] .kpi-card-val,
+:root[data-font-size] .control-kpi-card .kpi-val {
+  font-size: calc(25px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .kpi-card-val {
-  font-size: 30px;
+:root[data-font-size] .weight-label {
+  font-size: calc(13.5px * var(--text-scale));
 }
 
-:root[data-font-size="large"] .weight-label {
-  font-size: 15px;
+.settings-font-seg {
+  flex-wrap: wrap;
+}
+
+/* Чистая текстовая строка готовности без цветных плашек-таблеток */
+.fso-summary-plain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: calc(13.5px * var(--text-scale));
+  color: var(--text-muted);
+}
+
+.fso-summary-plain b {
+  color: var(--text-dark);
+}
+
+.fso-summary-plain .fso-plain-ok {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.fso-summary-plain .fso-plain-warn {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.fso-plain-sep {
+  opacity: 0.45;
+}
+
+/* Карточка реквизитов оценщика в личном кабинете */
+.prod-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prod-profile-sub {
+  margin: 0;
+  font-size: calc(13px * var(--text-scale));
+  color: var(--text-muted);
+}
+
+.prod-profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prod-profile-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle, #f8fafc);
+  border: 1px solid var(--border);
+}
+
+.prod-profile-row.is-missing {
+  border-color: rgba(217, 119, 6, 0.45);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.prod-profile-lbl {
+  font-size: calc(12px * var(--text-scale));
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.prod-profile-val {
+  font-size: calc(13.5px * var(--text-scale));
+  color: var(--text-dark);
+  line-height: 1.4;
+}
+
+.prod-profile-row.is-missing .prod-profile-val {
+  color: var(--amber);
+  font-weight: 500;
+}
+
+:root[data-theme="dark"] .prod-profile-row {
+  background: rgba(15, 23, 42, 0.7);
+  border-color: rgba(148, 163, 184, 0.2);
+}
+
+:root[data-theme="dark"] .prod-profile-row.is-missing {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.1);
 }
 
 /* ============================================================================

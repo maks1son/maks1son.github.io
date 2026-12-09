@@ -2335,14 +2335,14 @@ function renderProductivityView() {
   const inProgBarPct = Math.round((inProgCount / denom) * 100);
   const draftBarPct = Math.round((draftCount / denom) * 100);
 
-  // Анализ качества по 6 критериям ФСО («Как я делаю отчёты»)
+  // Анализ качества по 6 автоматическим проверкам («Как я делаю отчёты»)
   const fsoCriteria = [
     { key: 'objectComplete', label: 'ЕГРН и реквизиты объекта' },
     { key: 'sharesValid', label: 'Долевая собственность (100%)' },
     { key: 'analogsCount', label: 'Минимум 3 аналога в выборке' },
     { key: 'analogsSources', label: 'Ссылки-первоисточники и цены' },
     { key: 'variationPass', label: 'Однородность выборки (V ≤ 33%)' },
-    { key: 'checklistComplete', label: 'Чеклист самоконтроля оценщика' },
+    { key: 'logicValid', label: 'Логика дат, этажей, цен и дублей' },
   ].map(crit => {
     const total = scopedCases.length;
     const passed = scopedCases.filter(i => {
@@ -2425,22 +2425,22 @@ function renderProductivityView() {
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('award')} Качество по ФСО</div>
-            ${renderInfoBadge('Полнота заполнения дел по Федеральным стандартам оценки (ЕГРН, аналоги, доли, чеклист).')}
+            <div class="kpi-label">${icon('award')} Готовность и качество дел</div>
+            ${renderInfoBadge('Средняя полнота заполнения дел: реквизиты ЕГРН, аналоги, доли 100% и проверка опечаток.')}
           </div>
           <div class="kpi-val" style="color: ${avgQuality == null ? 'var(--text-muted)' : (avgQuality >= 85 ? 'var(--green)' : (avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'))};">
             ${avgQuality != null ? `${avgQuality}%` : '—'}
           </div>
-          <div class="kpi-foot"><span>Соответствие ФСО</span></div>
+          <div class="kpi-foot"><span>Полнота данных</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">${icon('activity')} Однородность (Vср)</div>
-            ${renderInfoBadge('Средний коэффициент вариации цен аналогов. По ФСО №7 выборка однородна при V ≤ 33%.')}
+            ${renderInfoBadge('Средний коэффициент вариации цен аналогов. Выборка однородна при V ≤ 33%.')}
           </div>
           <div class="kpi-val">${avgVariation != null ? `${avgVariation.toFixed(2).replace('.', ',')}%` : '—'}</div>
-          <div class="kpi-foot"><span class="${avgVariation != null && avgVariation <= 33 ? 'kpi-ok' : ''}">Норматив ФСО: ≤ 33,0%</span></div>
+          <div class="kpi-foot"><span class="${avgVariation != null && avgVariation <= 33 ? 'kpi-ok' : ''}">Порог нормы: ≤ 33,0%</span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2559,14 +2559,14 @@ function renderProductivityView() {
           </section>
         </div>
 
-        <!-- Правая колонка: Дашборд критериев ФСО -->
+        <!-- Правая колонка: Готовность дел к сдаче + Мои реквизиты оценщика -->
         <div class="prod-col-stack">
           <section class="control-panel fso-dashboard-card">
             <div class="control-panel-head">
-              <h3>${icon('shield-check')} Критерии ФСО</h3>
+              <h3>${icon('shield-check')} Готовность дел к сдаче</h3>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span class="fso-scope-pill">${scopedCases.length} ${scopedCases.length === 1 ? 'дело' : (scopedCases.length >= 2 && scopedCases.length <= 4 ? 'дела' : 'дел')}</span>
-                ${renderInfoBadge('Показывает, какой процент дел полностью соответствует каждому из 6 обязательных требований ФСО.')}
+                ${renderInfoBadge('Показывает, сколько дел прошли каждую из 6 обязательных проверок перед выгрузкой отчёта.')}
               </div>
             </div>
 
@@ -2584,7 +2584,7 @@ function renderProductivityView() {
 
               return `
                 <div class="fso-summary-hero">
-                  <div class="fso-ring-wrap" aria-label="Общее соответствие ФСО ${overallPct}%">
+                  <div class="fso-ring-wrap" aria-label="Общая готовность дел ${overallPct}%">
                     <svg viewBox="0 0 68 68" class="fso-ring-svg">
                       <circle class="fso-ring-bg" cx="34" cy="34" r="${ringRadius}" />
                       <circle class="fso-ring-fg" cx="34" cy="34" r="${ringRadius}"
@@ -2595,12 +2595,12 @@ function renderProductivityView() {
                     <div class="fso-ring-val">${overallPct}%</div>
                   </div>
                   <div class="fso-summary-meta">
-                    <div class="fso-summary-title">Индекс готовности по ФСО</div>
-                    <div class="fso-summary-stats">
-                      <span class="fso-stat-chip ok">${icon('check-circle-2')} ${fullReadyCases} из ${scopedCases.length} на 100%</span>
+                    <div class="fso-summary-title">Общая готовность дел</div>
+                    <div class="fso-summary-plain">
+                      <span>Полностью готовы: <b>${fullReadyCases} из ${scopedCases.length}</b></span>
                       ${failedCritCount > 0
-                        ? `<span class="fso-stat-chip warn">${icon('alert-circle')} ${failedCritCount} крит. требуют доработки</span>`
-                        : `<span class="fso-stat-chip ok">${icon('award')} Все 6 критериев выполнены</span>`
+                        ? `<span class="fso-plain-sep">·</span><span class="fso-plain-warn">Требуют доработки: <b>${failedCritCount}</b></span>`
+                        : `<span class="fso-plain-sep">·</span><span class="fso-plain-ok">Все 6 проверок пройдены</span>`
                       }
                     </div>
                   </div>
@@ -2638,12 +2638,48 @@ function renderProductivityView() {
                 ` : `
                   <div class="fso-focus-foot ok">
                     ${icon('check-circle')}
-                    <span>Все дела в выборке соответствуют требованиям ФСО и готовы к выгрузке.</span>
+                    <span>Все дела в выборке прошли проверки и готовы к выгрузке отчёта.</span>
                   </div>
                 `}
               `;
             })()}
           </section>
+
+          <!-- Мои реквизиты для автоподстановки в дела и Таблицу 7 отчёта -->
+          ${(() => {
+            const profFields = [
+              ['ФИО оценщика', member.name],
+              ['СРО и свидетельство', member.sroCert || member.sroName],
+              ['Квалаттестат', member.qualAttest],
+              ['Страхование', member.insurance],
+              ['Стаж и контакты', [member.experience, member.phone, member.email].filter(Boolean).join(' · ')],
+            ];
+            const filledCount = profFields.filter(([, v]) => String(v || '').trim().length > 0).length;
+            return `
+              <section class="control-panel prod-profile-card">
+                <div class="control-panel-head">
+                  <h3>${icon('user-check')} Мои реквизиты (Таблица 7)</h3>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-prod-edit-profile">
+                    ${icon('edit-3')} Изменить
+                  </button>
+                </div>
+                <p class="prod-profile-sub">
+                  Подставляются автоматически во все ваши новые дела и в Word-отчёт (${filledCount} из ${profFields.length} заполнено).
+                </p>
+                <div class="prod-profile-list">
+                  ${profFields.map(([lbl, val]) => {
+                    const clean = String(val || '').trim();
+                    return `
+                      <div class="prod-profile-row ${clean ? '' : 'is-missing'}">
+                        <span class="prod-profile-lbl">${lbl}</span>
+                        <span class="prod-profile-val">${clean ? escAttr(clean) : 'Не заполнено — нажмите «Изменить»'}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </section>
+            `;
+          })()}
         </div>
       </div>
 
@@ -2732,14 +2768,16 @@ function renderSettingsView() {
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Масштаб интерфейса и текста ${renderInfoBadge('Увеличивает размер текста, кнопок и таблиц во всей программе. Выберите комфортный масштаб.')}</strong>
-              <span>Увеличивает текст и элементы во всей программе</span>
+              <strong>Размер текста ${renderInfoBadge('Увеличивает только размер шрифта во всей программе от 100% до 150%, не раздувая кнопки и карточки.')}</strong>
+              <span>Увеличивает шрифт во всей программе (от 100% до 150%)</span>
             </div>
-            <div class="analogs-seg" role="group">
+            <div class="analogs-seg settings-font-seg" role="group">
               <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">100%</button>
               <button type="button" class="analogs-seg-btn ${s.fontSize === 'large' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="large">110%</button>
               <button type="button" class="analogs-seg-btn ${s.fontSize === 'xlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xlarge">120%</button>
               <button type="button" class="analogs-seg-btn ${s.fontSize === 'xxlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xxlarge">130%</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xxxlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xxxlarge">140%</button>
+              <button type="button" class="analogs-seg-btn ${s.fontSize === 'max' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="max">150%</button>
             </div>
           </div>
 
@@ -4846,6 +4884,9 @@ function bindEvents() {
 
   document.getElementById('btn-prod-new-case')?.addEventListener('click', () => {
     openNewCaseModal();
+  });
+  document.getElementById('btn-prod-edit-profile')?.addEventListener('click', () => {
+    openAppraiserProfileModal(currentProfile.employeeId);
   });
 
   // Control Zone period & employee filters
