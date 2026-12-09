@@ -207,6 +207,67 @@
     gap: 12px !important;
   }
 
+  /* В мобильной шторке сайдбар всегда развёрнут — возвращаем полный pill-переключатель темы и выбор роли */
+  .app-sidebar .sidebar-theme-wrap {
+    padding: 6px 12px 8px !important;
+  }
+
+  .app-sidebar .theme-pill-toggle {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 46px;
+    padding: 6px 12px !important;
+    justify-content: flex-start !important;
+    border-radius: 14px !important;
+  }
+
+  .app-sidebar .theme-pill-track {
+    width: 64px !important;
+    height: 32px !important;
+    padding: 0 8px !important;
+    background: #e2e8f0 !important;
+  }
+
+  .app-sidebar .theme-pill-toggle.is-dark .theme-pill-track {
+    background: #1e3a8a !important;
+  }
+
+  .app-sidebar .theme-pill-thumb {
+    display: block !important;
+  }
+
+  .app-sidebar .theme-pill-opt.sun,
+  .app-sidebar .theme-pill-opt.moon {
+    display: inline-flex !important;
+  }
+
+  .app-sidebar .theme-pill-toggle.is-dark .theme-pill-opt.moon {
+    color: #0b1120 !important;
+  }
+
+  .app-sidebar .theme-pill-opt svg {
+    width: 15px !important;
+    height: 15px !important;
+  }
+
+  .app-sidebar .role-toggle-pills {
+    max-height: 44px !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    margin: 10px 12px 6px !important;
+  }
+
+  .app-sidebar .sidebar-emp-select {
+    max-height: 36px !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    margin: 0 12px 6px !important;
+  }
+
+  .app-sidebar .sidebar-role-box .rc-select {
+    display: block !important;
+  }
+
   .app-sidebar .btn-sidebar-pin {
     display: none !important;
   }
