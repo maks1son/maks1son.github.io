@@ -852,9 +852,11 @@ function renderTopbarContent(activeCase) {
     </div>
 
     <div class="topbar-right">
-      <span class="save-status-badge ${saveErrorMsg ? 'save-error' : ''}" id="save-status-badge" title="${escAttr(saveErrorMsg || 'Все изменения автоматически сохраняются на этом устройстве')}">
-        ${icon(saveErrorMsg ? 'alert-triangle' : 'check')} <span id="save-status-text">${saveErrorMsg ? 'Ошибка сохранения' : (lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено')}</span>
-      </span>
+      ${currentView !== 'settings' || saveErrorMsg ? `
+        <span class="save-status-badge ${saveErrorMsg ? 'save-error' : ''}" id="save-status-badge" title="${escAttr(saveErrorMsg || 'Все изменения автоматически сохраняются на этом устройстве')}">
+          ${icon(saveErrorMsg ? 'alert-triangle' : 'check')} <span id="save-status-text">${saveErrorMsg ? 'Ошибка сохранения' : (lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено')}</span>
+        </span>
+      ` : ''}
       ${currentView === 'case' && activeCase ? `
         <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
           ${icon('printer')} <span class="btn-label-desktop">Печать / PDF</span>
