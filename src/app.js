@@ -2517,8 +2517,8 @@ function renderProductivityView() {
             <div class="kpi-label">${icon('check-circle-2')} Сделано отчётов</div>
             ${renderInfoBadge('Количество полностью завершённых и верифицированных отчётов за период.')}
           </div>
-          <div class="kpi-val">${doneCount} <span class="kpi-sub">готово</span></div>
-          <div class="kpi-foot"><span>Выгружено Word: <b>${wordExports}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${doneCount}" data-anim-fmt="int">${doneCount}</span> <span class="kpi-sub">готово</span></div>
+          <div class="kpi-foot"><span>Выгружено Word: <b data-anim-key="prod-exports" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b></span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2526,8 +2526,8 @@ function renderProductivityView() {
             <div class="kpi-label">${icon('list-todo')} Предстоит доработать</div>
             ${renderInfoBadge('Текущие заказы в работе и черновики, требующие завершения расчётов или проверки.')}
           </div>
-          <div class="kpi-val">${pendingCases.length} <span class="kpi-sub">в очереди</span></div>
-          <div class="kpi-foot"><span>В работе: <b>${inProgCount}</b> · Черновики: <b>${draftCount}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-pending" data-anim-val="${pendingCases.length}" data-anim-fmt="int">${pendingCases.length}</span> <span class="kpi-sub">в очереди</span></div>
+          <div class="kpi-foot"><span>В работе: <b data-anim-key="prod-inprog" data-anim-val="${inProgCount}" data-anim-fmt="int">${inProgCount}</b> · Черновики: <b data-anim-key="prod-draft" data-anim-val="${draftCount}" data-anim-fmt="int">${draftCount}</b></span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2536,7 +2536,7 @@ function renderProductivityView() {
             ${renderInfoBadge('Средняя полнота заполнения дел: реквизиты ЕГРН, аналоги, доли 100% и проверка опечаток.')}
           </div>
           <div class="kpi-val" style="color: ${avgQuality == null ? 'var(--text-muted)' : (avgQuality >= 85 ? 'var(--green)' : (avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'))};">
-            ${avgQuality != null ? `${avgQuality}%` : '—'}
+            ${avgQuality != null ? `<span data-anim-key="prod-quality" data-anim-val="${avgQuality}" data-anim-fmt="pct">${avgQuality}%</span>` : '—'}
           </div>
           <div class="kpi-foot"><span>Полнота данных</span></div>
         </div>
@@ -2546,7 +2546,7 @@ function renderProductivityView() {
             <div class="kpi-label">${icon('activity')} Однородность (Vср)</div>
             ${renderInfoBadge('Средний коэффициент вариации цен аналогов. Выборка однородна при V ≤ 33%.')}
           </div>
-          <div class="kpi-val">${avgVariation != null ? `${avgVariation.toFixed(2).replace('.', ',')}%` : '—'}</div>
+          <div class="kpi-val">${avgVariation != null ? `<span data-anim-key="prod-var" data-anim-val="${avgVariation}" data-anim-fmt="dec2pct">${avgVariation.toFixed(2).replace('.', ',')}%</span>` : '—'}</div>
           <div class="kpi-foot"><span class="${avgVariation != null && avgVariation <= 33 ? 'kpi-ok' : ''}">Порог нормы: ≤ 33,0%</span></div>
         </div>
 
@@ -2555,8 +2555,8 @@ function renderProductivityView() {
             <div class="kpi-label">${icon('clock')} Моё рабочее время</div>
             ${renderInfoBadge('Чистое активное время работы на экране (пауза после 45 сек бездействия).')}
           </div>
-          <div class="kpi-val">${fmtTimeHM(activeSec)} <span class="kpi-sub">КПД ${efficiencyPct}%</span></div>
-          <div class="kpi-foot"><span>Простой: <b>${fmtTimeHM(idleSec)}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-active" data-anim-val="${activeSec}" data-anim-fmt="hm">${fmtTimeHM(activeSec)}</span> <span class="kpi-sub">КПД <span data-anim-key="prod-eff" data-anim-val="${efficiencyPct}" data-anim-fmt="pct">${efficiencyPct}%</span></span></div>
+          <div class="kpi-foot"><span>Простой: <b data-anim-key="prod-idle" data-anim-val="${idleSec}" data-anim-fmt="hm">${fmtTimeHM(idleSec)}</b></span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2564,8 +2564,8 @@ function renderProductivityView() {
             <div class="kpi-label">${icon('gauge')} Скорость на 1 отчёт</div>
             ${renderInfoBadge('Среднее чистое время, затраченное на подготовку и выгрузку одного отчёта.')}
           </div>
-          <div class="kpi-val">${avgMinPerReport != null ? `${avgMinPerReport} мин` : '—'}</div>
-          <div class="kpi-foot"><span>Выгрузок: <b>${wordExports}</b></span></div>
+          <div class="kpi-val">${avgMinPerReport != null ? `<span data-anim-key="prod-speed" data-anim-val="${avgMinPerReport}" data-anim-fmt="min">${avgMinPerReport} мин</span>` : '—'}</div>
+          <div class="kpi-foot"><span>Выгрузок: <b data-anim-key="prod-exports2" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b></span></div>
         </div>
       </div>
 
@@ -5023,13 +5023,66 @@ function bindEvents() {
   });
 
   // Control Zone period & employee filters
+  function formatAnimNumber(val, fmt) {
+    if (fmt === 'pct') return `${Math.round(val)}%`;
+    if (fmt === 'dec2pct') return `${val.toFixed(2).replace('.', ',')}%`;
+    if (fmt === 'min') return `${Math.round(val)} мин`;
+    if (fmt === 'hm') {
+      const m = Math.round(val / 60);
+      const h = Math.floor(m / 60);
+      const rem = m % 60;
+      return h > 0 ? `${h}ч ${rem}м` : `${rem}м`;
+    }
+    return `${Math.round(val)}`;
+  }
+
   function refreshControlSmoothly() {
+    const prevNums = {};
+    document.querySelectorAll('[data-anim-key]').forEach(el => {
+      const v = parseFloat(el.dataset.animVal);
+      if (!Number.isNaN(v)) prevNums[el.dataset.animKey] = v;
+    });
+
     render({ animate: false });
+
     const slot = document.getElementById('control-body-slot');
     if (slot) {
       slot.classList.remove('is-fading');
       void slot.offsetWidth;
       slot.classList.add('is-fading');
+    }
+
+    const targets = [];
+    document.querySelectorAll('[data-anim-key]').forEach(el => {
+      const key = el.dataset.animKey;
+      const to = parseFloat(el.dataset.animVal);
+      if (Number.isNaN(to)) return;
+      const from = Object.prototype.hasOwnProperty.call(prevNums, key) ? prevNums[key] : 0;
+      if (Math.abs(to - from) < 0.001) return;
+      targets.push({ el, from, to, fmt: el.dataset.animFmt || 'int' });
+      el.classList.add('kpi-num-rolling');
+    });
+
+    if (targets.length > 0 && typeof requestAnimationFrame === 'function') {
+      const duration = 420;
+      const start = performance.now();
+      const tick = now => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        for (const item of targets) {
+          const cur = item.from + (item.to - item.from) * eased;
+          item.el.textContent = formatAnimNumber(cur, item.fmt);
+        }
+        if (t < 1) {
+          requestAnimationFrame(tick);
+        } else {
+          for (const item of targets) {
+            item.el.textContent = formatAnimNumber(item.to, item.fmt);
+            item.el.classList.remove('kpi-num-rolling');
+          }
+        }
+      };
+      requestAnimationFrame(tick);
     }
   }
 
