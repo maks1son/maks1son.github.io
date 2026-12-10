@@ -1103,6 +1103,30 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
   `;
 }
 
+function spawnStarSparkBurst(btn) {
+  if (!btn || typeof document === 'undefined') return;
+  const rect = btn.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const colors = ['#f59e0b', '#fbbf24', '#fcd34d', '#fb923c', '#fde68a', '#f59e0b', '#fbbf24', '#fcd34d'];
+  const count = 8;
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (i % 2 ? 0.14 : -0.14);
+    const dist = 16 + (i % 3) * 5;
+    const dx = Math.cos(angle) * dist;
+    const dy = Math.sin(angle) * dist;
+    const dot = document.createElement('span');
+    dot.className = 'star-spark-particle';
+    dot.style.left = `${cx}px`;
+    dot.style.top = `${cy}px`;
+    dot.style.backgroundColor = colors[i % colors.length];
+    dot.style.setProperty('--sx', `${dx.toFixed(1)}px`);
+    dot.style.setProperty('--sy', `${dy.toFixed(1)}px`);
+    document.body.appendChild(dot);
+    setTimeout(() => dot.remove(), 560);
+  }
+}
+
 function renderDashboardView() {
   const inProgressCases = cases.filter(c => c.status === 'В работе');
   const readyCases = cases.filter(c => c.status === 'Готов');
@@ -5110,8 +5134,24 @@ function bindEvents() {
         e.stopPropagation();
         cases = toggleCasePin(cases, id);
         const c = findCaseById(cases, id);
-        toast(c && c.isPinned ? `Дело № ${c.number} закреплено на главной` : `Дело № ${c.number} откреплено`);
-        render();
+        const isPinned = Boolean(c && c.isPinned);
+        btn.classList.toggle('pinned', isPinned);
+        btn.title = isPinned ? 'Открепить' : 'Закрепить';
+        if (isPinned) {
+          btn.classList.remove('is-bursting');
+          void btn.offsetWidth;
+          btn.classList.add('is-bursting');
+          spawnStarSparkBurst(btn);
+          setTimeout(() => btn.classList.remove('is-bursting'), 450);
+        }
+        const pinnedPillCount = document.querySelector('[data-dash-filter="pinned"] .filter-count');
+        if (pinnedPillCount) {
+          pinnedPillCount.textContent = String(cases.filter(x => x.isPinned).length);
+        }
+        toast(isPinned ? `Дело № ${c.number} закреплено на главной` : `Дело № ${c.number} откреплено`);
+        if (dashTableFilter === 'pinned' || currentView === 'all-cases') {
+          setTimeout(() => render({ animate: false }), 380);
+        }
       } else if (action === 'open-case') {
         transitionRender(() => {
           activeCaseId = id;
