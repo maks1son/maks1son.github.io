@@ -1095,3 +1095,68 @@ export async function parseListingFile(fileOrBuffer, fileName = '', { url = '', 
     : new TextDecoder('utf-8').decode(await getArrayBuffer());
   return { ...extractListingData({ url, text }), rawText: text, sourceFormat: 'текст' };
 }
+
+const DOC_CONFLICT_FIELDS = [
+  ['cadastralNumber', 'Кадастровый номер'],
+  ['address', 'Адрес'],
+  ['rooms', 'Комнат'],
+  ['area', 'Общая площадь (м²)'],
+  ['livingArea', 'Жилая площадь (м²)'],
+  ['kitchenArea', 'Площадь кухни (м²)'],
+  ['floor', 'Этаж'],
+  ['totalFloors', 'Этажность дома'],
+  ['buildYear', 'Год постройки'],
+  ['wallMaterial', 'Материал стен'],
+  ['finish', 'Отделка'],
+  ['balcony', 'Балкон / лоджия'],
+  ['bathroom', 'Санузел'],
+  ['ceilingHeight', 'Высота потолков (м)'],
+  ['egrnDate', 'Дата документа'],
+  ['client', 'Заказчик / собственник'],
+  ['basisDoc', 'Документ-основание'],
+  ['encumbrances', 'Обременения'],
+];
+
+function normalizeCompareValue(field, val) {
+  if (val === undefined || val === null) return '';
+  if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '';
+  const str = String(val).trim().replace(/\s+/g, ' ');
+  if (!str) return '';
+  if (['area', 'livingArea', 'kitchenArea', 'ceilingHeight', 'rooms', 'floor', 'totalFloors', 'buildYear'].includes(field)) {
+    const num = parseFloat(str.replace(',', '.'));
+    return Number.isFinite(num) ? String(num) : str.toLowerCase();
+  }
+  return str.toLowerCase();
+}
+
+/**
+ * Выявляет расхождения между текущими данными дела (или предыдущим документом)
+ * и вновь распознанным документом, чтобы не перезаписывать значения молча.
+ */
+export function detectDocumentConflicts(
+  existingData,
+  incomingData,
+  { existingSource = 'Текущие данные дела', incomingSource = 'Новый документ' } = {}
+) {
+  if (!existingData || !incomingData) return [];
+  const conflicts = [];
+  for (const [field, label] of DOC_CONFLICT_FIELDS) {
+    const prevRaw = existingData[field];
+    const nextRaw = incomingData[field];
+    const prevNorm = normalizeCompareValue(field, prevRaw);
+    const nextNorm = normalizeCompareValue(field, nextRaw);
+    if (!prevNorm || !nextNorm) continue;
+    if (prevNorm !== nextNorm) {
+      conflicts.push({
+        field,
+        label,
+        existingValue: prevRaw,
+        incomingValue: nextRaw,
+        existingSource,
+        incomingSource,
+      });
+    }
+  }
+  return conflicts;
+}
+

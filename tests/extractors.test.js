@@ -9,6 +9,7 @@ import {
   parseEgrnFile,
   normalizeOcrEgrnText,
   checkAnalogComparability,
+  detectDocumentConflicts,
 } from '../src/extractors.js';
 
 test('parseListingUrl: извлекает площадку, город, комнаты, площадь и этаж из URL Авито', () => {
@@ -280,4 +281,27 @@ test('parseEgrnDocument: разбирает техпаспорт БТИ и за�
   assert.equal(parsed.data.balcony, 'да');
   assert.equal(parsed.data.client, 'Смирнов Алексей Петрович');
   assert.ok(parsed.data.purpose.includes('ипотек'));
+});
+
+test('detectDocumentConflicts: выявляет расхождение КН и площади между ЕГРН и техпаспортом', () => {
+  const existing = {
+    cadastralNumber: '63:09:0101010:1234',
+    area: 68.4,
+    buildYear: 1986,
+  };
+  const incoming = {
+    cadastralNumber: '63:09:0101010:1235',
+    area: 68.4,
+    buildYear: '1987',
+    kitchenArea: 9.1,
+  };
+  const conflicts = detectDocumentConflicts(existing, incoming, {
+    existingSource: 'Выписка ЕГРН',
+    incomingSource: 'Техпаспорт БТИ',
+  });
+  assert.equal(conflicts.length, 2);
+  assert.equal(conflicts[0].field, 'cadastralNumber');
+  assert.equal(conflicts[0].existingValue, '63:09:0101010:1234');
+  assert.equal(conflicts[0].incomingValue, '63:09:0101010:1235');
+  assert.equal(conflicts[1].field, 'buildYear');
 });

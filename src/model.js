@@ -1939,5 +1939,77 @@ export function buildCityOptions(analogsList = [], baseCities = BASE_CITIES) {
   return options;
 }
 
+const APPRAISER_SNAPSHOT_FIELDS = [
+  ['name', 'ФИО оценщика'],
+  ['sroName', 'СРО'],
+  ['sroCert', 'Свидетельство СРО'],
+  ['qualAttest', 'Квал. аттестат'],
+  ['insurance', 'Полис страхования'],
+];
+
+/**
+ * Создаёт компактный снимок реквизитов оценщика для фиксации в деле на дату отчёта.
+ */
+export function extractAppraiserSnapshot(profile) {
+  if (!profile || typeof profile !== 'object') return null;
+  const snap = {
+    id: profile.id || '',
+    name: String(profile.name || '').trim(),
+    shortName: String(profile.shortName || '').trim(),
+    position: String(profile.position || '').trim(),
+    sroName: String(profile.sroName || '').trim(),
+    sroCert: String(profile.sroCert || '').trim(),
+    qualAttest: String(profile.qualAttest || '').trim(),
+    insurance: String(profile.insurance || '').trim(),
+    capturedAt: profile.capturedAt || new Date().toISOString().slice(0, 10),
+  };
+  const hasAnyRequisite = Boolean(snap.sroCert || snap.qualAttest || snap.insurance);
+  return hasAnyRequisite ? snap : null;
+}
+
+/**
+ * Сравнивает сохранённый в деле снимок реквизитов оценщика с актуальным профилем из настроек.
+ */
+export function diffAppraiserSnapshots(caseSnapshot, currentProfile) {
+  if (!caseSnapshot || !currentProfile) return [];
+  const hasSnapshotReq = Boolean(
+    String(caseSnapshot.sroCert || '').trim()
+    || String(caseSnapshot.qualAttest || '').trim()
+    || String(caseSnapshot.insurance || '').trim()
+  );
+  if (!hasSnapshotReq) return [];
+  const diffs = [];
+  for (const [field, label] of APPRAISER_SNAPSHOT_FIELDS) {
+    const prevVal = String(caseSnapshot[field] || '').trim();
+    const nextVal = String(currentProfile[field] || '').trim();
+    if (!prevVal && !nextVal) continue;
+    if (prevVal !== nextVal) {
+      diffs.push({
+        field,
+        label,
+        caseValue: prevVal || '—',
+        currentValue: nextVal || '—',
+      });
+    }
+  }
+  return diffs;
+}
+
+/**
+ * Возвращает реквизиты оценщика для дела: приоритетно архивный снимок дела, если он сохранён.
+ */
+export function resolveCaseAppraiserProfile(caseItem, currentProfile) {
+  const snap = caseItem?.objectData?.appraiserProfile;
+  if (!snap || typeof snap !== 'object') return currentProfile || null;
+  const hasSnapshotReq = Boolean(
+    String(snap.sroCert || '').trim()
+    || String(snap.qualAttest || '').trim()
+    || String(snap.insurance || '').trim()
+  );
+  if (!hasSnapshotReq) return currentProfile || null;
+  return { ...(currentProfile || {}), ...snap };
+}
+
+
 
 

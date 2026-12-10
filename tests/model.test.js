@@ -11,6 +11,9 @@ import {
   getRemainingShareFraction,
   extractCityFromAddress,
   buildCityOptions,
+  extractAppraiserSnapshot,
+  diffAppraiserSnapshots,
+  resolveCaseAppraiserProfile,
 } from '../src/model.js';
 
 test('Модель дает точное совпадение с официальным отчетом Анны (Дело № 19/0826-2)', () => {
@@ -167,4 +170,33 @@ test('extractCityFromAddress и buildCityOptions: динамически опр�
   assert.equal(opts.find(o => o.value === 'Казань')?.count, 1);
   assert.equal(opts.find(o => o.value === 'Новокуйбышевск')?.count, 0);
   assert.equal(opts.find(o => o.value === 'Жигулёвск')?.count, 0);
+});
+
+test('Снимок реквизитов оценщика в деле сохраняет архивный полис/аттестат и выявляет расхождения', () => {
+  const oldProfile = {
+    id: 'emp_anna',
+    name: 'Орлова Анна Александровна',
+    sroName: 'СРО «Эксперт»',
+    sroCert: '№ 111 от 01.01.2020',
+    qualAttest: '№ 001-2026',
+    insurance: 'Полис 2026',
+    capturedAt: '2026-08-15',
+  };
+  const snap = extractAppraiserSnapshot(oldProfile);
+  assert.equal(snap.insurance, 'Полис 2026');
+  assert.equal(snap.qualAttest, '№ 001-2026');
+
+  const newProfile = {
+    ...oldProfile,
+    qualAttest: '№ 002-2027',
+    insurance: 'Полис 2027',
+  };
+  const diffs = diffAppraiserSnapshots(snap, newProfile);
+  assert.equal(diffs.length, 2);
+  assert.deepEqual(diffs.map(d => d.field), ['qualAttest', 'insurance']);
+
+  const caseWithSnap = { objectData: { appraiserProfile: snap } };
+  const resolved = resolveCaseAppraiserProfile(caseWithSnap, newProfile);
+  assert.equal(resolved.insurance, 'Полис 2026');
+  assert.equal(resolved.qualAttest, '№ 001-2026');
 });

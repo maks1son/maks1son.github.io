@@ -11760,9 +11760,10 @@ html {
 
 .control-view .control-kpi-card:hover,
 .control-view .control-kpi-card:focus-within,
+.control-view .control-kpi-card:has(.info-tip-wrap.is-open, .info-tip-wrap:hover),
 .control-view .control-team-panel:hover,
 .control-view .control-team-panel:focus-within {
-  z-index: 90;
+  z-index: 320;
 }
 
 .control-view .info-tip-wrap {
@@ -11773,22 +11774,22 @@ html {
 .control-view .info-tip-wrap:hover,
 .control-view .info-tip-wrap:focus-within,
 .control-view .info-tip-wrap.is-open {
-  z-index: 350;
+  z-index: 450;
 }
 
-/* Подсказка (i) открывается по диагонали СНИЗУ (вниз-вправо, а у правого края — вниз-влево) */
+/* Подсказка (i) открывается снизу без наезда под соседние карточки */
 .control-view .info-tip-popover {
   top: calc(100% + 8px) !important;
   bottom: auto !important;
-  left: calc(100% + 6px) !important;
+  left: 0 !important;
   right: auto !important;
   transform: translateY(-4px);
-  z-index: 400 !important;
+  z-index: 500 !important;
 }
 
 .control-view .info-tip-wrap.tip-align-left .info-tip-popover {
   left: auto !important;
-  right: calc(100% + 6px) !important;
+  right: 0 !important;
 }
 
 .control-view .info-tip-wrap:hover .info-tip-popover,
@@ -11888,4 +11889,149 @@ html {
     table-layout: auto;
     min-width: 780px;
   }
+}
+
+/* ============================================================================
+   Этап 1 (созвон 09.12.2026): прямой ввод поправок, автосохранение, архив, конфликты
+   ============================================================================ */
+.trade-number-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px 6px;
+}
+
+.trade-number-wrap input[type="number"] {
+  width: 58px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-dark);
+  text-align: right;
+  padding: 2px 0;
+  outline: none;
+}
+
+.trade-number-wrap span {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.adj-chip-btn {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  transition: transform 0.12s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.adj-chip-btn:hover {
+  border-color: var(--primary-border);
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.15);
+  transform: translateY(-1px);
+}
+
+.rte-intro-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.rte-intro-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1 1 360px;
+}
+
+.rte-autosave-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #15803d;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.28);
+  white-space: nowrap;
+}
+
+.rte-autosave-badge.saving {
+  color: var(--primary);
+  background: var(--primary-light);
+  border-color: var(--primary-border);
+}
+
+.appraiser-snapshot-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--amber-light);
+  border: 1px solid var(--amber-border);
+  color: var(--text-dark);
+}
+
+.appraiser-snapshot-banner-info {
+  flex: 1 1 320px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.appraiser-snapshot-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.egrn-conflicts-box {
+  background: var(--amber-light);
+  border: 1px solid var(--amber-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--text-dark);
+}
+
+.egrn-conflict-item {
+  padding: 8px 0;
+  border-top: 1px dashed rgba(217, 119, 6, 0.35);
+}
+
+.egrn-conflict-item:first-of-type {
+  border-top: none;
+  padding-top: 4px;
+}
+
+.egrn-conflict-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.egrn-conflict-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 13.5px;
+}
+
+:root[data-theme="dark"] .trade-number-wrap,
+:root[data-theme="dark"] .egrn-conflict-opt {
+  background: rgba(15, 23, 42, 0.85);
 }

@@ -24,6 +24,9 @@ import {
   buildMarketSeries,
   extractCityFromAddress,
   buildCityOptions,
+  extractAppraiserSnapshot,
+  diffAppraiserSnapshots,
+  resolveCaseAppraiserProfile,
 } from './model.js';
 import {
   getStoredCases,
@@ -85,6 +88,7 @@ import {
   parseEgrnDocument,
   parseEgrnFile,
   checkAnalogComparability,
+  detectDocumentConflicts,
 } from './extractors.js';
 import {
   buildMarketplaceSearchUrls,
@@ -2882,13 +2886,13 @@ function renderSettingsView() {
           </div>
         </section>
 
-        <!-- 3. Генерация Word-отчёта и справочники -->
+        <!-- 3. Генерация Word-отчёта и периодические справочники -->
         <section class="settings-card">
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('file-text')}</span>
             <div>
-              <h3>Word-отчёт (.docx) и справочники</h3>
-              <p>Формат выгрузки по мастер-шаблону ООО «РосОценка»</p>
+              <h3>Word-отчёт (.docx) и периодические справочники</h3>
+              <p>Статика шаблона ООО «РосОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)</p>
             </div>
           </div>
 
@@ -3638,10 +3642,13 @@ function renderTabAnalogs(activeCase, res) {
         </div>
 
         <div class="analogs-toolbar-actions">
-          <div class="trade-bar" title="Поправка на торг к ценам предложений">
-            <label for="case-trade-slider">Торг:</label>
-            <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${o.tradeAdjustment}">
-            <output id="case-trade-output">${percent(o.tradeAdjustment)}</output>
+          <div class="trade-bar" title="Поправка на торг к ценам предложений (можно ввести любое значение вручную)">
+            <label for="case-trade-input">Торг:</label>
+            <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(o.tradeAdjustment) || 0))}">
+            <span class="trade-number-wrap">
+              <input type="number" id="case-trade-input" step="0.1" value="${escAttr(o.tradeAdjustment)}" aria-label="Поправка на торг в процентах">
+              <span>%</span>
+            </span>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-select-analogs" title="Автоматически подобрать 3–5 лучших аналогов из выборки (ФСО №7, V ≤ 33%, без ИИ)" ${allAnalogs.length < 3 ? 'disabled' : ''}>
             ${icon('sliders-horizontal')} Подобрать лучшие
@@ -3709,7 +3716,7 @@ function renderTabAnalogs(activeCase, res) {
               <th>Отделка</th>
               <th>Стены</th>
               <th>Этаж</th>
-              <th>Площадь</th>
+              <th title="Поправка на площадь (эффект масштаба по Лейферу)">Площадь</th>
               <th>Итог 1 м²</th>
               <th style="width: 112px;">Вес / K<sub>i</sub></th>
               <th style="width: 112px; text-align: right;"></th>
@@ -3766,16 +3773,16 @@ function renderTabAnalogs(activeCase, res) {
                     <span class="adj-chip neg">${percent(o.tradeAdjustment)}</span>
                   </td>
                   <td>
-                    <span class="adj-chip ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}">${percent(audit.finishAdj)}</span>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="finishAdj" title="Нажмите, чтобы изменить поправку на отделку вручную">${percent(audit.finishAdj)}</button>
                   </td>
                   <td>
-                    <span class="adj-chip ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" title="${escAttr(a.wallMaterial || o.wallMaterial || 'панель')}">${percent(audit.wallAdj)}</span>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="wallAdj" title="${escAttr((a.wallMaterial || o.wallMaterial || 'панель') + ' — нажмите для ручной правки')}">${percent(audit.wallAdj)}</button>
                   </td>
                   <td>
-                    <span class="adj-chip ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}">${percent(audit.floorAdj)}</span>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${percent(audit.floorAdj)}</button>
                   </td>
                   <td>
-                    <span class="adj-chip ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}">${percent(audit.areaAdj)}</span>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${percent(audit.areaAdj)}</button>
                   </td>
                   <td class="price-cell" style="color: var(--primary);" data-cell="adj-price">
                     ${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}
@@ -4011,11 +4018,16 @@ function renderReportTextEditor(activeCase, res) {
 
       <div class="rte-canvas">
         <div class="rte-intro-bar">
-          ${icon('file-pen-line')}
-          <div>
-            <strong>Единый редактор текстов отчёта и справочников</strong>
-            <span>Редактируйте формулировки дела и общие справочники компании (полис, макроэкономика, Статриелт) прямо здесь — все правки сразу попадают в чистовой <code>.docx</code>.</span>
+          <div class="rte-intro-main">
+            ${icon('file-pen-line')}
+            <div>
+              <strong>Единый редактор текстов отчёта и справочников</strong>
+              <span>Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) — все правки сразу попадают в чистовой <code>.docx</code>.</span>
+            </div>
           </div>
+          <span class="rte-autosave-badge" id="rte-autosave-badge" title="Кнопка сохранения не требуется — изменения записываются сразу при вводе">
+            ${icon('check-circle-2')} Сохранено автоматически
+          </span>
         </div>
 
         ${visibleItems.length === 0 ? `
@@ -4084,7 +4096,9 @@ function renderReportTextEditor(activeCase, res) {
 
 function renderTabReport(activeCase, res) {
   const o = activeCase.objectData;
-  const appraiserProf = getResolvedAppraiserProfile(o.appraiserId || activeCase.assignedTo || o.appraiser);
+  const currentAppraiserProf = getResolvedAppraiserProfile(o.appraiserId || activeCase.assignedTo || o.appraiser);
+  const appraiserProf = resolveCaseAppraiserProfile(activeCase, currentAppraiserProf);
+  const snapshotDiffs = o.appraiserSnapshotAck ? [] : diffAppraiserSnapshots(o.appraiserProfile, currentAppraiserProf);
   const quality = evaluateCaseQuality(activeCase, res, appraiserProf);
   const cl = activeCase.checklist || {
     egrn: activeCase.status === 'Готов',
@@ -4120,8 +4134,24 @@ function renderTabReport(activeCase, res) {
     return `${subBarHtml}${renderReportTextEditor(activeCase, res)}`;
   }
 
+  const snapshotBannerHtml = snapshotDiffs.length ? `
+    <div class="appraiser-snapshot-banner" role="alert">
+      <div class="appraiser-snapshot-banner-info">
+        <strong>Реквизиты оценщика в этом деле (архив от ${escAttr(o.appraiserProfile?.capturedAt || 'даты отчёта')}) отличаются от текущих настроек:</strong>
+        <div style="margin-top: 4px;">
+          ${snapshotDiffs.map(d => `${escAttr(d.label)}: в деле «${escAttr(d.caseValue)}» → в настройках «${escAttr(d.currentValue)}»`).join(' · ')}
+        </div>
+      </div>
+      <div class="appraiser-snapshot-banner-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-keep-case-snapshot">Оставить данные дела</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-update-case-snapshot">Обновить на актуальные</button>
+      </div>
+    </div>
+  ` : '';
+
   return `
     ${subBarHtml}
+    ${snapshotBannerHtml}
     <div class="report-tab-grid">
       <div class="report-tab-col">
         <div class="panel">
@@ -5135,7 +5165,15 @@ function bindEvents() {
 
     toast('Формирование чистового отчёта Word (.docx)...');
     try {
-      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      const currentProf = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      if (!c.objectData.appraiserProfile) {
+        const snap = extractAppraiserSnapshot(currentProf);
+        if (snap) {
+          c.objectData.appraiserProfile = snap;
+          cases = updateCase(cases, c);
+        }
+      }
+      const prof = resolveCaseAppraiserProfile(c, currentProf);
       let attachments = null;
       try {
         attachments = await getReportAttachments(c.id);
@@ -5184,7 +5222,8 @@ function bindEvents() {
     }
     toast('Формирование расчёта Excel (.xlsx) с живыми формулами…');
     try {
-      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      const currentProf = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      const prof = resolveCaseAppraiserProfile(c, currentProf);
       await exportCalculationExcel(c.objectData, c.analogs, {
         caseItem: c,
         appraiserProfile: prof,
@@ -5218,7 +5257,15 @@ function bindEvents() {
     const isDraft = !quality.canMarkReady;
     toast('Сборка полного пакета дела (.zip): Word + Excel + вложения…');
     try {
-      const prof = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      const currentProf = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+      if (!c.objectData.appraiserProfile) {
+        const snap = extractAppraiserSnapshot(currentProf);
+        if (snap) {
+          c.objectData.appraiserProfile = snap;
+          cases = updateCase(cases, c);
+        }
+      }
+      const prof = resolveCaseAppraiserProfile(c, currentProf);
       let attachments = null;
       try {
         attachments = await getReportAttachments(c.id, { includeDocumentData: true });
@@ -5250,6 +5297,29 @@ function bindEvents() {
     }
   };
   document.getElementById('btn-export-zip-sidebar')?.addEventListener('click', handleExportZipBundle);
+
+  document.getElementById('btn-keep-case-snapshot')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    if (!c) return;
+    c.objectData.appraiserSnapshotAck = true;
+    cases = updateCase(cases, c);
+    render({ animate: false });
+    toast('Сохранены архивные реквизиты дела');
+  });
+
+  document.getElementById('btn-update-case-snapshot')?.addEventListener('click', () => {
+    const c = getActiveCase();
+    if (!c) return;
+    const currentProf = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
+    const snap = extractAppraiserSnapshot(currentProf);
+    if (snap) {
+      c.objectData.appraiserProfile = snap;
+    }
+    delete c.objectData.appraiserSnapshotAck;
+    cases = updateCase(cases, c);
+    render({ animate: false });
+    toast('Реквизиты оценщика в деле обновлены на актуальные');
+  });
 
   // Редактор текстов отчёта (Блок 6)
   document.querySelectorAll('[data-report-subview]').forEach(btn => {
@@ -5322,6 +5392,12 @@ function bindEvents() {
       const words = trimmed ? trimmed.split(/\s+/).length : 0;
       countEl.textContent = `${rawVal.length} симв. · ${words} слов`;
     }
+    const badgeEl = document.getElementById('rte-autosave-badge');
+    if (badgeEl) {
+      badgeEl.classList.remove('saving');
+      badgeEl.innerHTML = `${icon('check-circle-2')} Сохранено автоматически`;
+      if (typeof createIcons === 'function') createIcons({ icons, root: badgeEl });
+    }
     if (rerender) render({ animate: false });
   };
 
@@ -5335,6 +5411,11 @@ function bindEvents() {
       if (countEl) {
         const words = val.trim() ? val.trim().split(/\s+/).length : 0;
         countEl.textContent = `${val.length} симв. · ${words} слов`;
+      }
+      const badgeEl = document.getElementById('rte-autosave-badge');
+      if (badgeEl) {
+        badgeEl.classList.add('saving');
+        badgeEl.textContent = 'Сохранение…';
       }
       clearTimeout(timer);
       timer = setTimeout(() => saveRteField(key, val, { scope }), 350);
@@ -5412,13 +5493,25 @@ function bindEvents() {
     }
   });
 
-  // Case trade slider in tab analogs
+  // Case trade slider + direct numeric input in tab analogs
   const tradeSlider = document.getElementById('case-trade-slider');
+  const tradeInput = document.getElementById('case-trade-input');
   if (tradeSlider) {
     tradeSlider.addEventListener('input', e => {
       const c = getActiveCase();
       if (c) {
         c.objectData.tradeAdjustment = parseFloat(e.target.value);
+        cases = updateCase(cases, c);
+        render();
+      }
+    });
+  }
+  if (tradeInput) {
+    tradeInput.addEventListener('change', e => {
+      const val = parseFloat(String(e.target.value).replace(',', '.'));
+      const c = getActiveCase();
+      if (c && Number.isFinite(val)) {
+        c.objectData.tradeAdjustment = val;
         cases = updateCase(cases, c);
         render();
       }
@@ -5558,9 +5651,9 @@ function bindEvents() {
     });
   });
 
-  // Edit analog button
+  // Edit analog button (or clickable adjustment chip)
   document.querySelectorAll('[data-action="edit-analog"]').forEach(btn => {
-    btn.addEventListener('click', () => openEditAnalogModal(btn.dataset.id));
+    btn.addEventListener('click', () => openEditAnalogModal(btn.dataset.id, { focusAdj: btn.dataset.focusAdj || '' }));
   });
 
   // Delete analog button
@@ -7069,7 +7162,7 @@ function openAppraiserProfileModal(initialEmployeeId = 'emp_anna') {
 /**
  * Модальное окно редактирования аналога и ручных поправок
  */
-function openEditAnalogModal(analogId) {
+function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
   const dialog = document.getElementById('modal-dialog');
   const c = getActiveCase();
   if (!c) return;
@@ -7188,7 +7281,7 @@ function openEditAnalogModal(analogId) {
             <input type="number" step="0.01" name="floorAdj" value="${escAttr(curFloorAdj)}" required>
           </div>
           <div>
-            <small style="color: var(--text-muted); display: block; margin-bottom: 4px;">Масштаб (%)</small>
+            <small style="color: var(--text-muted); display: block; margin-bottom: 4px;" title="Степенная поправка Лейфера на площадь объекта">Площадь / масштаб (%)</small>
             <input type="number" step="0.01" name="areaAdj" value="${escAttr(curAreaAdj)}" required>
           </div>
         </div>
@@ -7200,6 +7293,16 @@ function openEditAnalogModal(analogId) {
     </form>
   `;
   showEnhancedModal(dialog);
+
+  if (focusAdj) {
+    const targetInput = dialog.querySelector(`#form-edit-analog [name="${focusAdj}"]`);
+    if (targetInput) {
+      setTimeout(() => {
+        targetInput.focus();
+        targetInput.select?.();
+      }, 40);
+    }
+  }
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
@@ -7277,6 +7380,20 @@ function openImportEgrnModal() {
   let cameraStream = null;
   let cameraOpen = false;
   let cameraError = '';
+  let incomingLabel = 'Новый документ';
+  let conflictChoices = {};
+
+  const refreshConflicts = () => {
+    conflictChoices = {};
+    if (!parsed?.ok || !parsed?.data) return;
+    const conflicts = detectDocumentConflicts(c.objectData, parsed.data, {
+      existingSource: c.objectData.lastImportSource || 'Текущие данные дела',
+      incomingSource: incomingLabel,
+    });
+    for (const cf of conflicts) {
+      conflictChoices[cf.field] = 'existing';
+    }
+  };
 
   const stopCamera = () => {
     if (cameraStream) {
@@ -7300,12 +7417,15 @@ function openImportEgrnModal() {
     ocrStatus = { stage: `Чтение ${file.name || 'снимка'}…`, pct: 6 };
     renderModal();
     try {
+      incomingLabel = file.name || parsed?.sourceFormat || 'Загруженный файл';
       parsed = await parseEgrnFile(file, file.name || 'photo.jpg', {
         onProgress: info => {
           ocrStatus = info;
           renderModal();
         },
       });
+      if (parsed?.sourceFormat) incomingLabel = `${file.name || 'файл'} (${parsed.sourceFormat})`;
+      refreshConflicts();
     } catch (err) {
       parsed = { ok: false, data: {}, fieldsCount: 0, error: `Ошибка чтения файла: ${err.message}` };
     } finally {
@@ -7426,16 +7546,47 @@ function openImportEgrnModal() {
           </button>
         </div>
 
-        ${parsed && !ocrStatus ? (rows.length ? `
-          <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
-            <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
-              Распознано полей: ${rows.length} (${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML' : 'текст'))})
+        ${parsed && !ocrStatus ? (rows.length ? (() => {
+          const conflicts = detectDocumentConflicts(c.objectData, d, {
+            existingSource: c.objectData.lastImportSource || 'Текущие данные дела',
+            incomingSource: incomingLabel,
+          });
+          return `
+            <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
+              <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
+                Распознано полей: ${rows.length} (${escAttr(parsed.sourceFormat || (parsed.format === 'xml' ? 'XML' : 'текст'))})
+              </div>
+              <div style="display: grid; gap: 6px;">
+                ${rows.map(([k, v]) => `<div><span style="color: var(--text-muted);">${escAttr(k)}:</span> <b>${escAttr(v)}</b></div>`).join('')}
+              </div>
             </div>
-            <div style="display: grid; gap: 6px;">
-              ${rows.map(([k, v]) => `<div><span style="color: var(--text-muted);">${escAttr(k)}:</span> <b>${escAttr(v)}</b></div>`).join('')}
-            </div>
-          </div>
-        ` : `
+            ${conflicts.length ? `
+              <div class="egrn-conflicts-box" role="alert">
+                <div style="font-weight: 700; margin-bottom: 6px;">
+                  ⚠ Обнаружены расхождения с текущими данными (${conflicts.length}) — требуется ручная проверка:
+                </div>
+                ${conflicts.map(cf => {
+                  const chosen = conflictChoices[cf.field] || 'existing';
+                  return `
+                    <div class="egrn-conflict-item">
+                      <div><b>${escAttr(cf.label)}</b></div>
+                      <div class="egrn-conflict-options">
+                        <label class="egrn-conflict-opt">
+                          <input type="radio" name="egrn-cf-${escAttr(cf.field)}" data-conflict-field="${escAttr(cf.field)}" value="existing" ${chosen === 'existing' ? 'checked' : ''}>
+                          <span>${escAttr(cf.existingSource)}: <b>${escAttr(String(cf.existingValue))}</b></span>
+                        </label>
+                        <label class="egrn-conflict-opt">
+                          <input type="radio" name="egrn-cf-${escAttr(cf.field)}" data-conflict-field="${escAttr(cf.field)}" value="incoming" ${chosen === 'incoming' ? 'checked' : ''}>
+                          <span>${escAttr(cf.incomingSource)}: <b>${escAttr(String(cf.incomingValue))}</b></span>
+                        </label>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : ''}
+          `;
+        })() : `
           <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             ${escAttr(parsed.error || 'Не удалось распознать данные. Попробуйте другой файл или вставьте текст вручную.')}
           </div>
@@ -7503,7 +7654,9 @@ function openImportEgrnModal() {
         if (navigator.clipboard?.readText) {
           const txt = await navigator.clipboard.readText();
           if (txt && txt.trim()) {
+            incomingLabel = 'Буфер обмена';
             parsed = { ...parseEgrnDocument(txt), rawText: txt, sourceFormat: 'буфер обмена' };
+            refreshConflicts();
             renderModal();
             return;
           }
@@ -7516,35 +7669,45 @@ function openImportEgrnModal() {
       }
     });
 
+    dialog.querySelectorAll('[data-conflict-field]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        conflictChoices[radio.dataset.conflictField] = radio.value;
+      });
+    });
+
     dialog.querySelector('#btn-parse-egrn-text').onclick = () => {
       const content = dialog.querySelector('#egrn-text-input').value;
+      incomingLabel = 'Вставленный текст';
       parsed = { ...parseEgrnDocument(content), rawText: content, sourceFormat: 'текст' };
+      refreshConflicts();
       renderModal();
     };
     dialog.querySelector('#btn-apply-egrn')?.addEventListener('click', () => {
       if (!parsed?.ok) return;
       const d = parsed.data;
       const o = c.objectData;
-      if (d.cadastralNumber) o.cadastralNumber = d.cadastralNumber;
-      if (d.address) o.address = d.address;
-      if (d.rooms) o.rooms = d.rooms;
-      if (d.area) o.area = d.area;
-      if (d.livingArea) o.livingArea = d.livingArea;
-      if (d.kitchenArea) o.kitchenArea = d.kitchenArea;
-      if (d.floor) o.floor = d.floor;
-      if (d.totalFloors) o.totalFloors = d.totalFloors;
-      if (d.buildYear) o.buildYear = d.buildYear;
-      if (d.wallMaterial) o.wallMaterial = d.wallMaterial;
-      if (d.finish) o.finish = d.finish;
-      if (d.balcony) o.balcony = d.balcony;
-      if (d.bathroom) o.bathroom = d.bathroom;
-      if (d.ceilingHeight) o.ceilingHeight = d.ceilingHeight;
-      if (d.egrnDate) o.egrnDate = d.egrnDate;
-      if (d.basisDoc) o.basisDoc = d.basisDoc;
-      if (d.encumbrances) o.encumbrances = d.encumbrances;
+      const shouldApply = field => !(field in conflictChoices) || conflictChoices[field] === 'incoming';
+      if (d.cadastralNumber && shouldApply('cadastralNumber')) o.cadastralNumber = d.cadastralNumber;
+      if (d.address && shouldApply('address')) o.address = d.address;
+      if (d.rooms && shouldApply('rooms')) o.rooms = d.rooms;
+      if (d.area && shouldApply('area')) o.area = d.area;
+      if (d.livingArea && shouldApply('livingArea')) o.livingArea = d.livingArea;
+      if (d.kitchenArea && shouldApply('kitchenArea')) o.kitchenArea = d.kitchenArea;
+      if (d.floor && shouldApply('floor')) o.floor = d.floor;
+      if (d.totalFloors && shouldApply('totalFloors')) o.totalFloors = d.totalFloors;
+      if (d.buildYear && shouldApply('buildYear')) o.buildYear = d.buildYear;
+      if (d.wallMaterial && shouldApply('wallMaterial')) o.wallMaterial = d.wallMaterial;
+      if (d.finish && shouldApply('finish')) o.finish = d.finish;
+      if (d.balcony && shouldApply('balcony')) o.balcony = d.balcony;
+      if (d.bathroom && shouldApply('bathroom')) o.bathroom = d.bathroom;
+      if (d.ceilingHeight && shouldApply('ceilingHeight')) o.ceilingHeight = d.ceilingHeight;
+      if (d.egrnDate && shouldApply('egrnDate')) o.egrnDate = d.egrnDate;
+      if (d.basisDoc && shouldApply('basisDoc')) o.basisDoc = d.basisDoc;
+      if (d.encumbrances && shouldApply('encumbrances')) o.encumbrances = d.encumbrances;
       if (d.purpose) o.purpose = d.purpose;
-      if (d.client) o.client = d.client;
+      if (d.client && shouldApply('client')) o.client = d.client;
       if (Array.isArray(d.shares) && d.shares.length) o.shares = d.shares;
+      o.lastImportSource = incomingLabel;
 
       cases = updateCase(cases, c);
       logActivityEvent({
