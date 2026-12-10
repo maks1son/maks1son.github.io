@@ -1057,6 +1057,53 @@ function renderCaseDashboardCard(c) {
 /**
  * Рендер Главной страницы (Executive Overview Dashboard)
  */
+function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
+  const r = 68;
+  const c = 2 * Math.PI * r;
+  const nonZero = statusSummary.filter(st => st.count > 0);
+  if (!totalCount || !nonZero.length) {
+    return `
+      <svg class="portfolio-donut-svg" viewBox="0 0 180 180" aria-hidden="true">
+        <circle cx="90" cy="90" r="${r}" fill="none" stroke="var(--border)" stroke-width="22" opacity="0.5"/>
+      </svg>
+    `;
+  }
+  const gap = nonZero.length > 1 ? 5 : 0;
+  let offset = 0;
+  const segments = nonZero.map(st => {
+    const rawLen = (st.count / totalCount) * c;
+    const segLen = Math.max(4, rawLen - gap);
+    const dashOffset = -offset;
+    offset += rawLen;
+    return `
+      <circle
+        class="portfolio-donut-seg ${activeFilter === st.id ? 'is-active' : ''}"
+        cx="90"
+        cy="90"
+        r="${r}"
+        fill="none"
+        stroke="${st.color}"
+        stroke-width="22"
+        stroke-dasharray="${segLen.toFixed(2)} ${(c - segLen).toFixed(2)}"
+        stroke-dashoffset="${dashOffset.toFixed(2)}"
+        data-dash-filter="${st.id}"
+      >
+        <title>${escAttr(st.label)}: ${st.count} (${st.pct}%)</title>
+      </circle>
+    `;
+  }).join('');
+
+  return `
+    <svg class="portfolio-donut-svg" viewBox="0 0 180 180" role="img" aria-label="Диаграмма распределения дел по статусам">
+      <circle cx="90" cy="90" r="${r}" fill="none" stroke="var(--border)" stroke-width="22" opacity="0.22"/>
+      <circle cx="90" cy="90" r="50" fill="none" stroke="var(--border)" stroke-width="1" opacity="0.35"/>
+      <g transform="rotate(-90 90 90)">
+        ${segments}
+      </g>
+    </svg>
+  `;
+}
+
 function renderDashboardView() {
   const inProgressCases = cases.filter(c => c.status === 'В работе');
   const readyCases = cases.filter(c => c.status === 'Готов');
@@ -1170,43 +1217,54 @@ function renderDashboardView() {
       </article>
     </section>
 
-    <!-- Tier 2: Aggregated Portfolio Structure & Readiness + Minimalist District Bars -->
+    <!-- Tier 2: Designer Donut Chart & Readiness + Minimalist District Bars -->
     <div class="dash-analytics-grid anim-fade-up anim-delay-2">
-      <section class="gw-panel dash-chart-panel">
+      <section class="gw-panel dash-chart-panel portfolio-donut-panel">
         <div class="dash-chart-head" style="margin-bottom: 14px;">
           <div>
-            <h2 class="gw-cashflow-title">Структура портфеля и этапы</h2>
+            <h2 class="gw-cashflow-title">Структура портфеля</h2>
             <div class="dash-chart-kpi-line">
               <strong>${valuedCases.length ? money(totalValuation) : '—'}</strong>
             </div>
           </div>
-          ${renderInfoBadge('Агрегированная сводка по этапам работы и готовности дел по 6 критериям ФСО. Нажмите на этап, чтобы отфильтровать реестр ниже.')}
+          ${renderInfoBadge('Распределение дел по этапам работы. Нажмите на сектор диаграммы или этап справа, чтобы отфильтровать реестр дел ниже.')}
         </div>
 
-        <div class="portfolio-stage-bar" role="img" aria-label="Распределение дел по статусам">
-          ${statusSummary.filter(st => st.count > 0).map(st => `
-            <span class="portfolio-stage-seg" style="width: ${st.pct}%; background: ${st.color};" title="${st.label}: ${st.count} (${st.pct}%)"></span>
-          `).join('')}
-        </div>
-
-        <div class="portfolio-stage-list">
-          ${statusSummary.map(st => `
-            <button type="button" class="portfolio-stage-row ${dashTableFilter === st.id ? 'is-active' : ''}" data-dash-filter="${st.id}" title="Показать в реестре: ${st.label}">
-              <span class="portfolio-stage-dot" style="background: ${st.color};"></span>
-              <span class="portfolio-stage-name">${st.label}</span>
-              <span class="portfolio-stage-count">${st.count} ${st.count === 1 ? 'дело' : (st.count >= 2 && st.count <= 4 ? 'дела' : 'дел')} · ${st.pct}%</span>
-              <strong class="portfolio-stage-sum">${st.sumVal > 0 ? money(st.sumVal) : '—'}</strong>
-            </button>
-          `).join('')}
-        </div>
-
-        <div class="portfolio-fso-footer">
-          <div class="portfolio-fso-row">
-            <span>Средняя готовность по ФСО №7</span>
-            <strong>${avgFsoScore}% · ${fullFsoCount} из ${cases.length} на 100%</strong>
+        <div class="portfolio-donut-layout">
+          <div class="portfolio-donut-wrap">
+            ${renderPortfolioDonutSvg(statusSummary, cases.length, dashTableFilter)}
+            <div class="portfolio-donut-center">
+              <strong>${cases.length}</strong>
+              <span>${cases.length === 1 ? 'дело' : (cases.length >= 2 && cases.length <= 4 ? 'дела' : 'дел')}</span>
+            </div>
           </div>
-          <div class="portfolio-fso-track">
-            <div class="portfolio-fso-fill" style="width: ${avgFsoScore}%;"></div>
+
+          <div class="portfolio-stage-list">
+            ${statusSummary.map(st => `
+              <button type="button" class="portfolio-stage-row ${dashTableFilter === st.id ? 'is-active' : ''}" data-dash-filter="${st.id}" title="Показать в реестре: ${st.label}">
+                <span class="portfolio-stage-accent" style="background: ${st.color};"></span>
+                <div class="portfolio-stage-main">
+                  <div class="portfolio-stage-top">
+                    <span class="portfolio-stage-name">${st.label}</span>
+                    <span class="portfolio-stage-pct">${st.pct}%</span>
+                  </div>
+                  <div class="portfolio-stage-sub">
+                    <span>${st.count} ${st.count === 1 ? 'дело' : (st.count >= 2 && st.count <= 4 ? 'дела' : 'дел')}</span>
+                    <strong class="portfolio-stage-sum">${st.sumVal > 0 ? money(st.sumVal) : '—'}</strong>
+                  </div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="portfolio-readiness-footer">
+          <div class="portfolio-readiness-head">
+            <span class="portfolio-readiness-title">Средняя готовность дел</span>
+            <strong class="portfolio-readiness-val">${avgFsoScore}% · ${fullFsoCount} из ${cases.length} на 100%</strong>
+          </div>
+          <div class="portfolio-readiness-track" role="progressbar" aria-valuenow="${avgFsoScore}" aria-valuemin="0" aria-valuemax="100" aria-label="Средняя готовность дел">
+            <div class="portfolio-readiness-fill" style="width: ${avgFsoScore}%;"></div>
           </div>
         </div>
       </section>
