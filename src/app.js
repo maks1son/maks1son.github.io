@@ -207,6 +207,7 @@ let searchQuery = '';
 let scrollObserver = null;
 let isSidebarHovered = false;
 let isSidebarPinned = typeof localStorage !== 'undefined' && localStorage.getItem('rosocenka_sidebar_pinned') === 'true';
+let sidebarCasesOpen = true;
 let sidebarLeaveTimer = null;
 let isMobileDrawerOpen = false;
 
@@ -344,6 +345,14 @@ function transitionRender(actionFn) {
  * Непрерывное отслеживание курсора над боковой панелью, чтобы она не закрывалась при кликах
  */
 function setupSidebarEvents(sidebar) {
+  sidebar.addEventListener('click', e => {
+    const toggleBtn = e.target.closest('#btn-sidebar-cases-toggle');
+    if (toggleBtn) {
+      e.stopPropagation();
+      sidebarCasesOpen = !sidebarCasesOpen;
+      render({ animate: false });
+    }
+  });
   sidebar.addEventListener('mouseenter', () => {
     if (isMobileViewport()) return;
     isSidebarHovered = true;
@@ -460,21 +469,38 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
         <span class="nav-icon">${icon('layout-dashboard')}</span>
         <span class="nav-label">Главная</span>
       </button>
-      <button class="nav-item ${currentView === 'cabinet' && filterStatus === 'all' ? 'active' : ''}" data-nav="all-cases" title="Все дела (${cases.length})">
-        <span class="nav-icon">${icon('folder')}</span>
-        <span class="nav-label">Все дела</span>
-        <span class="nav-badge">${cases.length}</span>
-      </button>
-      <button class="nav-item ${currentView === 'cabinet' && filterStatus === 'В работе' ? 'active' : ''}" data-nav="in-progress" title="В работе (${inProgressCount})">
-        <span class="nav-icon">${icon('clock')}</span>
-        <span class="nav-label">В работе</span>
-        <span class="nav-badge">${inProgressCount}</span>
-      </button>
-      <button class="nav-item ${currentView === 'cabinet' && filterStatus === 'Готов' ? 'active' : ''}" data-nav="ready" title="Готовые отчёты (${readyCount})">
-        <span class="nav-icon">${icon('check-circle')}</span>
-        <span class="nav-label">Готовые отчёты</span>
-        <span class="nav-badge">${readyCount}</span>
-      </button>
+
+      <div class="nav-group ${sidebarCasesOpen ? 'is-open' : ''}">
+        <div class="nav-group-row">
+          <button type="button" class="nav-item nav-group-trigger ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases" title="Мои дела (${cases.length})">
+            <span class="nav-icon">${icon('folder')}</span>
+            <span class="nav-label">Мои дела</span>
+            <span class="nav-badge">${cases.length}</span>
+          </button>
+          <button type="button" class="nav-group-toggle" id="btn-sidebar-cases-toggle" aria-expanded="${sidebarCasesOpen}" aria-label="Развернуть список дел">
+            ${icon(sidebarCasesOpen ? 'chevron-down' : 'chevron-right')}
+          </button>
+        </div>
+        ${sidebarCasesOpen ? `
+          <div class="nav-sublist">
+            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'all' ? 'active' : ''}" data-nav="all-cases" title="Все дела (${cases.length})">
+              <span class="nav-icon">${icon('layers')}</span>
+              <span class="nav-label">Все дела</span>
+              <span class="nav-badge">${cases.length}</span>
+            </button>
+            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'В работе' ? 'active' : ''}" data-nav="in-progress" title="В работе (${inProgressCount})">
+              <span class="nav-icon">${icon('clock')}</span>
+              <span class="nav-label">В работе</span>
+              <span class="nav-badge">${inProgressCount}</span>
+            </button>
+            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'Готов' ? 'active' : ''}" data-nav="ready" title="Готовые отчёты (${readyCount})">
+              <span class="nav-icon">${icon('check-circle')}</span>
+              <span class="nav-label">Готовые отчёты</span>
+              <span class="nav-badge">${readyCount}</span>
+            </button>
+          </div>
+        ` : ''}
+      </div>
 
       ${isManager ? `
         <button class="nav-item ${currentView === 'control' ? 'active' : ''}" data-nav="control" title="Контроль команды">
@@ -856,11 +882,6 @@ function renderTopbarContent(activeCase) {
     </div>
 
     <div class="topbar-right">
-      ${currentView !== 'settings' || saveErrorMsg ? `
-        <span class="save-status-badge ${saveErrorMsg ? 'save-error' : ''}" id="save-status-badge" title="${escAttr(saveErrorMsg || 'Все изменения автоматически сохраняются на этом устройстве')}">
-          ${icon(saveErrorMsg ? 'alert-triangle' : 'check')} <span id="save-status-text">${saveErrorMsg ? 'Ошибка сохранения' : (lastSavedAt ? `Сохранено в ${formatSavedTime(lastSavedAt)}` : 'Сохранено')}</span>
-        </span>
-      ` : ''}
       ${currentView === 'case' && activeCase ? `
         <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
           ${icon('printer')} <span class="btn-label-desktop">Печать / PDF</span>
@@ -869,9 +890,6 @@ function renderTopbarContent(activeCase) {
           ${icon('file-text')} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
         </button>
       ` : `
-        <button class="btn btn-secondary btn-sm btn-reset-demo-wrap" id="btn-reset-demo" title="Восстановить эталонные дела">
-          ${icon('rotate-ccw')} <span class="btn-label-desktop">Сброс демо-дел</span>
-        </button>
         <button class="btn btn-primary btn-sm" id="btn-top-new-case">
           ${icon('plus')} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
         </button>
@@ -2454,10 +2472,7 @@ function renderProductivityView() {
     <div class="control-view productivity-view">
       <!-- Шапка и фильтр периода -->
       <div class="control-header">
-        <div>
-          <h2>Мои заказы и отчёты</h2>
-          <p style="margin-top: 2px; font-size: 13px; color: var(--text-muted);">${member.name}</p>
-        </div>
+        <h2>Мои заказы и отчёты</h2>
 
         <div class="control-filters-box">
           <div class="period-pills">
@@ -2467,12 +2482,14 @@ function renderProductivityView() {
             <button type="button" class="city-pill ${controlPeriod === 'custom' ? 'active' : ''}" data-ctrl-period="custom">Свой период</button>
           </div>
 
-          <div class="period-date-range">
-            <span>с</span>
-            <input type="date" id="control-date-from" value="${from}">
-            <span>по</span>
-            <input type="date" id="control-date-to" value="${to}">
-          </div>
+          ${controlPeriod === 'custom' ? `
+            <div class="period-date-range">
+              <span>с</span>
+              <input type="date" id="control-date-from" value="${from}">
+              <span>по</span>
+              <input type="date" id="control-date-to" value="${to}">
+            </div>
+          ` : ''}
         </div>
       </div>
 

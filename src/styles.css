@@ -12347,3 +12347,87 @@ html {
 :root[data-theme="dark"] .portfolio-readiness-seg {
   background: rgba(148, 163, 184, 0.18);
 }
+
+/* ============================================================================
+   Скрытие верхней строки на десктопе, группа «Мои дела» и минимализм «Моя работа»
+   ============================================================================ */
+@media (min-width: 901px) {
+  .app-topbar {
+    display: none !important;
+  }
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nav-group-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.nav-group-trigger {
+  flex: 1;
+  padding-right: 32px !important;
+}
+
+.nav-group-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.app-sidebar.is-expanded .nav-group-toggle,
+.app-sidebar.is-pinned .nav-group-toggle,
+.app-sidebar.is-mobile-open .nav-group-toggle {
+  opacity: 1;
+}
+
+.nav-group-toggle:hover {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--text-dark);
+}
+
+.nav-group-toggle svg,
+.nav-group-toggle i {
+  width: 14px;
+  height: 14px;
+}
+
+.nav-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app-sidebar.is-expanded .nav-subitem,
+.app-sidebar.is-pinned .nav-subitem,
+.app-sidebar.is-mobile-open .nav-subitem {
+  padding-left: 22px;
+}
+
+.productivity-view {
+  padding-top: 4px !important;
+}
+
+.productivity-view .control-header {
+  margin-top: 0;
+  margin-bottom: 14px;
+  align-items: center;
+}
