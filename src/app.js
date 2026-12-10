@@ -1058,13 +1058,13 @@ function renderCaseDashboardCard(c) {
  * Рендер Главной страницы (Executive Overview Dashboard)
  */
 function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
-  const r = 102;
+  const r = 110;
   const c = 2 * Math.PI * r;
   const nonZero = statusSummary.filter(st => st.count > 0);
   if (!totalCount || !nonZero.length) {
     return `
-      <svg class="portfolio-donut-svg" viewBox="0 0 260 260" aria-hidden="true">
-        <circle cx="130" cy="130" r="${r}" fill="none" stroke="var(--border)" stroke-width="28" opacity="0.5"/>
+      <svg class="portfolio-donut-svg" viewBox="0 0 280 280" aria-hidden="true">
+        <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="30" opacity="0.5"/>
       </svg>
     `;
   }
@@ -1078,12 +1078,12 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
     return `
       <circle
         class="portfolio-donut-seg ${activeFilter === st.id ? 'is-active' : ''}"
-        cx="130"
-        cy="130"
+        cx="140"
+        cy="140"
         r="${r}"
         fill="none"
         stroke="${st.color}"
-        stroke-width="28"
+        stroke-width="30"
         stroke-dasharray="${segLen.toFixed(2)} ${(c - segLen).toFixed(2)}"
         stroke-dashoffset="${dashOffset.toFixed(2)}"
         data-dash-filter="${st.id}"
@@ -1094,9 +1094,9 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
   }).join('');
 
   return `
-    <svg class="portfolio-donut-svg" viewBox="0 0 260 260" role="img" aria-label="Диаграмма распределения дел по статусам">
-      <circle cx="130" cy="130" r="${r}" fill="none" stroke="var(--border)" stroke-width="28" opacity="0.2"/>
-      <g transform="rotate(-90 130 130)">
+    <svg class="portfolio-donut-svg" viewBox="0 0 280 280" role="img" aria-label="Диаграмма распределения дел по статусам">
+      <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="30" opacity="0.2"/>
+      <g transform="rotate(-90 140 140)">
         ${segments}
       </g>
     </svg>
@@ -1219,14 +1219,12 @@ function renderDashboardView() {
     <!-- Tier 2: Designer Donut Chart & Readiness + Minimalist District Bars -->
     <div class="dash-analytics-grid anim-fade-up anim-delay-2">
       <section class="gw-panel dash-chart-panel portfolio-donut-panel">
-        <div class="dash-chart-head" style="margin-bottom: 14px;">
-          <div>
-            <h2 class="gw-cashflow-title">Структура портфеля</h2>
-            <div class="dash-chart-kpi-line">
-              <strong>${valuedCases.length ? money(totalValuation) : '—'}</strong>
-            </div>
+        <div class="dash-chart-head portfolio-head-row">
+          <h2 class="gw-cashflow-title">Структура портфеля</h2>
+          <div class="portfolio-head-right">
+            <strong class="portfolio-head-total">${valuedCases.length ? money(totalValuation) : '—'}</strong>
+            ${renderInfoBadge('Распределение дел по этапам работы. Нажмите на сектор диаграммы или этап справа, чтобы отфильтровать реестр дел ниже.')}
           </div>
-          ${renderInfoBadge('Распределение дел по этапам работы. Нажмите на сектор диаграммы или этап справа, чтобы отфильтровать реестр дел ниже.')}
         </div>
 
         <div class="portfolio-donut-layout">
