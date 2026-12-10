@@ -1083,6 +1083,20 @@ function renderDashboardView() {
     : null;
 
   const readyPct = cases.length ? Math.round((readyCases.length / cases.length) * 100) : 0;
+  const fullFsoCount = caseStats.filter(x => x.q.score >= 100).length;
+  const avgFsoScore = caseStats.length
+    ? Math.round(caseStats.reduce((sum, x) => sum + x.q.score, 0) / caseStats.length)
+    : 0;
+  const statusSummary = [
+    { id: 'Готов', label: 'Готов', color: '#10b981', badge: 'ready' },
+    { id: 'В работе', label: 'В работе', color: '#f59e0b', badge: 'in-progress' },
+    { id: 'Черновик', label: 'Черновик', color: '#94a3b8', badge: 'draft' },
+  ].map(st => {
+    const items = caseStats.filter(x => x.c.status === st.id);
+    const sumVal = items.reduce((s, x) => s + (x.res.total || 0), 0);
+    const pct = cases.length ? Math.round((items.length / cases.length) * 100) : 0;
+    return { ...st, count: items.length, sumVal, pct };
+  });
   const member = getActiveMember();
   const greetingName = (member.name || '').split(' ').slice(1).join(' ') || member.shortName || '';
 
@@ -1117,9 +1131,6 @@ function renderDashboardView() {
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${valuedCases.length ? money(totalValuation) : '—'}</div>
-            <div class="kpi-card-meta">
-              <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
-            </div>
           </div>
           ${valuedCases.length >= 2 ? renderSparklineSvg(valuedCases.slice(-7).map(x => x.res.total), '#3b82f6', 'portfolio') : ''}
         </div>
@@ -1130,9 +1141,6 @@ function renderDashboardView() {
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${moneyPerSqm(avgPricePerSqm)}</div>
-            <div class="kpi-card-meta">
-              <span class="kpi-delta neutral">${marketStats.count} выбранных аналогов</span>
-            </div>
           </div>
           ${selectedAnalogs.length >= 2 ? renderSparklineSvg(selectedAnalogs.slice(-7).map(a => a.price / a.area), '#10b981', 'sqm') : ''}
         </div>
@@ -1143,9 +1151,6 @@ function renderDashboardView() {
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${inProgressCases.length} <span style="font-size: 16px; color: var(--text-muted); font-weight: 500;">/ ${readyCases.length}</span></div>
-            <div class="kpi-card-meta">
-              <span class="kpi-delta neutral">${cases.length} дел</span>
-            </div>
           </div>
           ${cases.length ? renderSparklineSvg([inProgressCases.length, readyCases.length, draftCases.length], '#3b82f6', 'cases') : ''}
         </div>
@@ -1159,62 +1164,50 @@ function renderDashboardView() {
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">V = ${avgVariation != null ? avgVariation.toFixed(1).replace('.', ',') : '—'}%</div>
-            <div class="kpi-card-meta">
-              <span class="kpi-delta neutral">${variations.length} дел с расчётом · норма ≤ 33%</span>
-            </div>
           </div>
           ${variations.length >= 2 ? renderSparklineSvg(variations.slice(-7), '#10b981', 'fso') : ''}
         </div>
       </article>
     </section>
 
-    <!-- Tier 2: Case Portfolio & Readiness + Minimalist District Bars -->
+    <!-- Tier 2: Aggregated Portfolio Structure & Readiness + Minimalist District Bars -->
     <div class="dash-analytics-grid anim-fade-up anim-delay-2">
       <section class="gw-panel dash-chart-panel">
-        <div class="dash-chart-head" style="margin-bottom: 12px;">
+        <div class="dash-chart-head" style="margin-bottom: 14px;">
           <div>
-            <h2 class="gw-cashflow-title">Портфель и готовность дел</h2>
+            <h2 class="gw-cashflow-title">Структура портфеля и этапы</h2>
             <div class="dash-chart-kpi-line">
               <strong>${valuedCases.length ? money(totalValuation) : '—'}</strong>
-              <span class="kpi-delta neutral">${valuedCases.length} из ${cases.length} дел с расчётом</span>
             </div>
           </div>
-          ${renderInfoBadge('По каждому делу показаны: номер и адрес · общая площадь и цена 1 м² · готовность по 6 критериям ФСО · итоговая рыночная стоимость.')}
+          ${renderInfoBadge('Агрегированная сводка по этапам работы и готовности дел по 6 критериям ФСО. Нажмите на этап, чтобы отфильтровать реестр ниже.')}
         </div>
 
-        <div class="dash-port-list">
-          ${caseStats.slice(0, 5).map(({ c, res, q }) => {
-            const val = res.total;
-            const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
-            const tone = q.score >= 100 ? 'good' : (q.score < 50 ? 'draft' : 'work');
-            const shortStreet = cleanDisplayAddress(c.objectData.address)
-              .replace(/^г\.\s*[^,]+,\s*/i, '')
-              .replace(/^[^,]*(?:район|р-н)[^,]*,\s*/i, '');
-            return `
-              <div class="dash-clean-row tone-${tone}" data-action="open-case" data-id="${c.id}" title="Открыть дело № ${c.number}">
-                <div class="dash-clean-left">
-                  <div class="dash-clean-top">
-                    <strong>№ ${c.number}</strong>
-                    <span class="badge-status ${statusClass}">${c.status}</span>
-                  </div>
-                  <span class="dash-clean-addr">${escAttr(shortStreet)}</span>
-                </div>
+        <div class="portfolio-stage-bar" role="img" aria-label="Распределение дел по статусам">
+          ${statusSummary.filter(st => st.count > 0).map(st => `
+            <span class="portfolio-stage-seg" style="width: ${st.pct}%; background: ${st.color};" title="${st.label}: ${st.count} (${st.pct}%)"></span>
+          `).join('')}
+        </div>
 
-                <div class="dash-clean-mid">
-                  <strong>${sqm(c.objectData.area)}</strong>
-                  <span>${val > 0 ? moneyPerSqm(res.pricePerSqm) : '—'}</span>
-                </div>
+        <div class="portfolio-stage-list">
+          ${statusSummary.map(st => `
+            <button type="button" class="portfolio-stage-row ${dashTableFilter === st.id ? 'is-active' : ''}" data-dash-filter="${st.id}" title="Показать в реестре: ${st.label}">
+              <span class="portfolio-stage-dot" style="background: ${st.color};"></span>
+              <span class="portfolio-stage-name">${st.label}</span>
+              <span class="portfolio-stage-count">${st.count} ${st.count === 1 ? 'дело' : (st.count >= 2 && st.count <= 4 ? 'дела' : 'дел')} · ${st.pct}%</span>
+              <strong class="portfolio-stage-sum">${st.sumVal > 0 ? money(st.sumVal) : '—'}</strong>
+            </button>
+          `).join('')}
+        </div>
 
-                <div class="dash-clean-score ${tone}" title="Пройдено ${q.passedCount} из ${q.totalChecks} критериев">
-                  <strong>${q.score}%</strong>
-                </div>
-
-                <div class="dash-clean-price ${val > 0 ? '' : 'is-empty'}">
-                  ${val > 0 ? money(val) : 'Нет расчёта'}
-                </div>
-              </div>
-            `;
-          }).join('')}
+        <div class="portfolio-fso-footer">
+          <div class="portfolio-fso-row">
+            <span>Средняя готовность по ФСО №7</span>
+            <strong>${avgFsoScore}% · ${fullFsoCount} из ${cases.length} на 100%</strong>
+          </div>
+          <div class="portfolio-fso-track">
+            <div class="portfolio-fso-fill" style="width: ${avgFsoScore}%;"></div>
+          </div>
         </div>
       </section>
 

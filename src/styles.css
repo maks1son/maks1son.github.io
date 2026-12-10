@@ -12035,3 +12035,123 @@ html {
 :root[data-theme="dark"] .egrn-conflict-opt {
   background: rgba(15, 23, 42, 0.85);
 }
+
+/* ============================================================================
+   Сводка «Структура портфеля и этапы» на Главной (без дублирования Реестра дел)
+   ============================================================================ */
+.portfolio-stage-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle, #f1f5f9);
+  gap: 2px;
+  margin-bottom: 16px;
+}
+
+.portfolio-stage-seg {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.portfolio-stage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.portfolio-stage-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle, #f8fafc);
+  color: var(--text-dark);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.portfolio-stage-row:hover {
+  border-color: var(--primary-border);
+  transform: translateY(-1px);
+}
+
+.portfolio-stage-row.is-active {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.portfolio-stage-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.portfolio-stage-name {
+  font-weight: 600;
+  min-width: 92px;
+}
+
+.portfolio-stage-count {
+  font-size: 13.5px;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.portfolio-stage-sum {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.portfolio-fso-footer {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.portfolio-fso-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.portfolio-fso-row strong {
+  color: var(--text-dark);
+  font-weight: 600;
+}
+
+.portfolio-fso-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-subtle, #e2e8f0);
+  overflow: hidden;
+}
+
+.portfolio-fso-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3b82f6, #10b981);
+  transition: width 0.25s ease;
+}
+
+:root[data-theme="dark"] .portfolio-stage-row {
+  background: rgba(15, 23, 42, 0.7);
+}
+
+:root[data-theme="dark"] .portfolio-stage-bar,
+:root[data-theme="dark"] .portfolio-fso-track {
+  background: rgba(148, 163, 184, 0.16);
+}
