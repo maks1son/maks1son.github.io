@@ -3230,7 +3230,7 @@ dialog::backdrop {
 }
 
 .gw-cashflow-title {
-  font-size: calc(24px * var(--text-scale));
+  font-size: calc(21.5px * var(--text-scale));
   font-weight: 800;
   color: #0f172a;
   margin: 0;
@@ -4808,13 +4808,13 @@ dialog.modal-add-analog .rc-select-trigger.field-missing {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
-  padding: 0 13px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  font-size: calc(16px * var(--text-scale));
+  font-size: calc(15px * var(--text-scale));
   font-weight: 600;
   cursor: pointer;
   font-family: inherit;
@@ -10987,14 +10987,14 @@ html {
   margin-top: 12px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
-  font-size: calc(16px * var(--text-scale));
+  font-size: calc(15px * var(--text-scale));
   font-weight: 600;
   color: var(--text-dark);
 }
 
 .district-clean-footer strong {
   color: var(--text-dark);
-  font-size: calc(17px * var(--text-scale));
+  font-size: calc(15.5px * var(--text-scale));
   font-weight: 800;
 }
 
@@ -12105,7 +12105,7 @@ html {
 }
 
 .portfolio-head-total {
-  font-size: calc(26px * var(--text-scale));
+  font-size: calc(23px * var(--text-scale));
   font-weight: 800;
   color: var(--text-dark);
   letter-spacing: -0.02em;
@@ -12168,7 +12168,7 @@ html {
 }
 
 .portfolio-donut-center span {
-  font-size: calc(22px * var(--text-scale));
+  font-size: calc(19px * var(--text-scale));
   font-weight: 600;
   color: var(--text-muted);
   margin-top: 6px;
