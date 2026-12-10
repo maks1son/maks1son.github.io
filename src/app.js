@@ -1058,13 +1058,13 @@ function renderCaseDashboardCard(c) {
  * Рендер Главной страницы (Executive Overview Dashboard)
  */
 function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
-  const r = 84;
+  const r = 102;
   const c = 2 * Math.PI * r;
   const nonZero = statusSummary.filter(st => st.count > 0);
   if (!totalCount || !nonZero.length) {
     return `
-      <svg class="portfolio-donut-svg" viewBox="0 0 220 220" aria-hidden="true">
-        <circle cx="110" cy="110" r="${r}" fill="none" stroke="var(--border)" stroke-width="24" opacity="0.5"/>
+      <svg class="portfolio-donut-svg" viewBox="0 0 260 260" aria-hidden="true">
+        <circle cx="130" cy="130" r="${r}" fill="none" stroke="var(--border)" stroke-width="28" opacity="0.5"/>
       </svg>
     `;
   }
@@ -1078,12 +1078,12 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
     return `
       <circle
         class="portfolio-donut-seg ${activeFilter === st.id ? 'is-active' : ''}"
-        cx="110"
-        cy="110"
+        cx="130"
+        cy="130"
         r="${r}"
         fill="none"
         stroke="${st.color}"
-        stroke-width="24"
+        stroke-width="28"
         stroke-dasharray="${segLen.toFixed(2)} ${(c - segLen).toFixed(2)}"
         stroke-dashoffset="${dashOffset.toFixed(2)}"
         data-dash-filter="${st.id}"
@@ -1094,9 +1094,9 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
   }).join('');
 
   return `
-    <svg class="portfolio-donut-svg" viewBox="0 0 220 220" role="img" aria-label="Диаграмма распределения дел по статусам">
-      <circle cx="110" cy="110" r="${r}" fill="none" stroke="var(--border)" stroke-width="24" opacity="0.2"/>
-      <g transform="rotate(-90 110 110)">
+    <svg class="portfolio-donut-svg" viewBox="0 0 260 260" role="img" aria-label="Диаграмма распределения дел по статусам">
+      <circle cx="130" cy="130" r="${r}" fill="none" stroke="var(--border)" stroke-width="28" opacity="0.2"/>
+      <g transform="rotate(-90 130 130)">
         ${segments}
       </g>
     </svg>
@@ -1258,10 +1258,24 @@ function renderDashboardView() {
             <div class="portfolio-readiness-box">
               <div class="portfolio-readiness-head">
                 <span class="portfolio-readiness-title">Средняя готовность дел</span>
-                <strong class="portfolio-readiness-val">${avgFsoScore}% · ${fullFsoCount} из ${cases.length} готовы</strong>
+                <div class="portfolio-readiness-metrics">
+                  <strong class="portfolio-readiness-pct">${avgFsoScore}%</strong>
+                  <span class="portfolio-readiness-sub">${fullFsoCount} из ${cases.length} готовы</span>
+                </div>
               </div>
-              <div class="portfolio-readiness-track" role="progressbar" aria-valuenow="${avgFsoScore}" aria-valuemin="0" aria-valuemax="100" aria-label="Средняя готовность дел">
-                <div class="portfolio-readiness-fill" style="width: ${avgFsoScore}%;"></div>
+              <div class="portfolio-readiness-segments" role="progressbar" aria-valuenow="${avgFsoScore}" aria-valuemin="0" aria-valuemax="100" aria-label="Средняя готовность дел">
+                ${Array.from({ length: 10 }, (_, idx) => {
+                  const threshold = (idx + 1) * 10;
+                  const prevThreshold = idx * 10;
+                  const fillPct = avgFsoScore >= threshold
+                    ? 100
+                    : (avgFsoScore > prevThreshold ? ((avgFsoScore - prevThreshold) / 10) * 100 : 0);
+                  return `
+                    <div class="portfolio-readiness-seg">
+                      <div class="portfolio-readiness-seg-fill" style="width: ${fillPct.toFixed(0)}%;"></div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
             </div>
           </div>
