@@ -2299,12 +2299,14 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   }
 
   // 14. Выравниваем колонтитулы (в части шаблона было «РосОценка» вместо «РусОценка»)
+  // При isDraft помечаем колонтитулы как «ПРОЕКТ (ЧЕРНОВИК)», чтобы черновик не выглядел чистовиком.
+  const headerBrand = options.isDraft ? `ПРОЕКТ (ЧЕРНОВИК) · ${companyName}` : companyName;
   const headerFooterNames = Object.keys(zip.files).filter(name => /^word\/(header|footer)\d*\.xml$/.test(name));
   for (const hfName of headerFooterNames) {
     const hfXml = await zip.file(hfName).async('string');
     const patchedHf = replaceInAllParagraphs(hfXml, [
-      ['ООО «РосОценка»', companyName],
-      ['ООО «РусОценка»', companyName],
+      ['ООО «РосОценка»', headerBrand],
+      ['ООО «РусОценка»', headerBrand],
     ]);
     if (patchedHf !== hfXml) {
       zip.file(hfName, patchedHf);

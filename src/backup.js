@@ -200,12 +200,29 @@ export function parseCaseTransferPackage(text) {
 
 /**
  * Аккуратно сливает полученное дело в существующий реестр без потери остальных дел.
+ * При mode: 'copy' и конфликте по id создаёт отдельную копию с новым id и пометкой номера.
  */
-export function mergeTransferredCase(existingCases = [], incomingCase) {
+export function mergeTransferredCase(existingCases = [], incomingCase, options = {}) {
   const list = Array.isArray(existingCases) ? clone(existingCases) : [];
   const nextCase = clone(incomingCase);
   const idx = list.findIndex(c => c && c.id === nextCase.id);
   if (idx >= 0) {
+    if (options.mode === 'copy') {
+      const existingIds = new Set(list.map(c => c?.id).filter(Boolean));
+      let copyId = `${nextCase.id}_copy_${Date.now()}`;
+      let suffix = 2;
+      while (existingIds.has(copyId)) {
+        copyId = `${nextCase.id}_copy_${Date.now()}_${suffix++}`;
+      }
+      nextCase.id = copyId;
+      const baseNum = String(nextCase.number || 'Дело').trim();
+      nextCase.number = `${baseNum} (копия)`;
+      if (nextCase.objectData && typeof nextCase.objectData === 'object') {
+        nextCase.objectData.reportNumber = nextCase.number;
+      }
+      list.unshift(nextCase);
+      return { cases: list, action: 'copied', caseId: nextCase.id };
+    }
     list[idx] = nextCase;
     return { cases: list, action: 'updated', caseId: nextCase.id };
   }

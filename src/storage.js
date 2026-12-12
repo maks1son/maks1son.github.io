@@ -49,87 +49,106 @@ export function toLocalDateStr(dateInput = new Date()) {
 }
 
 export function getStoredCases() {
+  if (!hasLocalStorage()) {
+    return defaultCases();
+  }
   try {
-    if (hasLocalStorage()) {
-      const raw = window.localStorage.getItem(STORAGE_KEY_CASES);
-      const isInitialized = window.localStorage.getItem(STORAGE_KEY_INITIALIZED) === '1';
-      if (raw !== null) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          // Если пользователь осознанно удалил все дела, не воскрешаем демо-набор
-          if (parsed.length === 0) {
-            if (!isInitialized) {
-              try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
-            }
-            return [];
-          }
-          let modified = false;
-          parsed.forEach(c => {
-            if (typeof c.isPinned !== 'boolean') {
-              c.isPinned = c.number === '19/0826-2';
-              modified = true;
-            }
-            if (c.progress == null) {
-              c.progress = c.status === 'Готов' ? 100 : (c.status === 'Черновик' ? 25 : 75);
-              modified = true;
-            }
-            if (!c.assignedTo) {
-              if (c.number === '21/0926-1') c.assignedTo = 'emp_lyuda';
-              else if (c.number === '24/1105-3') c.assignedTo = 'emp_petya';
-              else c.assignedTo = 'emp_anna';
-              modified = true;
-            }
-            if (!c.checklist || typeof c.checklist !== 'object') {
-              const isReady = c.status === 'Готов';
-              c.checklist = {
-                egrn: isReady,
-                inspection: isReady,
-                market: isReady,
-                leifer: isReady,
-                shares: isReady,
-              };
-              modified = true;
-            }
-            if (!c.objectData || typeof c.objectData !== 'object') {
-              c.objectData = {};
-              modified = true;
-            }
-            if (normalizeObjectData(c.objectData, c.number, c.assignedTo)) {
-              modified = true;
-            }
-          });
-          if (!isInitialized) {
-            try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
-          }
-          if (modified) saveCases(parsed);
-          return parsed;
-        }
-      } else if (isInitialized) {
+    const raw = window.localStorage.getItem(STORAGE_KEY_CASES);
+    const isInitialized = window.localStorage.getItem(STORAGE_KEY_INITIALIZED) === '1';
+    if (raw === null) {
+      if (isInitialized) {
         return [];
       }
+      const initial = defaultCases();
+      saveCases(initial);
+      return initial;
     }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error('Повреждённый формат реестра дел в localStorage');
+    }
+
+    // Если пользователь осознанно удалил все дела, не воскрешаем демо-набор
+    if (parsed.length === 0) {
+      if (!isInitialized) {
+        try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
+      }
+      return [];
+    }
+
+    let modified = false;
+    parsed.forEach(c => {
+      if (typeof c.isPinned !== 'boolean') {
+        c.isPinned = c.number === '19/0826-2';
+        modified = true;
+      }
+      if (c.progress == null) {
+        c.progress = c.status === 'Готов' ? 100 : (c.status === 'Черновик' ? 25 : 75);
+        modified = true;
+      }
+      if (!c.assignedTo) {
+        if (c.number === '21/0926-1') c.assignedTo = 'emp_lyuda';
+        else if (c.number === '24/1105-3') c.assignedTo = 'emp_petya';
+        else c.assignedTo = 'emp_anna';
+        modified = true;
+      }
+      if (!c.checklist || typeof c.checklist !== 'object') {
+        const isReady = c.status === 'Готов';
+        c.checklist = {
+          egrn: isReady,
+          inspection: isReady,
+          market: isReady,
+          leifer: isReady,
+          shares: isReady,
+        };
+        modified = true;
+      }
+      if (!c.objectData || typeof c.objectData !== 'object') {
+        c.objectData = {};
+        modified = true;
+      }
+      if (normalizeObjectData(c.objectData, c.number, c.assignedTo)) {
+        modified = true;
+      }
+    });
+    if (!isInitialized) {
+      try { window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1'); } catch {}
+    }
+    if (modified) saveCases(parsed);
+    return parsed;
   } catch (e) {
     console.error('Error loading cases:', e);
+    const message = e?.message || 'Ошибка чтения дел из хранилища браузера';
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('rosocenka:cases-load-error', {
+        detail: { message },
+      }));
+    }
+    return [];
   }
-  const initial = defaultCases();
-  saveCases(initial);
-  return initial;
 }
 
 export function saveCases(cases) {
   try {
-    if (hasLocalStorage()) {
-      const at = new Date().toISOString();
-      window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
-      window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1');
-      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
-          detail: { at },
+    if (!hasLocalStorage()) {
+      const message = 'Хранилище браузера (localStorage) недоступно';
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('rosocenka:cases-save-error', {
+          detail: { message },
         }));
       }
-      return { ok: true, at };
+      return { ok: false, error: message };
     }
-    return { ok: true, at: new Date().toISOString() };
+    const at = new Date().toISOString();
+    window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
+    window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1');
+    if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
+        detail: { at },
+      }));
+    }
+    return { ok: true, at };
   } catch (e) {
     console.error('Error saving cases:', e);
     const message = e?.name === 'QuotaExceededError'

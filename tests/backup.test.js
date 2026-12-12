@@ -106,6 +106,13 @@ test('case transfer (ПК ↔ Телефон): упаковывает дело �
   assert.equal(mergedUpdate.cases.length, cases.length);
   assert.equal(mergedUpdate.cases.find(c => c.id === sample.id).status, 'В работе');
 
+  // Режим copy при конфликте по id сохраняет отдельную копию, не затирая оригинал
+  const mergedCopy = mergeTransferredCase(cases, modified, { mode: 'copy' });
+  assert.equal(mergedCopy.action, 'copied');
+  assert.equal(mergedCopy.cases.length, cases.length + 1);
+  assert.notEqual(mergedCopy.caseId, sample.id);
+  assert.ok(mergedCopy.cases.find(c => c.id === mergedCopy.caseId).number.includes('(копия)'));
+
   // Добавление нового дела с телефона
   const brandNew = { ...sample, id: 'case_mobile_new', number: '20/0826-9' };
   const mergedAdd = mergeTransferredCase(cases, brandNew);

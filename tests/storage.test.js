@@ -138,3 +138,19 @@ test('storage: персональные настройки темы, шрифт�
     uninstallMockBrowser();
   }
 });
+
+test('storage: ошибка чтения/парсинга не перезаписывает данные демо-делами, а saveCases без localStorage возвращает ok:false', () => {
+  const { store, events } = installMockBrowser();
+  try {
+    store.set('rosocenka_cases_v4', '{broken-json');
+    const loaded = getStoredCases();
+    assert.deepEqual(loaded, []);
+    assert.equal(store.get('rosocenka_cases_v4'), '{broken-json', 'Исходные данные в localStorage не должны быть перезаписаны демо-набором');
+    assert.ok(events.some(e => e.type === 'rosocenka:cases-load-error'));
+  } finally {
+    uninstallMockBrowser();
+  }
+
+  const noStorageRes = saveCases([{ id: 'x' }]);
+  assert.equal(noStorageRes.ok, false);
+});

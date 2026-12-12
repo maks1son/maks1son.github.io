@@ -1699,11 +1699,47 @@ async function importSingleCaseTransferText(text) {
 
   const incoming = parsed.data.caseItem;
   const incomingAttachments = Array.isArray(parsed.data.attachments) ? parsed.data.attachments : [];
-  const merged = mergeTransferredCase(cases, incoming);
+
+  // 1. Сначала декодируем и проверяем все вложения до любых изменений в реестре и IndexedDB
+  const preparedByKind = {};
+  try {
+    for (const att of incomingAttachments) {
+      if (!att || !att.dataBase64 || !att.name) {
+        throw new Error('Повреждено вложение в пакете дела');
+      }
+      const k = att.kind || 'photo';
+      if (!preparedByKind[k]) preparedByKind[k] = [];
+      preparedByKind[k].push(base64ToFile(att.dataBase64, att.name, att.mime));
+    }
+  } catch (err) {
+    const msg = err?.message || 'Не удалось прочитать вложения из пакета';
+    toast('Ошибка импорта дела: ' + msg);
+    return { ok: false, errors: [msg] };
+  }
+
+  // 2. При конфликте по id по умолчанию сохраняем отдельную копию, не затирая оригинал
+  const existing = cases.find(c => c && c.id === incoming.id);
+  let mode = 'replace';
+  if (existing) {
+    const saveAsCopy = typeof confirm === 'function'
+      ? confirm(
+          `В реестре уже есть дело № ${existing.number}.\n\n` +
+          `ОК — сохранить импорт как отдельную копию (рекомендуется)\n` +
+          `Отмена — заменить существующее дело`
+        )
+      : true;
+    mode = saveAsCopy ? 'copy' : 'replace';
+  }
+
+  const prevCases = cases;
+  const merged = mergeTransferredCase(cases, incoming, { mode });
+  const targetCaseId = merged.caseId;
+  const targetCase = merged.cases.find(c => c && c.id === targetCaseId) || incoming;
 
   cases = merged.cases;
   const saved = saveCases(cases);
   if (!saved.ok) {
+    cases = prevCases;
     toast('Не удалось сохранить дело: ' + (saved.error || 'недостаточно места'));
     return { ok: false, errors: [saved.error || 'Ошибка сохранения'] };
   }
@@ -1711,39 +1747,40 @@ async function importSingleCaseTransferText(text) {
   let restoredFiles = 0;
   if (incomingAttachments.length) {
     try {
-      await deleteAttachmentsForCase(incoming.id);
-      const byKind = {};
-      incomingAttachments.forEach(att => {
-        const k = att.kind || 'photo';
-        if (!byKind[k]) byKind[k] = [];
-        byKind[k].push(base64ToFile(att.dataBase64, att.name, att.mime));
-      });
-      for (const [kind, fileList] of Object.entries(byKind)) {
-        const res = await addAttachments(incoming.id, fileList, kind);
+      if (merged.action === 'updated') {
+        await deleteAttachmentsForCase(targetCaseId);
+      }
+      for (const [kind, fileList] of Object.entries(preparedByKind)) {
+        const res = await addAttachments(targetCaseId, fileList, kind);
         restoredFiles += res.added || 0;
       }
     } catch (err) {
       console.error('Ошибка восстановления вложений:', err);
+      toast('Дело сохранено, но часть вложений не удалось восстановить');
     }
   }
 
-  activeCaseId = incoming.id;
+  activeCaseId = targetCaseId;
   setActiveCaseId(activeCaseId);
   currentView = 'case';
   activeTab = 'object';
 
+  const actionLabel = merged.action === 'updated'
+    ? 'Обновлено дело с другого устройства'
+    : (merged.action === 'copied' ? 'Импортирована копия дела' : 'Принято дело с другого устройства');
+
   logActivityEvent({
     employeeId: currentProfile.employeeId,
-    caseId: incoming.id,
-    caseNumber: incoming.number,
+    caseId: targetCaseId,
+    caseNumber: targetCase.number,
     actionType: 'import_case_transfer',
-    label: merged.action === 'updated' ? 'Обновлено дело с другого устройства' : 'Принято дело с другого устройства',
-    details: `Дело № ${incoming.number}, вложений: ${restoredFiles}`,
+    label: actionLabel,
+    details: `Дело № ${targetCase.number}, вложений: ${restoredFiles}`,
   });
 
   render();
   toast(
-    `${merged.action === 'updated' ? 'Обновлено' : 'Принято'} дело № ${incoming.number}` +
+    `${merged.action === 'updated' ? 'Обновлено' : (merged.action === 'copied' ? 'Сохранена копия' : 'Принято')} дело № ${targetCase.number}` +
     (restoredFiles ? ` (вложений: ${restoredFiles})` : '')
   );
   return { ok: true, action: merged.action, restoredFiles };
@@ -1895,20 +1932,16 @@ function handleImportBackup() {
       const s = parsed.summary;
       const statusLine = Object.entries(s.byStatus).map(([k, v]) => `${k}: ${v}`).join(', ');
       const ok = confirm(
-        `Заменить данные в этом браузере?\n\n` +
+        `Заменить дела в этом браузере?\n\n` +
         `В файле: ${s.caseCount} дел(а), ${s.analogCount} аналогов${statusLine ? ` (${statusLine})` : ''}.\n` +
-        `Текущие дела (${cases.length}) и локальные вложения (фото/документы) будут очищены.\n` +
+        `Текущие дела (${cases.length}) будут заменены данными из резервной копии.\n` +
+        `Локальные вложения (фото и сканы в этом браузере) сохранятся.\n` +
         `Внимание: JSON-бэкап не содержит прикреплённые фотографии и сканы.\n\n` +
         `Перед импортом рекомендуется сделать экспорт текущих данных.`
       );
       if (!ok) return;
 
       const restored = restoreWorkspaceBackup(parsed.data);
-      try {
-        await clearAllAttachments();
-      } catch (e) {
-        console.warn('Не удалось очистить старые вложения:', e);
-      }
       cases = getStoredCases();
       currentProfile = getCurrentProfile();
       activeCaseId = cases[0] ? cases[0].id : null;
@@ -5335,7 +5368,7 @@ function bindEvents() {
       if (!ok) return;
     }
 
-    toast('Формирование чистового отчёта Word (.docx)...');
+    toast(isDraft ? 'Формирование черновика отчёта Word (ПРОЕКТ, .docx)...' : 'Формирование чистового отчёта Word (.docx)...');
     try {
       const currentProf = getResolvedAppraiserProfile(c.objectData.appraiserId || c.assignedTo || c.objectData.appraiser);
       if (!c.objectData.appraiserProfile) {
@@ -5365,10 +5398,10 @@ function bindEvents() {
         caseNumber: c.number,
         actionType: 'export_word',
         label: isDraft ? 'Выгружен Word — ПРОЕКТ (.docx)' : 'Выгружен официальный Word (.docx)',
-        details: `Чистовой отчёт, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
+        details: `${isDraft ? 'Черновик (ПРОЕКТ)' : 'Чистовой отчёт'}, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
         isWarning: isDraft,
       });
-      toast('Чистовой отчёт Word (.docx) сформирован и загружен');
+      toast(isDraft ? 'Черновик отчёта Word (ПРОЕКТ) сформирован и загружен' : 'Чистовой отчёт Word (.docx) сформирован и загружен');
     } catch (err) {
       console.error(err);
       toast('Ошибка при формировании отчёта: ' + err.message);

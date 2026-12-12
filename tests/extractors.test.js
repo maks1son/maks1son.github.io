@@ -183,6 +183,22 @@ test('parseEgrnFile: напрямую читает .docx и .zip-архив Ро
   assert.equal(zipRes.data.cadastralNumber, '63:09:0101122:7788');
   assert.equal(zipRes.data.area, 54.2);
   assert.equal(zipRes.data.floor, 4);
+
+  // 3. ZIP с посторонним XML на первом месте должен дойти до валидной выписки ЕГРН
+  const multiZip = new JSZip();
+  multiZip.file('00_manifest.xml', '<?xml version="1.0"?><manifest><version>1</version></manifest>');
+  multiZip.file('01_extract_about_property_room.xml', `<?xml version="1.0"?>
+    <extract_about_property_room>
+      <cad_number>63:09:0101122:9900</cad_number>
+      <area>48.5</area>
+      <floor>2</floor>
+    </extract_about_property_room>
+  `);
+  const multiBuf = await multiZip.generateAsync({ type: 'nodebuffer' });
+  const multiRes = await parseEgrnFile(multiBuf, 'multi_rosreestr.zip');
+  assert.equal(multiRes.ok, true);
+  assert.equal(multiRes.data.cadastralNumber, '63:09:0101122:9900');
+  assert.equal(multiRes.data.area, 48.5);
 });
 
 test('normalizeOcrEgrnText: исправляет типовые OCR-опечатки в КН, площадях, датах и кириллице', () => {

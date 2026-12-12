@@ -980,16 +980,37 @@ export async function parseEgrnFile(fileOrBuffer, fileName = '', { onProgress } 
     const { default: JSZip } = await import('jszip');
     const zip = await JSZip.loadAsync(await getArrayBuffer());
     const entries = Object.values(zip.files).filter(f => !f.dir);
-    const xmlEntry = entries.find(f => /\.xml$/i.test(f.name) && !/sig/i.test(f.name));
-    if (xmlEntry) {
+    let bestFallback = null;
+
+    const hasCoreEgrnData = res => Boolean(
+      res?.ok && (res.data?.cadastralNumber || res.data?.address || res.data?.area || (res.fieldsCount || 0) >= 2)
+    );
+
+    const xmlEntries = entries.filter(f => /\.xml$/i.test(f.name) && !/sig/i.test(f.name));
+    for (const xmlEntry of xmlEntries) {
       const xmlText = await xmlEntry.async('string');
-      return { ...parseEgrnDocument(xmlText), sourceFormat: 'zip/xml' };
+      const parsedXml = { ...parseEgrnDocument(xmlText), sourceFormat: 'zip/xml' };
+      if (hasCoreEgrnData(parsedXml)) {
+        return parsedXml;
+      }
+      if (!bestFallback || (parsedXml.fieldsCount || 0) > (bestFallback.fieldsCount || 0)) {
+        bestFallback = parsedXml;
+      }
     }
-    const pdfEntry = entries.find(f => /\.pdf$/i.test(f.name));
-    if (pdfEntry) {
+
+    const pdfEntries = entries.filter(f => /\.pdf$/i.test(f.name));
+    for (const pdfEntry of pdfEntries) {
       const pdfBuf = await pdfEntry.async('arraybuffer');
-      return await parseEgrnFile(pdfBuf, pdfEntry.name, { onProgress });
+      const parsedPdf = await parseEgrnFile(pdfBuf, pdfEntry.name, { onProgress });
+      if (hasCoreEgrnData(parsedPdf)) {
+        return parsedPdf;
+      }
+      if (!bestFallback || (parsedPdf.fieldsCount || 0) > (bestFallback.fieldsCount || 0)) {
+        bestFallback = parsedPdf;
+      }
     }
+
+    if (bestFallback) return bestFallback;
     return {
       ok: false,
       format: 'zip_empty',
