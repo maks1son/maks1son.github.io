@@ -80,8 +80,8 @@
   }
   :is(.deal-import,.adjustment-history) summary svg:last-child {transition:transform .22s ease}
   :is(.deal-import,.adjustment-history)[open]>div, .deal-import output label,
-  #adj-note:not([hidden]), .control-view .control-kpi-grid .kpi-val {
-    animation:work-appear .22s cubic-bezier(.22,.7,.25,1) both;
+  #adj-note:not([hidden]), .work-heading .sample-switch[aria-pressed=true] {
+    animation:work-appear .36s cubic-bezier(.22,.7,.25,1) both;
   }
   @keyframes work-appear {from {opacity:0; transform:translateY(3px)}}
 }
@@ -103,5 +103,71 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .staff-expand svg:last-child { transition:transform .2s ease }
-  .staff-expand[aria-expanded=true] + .staff-filter {animation:work-appear .2s ease}
+  .staff-expand[aria-expanded=true] + .staff-filter {animation:work-appear .36s ease}
+}
+
+/* Активная кнопка сохраняет ширину при переключении состава группы. */
+#app #page-container #staff-members button {
+  font-weight:550;
+  border:1px solid transparent;
+  transform:none!important;
+  translate:none!important;
+  gap:8px;
+}
+#app #staff-members .staff-group svg { width:18px; height:18px; }
+#app #page-container #staff-members .staff-group[aria-pressed=true] {
+  border-color:currentColor;
+  color:var(--primary);
+}
+#app .control-view {overflow-anchor:none}
+#app .analogs-calc-table [data-value], #app [data-analog-status] [data-value] {
+  display:inline-block;
+  font-variant-numeric:tabular-nums;
+}
+#app .analogs-calc-table .correction-total:empty {display:none}
+@media (max-width:760px) {
+  #app .analogs-calc-table [data-cell=weight] { min-height:4.5em; }
+}
+#app #app-sidebar .role-pill {
+  position:relative;
+  isolation:isolate;
+  font-weight:550;
+}
+#app #app-sidebar .role-pill.active {background:none!important;box-shadow:none}
+#app #app-sidebar .role-pill.active { z-index:1; }
+#app .role-pill.active .role-indicator {
+  position:absolute; inset:0; z-index:-1;
+  background:var(--bg-card); border-radius:inherit;
+  box-shadow:0 1px 3px #16264314,0 0 0 1px #16264304;
+  transform-origin:left center;
+  pointer-events:none;
+}
+@media(min-width:901px) {
+  #app #app-sidebar .sidebar-divider {
+    margin:10px 6px;
+    width:calc(var(--sidebar-expanded-w) - 32px);
+    transition:clip-path var(--rail-motion);
+    clip-path:inset(0 0 0 0);
+  }
+  #app #app-sidebar:not(.is-expanded,.is-pinned) .sidebar-divider {
+    clip-path:inset(0 var(--rail-cut) 0 0);
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #app .sidebar-role-box::before {transition:clip-path var(--rail-motion);clip-path:inset(0 0 0 0)}
+  #app #staff-members button, #app .role-pill, #app .analogs-calc-table :is(td,.analog-address,.price-cell b) {
+    transition:background-color .38s ease, color .38s ease, border-color .38s ease;
+  }
+  #app .ro-checkbox input + .ro-checkbox-visual {
+    transition:background-color .35s ease, border-color .35s ease, transform .38s var(--ease-out);
+  }
+  #app .ro-checkbox input + .ro-checkbox-visual .ro-cb-check {
+    stroke-dashoffset:1;
+    transition:stroke-dashoffset .3s ease-in-out, opacity .28s ease-in, transform .34s ease;
+  }
+  #app .ro-checkbox input:checked + .ro-checkbox-visual .ro-cb-check {
+    stroke-dashoffset:0;
+    transition:stroke-dashoffset .36s ease-out .05s, opacity .26s ease, transform .4s var(--ease-out);
+  }
+  #app .ro-checkbox:active .ro-checkbox-visual { transform:scale(.94); }
 }

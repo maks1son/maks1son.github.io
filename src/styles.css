@@ -12431,7 +12431,7 @@ html {
     --section: calc(19px * var(--text-scale));
     --ease-out: cubic-bezier(.22, 1, .32, 1);
     --ease-spring: cubic-bezier(.24, 1.16, .34, 1);
-    --glide: transform 230ms var(--ease-out), opacity 160ms ease-out;
+    --glide: transform 350ms var(--ease-out), opacity 280ms ease-out;
   }
   :root[data-theme="dark"] {
     --bg-page: #0c1422;
@@ -13314,7 +13314,7 @@ html {
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   #page-container:not(.no-enter-anim,.switching-case-tab) .view-pane,
-  #page-container.switching-case-tab .case-tab-pane { animation: workspace-in 270ms var(--ease-out); }
+  #page-container.switching-case-tab .case-tab-pane { animation: workspace-in 540ms cubic-bezier(.2,.62,.25,1); }
   #app .app-main { transition: none; }
   #app :is(button, summary, .btn, .case-card, .kpi-card, .prod-task-card, .attachment-photo, .rte-snippet-btn, .marketplace-link-btn, .ro-checkbox-visual, .ro-cb-check, .rc-control-icon, .obj-accordion-chevron, .nav-label, .nav-badge, .profile-info, .brand-title),
   :root[data-theme] :is(.rc-date-popover, .rc-select-menu) button { transition: var(--glide); }
@@ -13340,7 +13340,7 @@ html {
     --reveal-shift: 2px;
   }
   #app .case-tab-btn.active::after { animation: tab-marker 270ms var(--ease-out); }
-  #app :is(.audit-drawer-row > td > *, .control-body-slot.is-fading) { animation: reveal-row 220ms var(--ease-out); }
+  #app :is(.audit-drawer-row > td > *, .control-body-slot.is-fading) { animation: controlSoftFade 420ms ease-out; }
   #app:has(.no-enter-anim) :is(.nav-item, .mobile-bnav-btn).active svg { animation: none; }
   #page-container:not(.no-enter-anim) :is(.portfolio-readiness-seg-fill, .prod-progress-fill, .prod-quality-fill) {
     transform-origin: left;
@@ -14229,7 +14229,7 @@ body,button,input,textarea,select { font-family:var(--font-sans); }
   /* Раскладка остаётся неизменной во время движения края меню. */
   #app #app-sidebar {
     --rail-cut: calc(var(--sidebar-expanded-w) - var(--sidebar-collapsed-w));
-    --rail-motion: 210ms cubic-bezier(.22,.72,.24,1);
+    --rail-motion: 390ms cubic-bezier(.22,.68,.26,1);
     width:var(--sidebar-expanded-w);
     clip-path:inset(0 var(--rail-cut) 0 0);
     transition:clip-path var(--rail-motion);
@@ -14254,7 +14254,7 @@ body,button,input,textarea,select { font-family:var(--font-sans); }
   #app #app-sidebar :is(.btn-create-case,.nav-item):hover svg { transform:none; }
   #app #app-sidebar .sidebar-nav { scrollbar-width:none; }
   #app #app-sidebar .sidebar-role-box :is(.rc-select,.role-toggle-pills) {
-    transition:opacity 140ms ease,visibility 140ms;
+    transition:opacity 280ms ease,visibility 280ms;
   }
   #app #app-sidebar:not(.is-expanded,.is-pinned) .sidebar-role-box .rc-select { opacity:0; }
   #app #app-sidebar .sidebar-nav .nav-item { height:auto; min-height:44px; }
@@ -14264,7 +14264,7 @@ body,button,input,textarea,select { font-family:var(--font-sans); }
   }
   #app .app-sidebar .sidebar-role-box { border-top:0; position:relative; }
   #app .app-sidebar .sidebar-role-box::before { content:''; position:absolute; height:1px; background:var(--border); left:13px; right:13px; bottom:76px; }
-  #app .app-sidebar:not(.is-expanded,.is-pinned) .sidebar-role-box::before { width:37px; }
+  #app .app-sidebar:not(.is-expanded,.is-pinned) .sidebar-role-box::before { clip-path:inset(0 var(--rail-cut) 0 0); }
   #app .app-sidebar .sidebar-profile { padding-left:13.5px; }
   #app .app-sidebar .sidebar-theme-wrap { height:56px; width:calc(var(--sidebar-expanded-w) - 1px); }
   #app .app-sidebar:not(.is-expanded,.is-pinned) .sidebar-theme-wrap { width:calc(var(--sidebar-collapsed-w) - 1px); }

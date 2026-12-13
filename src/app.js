@@ -1,3 +1,4 @@
+import { captureRole, animateRole, rollNumber } from './motion.js';
 import { bindDealImport } from './dealImport.js';
 import { workMetrics } from './workMetrics.js';
 import { createIcons, icons } from 'lucide';
@@ -201,6 +202,7 @@ const selectedStaff = new Set();
 const includesStaff = id => !selectedStaff.size || selectedStaff.has(id);
 let examples = false;
 let staffExpanded = false;
+let staffGroupMode = false;
 function analyticsStore() {
   if (examples) return exampleActivity();
   const store = getActivityStore();
@@ -500,19 +502,19 @@ function renderSidebarContent(activeCase) {
 
     <!-- Временный переключатель профиля: Руководитель / Оценщик -->
     <div class="sidebar-role-box">
-      <div class="role-toggle-pills">
-        <button type="button" class="role-pill ${isManager ? 'active' : ''}" data-role-switch="manager" title="Режим руководителя (Анна)">
-          Руководитель
-        </button>
-        <button type="button" class="role-pill ${!isManager ? 'active' : ''}" data-role-switch="appraiser" title="Режим оценщика">
-          Оценщик
-        </button>
-      </div>
       ${!isManager ? `
         <select id="sidebar-emp-select" class="sidebar-emp-select" title="Выбрать сотрудника">
           ${appraisers.map(m => `<option value="${m.id}" ${m.id === member.id ? 'selected' : ''}>${m.shortName}</option>`).join('')}
         </select>
       ` : ''}
+      <div class="role-toggle-pills">
+        <button type="button" class="role-pill ${isManager ? 'active' : ''}" data-role-switch="manager" aria-pressed="${isManager}" title="Режим руководителя (Анна)">
+          <span class="role-indicator" aria-hidden="true"></span>Руководитель
+        </button>
+        <button type="button" class="role-pill ${!isManager ? 'active' : ''}" data-role-switch="appraiser" aria-pressed="${!isManager}" title="Режим оценщика">
+          <span class="role-indicator" aria-hidden="true"></span>Оценщик
+        </button>
+      </div>
       <!-- Минималистичный переключатель темы -->
       <div class="sidebar-theme-wrap">
         <button type="button" class="theme-pill-toggle ${userSettings.theme === 'dark' ? 'is-dark' : ''}" id="btn-sidebar-theme-toggle" role="switch" aria-checked="${userSettings.theme === 'dark' ? 'true' : 'false'}" title="${userSettings.theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'}">
@@ -930,7 +932,22 @@ function render(opts = {}) {
   pageContainer.classList.toggle('page-container-wide', currentView === 'case' && activeTab === 'analogs');
 
   const activeCase = getActiveCase();
-  sidebar.innerHTML = renderSidebarContent(activeCase);
+  // Логотип остаётся смонтированным, даже когда меняется содержимое навигации.
+  const header = sidebar.querySelector('.sidebar-header');
+  const menuScroll = sidebar.querySelector('.sidebar-nav')?.scrollTop ?? 0;
+  if (!header) {
+    sidebar.innerHTML = renderSidebarContent(activeCase);
+  } else {
+    const template = document.createElement('template');
+    template.innerHTML = renderSidebarContent(activeCase);
+    const nextHeader = template.content.querySelector('.sidebar-header');
+    header.querySelectorAll(':scope > :not(.brand-emblem-img)').forEach(el => el.remove());
+    header.append(...nextHeader.querySelectorAll(':scope > :not(.brand-emblem-img)'));
+    nextHeader.remove();
+    while (header.nextSibling) header.nextSibling.remove();
+    sidebar.append(template.content);
+    sidebar.querySelector('.sidebar-nav').scrollTop = menuScroll;
+  }
   topbar.innerHTML = renderTopbarContent(activeCase);
   if (mobileBottomNav) {
     mobileBottomNav.innerHTML = renderMobileBottomNav(activeCase);
@@ -955,8 +972,8 @@ function render(opts = {}) {
   bindEvents();
   enhanceAllCustomControls(app);
 
-  // Устанавливаем положение до первого кадра, когда элементы формы уже готовы.
-  if (isNavigationChange && currentView === 'case') {
+  // При переходе новый раздел начинается с заголовка. Локальные действия сохраняют прокрутку.
+  if (isNavigationChange) {
     window.scrollTo({ top: 0, behavior: 'instant' });
   } else if (!shouldAnimate) {
     window.scrollTo({ top: prevScrollY, behavior: 'instant' });
@@ -1943,7 +1960,13 @@ function shortActivity(event) {
   return names[event.actionType] || event.label;
 }
 
-function renderControlView() {
+function staffSummary() {
+  if (!selectedStaff.size) return 'Вся команда';
+  if (selectedStaff.size === 1) return TEAM_MEMBERS.find(m => selectedStaff.has(m.id))?.shortName || 'Сотрудник';
+  return 'Выбрано сотрудников · ' + selectedStaff.size;
+}
+
+function renderControlView(bodyOnly = false) {
   const store = analyticsStore();
   const { from, to, label: periodTitle } = getControlPeriodBounds();
 
@@ -2030,49 +2053,7 @@ function renderControlView() {
     return h > 0 ? `${h}ч ${rem}м` : `${rem}м`;
   };
 
-  return `
-    <div class="control-view">
-      <!-- Шапка и гибкий фильтр периодов -->
-      <div class="control-header">
-        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-          <h2>Контроль команды</h2>${exampleSwitch()}
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
-            ${icon('user-check')} Реквизиты оценщиков
-          </button>
-        </div>
-
-        <div class="control-filters-box">
-          <div class="period-pills">
-            <button type="button" class="city-pill ${controlPeriod === 'today' ? 'active' : ''}" data-ctrl-period="today">Сегодня</button>
-            <button type="button" class="city-pill ${controlPeriod === 'week' ? 'active' : ''}" data-ctrl-period="week">Неделя</button>
-            <button type="button" class="city-pill ${controlPeriod === 'month' ? 'active' : ''}" data-ctrl-period="month">Месяц</button>
-            <button type="button" class="city-pill ${controlPeriod === 'custom' ? 'active' : ''}" data-ctrl-period="custom">Свой период</button>
-          </div>
-
-          ${controlPeriod === 'custom' ? `<div class="period-date-range">
-            <span>с</span>
-            <input type="date" id="control-date-from" value="${from}">
-            <span>по</span>
-            <input type="date" id="control-date-to" value="${to}">
-          </div>` : ''}
-        </div>
-      </div>
-
-      <!-- Фильтр по сотрудникам -->
-      <button class="staff-expand" type="button" aria-controls="staff-members" aria-expanded="${staffExpanded}">
-        ${icon('users')} ${selectedStaff.size ? 'Выбрано сотрудников · ' + selectedStaff.size : 'Вся команда'} ${icon('chevron-down')}
-      </button>
-      <div id="staff-members" class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
-
-        <button type="button" class="city-pill ${!selectedStaff.size ? 'active' : ''}" aria-pressed="${!selectedStaff.size}" data-ctrl-emp="all">Вся команда</button>
-        ${TEAM_MEMBERS.map(m => `
-          <button type="button" class="city-pill ${selectedStaff.has(m.id) ? 'active' : ''}" aria-pressed="${selectedStaff.has(m.id)}" data-ctrl-emp="${m.id}">
-            ${m.shortName}
-          </button>
-        `).join('')}
-      </div>
-
-      <div id="control-body-slot" class="control-body-slot">
+  const body = `
       <!-- 6 объективных KPI-метрик -->
       <div class="control-kpi-grid">
         <div class="control-kpi-card">
@@ -2293,6 +2274,54 @@ function renderControlView() {
           </div>
         </div>
       </div>
+  `;
+  if (bodyOnly) return body;
+
+  return `
+    <div class="control-view">
+      <!-- Шапка и гибкий фильтр периодов -->
+      <div class="control-header">
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <h2>Контроль команды</h2>${exampleSwitch()}
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
+            ${icon('user-check')} Реквизиты оценщиков
+          </button>
+        </div>
+
+        <div class="control-filters-box">
+          <div class="period-pills">
+            <button type="button" class="city-pill ${controlPeriod === 'today' ? 'active' : ''}" data-ctrl-period="today">Сегодня</button>
+            <button type="button" class="city-pill ${controlPeriod === 'week' ? 'active' : ''}" data-ctrl-period="week">Неделя</button>
+            <button type="button" class="city-pill ${controlPeriod === 'month' ? 'active' : ''}" data-ctrl-period="month">Месяц</button>
+            <button type="button" class="city-pill ${controlPeriod === 'custom' ? 'active' : ''}" data-ctrl-period="custom">Свой период</button>
+          </div>
+
+          ${controlPeriod === 'custom' ? `<div class="period-date-range">
+            <span>с</span>
+            <input type="date" id="control-date-from" value="${from}">
+            <span>по</span>
+            <input type="date" id="control-date-to" value="${to}">
+          </div>` : ''}
+        </div>
+      </div>
+
+      <!-- Фильтр по сотрудникам -->
+      <button class="staff-expand" type="button" aria-controls="staff-members" aria-expanded="${staffExpanded}">
+        ${icon('users')} <span>${escAttr(staffSummary())}</span> ${icon('chevron-down')}
+      </button>
+      <div id="staff-members" class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
+
+        <button type="button" class="city-pill ${!selectedStaff.size ? 'active' : ''}" aria-pressed="${!selectedStaff.size}" data-ctrl-emp="all">Вся команда</button>
+        <button type="button" class="city-pill staff-group" data-group-mode aria-pressed="${staffGroupMode}" title="Выбрать нескольких сотрудников">${icon('users')} Группа</button>
+        ${TEAM_MEMBERS.map(m => `
+          <button type="button" class="city-pill ${selectedStaff.has(m.id) ? 'active' : ''}" aria-pressed="${selectedStaff.has(m.id)}" data-ctrl-emp="${m.id}">
+            ${escAttr(m.shortName)}
+          </button>
+        `).join('')}
+      </div>
+
+      <div id="control-body-slot" class="control-body-slot">
+        ${body}
       </div>
     </div>
   `;
@@ -3572,11 +3601,13 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
   `;
 }
 
+function correctionLabel(n) {
+  return n + ' ' + (n === 1 ? 'поправка' : n > 1 && n < 5 ? 'поправки' : 'поправок');
+}
+
 function renderWeightCell(row) {
-  if (!row) return '—';
-  const n = row.correctionsCount;
-  const noun = n === 1 ? 'поправка' : n > 1 && n < 5 ? 'поправки' : 'поправок';
-  return `<strong>${weightFmt(row.weight)}</strong><span class="correction-total">${n} ${noun}</span>`;
+  if (!row) return '<strong data-value="">—</strong><span class="correction-total"></span>';
+  return `<strong data-value="${row.weight}">${weightFmt(row.weight)}</strong><span class="correction-total">${correctionLabel(row.correctionsCount)}</span>`;
 }
 
 function openAnalogCard(id) {
@@ -3676,10 +3707,10 @@ function renderTabAnalogs(activeCase, res) {
               Все <span>${allAnalogs.length}</span>
             </button>
             <button type="button" class="analogs-seg-btn ${analogStatusFilter === 'selected' ? 'active' : ''}" data-analog-status="selected">
-              В расчёте <span>${selectedCount}</span>
+              В расчёте <span data-value="${selectedCount}">${selectedCount}</span>
             </button>
             <button type="button" class="analogs-seg-btn ${analogStatusFilter === 'primary' ? 'active' : ''}" data-analog-status="primary">
-              Первичная <span>${primaryOnlyCount}</span>
+              Первичная <span data-value="${primaryOnlyCount}">${primaryOnlyCount}</span>
             </button>
           </div>
           ${cityOptions.length > 2 ? `
@@ -3841,7 +3872,7 @@ function renderTabAnalogs(activeCase, res) {
                     <button type="button" class="adj-chip adj-chip-btn ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${percent(audit.areaAdj)}</button>
                   </td>
                   <td class="price-cell" style="color: var(--primary);" data-cell="adj-price" data-column="Итог 1 м²">
-                    ${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}
+                    <span data-value="${isSelected && row ? row.finalAdjustedPrice : ''}">${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}</span>
                   </td>
                   <td data-cell="weight" data-column="Вес">
                     ${renderWeightCell(isSelected && row)}
@@ -4894,6 +4925,7 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       closeMobileDrawer();
       const target = btn.dataset.nav;
+      if (target === currentView) return;
       transitionRender(() => {
         if (target === 'dashboard') {
           currentView = 'dashboard';
@@ -4917,6 +4949,9 @@ function bindEvents() {
   document.querySelectorAll('[data-role-switch]').forEach(btn => {
     btn.addEventListener('click', () => {
       const nextRole = btn.dataset.roleSwitch;
+      if (nextRole === currentProfile.role) return;
+      const before = captureRole();
+      const previousView = currentView;
       if (nextRole === 'manager') {
         currentProfile = setCurrentProfile({ role: 'manager', employeeId: 'emp_anna' });
       } else {
@@ -4924,14 +4959,18 @@ function bindEvents() {
         currentProfile = setCurrentProfile({ role: 'appraiser', employeeId: defaultAppraiser });
         if (currentView === 'control') currentView = 'productivity';
       }
-      render();
-      toast(`Профиль: ${getActiveMember().shortName} (${currentProfile.role === 'manager' ? 'Руководитель' : 'Оценщик'})`);
+      render({animate: previousView !== currentView});
+      if (before && previousView === currentView) {
+        document.querySelector('.view-pane')?.animate([{opacity:.74},{opacity:1}], {duration:430, easing:'ease-out'});
+      }
+      animateRole(before);
+      document.querySelector(`.role-pill[data-role-switch="${nextRole}"]`)?.focus({preventScroll:true});
     });
   });
 
   document.getElementById('sidebar-emp-select')?.addEventListener('change', e => {
     currentProfile = setCurrentProfile({ role: 'appraiser', employeeId: e.target.value });
-    render();
+    render({ animate: true });
     toast(`Активный оценщик: ${getActiveMember().shortName}`);
   });
 
@@ -4994,7 +5033,7 @@ function bindEvents() {
     });
 
     if (targets.length > 0 && typeof requestAnimationFrame === 'function') {
-      const duration = 260;
+      const duration = 520;
       const start = performance.now();
       const tick = now => {
         const t = Math.min(1, (now - start) / duration);
@@ -5048,14 +5087,67 @@ function bindEvents() {
     staffExpanded = !staffExpanded;
     e.currentTarget.setAttribute('aria-expanded', String(staffExpanded));
   });
+  const groupButton = document.querySelector('[data-group-mode]');
+  function updateStaffSelection() {
+    groupButton.setAttribute('aria-pressed', String(staffGroupMode));
+    document.querySelector('.staff-expand span').textContent = staffSummary();
+    for (const button of document.querySelectorAll('[data-ctrl-emp]')) {
+      const id = button.dataset.ctrlEmp;
+      const active = id === 'all' ? !selectedStaff.size : selectedStaff.has(id);
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('active', active);
+    }
+    // Фильтры и их фокус остаются на месте. Меняем только результаты.
+    const slot = document.getElementById('control-body-slot');
+    const scrollY = window.scrollY;
+    const previousTable = slot.querySelector('.control-table-wrap');
+    const oldHeight = previousTable.getBoundingClientRect().height;
+    const oldLeft = previousTable.scrollLeft;
+    // При коротком списке браузер иначе сам сдвинет страницу к новому низу.
+    const top = slot.getBoundingClientRect().top + scrollY;
+    slot.style.minHeight = scrollY ? Math.ceil(window.innerHeight + scrollY - top) + 'px' : '';
+    slot.innerHTML = renderControlView(true);
+    createIcons({ icons, root: slot });
+    enhanceAllCustomControls(slot);
+    const table = slot.querySelector('.control-table-wrap');
+    table.scrollLeft = oldLeft;
+    const newHeight = table.getBoundingClientRect().height;
+    if (!reducedMotion() && oldHeight !== newHeight) {
+      table.animate([
+        {height: oldHeight + 'px', overflowY:'hidden'},
+        {height: newHeight + 'px', overflowY:'hidden'}
+      ], {duration:430, easing:'cubic-bezier(.22,.65,.25,1)'});
+    }
+    slot.querySelectorAll('[data-action="open-case"]').forEach(button => {
+      button.onclick = () => openCase(button.dataset.id);
+    });
+    if (window.scrollY !== scrollY) window.scrollTo({top: scrollY, behavior:'instant'});
+    if (!reducedMotion()) {
+      slot.getAnimations().filter(a => a.id === 'staff-change').forEach(a => a.cancel());
+      slot.animate([{opacity:.68}, {opacity:1}], {id:'staff-change', duration:420, easing:'ease-out'});
+    }
+  }
+  groupButton?.addEventListener('click', () => {
+    staffGroupMode = !staffGroupMode;
+    if (!staffGroupMode && selectedStaff.size > 1) {
+      selectedStaff.clear();
+      updateStaffSelection();
+    } else groupButton.setAttribute('aria-pressed', String(staffGroupMode));
+  });
   document.querySelectorAll('[data-ctrl-emp]').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.ctrlEmp;
-      if (id === 'all') selectedStaff.clear();
-      else if (!selectedStaff.delete(id)) selectedStaff.add(id);
-      if (selectedStaff.size === TEAM_MEMBERS.length) selectedStaff.clear();
-      refreshControlSmoothly();
-      document.querySelector(`[data-ctrl-emp="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+      if (id === 'all') {
+        selectedStaff.clear();
+        staffGroupMode = false;
+      } else if (staffGroupMode) {
+        if (!selectedStaff.delete(id)) selectedStaff.add(id);
+      } else {
+        const deselect = selectedStaff.has(id);
+        selectedStaff.clear();
+        if (!deselect) selectedStaff.add(id);
+      }
+      updateStaffSelection();
     });
   });
 
@@ -5737,6 +5829,9 @@ function bindEvents() {
       cases = updateCase(cases, c);
 
       const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+      const count = c.analogs.filter(a => a.selected).length;
+      rollNumber(document.querySelector('[data-analog-status="selected"] span'), count, Math.round);
+      rollNumber(document.querySelector('[data-analog-status="primary"] span'), c.analogs.length - count, Math.round);
       c.analogs.forEach((a, idx) => {
         const rowEl = document.querySelector(`[data-analog-row="${a.id}"]`);
         if (!rowEl) return;
@@ -5746,26 +5841,49 @@ function bindEvents() {
         rowEl.classList.toggle('active-row', isSelected);
         rowEl.classList.toggle('inactive-row', !isSelected);
 
-        const adjPriceCell = rowEl.querySelector('[data-cell="adj-price"]');
-        if (adjPriceCell) {
-          adjPriceCell.textContent = isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—';
-        }
-        const kiCell = rowEl.querySelector('[data-cell="ki"]');
-        if (kiCell) {
-          kiCell.innerHTML = `<b>${isSelected && row ? row.correctionsCount : '—'}</b>`;
-        }
-        const weightCell = rowEl.querySelector('[data-cell="weight"]');
-        if (weightCell) {
-          weightCell.innerHTML = renderWeightCell(isSelected && row);
+        const included = isSelected && row;
+        rollNumber(rowEl.querySelector('[data-cell="adj-price"] span'),
+          included ? row.finalAdjustedPrice : null, moneyPerSqm);
+        rollNumber(rowEl.querySelector('[data-cell="weight"] strong'),
+          included ? row.weight : null, weightFmt);
+        const description = rowEl.querySelector('.correction-total');
+        const text = included ? correctionLabel(row.correctionsCount) : '';
+        if (description && description.textContent !== text) {
+          description.textContent = text;
+          if (!reducedMotion()) description.animate([{opacity:0},{opacity:1}], {duration:480});
         }
 
         const auditRow = document.querySelector(`[data-audit-row="${a.id}"] td`);
         if (auditRow) {
           const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, c.objectData, c.objectData.tradeAdjustment, res.totalCorrections, res.selectedCount);
           auditRow.innerHTML = renderAnalogAuditDrawer(a, audit, c.objectData, idx + 1);
-          createIcons({ icons });
+          createIcons({ icons, root: auditRow });
         }
       });
+      if (analogStatusFilter !== 'all') {
+        const tr = cb.closest('tr');
+        const remove = () => {
+          if (!tr.isConnected || item.selected === (analogStatusFilter === 'selected')) return;
+          const drawer = tr.nextElementSibling;
+          if (drawer?.hasAttribute('data-audit-row')) drawer.remove();
+          const next = tr.nextElementSibling;
+          const previousTop = next?.getBoundingClientRect().top;
+          tr.remove();
+          if (!next || reducedMotion()) return;
+          const offset = previousTop - next.getBoundingClientRect().top;
+          for (let node = next; node; node = node.nextElementSibling) {
+            node.animate([{translate: '0 ' + offset + 'px'}, {translate:'0 0'}],
+              {duration:360, easing:'cubic-bezier(.22,.68,.26,1)'});
+          }
+        };
+        tr.getAnimations().filter(a => a.id === 'filter-exit').forEach(a => a.cancel());
+        if (item.selected !== (analogStatusFilter === 'selected')) {
+          if (reducedMotion()) remove();
+          else tr.animate([{opacity:1},{opacity:0}], {
+            id:'filter-exit', delay:300, duration:300, fill:'forwards'
+          }).onfinish = remove;
+        }
+      }
     });
   });
 
