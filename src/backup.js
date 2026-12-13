@@ -1,3 +1,5 @@
+import { normalizeCompany } from './model.js';
+
 /**
  * Резервное копирование рабочего пространства.
  *
@@ -5,7 +7,8 @@
  * переиспользовать на сервере компании, когда появится общая база дел.
  */
 
-export const BACKUP_APP_ID = 'rosocenka';
+export const BACKUP_APP_ID = 'rusocenka';
+const acceptedIds = new Set([BACKUP_APP_ID, 'rosocenka']);
 export const BACKUP_VERSION = 1;
 
 const clone = value => (value == null ? value : JSON.parse(JSON.stringify(value)));
@@ -34,8 +37,8 @@ export function validateBackup(data) {
     return { ok: false, errors: ['Файл не содержит JSON-объект резервной копии'], caseCount: 0 };
   }
 
-  if (data.app !== BACKUP_APP_ID) {
-    errors.push('Это не резервная копия РосОценки');
+  if (!acceptedIds.has(data.app)) {
+    errors.push('Это не резервная копия РусОценки');
   }
 
   if (data.version != null && (!Number.isFinite(Number(data.version)) || Number(data.version) > BACKUP_VERSION)) {
@@ -107,6 +110,7 @@ export function parseBackup(text) {
   }
   const validation = validateBackup(data);
   if (!validation.ok) return { ok: false, errors: validation.errors };
+  data.cases.forEach(c => normalizeCompany(c?.objectData));
   return { ok: true, data, summary: summarizeBackup(data) };
 }
 
@@ -150,8 +154,8 @@ export function validateCaseTransferPackage(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     return { ok: false, errors: ['Файл не содержит JSON-пакет дела'] };
   }
-  if (data.app !== BACKUP_APP_ID) {
-    errors.push('Это не файл РосОценки');
+  if (!acceptedIds.has(data.app)) {
+    errors.push('Это не файл РусОценки');
   }
   if (data.type !== CASE_TRANSFER_TYPE) {
     errors.push('Файл не является пакетом передачи дела');
@@ -205,6 +209,7 @@ export function parseCaseTransferPackage(text) {
 export function mergeTransferredCase(existingCases = [], incomingCase, options = {}) {
   const list = Array.isArray(existingCases) ? clone(existingCases) : [];
   const nextCase = clone(incomingCase);
+  normalizeCompany(nextCase?.objectData);
   const idx = list.findIndex(c => c && c.id === nextCase.id);
   if (idx >= 0) {
     if (options.mode === 'copy') {

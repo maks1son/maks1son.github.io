@@ -361,6 +361,14 @@ export const DEFAULT_INFRA = {
 /**
  * Дозаполняет отсутствующие поля objectData (для совместимости со старыми делами в localStorage)
  */
+export function normalizeCompany(obj) {
+  if (!obj || typeof obj.company !== 'string') return false;
+  const name = obj.company.replace(/(^|[«"“\s])РосОценка(?=$|[»"”\s])/gi, '$1РусОценка');
+  if (name === obj.company) return false;
+  obj.company = name;
+  return true;
+}
+
 export function normalizeObjectData(obj = {}, caseNumber = '', assignedTo = '') {
   const isRef = caseNumber === '19/0826-2' || obj.reportNumber === '19/0826-2';
   const resolvedEmp = TEAM_MEMBERS.find(m => m.id === (obj.appraiserId || assignedTo))
@@ -395,7 +403,7 @@ export function normalizeObjectData(obj = {}, caseNumber = '', assignedTo = '') 
     envDesc: 'Детская площадка, зеленые насаждения, стихийная парковка возле дома',
   };
 
-  let changed = false;
+  let changed = normalizeCompany(obj);
   for (const [key, val] of Object.entries(baseDefaults)) {
     if (obj[key] === undefined) {
       obj[key] = val;
@@ -472,7 +480,7 @@ export function createNewCase(opts = {}) {
       clientAddress: opts.clientAddress || '',
       appraiserId: assignedEmp.id,
       appraiser: opts.appraiser || assignedEmp.name,
-      company: 'ООО «РосОценка»',
+      company: 'ООО «РусОценка»',
       tradeAdjustment: opts.tradeAdjustment != null ? opts.tradeAdjustment : -6.0,
       shares: opts.shares || [
         { id: 's1', holder: opts.client || 'Петров Сергей Александрович', num: 1, den: 1 }
@@ -545,7 +553,7 @@ export function defaultCases() {
       clientAddress: 'г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 1, кв. 49',
       appraiserId: 'emp_anna',
       appraiser: 'Орлова Анна Александровна',
-      company: 'ООО «РосОценка»',
+      company: 'ООО «РусОценка»',
       tradeAdjustment: -6.0,
       shares: [
         { id: 's1', holder: 'Иванова Елена Ивановна', num: 193, den: 461 },

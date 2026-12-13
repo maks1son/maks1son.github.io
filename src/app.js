@@ -280,7 +280,7 @@ applyGlassSettings();
 const icon = name => `<i data-lucide="${name}"></i>`;
 const CLOSE_ICON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
 
-function renderRosocenkaCheckbox({ attrs = '', checked = false, title = '', asSpan = false } = {}) {
+function renderRusocenkaCheckbox({ attrs = '', checked = false, title = '', asSpan = false } = {}) {
   const tag = asSpan ? 'span' : 'label';
   const titleAttr = title ? ` title="${title}"` : '';
   return `
@@ -415,9 +415,9 @@ function renderSidebarContent(activeCase) {
 
   return `
     <div class="sidebar-header">
-      <img class="brand-emblem-img" src="/images/rosocenka-emblem.png" alt="РосОценка">
+      <img class="brand-emblem-img" src="/images/rusocenka-emblem.png" alt="РусОценка">
       <div class="brand-title">
-        <strong>РОСОЦЕНКА</strong>
+        <strong>РУСОЦЕНКА</strong>
       </div>
       <button type="button" class="btn-sidebar-pin ${isSidebarPinned ? 'pinned' : ''}" id="btn-sidebar-pin" title="${isSidebarPinned ? 'Открепить боковую панель' : 'Закрепить боковую панель'}">
         ${icon(isSidebarPinned ? 'pin-off' : 'pin')}
@@ -724,7 +724,7 @@ function renderFloatingDock() {
  * HTML содержимое верхней панели
  */
 function getMobileViewTitle(activeCase) {
-  if (currentView === 'dashboard') return 'РосОценка';
+  if (currentView === 'dashboard') return 'РусОценка';
   if (currentView === 'cabinet') return 'Мои дела';
   if (currentView === 'control') return 'Контроль';
   if (currentView === 'productivity') return 'Моя работа';
@@ -1523,7 +1523,7 @@ function handleExportBackup() {
   const a = document.createElement('a');
   const stamp = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `rosocenka-backup-${stamp}.json`;
+  a.download = `rusocenka-backup-${stamp}.json`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1582,7 +1582,7 @@ async function exportSingleCaseTransfer(c, { preferShare = true } = {}) {
     const deviceLabel = isMobileViewport() ? 'mobile' : 'desktop';
     const pkg = buildCaseTransferPackage(c, serialized, { device: deviceLabel });
     const safeNum = String(c.number || 'case').replace(/[^\wа-яА-ЯёЁ-]+/g, '_');
-    const filename = `РосОценка_Дело_${safeNum}.json`;
+    const filename = `РусОценка_Дело_${safeNum}.json`;
     const jsonBlob = new Blob([JSON.stringify(pkg)], { type: 'application/json' });
 
     if (preferShare && typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
@@ -1590,7 +1590,7 @@ async function exportSingleCaseTransfer(c, { preferShare = true } = {}) {
       if (!navigator.canShare || navigator.canShare({ files: [shareFile] })) {
         try {
           await navigator.share({
-            title: `РосОценка · Дело № ${c.number}`,
+            title: `РусОценка · Дело № ${c.number}`,
             text: `Дело № ${c.number} (${c.objectData?.address || 'без адреса'}), фото/файлов: ${serialized.length}`,
             files: [shareFile],
           });
@@ -1788,7 +1788,7 @@ function openCaseTransferModal(c) {
           ${icon('upload')}
           <div>
             <strong>Принять дело с другого устройства</strong>
-            <p>Загрузите полученный файл <code>РосОценка_Дело_*.json</code> — дело обновится без потери остальных дел в реестре, а все фото с осмотра загрузятся автоматически.</p>
+            <p>Загрузите полученный файл <code>РусОценка_Дело_*.json</code> — дело обновится без потери остальных дел в реестре, а все фото с осмотра загрузятся автоматически.</p>
           </div>
         </div>
         <div class="transfer-card-actions">
@@ -2900,7 +2900,7 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('file-text')}</span>
             <div>
-              <h3>Отчёт и справочники ${renderInfoBadge('Статика шаблона ООО «РосОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)')}</h3>
+              <h3>Отчёт и справочники ${renderInfoBadge('Статика шаблона ООО «РусОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)')}</h3>
             </div>
           </div>
 
@@ -3790,7 +3790,7 @@ function renderTabAnalogs(activeCase, res) {
               return `
                 <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}" tabindex="0" aria-label="Карточка аналога ${position}">
                   <td style="text-align: center;">
-                    ${renderRosocenkaCheckbox({
+                    ${renderRusocenkaCheckbox({
                       attrs: `data-analog-toggle="${a.id}"`,
                       checked: isSelected,
                       title: 'Включить аналог в расчёт'
@@ -4199,7 +4199,7 @@ function renderTabReport(activeCase, res) {
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Отчёт об оценке № ${escAttr(o.reportNumber)} ${renderInfoBadge('Официальный документ ООО «РосОценка» по стандартам ФСО')}</h3>
+              <h3>Отчёт об оценке № ${escAttr(o.reportNumber)} ${renderInfoBadge('Официальный документ ООО «РусОценка» по стандартам ФСО')}</h3>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
@@ -4217,9 +4217,9 @@ function renderTabReport(activeCase, res) {
           <div class="document-preview">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
               <div style="display: flex; align-items: center; gap: 10px;">
-                <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
+                <img src="/images/rusocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
                 <div>
-                  <strong style="color: var(--primary); font-size: 16.5px;">ООО «РосОценка»</strong><br>
+                  <strong style="color: var(--primary); font-size: 16.5px;">ООО «РусОценка»</strong><br>
                   <span>Тольятти · ro63.ru</span>
                 </div>
               </div>
@@ -4242,7 +4242,7 @@ function renderTabReport(activeCase, res) {
             <details class="document-contents">
               <summary>Состав документа Word ${icon('chevron-down')}</summary>
               <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
-                <li>Титульный лист ООО «РосОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
+                <li>Титульный лист ООО «РусОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
                 <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${escAttr(o.appraiser || 'Орлова Анна Александровна')}) и компании</li>
                 <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
                 <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
@@ -7210,7 +7210,7 @@ function openAppraiserProfileModal(initialEmployeeId = 'emp_anna') {
         <div class="form-row">
           <div class="form-group">
             <label>Электронная почта</label>
-            <input type="email" name="email" value="${escAttr(prof.email)}" placeholder="name@rosocenka.ru">
+            <input type="email" name="email" value="${escAttr(prof.email)}" placeholder="name@example.ru">
           </div>
           <div class="form-group">
             <label>СНИЛС</label>
@@ -7874,7 +7874,7 @@ function openPeriodicRefsModal() {
           <input type="text" name="macroPeriod" value="${escAttr(refs.macroPeriod)}" placeholder="в июле 2026 года" required>
         </div>
         <div class="form-group">
-          <label>Полис страхования ответственности ООО «РосОценка» (Таблица 3.3)</label>
+          <label>Полис страхования ответственности ООО «РусОценка» (Таблица 3.3)</label>
           <textarea name="companyPolicy" rows="3" required>${escAttr(refs.companyPolicy)}</textarea>
         </div>
         <div class="form-group">
@@ -7979,7 +7979,7 @@ function setupActivityTracker() {
 }
 
 // Initial render & storage sync / error handling
-window.addEventListener('rosocenka:cases-saved', event => {
+window.addEventListener('rusocenka:cases-saved', event => {
   saveErrorMsg = null;
   lastSavedAt = event.detail?.at || new Date().toISOString();
   const badge = document.getElementById('save-status-badge');
@@ -7993,7 +7993,7 @@ window.addEventListener('rosocenka:cases-saved', event => {
   }
 });
 
-window.addEventListener('rosocenka:cases-save-error', event => {
+window.addEventListener('rusocenka:cases-save-error', event => {
   saveErrorMsg = event.detail?.message || 'Ошибка сохранения в хранилище браузера';
   const badge = document.getElementById('save-status-badge');
   const text = document.getElementById('save-status-text');

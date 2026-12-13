@@ -1,6 +1,6 @@
 {
-  "name": "РосОценка — Рабочее место оценщика",
-  "short_name": "РосОценка",
+  "name": "РусОценка — Рабочее место оценщика",
+  "short_name": "РусОценка",
   "description": "Автоматизированное рабочее место оценщика квартир по ФСО №7 и методике Лейфера",
   "start_url": "./",
   "scope": "./",
@@ -11,13 +11,13 @@
   "lang": "ru",
   "icons": [
     {
-      "src": "./images/rosocenka-emblem.png",
+      "src": "./images/rusocenka-emblem.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./images/rosocenka-emblem.png",
+      "src": "./images/rusocenka-emblem.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

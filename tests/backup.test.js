@@ -124,3 +124,14 @@ test('case transfer (ПК ↔ Телефон): упаковывает дело �
   const wrongType = parseCaseTransferPackage(JSON.stringify(buildBackup({ cases })));
   assert.equal(wrongType.ok, false);
 });
+
+test('Импорт старой копии исправляет название компании и сохраняет сторонние названия', () => {
+  const snapshot = buildBackup({ cases: defaultCases() });
+  snapshot.app = 'rosocenka';
+  snapshot.cases[0].objectData.company = 'ООО «РосОценка»';
+  snapshot.cases[1].objectData.company = 'ООО «Другая компания»';
+  const restored = parseBackup(JSON.stringify(snapshot));
+  assert.equal(restored.ok, true);
+  assert.equal(restored.data.cases[0].objectData.company, 'ООО «РусОценка»');
+  assert.equal(restored.data.cases[1].objectData.company, 'ООО «Другая компания»');
+});

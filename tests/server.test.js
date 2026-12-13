@@ -11,7 +11,7 @@ const PNG = Buffer.from(
 );
 
 async function withServer(fn) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rosocenka-server-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rusocenka-server-'));
   const context = createApp({ dataDir, port: 0, host: '127.0.0.1' });
   const server = await new Promise(resolve => {
     const s = context.app.listen(0, '127.0.0.1', () => resolve(s));
@@ -33,7 +33,7 @@ test('сервер: health отвечает и сообщает о статус�
     assert.equal(res.status, 200);
     const data = await res.json();
     assert.equal(data.ok, true);
-    assert.equal(data.service, 'rosocenka-server');
+    assert.equal(data.service, 'rusocenka-server');
     assert.equal(data.authEnabled, false);
   });
 });

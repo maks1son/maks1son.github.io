@@ -37,7 +37,7 @@ test('exportApartmentReport: формирует полноценный офиц�
   assert.ok(xml.includes('ЗАДАНИЕ НА ОЦЕНКУ'), 'Документ содержит раздел 2');
   assert.ok(xml.includes('СВЕДЕНИЯ О ЗАКАЗЧИКЕ ОЦЕНКИ И ОБ ОЦЕНЩИКЕ'), 'Документ содержит раздел 3');
   assert.ok(xml.includes('СТАНДАРТЫ ОЦЕНКИ'), 'Документ содержит раздел 4');
-  assert.ok(xml.includes('РосОценка'), 'Документ содержит реквизиты ООО РосОценка');
+  assert.ok(xml.includes('РусОценка'), 'Документ содержит реквизиты ООО РусОценка');
   assert.ok(xml.includes('Орлова'), 'Документ содержит ФИО оценщика Орловой');
 
   // Проверяем наличие ключевых расчетов
@@ -420,12 +420,12 @@ test('exportApartmentReport: вставляет фотографии и спис
   const xml = await zip.file('word/document.xml').async('string');
   const rels = await zip.file('word/_rels/document.xml.rels').async('string');
 
-  assert.ok(zip.file('word/media/rosocenka_photo_1.png'), 'фотография добавлена в media');
+  assert.ok(zip.file('word/media/rusocenka_photo_1.png'), 'фотография добавлена в media');
   assert.ok(xml.includes('Фотографии объекта оценки'), 'заголовок фотоприложения');
   assert.ok(xml.includes('Выписка ЕГРН № 123.pdf'), 'документ перечислен в отчёте');
   assert.ok(xml.includes('r:embed="rId900"'), 'изображение связано с документом');
   assert.ok(rels.includes('Id="rId900"'), 'добавлена связь изображения');
-  assert.ok(rels.includes('media/rosocenka_photo_1.png'), 'связь указывает на файл фото');
+  assert.ok(rels.includes('media/rusocenka_photo_1.png'), 'связь указывает на файл фото');
 });
 
 test('exportApartmentReport: не выпускает официальный отчёт с нулевой стоимостью', async () => {
@@ -448,14 +448,15 @@ test('exportApartmentReport: режимы подсветки (чистовой �
   const cleanXml = await cleanZip.file('word/document.xml').async('string');
   assert.equal((cleanXml.match(/<w:highlight\b/g) || []).length, 0, 'В чистовом отчёте не должно оставаться цветной подсветки');
   const cleanPlainText = cleanXml.replace(/<[^>]+>/g, '');
-  assert.ok(cleanPlainText.includes('Общество с ограниченной ответственностью «РосОценка»'), 'Полное наименование компании должно заменяться на «РосОценка»');
-  assert.ok(!cleanPlainText.includes('РусОценка'), 'В документе с ООО «РосОценка» не должно оставаться «РусОценка»');
+  assert.ok(cleanPlainText.includes('Общество с ограниченной ответственностью «РусОценка»'), 'Полное наименование компании должно заменяться на «РусОценка»');
+  assert.doesNotMatch(cleanPlainText, /росоценк/i);
 
   const footerNames = Object.keys(cleanZip.files).filter(n => /^word\/footer\d*\.xml$/.test(n));
   assert.ok(footerNames.length > 0, 'В отчёте есть колонтитулы');
   for (const fn of footerNames) {
     const fXml = await cleanZip.file(fn).async('string');
-    assert.ok(!fXml.includes('РусОценка'), `В колонтитуле ${fn} не должно быть «РусОценка»`);
+    assert.match(fXml.replace(/<[^>]+>/g, ''), /ООО «РусОценка»/);
+    assert.doesNotMatch(fXml.replace(/<[^>]+>/g, ''), /росоценк/i);
   }
 
   // 2. Режим проверки (preserveHighlights: true) — сохраняет жёлтую и зелёную разметку зон шаблона
@@ -618,7 +619,7 @@ test('exportApartmentReport: заменяет карты 8.2, вставляет
   assert.ok(rels.includes('Id="rId75"') && rels.includes('Target="media/image5.jpeg"'), 'rId75 перенаправлен на image5.jpeg');
 
   // Скриншот аналога вставлен в Приложение №3 (до Приложения №4)
-  assert.ok(zip.file('word/media/rosocenka_analog_shot_1.png'), 'Скриншот аналога добавлен в media');
+  assert.ok(zip.file('word/media/rusocenka_analog_shot_1.png'), 'Скриншот аналога добавлен в media');
   assert.ok(plainText.includes('Скриншоты объявлений объектов-аналогов:'), 'Заголовок скриншотов присутствует');
   assert.ok(plainText.includes('Аналог №1 (avito_analog_1.png)'), 'Подпись скриншота аналога присутствует');
   const shotPos = plainText.indexOf('Аналог №1 (avito_analog_1.png)');

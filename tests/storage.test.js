@@ -83,14 +83,14 @@ test('storage: удаление всех дел не воскрешает дем
   }
 });
 
-test('storage: ошибка localStorage возвращает ok:false и отправляет событие rosocenka:cases-save-error', () => {
+test('storage: ошибка localStorage возвращает ok:false и отправляет событие rusocenka:cases-save-error', () => {
   const { events } = installMockBrowser({ failOnSet: true });
   try {
     const res = saveCases([{ id: 'x' }]);
     assert.equal(res.ok, false);
     assert.match(res.error, /Недостаточно места/);
-    assert.ok(events.some(e => e.type === 'rosocenka:cases-save-error'), 'Должно быть отправлено событие ошибки сохранения');
-    assert.ok(!events.some(e => e.type === 'rosocenka:cases-saved'), 'Не должно отправляться событие успешного сохранения');
+    assert.ok(events.some(e => e.type === 'rusocenka:cases-save-error'), 'Должно быть отправлено событие ошибки сохранения');
+    assert.ok(!events.some(e => e.type === 'rusocenka:cases-saved'), 'Не должно отправляться событие успешного сохранения');
   } finally {
     uninstallMockBrowser();
   }
@@ -147,7 +147,7 @@ test('storage: ошибка чтения/парсинга не перезапи�
     const loaded = getStoredCases();
     assert.deepEqual(loaded, []);
     assert.equal(store.get('rosocenka_cases_v4'), '{broken-json', 'Исходные данные в localStorage не должны быть перезаписаны демо-набором');
-    assert.ok(events.some(e => e.type === 'rosocenka:cases-load-error'));
+    assert.ok(events.some(e => e.type === 'rusocenka:cases-load-error'));
   } finally {
     uninstallMockBrowser();
   }

@@ -119,7 +119,7 @@ export async function exportCaseZipBundle(caseItem, appraiserProfile = null, opt
   const readmeLines = [
     `ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${o.reportNumber || caseItem.number || '—'}`,
     `Сформировано: ${nowStr}`,
-    `Компания: ${o.company || 'ООО «РосОценка»'}`,
+    `Компания: ${o.company || 'ООО «РусОценка»'}`,
     `Оценщик: ${o.appraiser || appraiserProfile?.name || '—'}`,
     `Объект: ${o.address || '—'} (КН ${o.cadastralNumber || '—'}, ${o.area || '—'} м²)`,
     `Итоговая рыночная стоимость (100%): ${money(res.total)} (${moneyPerSqm(res.pricePerSqm)})`,

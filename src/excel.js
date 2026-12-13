@@ -608,7 +608,7 @@ function buildSummarySheet(caseItem, objectData, res, quality) {
   const pairs = [
     ['Дело / Отчёт №', o.reportNumber || caseItem?.number || '—'],
     ['Статус дела', caseItem?.status || '—'],
-    ['Компания', o.company || 'ООО «РосОценка»'],
+    ['Компания', o.company || 'ООО «РусОценка»'],
     ['Оценщик', o.appraiser || '—'],
     ['Заказчик', o.client || '—'],
     ['Дата оценки', o.valuationDate || '—'],

@@ -1,4 +1,4 @@
-name: Publish Rosocenka demo
+name: Publish Rusocenka demo
 on:
   push:
     branches: [main]

@@ -71,7 +71,7 @@ export function createApp(overrides = {}) {
   app.get('/api/health', (req, res) => {
     res.json({
       ok: true,
-      service: 'rosocenka-server',
+      service: 'rusocenka-server',
       time: new Date().toISOString(),
       authEnabled: config.authEnabled,
     });

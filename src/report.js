@@ -583,7 +583,7 @@ function patchTableByIndex(xml, targetIndex, patchFn) {
 
 async function loadTemplateBuffer() {
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
-    const res = await fetch('/templates/rosocenka_apartment_template.docx');
+    const res = await fetch('/templates/rusocenka_apartment_template.docx');
     if (!res.ok) {
       throw new Error(`Не удалось загрузить фирменный шаблон отчёта (${res.status})`);
     }
@@ -593,7 +593,7 @@ async function loadTemplateBuffer() {
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const templatePath = path.resolve(__dirname, '../public/templates/rosocenka_apartment_template.docx');
+  const templatePath = path.resolve(__dirname, '../public/templates/rusocenka_apartment_template.docx');
   return fs.readFileSync(templatePath);
 }
 
@@ -982,7 +982,7 @@ async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
       const shot = analogScreenshots[i];
       const isPng = String(shot.mime || '').toLowerCase() === 'image/png';
       const ext = isPng ? 'png' : 'jpeg';
-      const fileName = `rosocenka_analog_shot_${i + 1}.${ext}`;
+      const fileName = `rusocenka_analog_shot_${i + 1}.${ext}`;
       zip.file(`word/media/${fileName}`, shot.data);
 
       const rid = `rId${ridNum++}`;
@@ -1022,7 +1022,7 @@ async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
       const photo = photos[i];
       const isPng = String(photo.mime || '').toLowerCase() === 'image/png';
       const ext = isPng ? 'png' : 'jpeg';
-      const fileName = `rosocenka_photo_${i + 1}.${ext}`;
+      const fileName = `rusocenka_photo_${i + 1}.${ext}`;
       zip.file(`word/media/${fileName}`, photo.data);
 
       const rid = `rId${ridNum++}`;
@@ -1307,7 +1307,7 @@ export function buildReportTextDrafts(objectData, analogsList, options = {}) {
 }
 
 /**
- * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РосОценка»
+ * Генерация официального Word-отчёта 1-в-1 по фирменному шаблону ООО «РусОценка»
  * Сохраняет все фоны, изображения, шрифты, размеры текста, колонтитулы и стили оригинала.
  */
 export async function exportApartmentReport(objectData, analogsList, appraiserProfile = null, options = {}) {
@@ -1344,7 +1344,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     || TEAM_MEMBERS.find(m => (objectData.appraiserId && m.id === objectData.appraiserId) || m.name === objectData.appraiser)
     || TEAM_MEMBERS[0];
   const appraiserName = objectData.appraiser || resolvedProfile?.name || 'Орлова Анна Александровна';
-  const companyName = objectData.company || 'ООО «РосОценка»';
+  const companyName = objectData.company || 'ООО «РусОценка»';
   const companyFullName = /^ООО\s+/i.test(companyName)
     ? companyName.replace(/^ООО\s+/i, 'Общество с ограниченной ответственностью ')
     : companyName;
@@ -2298,14 +2298,13 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     xml = stripHighlights(xml);
   }
 
-  // 14. Выравниваем колонтитулы (в части шаблона было «РосОценка» вместо «РусОценка»)
+  // 14. Выравниваем колонтитулы
   // При isDraft помечаем колонтитулы как «ПРОЕКТ (ЧЕРНОВИК)», чтобы черновик не выглядел чистовиком.
   const headerBrand = options.isDraft ? `ПРОЕКТ (ЧЕРНОВИК) · ${companyName}` : companyName;
   const headerFooterNames = Object.keys(zip.files).filter(name => /^word\/(header|footer)\d*\.xml$/.test(name));
   for (const hfName of headerFooterNames) {
     const hfXml = await zip.file(hfName).async('string');
     const patchedHf = replaceInAllParagraphs(hfXml, [
-      ['ООО «РосОценка»', headerBrand],
       ['ООО «РусОценка»', headerBrand],
     ]);
     if (patchedHf !== hfXml) {

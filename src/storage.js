@@ -121,7 +121,7 @@ export function getStoredCases() {
     console.error('Error loading cases:', e);
     const message = e?.message || 'Ошибка чтения дел из хранилища браузера';
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('rosocenka:cases-load-error', {
+      window.dispatchEvent(new CustomEvent('rusocenka:cases-load-error', {
         detail: { message },
       }));
     }
@@ -134,7 +134,7 @@ export function saveCases(cases) {
     if (!hasLocalStorage()) {
       const message = 'Хранилище браузера (localStorage) недоступно';
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-        window.dispatchEvent(new CustomEvent('rosocenka:cases-save-error', {
+        window.dispatchEvent(new CustomEvent('rusocenka:cases-save-error', {
           detail: { message },
         }));
       }
@@ -144,7 +144,7 @@ export function saveCases(cases) {
     window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
     window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1');
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('rosocenka:cases-saved', {
+      window.dispatchEvent(new CustomEvent('rusocenka:cases-saved', {
         detail: { at },
       }));
     }
@@ -155,7 +155,7 @@ export function saveCases(cases) {
       ? 'Недостаточно места в хранилище браузера — сделайте резервную копию и удалите лишние дела'
       : (e?.message || 'Не удалось сохранить данные в браузере');
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
-      window.dispatchEvent(new CustomEvent('rosocenka:cases-save-error', {
+      window.dispatchEvent(new CustomEvent('rusocenka:cases-save-error', {
         detail: { message },
       }));
     }
