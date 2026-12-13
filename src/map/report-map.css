@@ -1,0 +1,110 @@
+.pm-report {
+  --pm-report-scale: max(1,var(--text-scale,1));
+  box-sizing: border-box;
+  width: min(940px,calc(100vw - 24px),max(680px,calc((100dvh - 286px)*1.78 + 48px)));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: clamp(14px,2.1vw,24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text-dark);
+  font: 500 calc(15px * var(--pm-report-scale))/1.45 var(--font-sans);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 24px 80px rgb(0 13 40 / .24);
+}
+.pm-report::backdrop { background: rgb(6 15 31 / .53); }
+.pm-report header, .pm-report footer, .pm-report-controls, .pm-report-extra,
+.pm-report-controls > div, .pm-report-extra label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm-report header > div, .pm-report button { min-width: 0; overflow-wrap: anywhere; }
+.pm-report header, .pm-report-extra { justify-content: space-between; }
+.pm-report h2 {
+  margin: 0;
+  color: var(--text-dark);
+  font: 720 calc(clamp(21px,2.2vw,27px) * var(--pm-report-scale))/1.2 var(--font-sans);
+  letter-spacing: -.025em;
+}
+.pm-report p {
+  margin: 0;
+  color: var(--text-muted);
+  font: 450 calc(14px * var(--pm-report-scale))/1.5 var(--font-sans);
+}
+.pm-report header p { margin-top: 4px; }
+.pm-report button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--bg-page);
+  color: var(--text-body);
+  font: 570 calc(15px * var(--pm-report-scale))/1.35 var(--font-sans);
+  cursor: pointer;
+}
+.pm-report button[aria-label] { min-width: 40px; padding: 8px; }
+.pm-report button:not(:disabled):hover { background: var(--primary-light); color: var(--primary); }
+.pm-report button:disabled { cursor: default; opacity: .46; }
+.pm-report :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.pm-report-controls { margin: 15px 0 10px; flex-wrap: wrap; }
+.pm-report-controls > div { margin-left: auto; }
+.pm-report canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: white;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--border);
+  touch-action: none;
+  cursor: grab;
+}
+.pm-report canvas:active { cursor: grabbing; }
+.pm-report-extra { margin: 10px 0 4px; flex-wrap: wrap; }
+.pm-report-extra label { min-height: 34px; cursor: pointer; }
+.pm-report-extra input[type="checkbox"] {
+  appearance: auto;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.pm-report p.pm-report-status { color: var(--text-body); font-weight: 500; text-wrap: balance; }
+.pm-report footer { flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+.pm-report footer button:first-child { margin-right: auto; }
+.pm-report footer .pm-report-add { background: #1e40af; color: white; }
+.pm-report footer .pm-report-add:not(:disabled):hover { background: #1d4ed8; color: white; }
+@media (max-width: 670px) {
+  .pm-report { border-radius: 16px; padding: 14px; }
+  .pm-report-controls { gap: 5px; }
+  .pm-report button { min-height: 44px; padding: 9px; font-size: calc(14px * var(--pm-report-scale)); }
+  .pm-report button[aria-label] { min-width: 44px; }
+  .pm-report-extra { gap: 4px; margin-block: 8px; }
+  .pm-report footer { display: grid; grid-template-columns: 1fr 1fr; }
+  .pm-report footer button:first-child { margin: 0; }
+  .pm-report footer .pm-report-add { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .pm-report-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .pm-report-controls > div { margin: 0; gap: 5px; }
+  .pm-report-controls > div button { flex: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pm-report button { transition: background-color .15s, color .15s; }
+  .pm-report[open] { animation: pm-report-enter 170ms cubic-bezier(.16,1,.3,1); }
+  @keyframes pm-report-enter {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+}

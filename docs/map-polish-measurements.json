@@ -1,0 +1,5833 @@
+{
+  "runtime": "5176e93801ef8c6466e6413dddc523c017536e6c",
+  "base": "ee412fec1583345392128008af530468e3aa60a5",
+  "sceneDefinitions": "../scripts/map/polish-scenes.json",
+  "method": "map-polish-acceptance.md",
+  "attribution": "© OpenStreetMap contributors · ODbL 1.0 · 2026-12-11",
+  "before": {
+    "environment": {
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "architecture": "x86_64",
+      "browser": "Chromium 141.0.7390.0",
+      "headless": true,
+      "gpu": "disabled",
+      "node": "v24.24.0",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "pointSource": "togliatti-59be690b6e68.bin",
+      "localGIS": "togliatti-59be690b6e68.bin"
+    },
+    "workloads": {
+      "100": {
+        "production": {
+          "firstMs": 1218.9,
+          "repeatMedianMs": 116.8,
+          "opensMs": [
+            1218.9,
+            149.5,
+            106,
+            126.9,
+            142.2,
+            127.8,
+            80.3,
+            102.2,
+            116.8,
+            108
+          ],
+          "selectionMedianMs": 37.0,
+          "selections": [
+            {
+              "handlerMs": 14.4,
+              "paintMs": 65.2
+            },
+            {
+              "handlerMs": 24.9,
+              "paintMs": 57.6
+            },
+            {
+              "handlerMs": 7.7,
+              "paintMs": 32.9
+            },
+            {
+              "handlerMs": 7.3,
+              "paintMs": 36.3
+            },
+            {
+              "handlerMs": 8.3,
+              "paintMs": 37.7
+            },
+            {
+              "handlerMs": 8.3,
+              "paintMs": 35.2
+            },
+            {
+              "handlerMs": 8.3,
+              "paintMs": 59.2
+            },
+            {
+              "handlerMs": 7,
+              "paintMs": 33.6
+            },
+            {
+              "handlerMs": 6.7,
+              "paintMs": 30
+            },
+            {
+              "handlerMs": 7,
+              "paintMs": 49.1
+            }
+          ],
+          "after1": {
+            "jsMiB": 39.45,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 39.83,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 20008.1,
+              "fps": 50.88,
+              "medianFps": 54,
+              "perSecond": [
+                58,
+                43,
+                59,
+                38,
+                55,
+                54,
+                42,
+                59,
+                22,
+                54,
+                46,
+                54,
+                52,
+                56,
+                57,
+                57,
+                58,
+                44,
+                57,
+                52
+              ],
+              "intervalMs": {
+                "samples": 1018,
+                "p50": 16.7,
+                "p95": 25.6,
+                "max": 397.6
+              },
+              "drawMs": {
+                "samples": 1019,
+                "p50": 0,
+                "p95": 0.3,
+                "max": 89.6
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 83.2,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2941.9,
+              "fps": 42.83,
+              "medianFps": 39,
+              "perSecond": [
+                39,
+                36,
+                50
+              ],
+              "intervalMs": {
+                "samples": 126,
+                "p50": 19.2,
+                "p95": 44.3,
+                "max": 142.1
+              },
+              "drawMs": {
+                "samples": 127,
+                "p50": 1,
+                "p95": 20.4,
+                "max": 32.5
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 6.1,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2159,
+              "fps": 54.19,
+              "medianFps": 58,
+              "perSecond": [
+                60,
+                56
+              ],
+              "intervalMs": {
+                "samples": 117,
+                "p50": 16.7,
+                "p95": 19.8,
+                "max": 182.3
+              },
+              "drawMs": {
+                "samples": 118,
+                "p50": 0.7,
+                "p95": 1.3,
+                "max": 164.7
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.75000000000001,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 16.4,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.75000000000001,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19999,
+              "fps": 50.1,
+              "medianFps": 53,
+              "perSecond": [
+                56,
+                52,
+                60,
+                49,
+                58,
+                44,
+                58,
+                39,
+                57,
+                59,
+                33,
+                55,
+                35,
+                55,
+                49,
+                50,
+                54,
+                38,
+                56,
+                44
+              ],
+              "intervalMs": {
+                "samples": 1002,
+                "p50": 16.7,
+                "p95": 30.8,
+                "max": 408.8
+              },
+              "drawMs": {
+                "samples": 1003,
+                "p50": 0,
+                "p95": 0.3,
+                "max": 385.1
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 122.5,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2938.5,
+              "fps": 28.59,
+              "medianFps": 29,
+              "perSecond": [
+                29,
+                22,
+                32
+              ],
+              "intervalMs": {
+                "samples": 84,
+                "p50": 31.5,
+                "p95": 48.5,
+                "max": 318.6
+              },
+              "drawMs": {
+                "samples": 85,
+                "p50": 2.9,
+                "p95": 26.1,
+                "max": 47.7
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 14.2,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2017,
+              "fps": 51.56,
+              "medianFps": 51.5,
+              "perSecond": [
+                44,
+                59
+              ],
+              "intervalMs": {
+                "samples": 104,
+                "p50": 16.7,
+                "p95": 19.5,
+                "max": 268.1
+              },
+              "drawMs": {
+                "samples": 105,
+                "p50": 1.1,
+                "p95": 2.5,
+                "max": 22.9
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.75,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 27.2,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      },
+      "1000": {
+        "production": {
+          "firstMs": 763.1,
+          "repeatMedianMs": 129.5,
+          "opensMs": [
+            763.1,
+            125,
+            125.5,
+            142.9,
+            131.5,
+            210.2,
+            80.7,
+            98.2,
+            131.4,
+            129.5
+          ],
+          "selectionMedianMs": 33.55,
+          "selections": [
+            {
+              "handlerMs": 9.1,
+              "paintMs": 32.3
+            },
+            {
+              "handlerMs": 13.2,
+              "paintMs": 29.5
+            },
+            {
+              "handlerMs": 7.4,
+              "paintMs": 27.9
+            },
+            {
+              "handlerMs": 7.2,
+              "paintMs": 73
+            },
+            {
+              "handlerMs": 5.2,
+              "paintMs": 34.8
+            },
+            {
+              "handlerMs": 5.5,
+              "paintMs": 70.2
+            },
+            {
+              "handlerMs": 5.5,
+              "paintMs": 30.6
+            },
+            {
+              "handlerMs": 6.6,
+              "paintMs": 31.7
+            },
+            {
+              "handlerMs": 9,
+              "paintMs": 57.7
+            },
+            {
+              "handlerMs": 6.3,
+              "paintMs": 43.9
+            }
+          ],
+          "after1": {
+            "jsMiB": 40.0,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 40.36,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19996.7,
+              "fps": 54.96,
+              "medianFps": 56.5,
+              "perSecond": [
+                44,
+                58,
+                51,
+                56,
+                56,
+                58,
+                54,
+                59,
+                55,
+                60,
+                58,
+                57,
+                58,
+                45,
+                58,
+                49,
+                57,
+                50,
+                56,
+                59
+              ],
+              "intervalMs": {
+                "samples": 1099,
+                "p50": 16.7,
+                "p95": 19.1,
+                "max": 279.1
+              },
+              "drawMs": {
+                "samples": 1100,
+                "p50": 0,
+                "p95": 0.2,
+                "max": 114.9
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 53.8,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2967.1,
+              "fps": 42.8,
+              "medianFps": 42,
+              "perSecond": [
+                42,
+                38,
+                46
+              ],
+              "intervalMs": {
+                "samples": 127,
+                "p50": 22,
+                "p95": 34.4,
+                "max": 73.4
+              },
+              "drawMs": {
+                "samples": 128,
+                "p50": 1.2,
+                "p95": 20.9,
+                "max": 30.7
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 4.5,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2017.4,
+              "fps": 59.98,
+              "medianFps": 60,
+              "perSecond": [
+                60,
+                60
+              ],
+              "intervalMs": {
+                "samples": 121,
+                "p50": 16.6,
+                "p95": 19,
+                "max": 27.2
+              },
+              "drawMs": {
+                "samples": 122,
+                "p50": 0.9,
+                "p95": 1.6,
+                "max": 10.6
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.750000000000014,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 15.2,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.750000000000014,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19998.9,
+              "fps": 50.85,
+              "medianFps": 53,
+              "perSecond": [
+                56,
+                42,
+                61,
+                48,
+                57,
+                47,
+                58,
+                48,
+                54,
+                60,
+                40,
+                57,
+                49,
+                54,
+                43,
+                52,
+                57,
+                38,
+                57,
+                38
+              ],
+              "intervalMs": {
+                "samples": 1017,
+                "p50": 16.7,
+                "p95": 25.2,
+                "max": 381.7
+              },
+              "drawMs": {
+                "samples": 1018,
+                "p50": 0,
+                "p95": 0.3,
+                "max": 77.5
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 104.3,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2985.1,
+              "fps": 25.46,
+              "medianFps": 26,
+              "perSecond": [
+                26,
+                19,
+                30
+              ],
+              "intervalMs": {
+                "samples": 76,
+                "p50": 34.2,
+                "p95": 64.1,
+                "max": 362.3
+              },
+              "drawMs": {
+                "samples": 77,
+                "p50": 3.4,
+                "p95": 33,
+                "max": 44.1
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 4.7,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2042.6,
+              "fps": 56.79,
+              "medianFps": 57.5,
+              "perSecond": [
+                59,
+                56
+              ],
+              "intervalMs": {
+                "samples": 116,
+                "p50": 16.6,
+                "p95": 25,
+                "max": 78.5
+              },
+              "drawMs": {
+                "samples": 117,
+                "p50": 1.5,
+                "p95": 2.6,
+                "max": 60.4
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.750000000000007,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 24.1,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.750000000000007,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      },
+      "10000": {
+        "production": {
+          "firstMs": 909,
+          "repeatMedianMs": 324.9,
+          "opensMs": [
+            909,
+            377,
+            219.5,
+            278.3,
+            325.3,
+            324.9,
+            350,
+            246.2,
+            328,
+            295.4
+          ],
+          "selectionMedianMs": 39.15,
+          "selections": [
+            {
+              "handlerMs": 8.4,
+              "paintMs": 61.1
+            },
+            {
+              "handlerMs": 9.3,
+              "paintMs": 31.2
+            },
+            {
+              "handlerMs": 6,
+              "paintMs": 30
+            },
+            {
+              "handlerMs": 5.3,
+              "paintMs": 29
+            },
+            {
+              "handlerMs": 7.8,
+              "paintMs": 97.5
+            },
+            {
+              "handlerMs": 6.1,
+              "paintMs": 67.4
+            },
+            {
+              "handlerMs": 6.7,
+              "paintMs": 36.4
+            },
+            {
+              "handlerMs": 6.4,
+              "paintMs": 30.6
+            },
+            {
+              "handlerMs": 7.3,
+              "paintMs": 55.7
+            },
+            {
+              "handlerMs": 5.3,
+              "paintMs": 41.9
+            }
+          ],
+          "after1": {
+            "jsMiB": 44.62,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 44.96,
+            "documents": 2,
+            "nodes": 2024,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19988.1,
+              "fps": 56.28,
+              "medianFps": 57,
+              "perSecond": [
+                57,
+                56,
+                60,
+                47,
+                57,
+                52,
+                58,
+                57,
+                57,
+                58,
+                56,
+                58,
+                53,
+                55,
+                54,
+                58,
+                58,
+                57,
+                56,
+                60
+              ],
+              "intervalMs": {
+                "samples": 1125,
+                "p50": 16.7,
+                "p95": 20.2,
+                "max": 125
+              },
+              "drawMs": {
+                "samples": 1126,
+                "p50": 0,
+                "p95": 0.2,
+                "max": 52.6
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 75.4,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2936.7,
+              "fps": 27.58,
+              "medianFps": 30,
+              "perSecond": [
+                30,
+                32,
+                18
+              ],
+              "intervalMs": {
+                "samples": 81,
+                "p50": 29.3,
+                "p95": 48.4,
+                "max": 412.6
+              },
+              "drawMs": {
+                "samples": 82,
+                "p50": 2.5,
+                "p95": 22.4,
+                "max": 42.7
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 17.4,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2002,
+              "fps": 34.47,
+              "medianFps": 34,
+              "perSecond": [
+                40,
+                28
+              ],
+              "intervalMs": {
+                "samples": 69,
+                "p50": 21.1,
+                "p95": 36.7,
+                "max": 236.5
+              },
+              "drawMs": {
+                "samples": 70,
+                "p50": 1.9,
+                "p95": 9.6,
+                "max": 22.6
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.750000000000004,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 7.5,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.750000000000004,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19999.4,
+              "fps": 49.1,
+              "medianFps": 51.5,
+              "perSecond": [
+                54,
+                44,
+                49,
+                53,
+                32,
+                54,
+                35,
+                57,
+                40,
+                49,
+                50,
+                54,
+                53,
+                52,
+                53,
+                51,
+                55,
+                49,
+                53,
+                44
+              ],
+              "intervalMs": {
+                "samples": 982,
+                "p50": 16.7,
+                "p95": 30.7,
+                "max": 404.3
+              },
+              "drawMs": {
+                "samples": 983,
+                "p50": 0,
+                "p95": 0.2,
+                "max": 387.3
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 136.6,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 3007.5,
+              "fps": 18.62,
+              "medianFps": 19,
+              "perSecond": [
+                19,
+                15,
+                21
+              ],
+              "intervalMs": {
+                "samples": 56,
+                "p50": 46.7,
+                "p95": 84,
+                "max": 253
+              },
+              "drawMs": {
+                "samples": 57,
+                "p50": 5.4,
+                "p95": 40.6,
+                "max": 49.8
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 11.4,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 2177.1,
+              "fps": 42.26,
+              "medianFps": 45.5,
+              "perSecond": [
+                44,
+                47
+              ],
+              "intervalMs": {
+                "samples": 92,
+                "p50": 20.8,
+                "p95": 31.7,
+                "max": 167.3
+              },
+              "drawMs": {
+                "samples": 93,
+                "p50": 2.3,
+                "p95": 4.2,
+                "max": 68.8
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.749999999999993,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 10.8,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.749999999999993,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "views": {
+      "av-high": {
+        "normal": {
+          "footprintCount": 61,
+          "candidates": 62,
+          "eligible": 62,
+          "raised": 56,
+          "owningPixel": 54,
+          "hidden": [
+            "w1168108878",
+            "w1168108880"
+          ],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w159145066"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 56,
+            "outline": 6
+          },
+          "pointOnly": null,
+          "flat": 6,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 61,
+          "candidates": 62,
+          "eligible": 62,
+          "raised": 56,
+          "owningPixel": 54,
+          "hidden": [
+            "w1168108878",
+            "w1168108880"
+          ],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w159145066"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 56,
+            "outline": 6
+          },
+          "pointOnly": null,
+          "flat": 6,
+          "skipped": 0
+        }
+      },
+      "av-low": {
+        "normal": {
+          "footprintCount": 92,
+          "candidates": 92,
+          "eligible": 92,
+          "raised": 16,
+          "owningPixel": 16,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 76,
+            "levels": 16
+          },
+          "pointOnly": null,
+          "flat": 76,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 92,
+          "candidates": 92,
+          "eligible": 92,
+          "raised": 16,
+          "owningPixel": 16,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 76,
+            "levels": 16
+          },
+          "pointOnly": null,
+          "flat": 76,
+          "skipped": 0
+        }
+      },
+      "cen-high": {
+        "normal": {
+          "footprintCount": 165,
+          "candidates": 168,
+          "eligible": 168,
+          "raised": 116,
+          "owningPixel": 116,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w129680648",
+            "w134160571",
+            "w134163489"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 52,
+            "levels": 116
+          },
+          "pointOnly": null,
+          "flat": 52,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 165,
+          "candidates": 168,
+          "eligible": 168,
+          "raised": 116,
+          "owningPixel": 116,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w129680648",
+            "w134160571",
+            "w134163489"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 52,
+            "levels": 116
+          },
+          "pointOnly": null,
+          "flat": 52,
+          "skipped": 0
+        }
+      },
+      "cen-low": {
+        "normal": {
+          "footprintCount": 422,
+          "candidates": 425,
+          "eligible": 425,
+          "raised": 388,
+          "owningPixel": 385,
+          "hidden": [
+            "w1349096577",
+            "w425328227",
+            "w628555900"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w508268524",
+            "w508268525",
+            "w508268526"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 386,
+            "outline": 37,
+            "height": 2
+          },
+          "pointOnly": null,
+          "flat": 37,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 422,
+          "candidates": 425,
+          "eligible": 425,
+          "raised": 388,
+          "owningPixel": 385,
+          "hidden": [
+            "w1349096577",
+            "w425328227",
+            "w628555900"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w508268524",
+            "w508268525",
+            "w508268526"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 386,
+            "outline": 37,
+            "height": 2
+          },
+          "pointOnly": null,
+          "flat": 37,
+          "skipped": 0
+        }
+      },
+      "kom-high": {
+        "normal": {
+          "footprintCount": 123,
+          "candidates": 123,
+          "eligible": 123,
+          "raised": 22,
+          "owningPixel": 22,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 101,
+            "levels": 22
+          },
+          "pointOnly": null,
+          "flat": 101,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 123,
+          "candidates": 123,
+          "eligible": 123,
+          "raised": 22,
+          "owningPixel": 22,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 101,
+            "levels": 22
+          },
+          "pointOnly": null,
+          "flat": 101,
+          "skipped": 0
+        }
+      },
+      "kom-low": {
+        "normal": {
+          "footprintCount": 240,
+          "candidates": 240,
+          "eligible": 240,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 240
+          },
+          "pointOnly": null,
+          "flat": 240,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 240,
+          "candidates": 240,
+          "eligible": 240,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "outline": 240
+          },
+          "pointOnly": null,
+          "flat": 240,
+          "skipped": 0
+        }
+      },
+      "mira": {
+        "normal": {
+          "footprintCount": 407,
+          "candidates": 410,
+          "eligible": 410,
+          "raised": 97,
+          "owningPixel": 96,
+          "hidden": [],
+          "slivers": [
+            "w134079635"
+          ],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w134079635",
+            "w134135323",
+            "w160149418"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 97,
+            "outline": 313
+          },
+          "pointOnly": null,
+          "flat": 313,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 407,
+          "candidates": 410,
+          "eligible": 410,
+          "raised": 97,
+          "owningPixel": 96,
+          "hidden": [],
+          "slivers": [
+            "w134079635"
+          ],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w134079635",
+            "w134135323",
+            "w160149418"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 97,
+            "outline": 313
+          },
+          "pointOnly": null,
+          "flat": 313,
+          "skipped": 0
+        }
+      },
+      "river": {
+        "normal": {
+          "footprintCount": 56,
+          "candidates": 56,
+          "eligible": 56,
+          "raised": 16,
+          "owningPixel": 16,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 16,
+            "outline": 40
+          },
+          "pointOnly": null,
+          "flat": 40,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 56,
+          "candidates": 56,
+          "eligible": 56,
+          "raised": 16,
+          "owningPixel": 16,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 16,
+            "outline": 40
+          },
+          "pointOnly": null,
+          "flat": 40,
+          "skipped": 0
+        }
+      },
+      "factory": {
+        "normal": {
+          "footprintCount": 67,
+          "candidates": 67,
+          "eligible": 67,
+          "raised": 13,
+          "owningPixel": 13,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 13,
+            "outline": 54
+          },
+          "pointOnly": null,
+          "flat": 54,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 67,
+          "candidates": 67,
+          "eligible": 67,
+          "raised": 13,
+          "owningPixel": 13,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 13,
+            "outline": 54
+          },
+          "pointOnly": null,
+          "flat": 54,
+          "skipped": 0
+        }
+      },
+      "no-outline": {
+        "normal": {
+          "footprintCount": 125,
+          "candidates": 125,
+          "eligible": 125,
+          "raised": 18,
+          "owningPixel": 17,
+          "hidden": [
+            "w129413365"
+          ],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 18,
+            "outline": 107
+          },
+          "pointOnly": true,
+          "flat": 107,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 125,
+          "candidates": 125,
+          "eligible": 125,
+          "raised": 18,
+          "owningPixel": 17,
+          "hidden": [
+            "w129413365"
+          ],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 18,
+            "outline": 107
+          },
+          "pointOnly": true,
+          "flat": 107,
+          "skipped": 0
+        }
+      },
+      "compound": {
+        "normal": {
+          "footprintCount": 55,
+          "candidates": 55,
+          "eligible": 55,
+          "raised": 14,
+          "owningPixel": 14,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 14,
+            "outline": 41
+          },
+          "pointOnly": null,
+          "flat": 41,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 55,
+          "candidates": 55,
+          "eligible": 55,
+          "raised": 14,
+          "owningPixel": 14,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 14,
+            "outline": 41
+          },
+          "pointOnly": null,
+          "flat": 41,
+          "skipped": 0
+        }
+      },
+      "multi": {
+        "normal": {
+          "footprintCount": 58,
+          "candidates": 59,
+          "eligible": 59,
+          "raised": 43,
+          "owningPixel": 42,
+          "hidden": [],
+          "slivers": [
+            "w125748913"
+          ],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w126042360"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 43,
+            "outline": 16
+          },
+          "pointOnly": null,
+          "flat": 16,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 58,
+          "candidates": 59,
+          "eligible": 59,
+          "raised": 43,
+          "owningPixel": 42,
+          "hidden": [],
+          "slivers": [
+            "w125748913"
+          ],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w126042360"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 43,
+            "outline": 16
+          },
+          "pointOnly": null,
+          "flat": 16,
+          "skipped": 0
+        }
+      },
+      "overhang": {
+        "normal": {
+          "footprintCount": 95,
+          "candidates": 99,
+          "eligible": 99,
+          "raised": 74,
+          "owningPixel": 74,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w196470775",
+            "w506587460",
+            "w583379697",
+            "w583379698"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 73,
+            "outline": 25,
+            "height": 1
+          },
+          "pointOnly": null,
+          "flat": 25,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 95,
+          "candidates": 99,
+          "eligible": 99,
+          "raised": 74,
+          "owningPixel": 74,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w196470775",
+            "w506587460",
+            "w583379697",
+            "w583379698"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 73,
+            "outline": 25,
+            "height": 1
+          },
+          "pointOnly": null,
+          "flat": 25,
+          "skipped": 0
+        }
+      }
+    },
+    "camera": {
+      "city": {
+        "cycles": 10,
+        "max": {
+          "px": 60810.39,
+          "zoom": 7.667836021894036,
+          "bearing": 22
+        },
+        "firstDelta": {
+          "px": 59758.6,
+          "zoom": 7.667836021894036,
+          "bearing": 22,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 60810.39,
+          "zoom": 7.667836021894036,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "empty": {
+        "cycles": 10,
+        "max": {
+          "px": 127.57,
+          "zoom": 2.2500000000000018,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 124.81,
+          "zoom": 2.2500000000000018,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 127.57,
+          "zoom": 2.2500000000000018,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "rotated": {
+        "cycles": 10,
+        "max": {
+          "px": 73.62,
+          "zoom": 1.1500000000000021,
+          "bearing": 74
+        },
+        "firstDelta": {
+          "px": 40.31,
+          "zoom": 1.1500000000000021,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 73.62,
+          "zoom": 1.1500000000000021,
+          "bearing": 74,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "list": {
+        "cycles": 10,
+        "max": {
+          "px": 1599.37,
+          "zoom": 3.150000000000002,
+          "bearing": 38
+        },
+        "firstDelta": {
+          "px": 1552.05,
+          "zoom": 3.150000000000002,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 1599.37,
+          "zoom": 3.150000000000002,
+          "bearing": 38,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "filters": {
+        "cycles": 10,
+        "max": {
+          "px": 15122.68,
+          "zoom": 5.737836021894035,
+          "bearing": 80
+        },
+        "firstDelta": {
+          "px": 9966.5,
+          "zoom": 5.737836021894035,
+          "bearing": 80,
+          "panel": false,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 15122.68,
+          "zoom": 5.737836021894035,
+          "bearing": 58,
+          "panel": false,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": false,
+        "alternated": true
+      },
+      "selected": {
+        "cycles": 10,
+        "max": {
+          "px": 15630.69,
+          "zoom": 0.5500000000000007,
+          "bearing": 27
+        },
+        "firstDelta": {
+          "px": 15546.01,
+          "zoom": 0.5500000000000007,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 15594.17,
+          "zoom": 0.5500000000000007,
+          "bearing": 27,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "search": {
+        "cycles": 10,
+        "max": {
+          "px": 564.38,
+          "zoom": 0.9500000000000028,
+          "bearing": 12
+        },
+        "firstDelta": {
+          "px": 423.66,
+          "zoom": 0.9500000000000028,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 564.38,
+          "zoom": 0.9500000000000028,
+          "bearing": 12,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "case": {
+        "cycles": 10,
+        "max": {
+          "px": 19808.26,
+          "zoom": 0,
+          "bearing": 112
+        },
+        "firstDelta": {
+          "px": 13140.9,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 19542.97,
+          "zoom": 0,
+          "bearing": 112,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "rapid": {
+        "delta": {
+          "px": 26.62,
+          "zoom": 0.008800293458506303,
+          "bearing": 46,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true
+        }
+      },
+      "interrupt": {
+        "delta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true
+        }
+      }
+    },
+    "profileCount": 40
+  },
+  "after": {
+    "environment": {
+      "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+      "architecture": "x86_64",
+      "browser": "Chromium 141.0.7390.0",
+      "headless": true,
+      "gpu": "disabled",
+      "node": "v24.24.0",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "pointSource": "togliatti-59be690b6e68.bin",
+      "localGIS": "togliatti-0fb65dd2fac2.bin"
+    },
+    "workloads": {
+      "100": {
+        "production": {
+          "firstMs": 1094.5,
+          "repeatMedianMs": 121.2,
+          "opensMs": [
+            1094.5,
+            123.4,
+            86.8,
+            124.2,
+            119.3,
+            126.4,
+            120.4,
+            66.7,
+            661.9,
+            121.2
+          ],
+          "selectionMedianMs": 68.1,
+          "selections": [
+            {
+              "handlerMs": 13.5,
+              "paintMs": 87.9
+            },
+            {
+              "handlerMs": 61.3,
+              "paintMs": 219.6
+            },
+            {
+              "handlerMs": 7,
+              "paintMs": 86.9
+            },
+            {
+              "handlerMs": 29.4,
+              "paintMs": 393.9
+            },
+            {
+              "handlerMs": 6.8,
+              "paintMs": 79.4
+            },
+            {
+              "handlerMs": 7.6,
+              "paintMs": 46.7
+            },
+            {
+              "handlerMs": 9.1,
+              "paintMs": 43.8
+            },
+            {
+              "handlerMs": 8.4,
+              "paintMs": 56.8
+            },
+            {
+              "handlerMs": 8.2,
+              "paintMs": 43.5
+            },
+            {
+              "handlerMs": 9.1,
+              "paintMs": 55.7
+            }
+          ],
+          "after1": {
+            "jsMiB": 40.03,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 40.49,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 20024,
+              "fps": 52.24,
+              "medianFps": 55.5,
+              "perSecond": [
+                54,
+                59,
+                60,
+                52,
+                57,
+                57,
+                58,
+                50,
+                57,
+                50,
+                50,
+                58,
+                38,
+                57,
+                55,
+                41,
+                59,
+                31,
+                56,
+                46
+              ],
+              "intervalMs": {
+                "samples": 1046,
+                "p50": 16.7,
+                "p95": 23.4,
+                "max": 481
+              },
+              "drawMs": {
+                "samples": 1047,
+                "p50": 0,
+                "p95": 0.3,
+                "max": 300.8
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 25.4,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2928,
+              "fps": 39.96,
+              "medianFps": 40,
+              "perSecond": [
+                50,
+                26,
+                40
+              ],
+              "intervalMs": {
+                "samples": 117,
+                "p50": 21.5,
+                "p95": 29.7,
+                "max": 202.9
+              },
+              "drawMs": {
+                "samples": 118,
+                "p50": 1.2,
+                "p95": 3.1,
+                "max": 42.9
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 12.4,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1971.2,
+              "fps": 50.73,
+              "medianFps": 49.5,
+              "perSecond": [
+                39,
+                60
+              ],
+              "intervalMs": {
+                "samples": 100,
+                "p50": 16.6,
+                "p95": 24.5,
+                "max": 185.4
+              },
+              "drawMs": {
+                "samples": 101,
+                "p50": 0.8,
+                "p95": 2.8,
+                "max": 68.7
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.75,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 7.5,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19997.7,
+              "fps": 51.91,
+              "medianFps": 54,
+              "perSecond": [
+                40,
+                51,
+                48,
+                53,
+                57,
+                36,
+                58,
+                46,
+                57,
+                49,
+                55,
+                57,
+                58,
+                55,
+                48,
+                57,
+                43,
+                57,
+                51,
+                61
+              ],
+              "intervalMs": {
+                "samples": 1038,
+                "p50": 16.7,
+                "p95": 30,
+                "max": 422.5
+              },
+              "drawMs": {
+                "samples": 1039,
+                "p50": 0,
+                "p95": 0.3,
+                "max": 411.5
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 145,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2931.1,
+              "fps": 36.85,
+              "medianFps": 37,
+              "perSecond": [
+                28,
+                37,
+                42
+              ],
+              "intervalMs": {
+                "samples": 108,
+                "p50": 23.8,
+                "p95": 38.2,
+                "max": 177.2
+              },
+              "drawMs": {
+                "samples": 109,
+                "p50": 4.3,
+                "p95": 8.8,
+                "max": 44.1
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 5.2,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1985.2,
+              "fps": 55.41,
+              "medianFps": 54.5,
+              "perSecond": [
+                53,
+                56
+              ],
+              "intervalMs": {
+                "samples": 110,
+                "p50": 16.8,
+                "p95": 22.3,
+                "max": 99.4
+              },
+              "drawMs": {
+                "samples": 111,
+                "p50": 2.9,
+                "p95": 5.6,
+                "max": 32.9
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.750000000000004,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 6.8,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.750000000000004,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      },
+      "1000": {
+        "production": {
+          "firstMs": 579.9,
+          "repeatMedianMs": 107,
+          "opensMs": [
+            579.9,
+            99.6,
+            84.6,
+            109,
+            108.3,
+            107,
+            59,
+            87.2,
+            120,
+            154
+          ],
+          "selectionMedianMs": 51.8,
+          "selections": [
+            {
+              "handlerMs": 17.7,
+              "paintMs": 73.6
+            },
+            {
+              "handlerMs": 7.2,
+              "paintMs": 51.3
+            },
+            {
+              "handlerMs": 6.5,
+              "paintMs": 35.6
+            },
+            {
+              "handlerMs": 6.1,
+              "paintMs": 35.6
+            },
+            {
+              "handlerMs": 6.7,
+              "paintMs": 73.3
+            },
+            {
+              "handlerMs": 6.2,
+              "paintMs": 61.2
+            },
+            {
+              "handlerMs": 6.6,
+              "paintMs": 29
+            },
+            {
+              "handlerMs": 6.9,
+              "paintMs": 36.9
+            },
+            {
+              "handlerMs": 6.6,
+              "paintMs": 52.3
+            },
+            {
+              "handlerMs": 7.4,
+              "paintMs": 52.8
+            }
+          ],
+          "after1": {
+            "jsMiB": 40.61,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 41.03,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19951.8,
+              "fps": 56.89,
+              "medianFps": 58.5,
+              "perSecond": [
+                53,
+                50,
+                59,
+                55,
+                60,
+                45,
+                59,
+                54,
+                55,
+                60,
+                58,
+                59,
+                53,
+                58,
+                60,
+                59,
+                60,
+                59,
+                58,
+                60
+              ],
+              "intervalMs": {
+                "samples": 1135,
+                "p50": 16.7,
+                "p95": 18.6,
+                "max": 150.7
+              },
+              "drawMs": {
+                "samples": 1136,
+                "p50": 0,
+                "p95": 0.1,
+                "max": 129.8
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 41.7,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2949.2,
+              "fps": 37.98,
+              "medianFps": 33,
+              "perSecond": [
+                32,
+                46,
+                33
+              ],
+              "intervalMs": {
+                "samples": 112,
+                "p50": 22,
+                "p95": 32.9,
+                "max": 192.1
+              },
+              "drawMs": {
+                "samples": 113,
+                "p50": 1.3,
+                "p95": 3,
+                "max": 25.3
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 9.6,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1989.8,
+              "fps": 58.3,
+              "medianFps": 57.5,
+              "perSecond": [
+                59,
+                56
+              ],
+              "intervalMs": {
+                "samples": 116,
+                "p50": 16.7,
+                "p95": 18.8,
+                "max": 91
+              },
+              "drawMs": {
+                "samples": 117,
+                "p50": 1,
+                "p95": 1.9,
+                "max": 27.6
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.75,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 15,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19999.2,
+              "fps": 54.8,
+              "medianFps": 55,
+              "perSecond": [
+                53,
+                56,
+                55,
+                54,
+                54,
+                57,
+                58,
+                57,
+                43,
+                50,
+                54,
+                54,
+                58,
+                55,
+                60,
+                55,
+                57,
+                49,
+                55,
+                61
+              ],
+              "intervalMs": {
+                "samples": 1096,
+                "p50": 16.7,
+                "p95": 20.4,
+                "max": 233.5
+              },
+              "drawMs": {
+                "samples": 1097,
+                "p50": 0,
+                "p95": 0.2,
+                "max": 105.7
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 142.7,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2919.3,
+              "fps": 36.65,
+              "medianFps": 35,
+              "perSecond": [
+                35,
+                34,
+                37
+              ],
+              "intervalMs": {
+                "samples": 107,
+                "p50": 24.9,
+                "p95": 41.2,
+                "max": 68.3
+              },
+              "drawMs": {
+                "samples": 108,
+                "p50": 4.7,
+                "p95": 7,
+                "max": 47.7
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 10.5,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1947.6,
+              "fps": 51.86,
+              "medianFps": 50,
+              "perSecond": [
+                45,
+                55
+              ],
+              "intervalMs": {
+                "samples": 101,
+                "p50": 18.3,
+                "p95": 28.1,
+                "max": 32.6
+              },
+              "drawMs": {
+                "samples": 102,
+                "p50": 3.2,
+                "p95": 5.4,
+                "max": 70.9
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.75,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 15.6,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      },
+      "10000": {
+        "production": {
+          "firstMs": 1069.7,
+          "repeatMedianMs": 273.5,
+          "opensMs": [
+            1069.7,
+            302.4,
+            296.3,
+            203.1,
+            269.2,
+            304.2,
+            437.8,
+            269.4,
+            270.9,
+            273.5
+          ],
+          "selectionMedianMs": 82.15,
+          "selections": [
+            {
+              "handlerMs": 12.5,
+              "paintMs": 86.6
+            },
+            {
+              "handlerMs": 10.6,
+              "paintMs": 247
+            },
+            {
+              "handlerMs": 9.3,
+              "paintMs": 95.8
+            },
+            {
+              "handlerMs": 11.8,
+              "paintMs": 87.6
+            },
+            {
+              "handlerMs": 7.5,
+              "paintMs": 90.3
+            },
+            {
+              "handlerMs": 8.1,
+              "paintMs": 77.7
+            },
+            {
+              "handlerMs": 9.2,
+              "paintMs": 58
+            },
+            {
+              "handlerMs": 6.1,
+              "paintMs": 39.1
+            },
+            {
+              "handlerMs": 9.1,
+              "paintMs": 66
+            },
+            {
+              "handlerMs": 6.9,
+              "paintMs": 76.1
+            }
+          ],
+          "after1": {
+            "jsMiB": 45.23,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "after10": {
+            "jsMiB": 45.63,
+            "documents": 2,
+            "nodes": 2039,
+            "jsEventListeners": 193
+          },
+          "geoRequests": 1
+        },
+        "motion": {
+          "2D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19987.6,
+              "fps": 55.88,
+              "medianFps": 57,
+              "perSecond": [
+                52,
+                51,
+                61,
+                53,
+                57,
+                56,
+                58,
+                52,
+                57,
+                57,
+                58,
+                50,
+                58,
+                55,
+                56,
+                58,
+                58,
+                59,
+                50,
+                60
+              ],
+              "intervalMs": {
+                "samples": 1117,
+                "p50": 16.7,
+                "p95": 20,
+                "max": 109.4
+              },
+              "drawMs": {
+                "samples": 1118,
+                "p50": 0,
+                "p95": 0.2,
+                "max": 80.8
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 53.9,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 2969.3,
+              "fps": 30.65,
+              "medianFps": 28,
+              "perSecond": [
+                28,
+                34,
+                28
+              ],
+              "intervalMs": {
+                "samples": 91,
+                "p50": 27.6,
+                "p95": 50.9,
+                "max": 229.9
+              },
+              "drawMs": {
+                "samples": 92,
+                "p50": 2.3,
+                "p95": 7.5,
+                "max": 36.2
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 9.7,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1986.1,
+              "fps": 45.31,
+              "medianFps": 44.5,
+              "perSecond": [
+                56,
+                33
+              ],
+              "intervalMs": {
+                "samples": 90,
+                "p50": 16.8,
+                "p95": 30.5,
+                "max": 362.2
+              },
+              "drawMs": {
+                "samples": 91,
+                "p50": 1.9,
+                "p95": 3.8,
+                "max": 36.7
+              },
+              "before": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 16.8,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42832455393021,
+                  53.51359310823525
+                ],
+                "zoom": 17.75,
+                "pitch": 0,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 6.1,
+                "camera": {
+                  "center": [
+                    49.42832455393021,
+                    53.51359310823525
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 0,
+                  "bearing": 134
+                }
+              }
+            }
+          },
+          "3D": {
+            "pan": {
+              "requestedMs": 20000,
+              "spanMs": 19987.7,
+              "fps": 46.83,
+              "medianFps": 48.5,
+              "perSecond": [
+                55,
+                33,
+                49,
+                55,
+                34,
+                54,
+                36,
+                55,
+                48,
+                37,
+                55,
+                36,
+                56,
+                48,
+                45,
+                55,
+                36,
+                54,
+                38,
+                56
+              ],
+              "intervalMs": {
+                "samples": 936,
+                "p50": 16.7,
+                "p95": 34.2,
+                "max": 573.7
+              },
+              "drawMs": {
+                "samples": 937,
+                "p50": 0,
+                "p95": 0.5,
+                "max": 555.3
+              },
+              "before": {
+                "center": [
+                  49.4252106,
+                  53.5149408
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "stop": {
+                "nextPaintMs": 9.7,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 22
+                }
+              }
+            },
+            "turn": {
+              "requestedMs": 3000,
+              "spanMs": 3126.2,
+              "fps": 19.83,
+              "medianFps": 21,
+              "perSecond": [
+                18,
+                21,
+                22
+              ],
+              "intervalMs": {
+                "samples": 62,
+                "p50": 35,
+                "p95": 86.9,
+                "max": 424.4
+              },
+              "drawMs": {
+                "samples": 63,
+                "p50": 7.1,
+                "p95": 14.7,
+                "max": 38.8
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 22
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 14.8,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 16.8,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            },
+            "zoom": {
+              "requestedMs": 2000,
+              "spanMs": 1983.9,
+              "fps": 24.7,
+              "medianFps": 24,
+              "perSecond": [
+                27,
+                21
+              ],
+              "intervalMs": {
+                "samples": 49,
+                "p50": 27.5,
+                "p95": 110.1,
+                "max": 294.2
+              },
+              "drawMs": {
+                "samples": 50,
+                "p50": 5.6,
+                "p95": 31.5,
+                "max": 50.5
+              },
+              "before": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 16.8,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "after": {
+                "center": [
+                  49.42807893830201,
+                  53.51323161796449
+                ],
+                "zoom": 17.75,
+                "pitch": 54,
+                "bearing": 134
+              },
+              "stop": {
+                "nextPaintMs": 25.5,
+                "camera": {
+                  "center": [
+                    49.42807893830201,
+                    53.51323161796449
+                  ],
+                  "zoom": 17.75,
+                  "pitch": 54,
+                  "bearing": 134
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "views": {
+      "av-high": {
+        "normal": {
+          "footprintCount": 61,
+          "candidates": 63,
+          "eligible": 63,
+          "raised": 63,
+          "owningPixel": 60,
+          "hidden": [
+            "w1168108878",
+            "w1168108880"
+          ],
+          "slivers": [
+            "w279957058"
+          ],
+          "tiltedOnly": 2,
+          "overhang": [
+            "w159145066",
+            "w279957058"
+          ],
+          "sections": 1,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 56,
+            "schematic": 7
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 61,
+          "candidates": 63,
+          "eligible": 63,
+          "raised": 63,
+          "owningPixel": 60,
+          "hidden": [
+            "w1168108878",
+            "w1168108880"
+          ],
+          "slivers": [
+            "w279957058"
+          ],
+          "tiltedOnly": 2,
+          "overhang": [
+            "w159145066",
+            "w279957058"
+          ],
+          "sections": 1,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 56,
+            "schematic": 7
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 61,
+          "candidates": 61,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 1,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 61
+        }
+      },
+      "av-low": {
+        "normal": {
+          "footprintCount": 92,
+          "candidates": 92,
+          "eligible": 92,
+          "raised": 92,
+          "owningPixel": 92,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 76,
+            "levels": 16
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 92,
+          "candidates": 92,
+          "eligible": 92,
+          "raised": 92,
+          "owningPixel": 92,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 76,
+            "levels": 16
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 92,
+          "candidates": 92,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 92
+        }
+      },
+      "cen-high": {
+        "normal": {
+          "footprintCount": 165,
+          "candidates": 168,
+          "eligible": 168,
+          "raised": 168,
+          "owningPixel": 167,
+          "hidden": [
+            "w134163510"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w129680648",
+            "w134160571",
+            "w134163489"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 53,
+            "levels": 116
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 165,
+          "candidates": 168,
+          "eligible": 168,
+          "raised": 168,
+          "owningPixel": 167,
+          "hidden": [
+            "w134163510"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w129680648",
+            "w134160571",
+            "w134163489"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 53,
+            "levels": 116
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 165,
+          "candidates": 165,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 166
+        }
+      },
+      "cen-low": {
+        "normal": {
+          "footprintCount": 422,
+          "candidates": 425,
+          "eligible": 425,
+          "raised": 425,
+          "owningPixel": 421,
+          "hidden": [
+            "w1349096577",
+            "w1483862475",
+            "w425328227",
+            "w628555900"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w508268524",
+            "w508268525",
+            "w508268526"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 387,
+            "schematic": 37,
+            "height": 2
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 422,
+          "candidates": 425,
+          "eligible": 425,
+          "raised": 425,
+          "owningPixel": 421,
+          "hidden": [
+            "w1349096577",
+            "w1483862475",
+            "w425328227",
+            "w628555900"
+          ],
+          "slivers": [],
+          "tiltedOnly": 3,
+          "overhang": [
+            "w508268524",
+            "w508268525",
+            "w508268526"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 387,
+            "schematic": 37,
+            "height": 2
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 422,
+          "candidates": 422,
+          "eligible": 2,
+          "raised": 2,
+          "owningPixel": 2,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "height": 2
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 421
+        }
+      },
+      "kom-high": {
+        "normal": {
+          "footprintCount": 123,
+          "candidates": 124,
+          "eligible": 124,
+          "raised": 124,
+          "owningPixel": 124,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w127636853"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 102,
+            "levels": 22
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 123,
+          "candidates": 124,
+          "eligible": 124,
+          "raised": 124,
+          "owningPixel": 124,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w127636853"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 102,
+            "levels": 22
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 123,
+          "candidates": 123,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 123
+        }
+      },
+      "kom-low": {
+        "normal": {
+          "footprintCount": 240,
+          "candidates": 241,
+          "eligible": 241,
+          "raised": 241,
+          "owningPixel": 241,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w720871863"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 241
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 240,
+          "candidates": 241,
+          "eligible": 241,
+          "raised": 241,
+          "owningPixel": 241,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w720871863"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "schematic": 241
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 240,
+          "candidates": 240,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 240
+        }
+      },
+      "mira": {
+        "normal": {
+          "footprintCount": 405,
+          "candidates": 409,
+          "eligible": 409,
+          "raised": 409,
+          "owningPixel": 408,
+          "hidden": [],
+          "slivers": [
+            "w134079635"
+          ],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w134079635",
+            "w134134477",
+            "w134135323",
+            "w160149418"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 98,
+            "schematic": 312
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 405,
+          "candidates": 409,
+          "eligible": 409,
+          "raised": 409,
+          "owningPixel": 408,
+          "hidden": [],
+          "slivers": [
+            "w134079635"
+          ],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w134079635",
+            "w134134477",
+            "w134135323",
+            "w160149418"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 98,
+            "schematic": 312
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 405,
+          "candidates": 405,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 406
+        }
+      },
+      "river": {
+        "normal": {
+          "footprintCount": 56,
+          "candidates": 56,
+          "eligible": 56,
+          "raised": 56,
+          "owningPixel": 56,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 17,
+            "schematic": 40
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 56,
+          "candidates": 56,
+          "eligible": 56,
+          "raised": 56,
+          "owningPixel": 56,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 17,
+            "schematic": 40
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 56,
+          "candidates": 56,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 57
+        }
+      },
+      "factory": {
+        "normal": {
+          "footprintCount": 67,
+          "candidates": 67,
+          "eligible": 67,
+          "raised": 67,
+          "owningPixel": 67,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 13,
+            "schematic": 54
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 67,
+          "candidates": 67,
+          "eligible": 67,
+          "raised": 67,
+          "owningPixel": 67,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 13,
+            "schematic": 54
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 67,
+          "candidates": 67,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 67
+        }
+      },
+      "no-outline": {
+        "normal": {
+          "footprintCount": 125,
+          "candidates": 127,
+          "eligible": 127,
+          "raised": 127,
+          "owningPixel": 126,
+          "hidden": [
+            "w129413365"
+          ],
+          "slivers": [],
+          "tiltedOnly": 2,
+          "overhang": [
+            "w134079665",
+            "w134079695"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 19,
+            "schematic": 109
+          },
+          "pointOnly": true,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 125,
+          "candidates": 127,
+          "eligible": 127,
+          "raised": 127,
+          "owningPixel": 126,
+          "hidden": [
+            "w129413365"
+          ],
+          "slivers": [],
+          "tiltedOnly": 2,
+          "overhang": [
+            "w134079665",
+            "w134079695"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 19,
+            "schematic": 109
+          },
+          "pointOnly": true,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 125,
+          "candidates": 125,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": true,
+          "flat": 0,
+          "skipped": 126
+        }
+      },
+      "compound": {
+        "normal": {
+          "footprintCount": 55,
+          "candidates": 55,
+          "eligible": 55,
+          "raised": 55,
+          "owningPixel": 54,
+          "hidden": [
+            "w136352380"
+          ],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 3,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 16,
+            "schematic": 41
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 55,
+          "candidates": 55,
+          "eligible": 55,
+          "raised": 55,
+          "owningPixel": 54,
+          "hidden": [
+            "w136352380"
+          ],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 3,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 16,
+            "schematic": 41
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 55,
+          "candidates": 55,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 3,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 57
+        }
+      },
+      "multi": {
+        "normal": {
+          "footprintCount": 58,
+          "candidates": 59,
+          "eligible": 59,
+          "raised": 59,
+          "owningPixel": 58,
+          "hidden": [],
+          "slivers": [
+            "w125748913"
+          ],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w126042360"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 44,
+            "schematic": 16
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 58,
+          "candidates": 59,
+          "eligible": 59,
+          "raised": 59,
+          "owningPixel": 58,
+          "hidden": [],
+          "slivers": [
+            "w125748913"
+          ],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w126042360"
+          ],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 44,
+            "schematic": 16
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 58,
+          "candidates": 58,
+          "eligible": 0,
+          "raised": 0,
+          "owningPixel": 0,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 0,
+          "overhang": [],
+          "sections": 2,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {},
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 59
+        }
+      },
+      "overhang": {
+        "normal": {
+          "footprintCount": 95,
+          "candidates": 99,
+          "eligible": 99,
+          "raised": 99,
+          "owningPixel": 99,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w196470775",
+            "w506587460",
+            "w583379697",
+            "w583379698"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 73,
+            "schematic": 25,
+            "height": 1
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "moving": {
+          "footprintCount": 95,
+          "candidates": 99,
+          "eligible": 99,
+          "raised": 99,
+          "owningPixel": 99,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 4,
+          "overhang": [
+            "w196470775",
+            "w506587460",
+            "w583379697",
+            "w583379698"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "levels": 73,
+            "schematic": 25,
+            "height": 1
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 0
+        },
+        "strict": {
+          "footprintCount": 95,
+          "candidates": 96,
+          "eligible": 1,
+          "raised": 1,
+          "owningPixel": 1,
+          "hidden": [],
+          "slivers": [],
+          "tiltedOnly": 1,
+          "overhang": [
+            "w506587460"
+          ],
+          "sections": 0,
+          "coverageGaps": 0,
+          "partErrors": [],
+          "parentDoubles": 0,
+          "missing": [],
+          "sources": {
+            "height": 1
+          },
+          "pointOnly": null,
+          "flat": 0,
+          "skipped": 95
+        }
+      }
+    },
+    "camera": {
+      "city": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "empty": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "rotated": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "list": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "filters": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "selected": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "search": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "case": {
+        "cycles": 10,
+        "max": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0
+        },
+        "firstDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 54
+        },
+        "finalDelta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true,
+          "pitch": 0
+        },
+        "retained": true,
+        "alternated": true
+      },
+      "rapid": {
+        "delta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true
+        }
+      },
+      "interrupt": {
+        "delta": {
+          "px": 0,
+          "zoom": 0,
+          "bearing": 0,
+          "panel": true,
+          "selected": true,
+          "filters": true,
+          "layers": true
+        }
+      }
+    },
+    "profileCount": 40,
+    "motionChecks": [
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.1322698183698955e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.1322698183698955e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.1322698183698955e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.1322698183698955e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          390,
+          844
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          768,
+          1024
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          975,
+          926
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1440,
+          900
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 1.926332472537938e-09,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 1,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 1,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "normal",
+        "searchPx": 16,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 2,
+        "theme": "light",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      },
+      {
+        "css": [
+          1920,
+          1080
+        ],
+        "dpr": 2,
+        "theme": "dark",
+        "font": "max",
+        "searchPx": 24,
+        "togglePx": [
+          44,
+          44
+        ],
+        "geoRequests": 1,
+        "pitch": [
+          0,
+          54,
+          0
+        ],
+        "driftPx": 0.0,
+        "driftZoom": 0.0
+      }
+    ],
+    "split": [
+      {
+        "width": 1440,
+        "height": 900,
+        "theme": "light",
+        "font": "normal",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          804,
+          735
+        ]
+      },
+      {
+        "width": 975,
+        "height": 926,
+        "theme": "dark",
+        "font": "max",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          875,
+          418
+        ]
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "theme": "light",
+        "font": "normal",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          362,
+          340
+        ]
+      },
+      {
+        "width": 768,
+        "height": 1024,
+        "theme": "dark",
+        "font": "max",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          740,
+          466
+        ]
+      },
+      {
+        "width": 1920,
+        "height": 1080,
+        "theme": "dark",
+        "font": "normal",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          1102,
+          915
+        ]
+      },
+      {
+        "width": 390,
+        "height": 844,
+        "theme": "dark",
+        "font": "max",
+        "restoredTotal": 4308000,
+        "writes": 4,
+        "drift": 0.0,
+        "viewport": [
+          362,
+          340
+        ]
+      }
+    ],
+    "word-check": {
+      "chromium": "141.0.7390.0",
+      "scale": "100 м",
+      "media": "word/media/image4.png",
+      "bytesPNG": 727495,
+      "bytesDOCX": 15825013,
+      "printModesIdentical": 3,
+      "pngSha256": "1c12319b3d2e0486609d1f019bbb44aeecb1d0726409ba148430fe9ee007c113",
+      "offlineRequests": 0,
+      "firstWordAndArchiveMembersIdentical": true,
+      "oldMapAbsentAfterEdit": true,
+      "calculatorTotalRestored": true
+    },
+    "word-upgrade-check": {
+      "chromium": "141.0.7390.0",
+      "scale": "100 м",
+      "media": "word/media/image4.png",
+      "bytesPNG": 728718,
+      "bytesDOCX": 15826236,
+      "printModesIdentical": 2,
+      "pngSha256": "02218cc87256dcf3aa57146537269f6417d97276c0ee064f752f87e9f3250b62",
+      "offlineRequests": 0,
+      "firstWordAndArchiveMembersIdentical": true,
+      "oldMapAbsentAfterEdit": true,
+      "calculatorTotalRestored": true
+    }
+  }
+}

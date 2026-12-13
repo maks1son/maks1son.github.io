@@ -196,6 +196,12 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
         </div>
       </section>
 
+      ${attachments?.maps?.length ? attachments.maps.map(map => `
+        <section style="break-inside:avoid;break-before:page">
+          <h2>Карта расположения объекта и аналогов</h2>
+          <img style="display:block;width:100%;max-height:230mm;object-fit:contain" src="${esc(map.url)}" alt="${esc(map.name)}">
+        </section>`).join('') : ''}
+
       ${attachments?.photos?.length ? `
         <section class="print-photos-section">
           <h2>Приложение. Фотографии объекта оценки</h2>

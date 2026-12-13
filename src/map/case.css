@@ -1,0 +1,172 @@
+/* Карточка не получает собственную рамку: она уже в панели карты. */
+.pm-case-card, .pm-case-confirm, .pm-case-entries {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pm-case-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.pm-case-kicker {
+  color: var(--primary);
+  font-size: var(--pm-note);
+  line-height: 1.35;
+  font-weight: 630;
+}
+.pm-case-card > .pm-case-kicker { padding-inline-end: 44px; min-height: 24px; }
+.pm-case-title, .pm-case-address {
+  display: block;
+  color: var(--text-dark);
+  font: 670 var(--pm-address)/1.26 var(--font-sans);
+  letter-spacing: -.025em;
+  text-wrap: pretty;
+  margin: 0;
+}
+.pm-case-address { letter-spacing: -.012em; }
+.pm-case-caption, .pm-case-group {
+  margin: 0;
+  color: var(--text-body);
+  font: 440 var(--pm-note)/1.45 var(--font-sans);
+}
+.pm-case-group { font-weight: 620; padding-block-end: 8px; }
+.pm-case-amount { display: grid; gap: 1px; margin-block: 9px 5px; }
+.pm-case-amount strong {
+  color: var(--text-dark);
+  letter-spacing: 0;
+  font: 670 var(--pm-title)/1.24 var(--font-sans);
+}
+.pm-case-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: baseline;
+  gap: 10px 14px;
+  margin: 6px 0;
+  padding-block: 14px;
+  border-block: 1px solid var(--paper-line, var(--border));
+  font-size: var(--pm-note);
+  line-height: 1.38;
+}
+.pm-case-facts dt { color: var(--text-body); }
+.pm-case-facts dd { text-align: end; color: var(--text-dark); margin: 0; font-weight: 600; }
+.pm-case-link { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.pm-map .pm-case-selector {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--pm-hit);
+  padding-block: 6px;
+  font: 550 var(--pm-text)/1.35 var(--font-sans);
+  color: var(--text-dark);
+  cursor: pointer;
+}
+.pm-case-selector input[type=checkbox] {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+.pm-case-buttons {
+  margin-top: 9px;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pm-case-buttons > button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  font-size: var(--pm-note);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pm-case-buttons > .pm-primary { flex-basis: 100%; }
+.pm-map .pm-case-item {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  padding: 14px 10px;
+  font: inherit;
+  text-align: start;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  white-space: normal;
+  cursor: pointer;
+}
+.pm-map .pm-case-item + .pm-case-item {
+  margin-top: 3px;
+  background-image: linear-gradient(var(--paper-line, var(--border)), var(--paper-line, var(--border)));
+  background-size: calc(100% - 20px) 1px;
+  background-repeat: no-repeat;
+  background-position: top center;
+}
+.pm-map .pm-case-item[aria-current="true"] { background: var(--primary-light); }
+.pm-map .pm-list > .pm-btn { width: 100%; margin-top: 8px; }
+@media (hover: hover) {
+  .pm-map .pm-case-item:not([aria-current]):hover { background: var(--bg-subtle); }
+}
+@container (max-width: 285px) {
+  .pm-case-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .pm-case-facts dd { text-align: start; }
+  .pm-case-facts dt:not(:first-child) { margin-top: 6px; }
+  .pm-case-buttons > button { flex-basis: 100%; }
+}
+dialog.pm-case-confirm {
+  --pm-text: calc(16px * var(--text-scale, 1));
+  --pm-note: calc(14px * var(--text-scale, 1));
+  --pm-title: calc(21px * var(--text-scale, 1));
+  --pm-address: calc(17px * var(--text-scale, 1));
+  width: min(460px, calc(100vw - 24px));
+  padding: clamp(16px, 4vw, 24px);
+  max-height: calc(100dvh - 28px);
+  background: var(--bg-card);
+  color: var(--text-dark);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font: 440 var(--pm-text)/1.4 var(--font-sans);
+}
+dialog.pm-case-confirm[open] { display: block; }
+.pm-case-confirm .pm-case-address { margin-block: 12px; }
+.pm-case-confirm .pm-case-buttons { margin-top: 18px; }
+.pm-case-warnings {
+  margin-block: 14px;
+  padding-inline-start: 18px;
+  font-size: var(--pm-note);
+  color: var(--text-body);
+}
+.pm-case-warnings li + li { margin-top: 5px; }
+.pm-case-warnings li::marker { color: var(--primary); }
+/* У базовой таблицы принудительный фон ячеек; на телефоне строки принудительно grid. */
+#app #page-container .analogs-calc-table tr.pm-case-hidden[hidden] { display: none !important; }
+#app #page-container .analogs-calc-table tr[data-analog-row].pm-case-highlight td {
+  background: var(--primary-light) !important;
+}
+#app #page-container .analogs-calc-table tr.pm-case-highlight td.analog-no {
+  color: var(--primary);
+  box-shadow: inset 3px 0 var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pm-map .pm-case-item { transition: background-color 140ms ease-out; }
+  .pm-case-confirm[open] { animation: pm-enter 200ms var(--ease-out); }
+}
+
+.pm-map .pm-case-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 12px;
+}
+.pm-case-item .pm-case-address {
+  flex: 1 1 10em;
+  font-weight: 590;
+}
+.pm-case-item .pm-item-price {
+  color: var(--text-dark);
+  font-weight: 630;
+  letter-spacing: -.015em;
+  white-space: nowrap;
+}
+.pm-case-item .pm-case-caption { flex-basis: 100%; text-wrap: pretty; }
+.pm-case-item[aria-current] .pm-case-address { color: var(--primary); }

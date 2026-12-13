@@ -1,0 +1,69 @@
+/* Full-screen city mode owns gestures. In an editor the first vertical
+   swipe scrolls the page; a tap or Tab arms pan until focus leaves the map. */
+.pm-map:is([data-mode="case"], [data-mode="split"])
+  .pm-viewport .pm-surface:not(:focus):is(:not([data-tool]), [data-tool=""]) {
+  touch-action: pan-y;
+}
+.pm-map button.pm-btn.pm-primary:focus-visible { outline-color: white; outline-offset: -5px; }
+.pm-map summary:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+  border-radius: 8px;
+}
+.pm-map .pm-panel :is(button, input, select, textarea, a) {
+  scroll-margin-block: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The application-wide button rule has ID specificity. In this workspace
+     use the shorter response both on pointer-down and on release. */
+  #app .pm-map button:not(:disabled),
+  #app .pm-map button:not(:disabled):active {
+    transition: color 140ms ease, background-color 140ms ease, transform 160ms var(--ease-out);
+  }
+  /* A transformed ::details-content becomes a containing block. The map
+     legends must stay anchored to their bar, not to the narrow summary,
+     even during the first and last frame. Animate the popup itself below. */
+  #app .pm-map :is(.pm-depth, .pm-as)::details-content {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  /* No layout animation: a new card can replace an old one mid-flight. */
+  .pm-map .pm-details > .pm-card-change { animation: pm-card-in 260ms var(--ease-out); }
+  .pm-map .pm-as-toggle .pm-value-change { animation: pm-value-in 210ms var(--ease-out); }
+  .pm-map .pm-as-toggle::after { transition: transform 180ms var(--ease-out); }
+  .pm-map :is(.pm-depth[open] > p, .pm-as[open] .pm-as-panel) {
+    animation: pm-popup-in 260ms var(--ease-out);
+  }
+  .pm-map :is(.pm-help, .pm-area, .pm-results, .pm-status:not(:empty)) {
+    animation: pm-popup-in 160ms var(--ease-out);
+  }
+  @keyframes pm-card-in {
+    from { opacity: .58; translate: 0 5px; }
+    to { opacity: 1; translate: none; }
+  }
+  @keyframes pm-popup-in {
+    from { opacity: 0; translate: 0 3px; }
+    to { opacity: 1; translate: none; }
+  }
+  @keyframes pm-value-in {
+    from { opacity: .8; translate: 0 2px; }
+    to { opacity: 1; translate: none; }
+  }
+}
+@media (forced-colors: active) {
+  /* The canvas extends beyond the clipped viewport. A focus outline on
+     its actual edge, or just a shadow, disappears in forced colours. */
+  .pm-map .pm-viewport:has(.pm-surface:focus-visible)::after,
+  .pm-map .pm-search:focus-within {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-map *, .pm-map *::before, .pm-map *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

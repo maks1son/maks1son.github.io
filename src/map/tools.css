@@ -1,0 +1,95 @@
+.pm-map .pm-tools-stack { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.pm-map .pm-tools-stack > strong { overflow-wrap: anywhere; }
+.pm-map .pm-xy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pm-map .pm-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pm-map .pm-choices { padding: 0 0 12px; margin: 0; min-width: 0; border: 0; border-bottom: 1px solid var(--border); }
+.pm-map .pm-choices legend {
+  color: var(--text-dark);
+  font: 610 var(--pm-address)/1.35 var(--font-sans);
+  margin-bottom: 6px;
+}
+.pm-map .pm-choices label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--pm-hit);
+  font-size: var(--pm-text);
+  color: var(--text-body);
+  cursor: pointer;
+}
+.pm-map .pm-choices .pm-icon { color: var(--text-muted); width: 19px; height: 19px; }
+.pm-map .pm-choices label:has(:checked) { color: var(--text-dark); }
+.pm-map .pm-choices label:has(:checked) .pm-icon,
+.pm-map .pm-choices label:hover { color: var(--primary); }
+.pm-map .pm-choices input { margin: 0 0 0 auto; flex: none; cursor: pointer; }
+@media (forced-colors: none) {
+  .pm-map .pm-choices input {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    border-radius: 20px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    width: 24px;
+    height: 24px;
+  }
+  .pm-map .pm-choices input[type=checkbox] {
+    width: 38px;
+    height: 23px;
+    background: color-mix(in srgb, var(--text-muted) 46%, var(--bg-card));
+  }
+  .pm-map .pm-choices input[type=checkbox]:checked { background: var(--action); }
+  .pm-map .pm-choices input::after { content: ""; display: block; }
+  .pm-map .pm-choices input[type=checkbox]::after {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px #10274630;
+    transform: translateX(-7.5px);
+  }
+  .pm-map .pm-choices input[type=checkbox]:checked::after { transform: translateX(7.5px); }
+  .pm-map .pm-choices input[type=radio]::after {
+    width: 7px;
+    height: 13px;
+    border: solid var(--primary);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+    opacity: 0;
+  }
+  .pm-map .pm-choices input[type=radio]:checked::after { opacity: 1; }
+  .pm-map .pm-choices input:focus-visible { outline-offset: 2px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pm-map .pm-choices input, .pm-map .pm-choices label { transition: background-color .22s, color .2s; }
+  .pm-map .pm-choices input::after { transition: transform .24s var(--ease-out), opacity .18s; }
+}
+.pm-map .pm-choices:last-child { padding-bottom: 0; border: 0; }
+.pm-map .pm-tools-stack .pm-muted { font-size: var(--pm-note); color: var(--text-body); margin: 0; }
+.pm-map .pm-results .pm-muted { padding: 14px; }
+.pm-map .pm-result-item { display: grid; text-align: left; gap: 3px; white-space: normal; }
+.pm-map .pm-result-item strong { font-weight: 580; }
+.pm-map .pm-result-item span { font-size: var(--pm-note); color: var(--text-body); }
+.pm-map .pm-retry { position: absolute; inset: 20% 12%; display: grid; place-content: center; justify-items: center; gap: 12px; }
+.pm-map[data-panel="list"] .pm-retry { padding-left: min(390px,35%); }
+.pm-map .pm-list > .pm-btn:first-child { margin-bottom: 10px; }
+@container property-map (max-width:760px) {
+  .pm-map[data-panel="list"] .pm-retry { padding-left: 0; inset: 18% 18% 55% 8%; font-size: var(--pm-note); }
+}
+.pm-map .pm-result-item strong, .pm-map .pm-tools-stack > strong {
+  font-size: var(--pm-address);
+  line-height: 1.3;
+}
+.pm-map .pm-tools-stack > a { display: flex; align-items: center; min-height: var(--pm-hit); text-decoration: underline; }
+.pm-map .pm-tools-stack :is(strong, input, button) { font-variant-numeric: tabular-nums; }
+.pm-map[data-tool="polygon"] .pm-tools-stack { gap: 9px; }
+/* In document order even on a short sheet: no sticky row hiding the
+   focused control when using Tab at the largest text setting. */
+.pm-map .pm-draw-actions {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr);
+  gap: 8px;
+}
+.pm-map .pm-draw-actions .pm-btn { padding-inline: 6px; }
+.pm-map .pm-draw-actions + .pm-btn { background: transparent; color: var(--primary); }

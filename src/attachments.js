@@ -1,3 +1,5 @@
+import { mapStamp } from './map/binding.js';
+import { checkMapQuota } from './map/quota.js';
 /**
  * Локальное хранилище фотографий и документов дела.
  *
@@ -236,7 +238,7 @@ export async function listAttachments(caseId) {
  * Добавляет файлы к делу с автоматическим сжатием тяжёлых изображений для Word.
  * Возвращает { added, errors, savedBytes, compressedCount }.
  */
-export async function addAttachments(caseId, files, kind = 'document') {
+export async function addAttachments(caseId, files, kind = 'document', { preserveOriginal = false, mapBinding = '' } = {}) {
   if (!caseId) throw new Error('Не выбрано дело');
   const existing = await listAttachments(caseId);
   const accepted = [];
@@ -251,7 +253,7 @@ export async function addAttachments(caseId, files, kind = 'document') {
       continue;
     }
     let finalFile = rawFile;
-    if (kind === 'photo' || kind === 'map' || kind === 'analog_screenshot') {
+    if (kind === 'photo' || (kind === 'map' && !preserveOriginal) || kind === 'analog_screenshot') {
       const comp = await compressImageFile(rawFile, kind);
       finalFile = comp.file;
       if (comp.compressed) {
@@ -263,6 +265,7 @@ export async function addAttachments(caseId, files, kind = 'document') {
       id: makeId(),
       caseId,
       kind,
+      ...(kind === 'map' ? mapStamp(mapBinding || rawFile.mapBinding) : {}),
       name: finalFile.name,
       mime: finalFile.type || 'application/octet-stream',
       size: finalFile.size,
@@ -273,6 +276,7 @@ export async function addAttachments(caseId, files, kind = 'document') {
 
   if (!accepted.length) return { added: 0, errors, savedBytes: 0, compressedCount: 0 };
 
+  if (kind === 'map') await checkMapQuota(accepted.reduce((sum, item) => sum + item.size, 0));
   const db = await openDb();
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
@@ -344,6 +348,7 @@ export async function getReportAttachments(caseId, { includeDocumentData = false
     if (record.kind === 'photo' || record.kind === 'map' || record.kind === 'analog_screenshot') {
       const payload = {
         id: record.id,
+        ...mapStamp(record.mapBinding),
         name: record.name,
         mime: record.mime,
         size: record.size,

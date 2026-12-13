@@ -1,0 +1,77 @@
+{
+  "file": "togliatti-26313d4ec081.bin",
+  "bytes": 4312727,
+  "sha256": "26313d4ec081ca93f6d808a30b146a3ebb52e459cc1f68c5ab81dc6c8cdbebea",
+  "format": 1,
+  "bbox": [
+    48.66,
+    53.146,
+    50.281,
+    53.899
+  ],
+  "cityBbox": [
+    49.1471377,
+    53.4463571,
+    49.7765533,
+    53.5972581
+  ],
+  "cityId": "r1345135",
+  "source": "OpenStreetMap",
+  "sourceUrl": "https://www.osmlab.ru/regions/RU-SAM.pbf",
+  "reservoirContinuation": {
+    "sourceUrl": "https://www.osmlab.ru/regions/RU-ULY.pbf",
+    "sha256": "8c6f5053cd6baa292f575e773001cb927075f01d2ac7e6d5febed92c5ccba480",
+    "timestamp": "2026-12-11T14:52:21Z",
+    "relation": "r2101875"
+  },
+  "sourcePbfSha256": "b6f03c41a5d18722878bd5642347ab3d49f28f8495243c9ed16b4e65da526e90",
+  "date": "2026-12-11",
+  "timestamp": "2026-12-11T14:52:21Z",
+  "attribution": "© OpenStreetMap contributors",
+  "url": "https://www.openstreetmap.org/copyright",
+  "license": "ODbL 1.0",
+  "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "scale": 10000000,
+  "origin": [
+    490000000,
+    530000000
+  ],
+  "buildingAudit": {
+    "alias:building:min_levels": 3,
+    "alias:building:part:levels": 2,
+    "attachedParts": 126,
+    "clippedAtBoundary": 24,
+    "clippedPart": 1,
+    "containedParts": 117,
+    "duplicateAddressTags": 360,
+    "duplicateFootprint": 1,
+    "duplicateOuter": 2,
+    "duplicatePart": 1,
+    "explicitParts": 9,
+    "ignored:building:levels": 1,
+    "ignored:building:levels:underground": 1,
+    "ignored:height": 1,
+    "inactive:construction": 88,
+    "inactive:ruins": 7,
+    "inactive:ruins=yes": 2,
+    "nodesWithoutOutline": 50,
+    "outsideByRepresentativePoint": 25,
+    "parentsWithParts": 53,
+    "partCandidates": 145,
+    "relationAreas": 100,
+    "remainders": 8,
+    "repaired": 1,
+    "standaloneParts": 19,
+    "wayAreas": 23921
+  },
+  "counts": {
+    "buildings": 23770,
+    "roads": 20682,
+    "land": 6066,
+    "districts": 3,
+    "pois": 5250,
+    "addresses": 14590,
+    "bgRoads": 16254,
+    "bgLand": 7770
+  }
+}

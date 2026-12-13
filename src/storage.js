@@ -1,3 +1,4 @@
+import { normalizeMapRecords } from './map/location.js';
 import { countReport } from './workMetrics.js';
 import { defaultCases, normalizeObjectData, TEAM_MEMBERS } from './model.js';
 import { buildBackup } from './backup.js';
@@ -78,7 +79,7 @@ export function getStoredCases() {
       return [];
     }
 
-    let modified = false;
+    let modified = normalizeMapRecords(parsed);
     parsed.forEach(c => {
       if (typeof c.isPinned !== 'boolean') {
         c.isPinned = c.id === 'case_anna_19_0826';
@@ -146,6 +147,7 @@ export function saveCases(cases) {
       return { ok: false, error: message };
     }
     const at = new Date().toISOString();
+    normalizeMapRecords(cases);
     window.localStorage.setItem(STORAGE_KEY_CASES, JSON.stringify(cases));
     window.localStorage.setItem(STORAGE_KEY_INITIALIZED, '1');
     if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {

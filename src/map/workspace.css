@@ -1,0 +1,260 @@
+/* Лёгкая оболочка загружается до движка и геоданных города. */
+#app .analogs-seg.pm-case-modes {
+  display: inline-grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  justify-self: start;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-block: 0 14px;
+  padding: 3px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-muted) 9%, transparent);
+}
+#app #page-container .pm-case-modes .analogs-seg-btn {
+  padding: 6px clamp(4px,1vw,18px);
+  min-height: 44px;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  border-radius: 11px;
+  color: var(--text-body);
+  font: 560 calc(16px * var(--text-scale, 1))/1.2 var(--font-sans);
+}
+#app #page-container .pm-case-modes .analogs-seg-btn.active {
+  color: var(--primary);
+  background: var(--bg-card);
+  box-shadow: 0 1px 3px #10274615, 0 0 0 1px #10274608;
+  font-weight: 650;
+}
+#modal-dialog [data-adjustment-preview] .adj-reset-row { flex-wrap: wrap; margin: 0; }
+#modal-dialog [data-adjustment-preview] .btn-link-reset { font-size: var(--fine); min-height: 40px; }
+#modal-dialog :is([data-adjustment-preview], #adj-note)[hidden] { display: none !important; }
+.pm-map-loading { color: var(--text-muted); padding: 18px; }
+
+/* Вместо высоты окна минус константа: учитываем реальную высоту навигации,
+   переносы вкладок, крупный шрифт и нижнюю панель телефона. */
+#app .app-main:has(.pm-workspace) { height: 100dvh; min-height: 0; }
+#app .app-main:has(.pm-workspace) > .app-topbar,
+#app #page-container:has(.pm-workspace) .case-tabs-nav,
+#app .case-tab-pane:has(.pm-workspace) > .pm-case-modes { flex: none; }
+#app #page-container:has(.pm-workspace),
+#app #page-container :is(.view-pane,.case-tab-pane):has(.pm-workspace) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+#app #page-container:has(.pm-workspace) {
+  padding-block: 16px 18px !important;
+  max-width: none;
+}
+#app #page-container:has(.pm-workspace) .case-tabs-nav { margin-block-end: 14px; }
+.pm-workspace {
+  --pm-note: max(13px, calc(14px * var(--text-scale, 1)));
+  --pm-address: calc(16.5px * var(--text-scale, 1));
+  --pm-price: max(16px, calc(15.5px * var(--text-scale, 1)));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 430px;
+}
+.pm-workspace [data-map-root],
+.pm-workspace [data-map-root] .pm-map { min-width: 0; min-height: 0; height: 100%; }
+.pm-workspace[data-mode=split] {
+  grid-template-columns: var(--pm-map-size, 65%) 44px minmax(0, 1fr);
+  min-height: 510px;
+}
+.pm-workspace[data-split-layout=sheet] {
+  grid-template-rows: var(--pm-map-size) 44px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Два нижних листа одновременно зажимают карту, особенно на планшете
+   и при открытом меню слева. Сохраняем положение списка до закрытия карточки. */
+.pm-workspace[data-split-layout=sheet]:has(.pm-map[data-panel]:not([data-panel=""])) {
+  grid-template-rows: minmax(0, 1fr) 0 0;
+}
+.pm-workspace[data-split-layout=sheet]:has(.pm-map[data-panel]:not([data-panel=""])) :is(.pm-table-wrap, .pm-split-bar) {
+  visibility: hidden;
+}
+@media (max-width: 900px) {
+  #app .app-main:has(.pm-workspace) { flex: none; }
+  #app #page-container:has(.pm-workspace) { padding-block: 6px 0 !important; }
+  #app #page-container:has(.pm-workspace) .case-tabs-nav {
+    padding: 3px 0 6px !important;
+    margin-bottom: 8px !important;
+  }
+  #app .case-tab-pane:has(.pm-workspace) > .pm-case-modes { margin-bottom: 8px; }
+}
+@media (max-width: 540px) {
+  #app .analogs-seg.pm-case-modes { width: 100%; }
+}
+.pm-split-bar {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  touch-action: manipulation;
+  user-select: none;
+}
+.pm-split-bar button {
+  display: none;
+  min-width: 44px;
+  height: 44px;
+  color: var(--primary);
+  font: 610 var(--pm-note)/1.2 var(--font-sans);
+}
+.pm-split-bar [data-split-divider] {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.pm-split-bar [data-split-divider]::before {
+  content: "";
+  width: 4px;
+  height: 54px;
+  border-radius: 4px;
+  background: var(--text-muted);
+}
+.pm-split-bar [data-split-divider]:is(:focus-visible,:hover,.is-moving)::before { background: var(--primary); }
+[data-split-layout=sheet] .pm-split-bar button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding-inline: 8px;
+}
+[data-split-layout=sheet] .pm-split-bar [data-split-divider] { cursor: row-resize; }
+[data-split-layout=sheet] .pm-split-bar [data-split-divider]::before { width: 54px; height: 4px; }
+.pm-split-bar .is-expanded svg { transform: rotate(180deg); }
+
+.pm-table-wrap {
+  container: pm-analogs / inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  background: var(--bg-card);
+  box-shadow: 0 0 0 1px var(--paper-line, var(--border));
+  color: var(--text-body);
+  border-radius: var(--radius, 16px);
+  font: 460 var(--pm-note)/1.35 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.pm-split-empty { padding: 20px; margin: 0; }
+.pm-split-table, .pm-split-table tbody, .pm-split-table tr:not([hidden]) {
+  display: block;
+  width: 100%;
+}
+.pm-split-table [hidden], .pm-split-empty[hidden] { display: none !important; }
+#app #page-container .pm-split-table td {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0,1fr);
+  padding: 8px clamp(14px,4cqw,22px) 5px;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  border: none;
+  background: transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pm-split-table tr {
+  cursor: pointer;
+  border-block-end: 1px solid var(--paper-line, var(--border));
+}
+#app #page-container .pm-split-table tr[aria-current] {
+  background: var(--primary-light) !important;
+  box-shadow: inset 3px 0 var(--primary);
+}
+.pm-split-head, .pm-split-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline-end: -10px;
+}
+.pm-split-head { align-items: flex-start; }
+/* Filtering hides rows but does not renumber the case or shift the street. */
+.pm-split-table:has(tbody > tr:nth-child(10)) { --pm-number: 2ch; }
+.pm-split-table:has(tbody > tr:nth-child(100)) { --pm-number: 3ch; }
+.pm-split-table:has(tbody > tr:nth-child(1000)) { --pm-number: 4ch; }
+.pm-split-address {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(var(--pm-number, 1.3ch), max-content) minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  padding-block: max(4px, 22px - .64em);
+  font: 610 max(17px, var(--pm-address))/1.28 var(--font-sans);
+  letter-spacing: -.012em;
+  color: var(--text-dark);
+  text-wrap: pretty;
+  hyphens: auto;
+}
+.pm-split-address span { color: var(--primary); font-variant-numeric: tabular-nums; }
+.pm-split-head .ro-checkbox { width: 44px; height: 44px; }
+.pm-split-head .ro-checkbox input[type=checkbox] { width: 100%; height: 100%; }
+/* Keep the empty box legible even on a highlighted row. The global dark
+   checkbox rule sets its border with !important, including in this list. */
+:root[data-theme="dark"] .pm-split-head .ro-checkbox input:not(:checked) + .ro-checkbox-visual {
+  border-color: var(--text-dim, #94a3b8) !important;
+}
+.pm-split-meta { margin-block: -4px 4px; }
+.pm-split-meta:empty { display: none; }
+.pm-split-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  justify-content: space-between;
+  max-width: 24em;
+}
+#app .pm-split-prices strong, #app .pm-split-address span {
+  font-variant-numeric: tabular-nums !important;
+}
+.pm-split-prices strong {
+  display: block;
+  color: var(--text-dark);
+  font: 630 var(--pm-price)/1.35 var(--font-sans);
+  letter-spacing: 0;
+}
+.pm-split-foot button {
+  padding-inline: 10px;
+  min-height: 44px;
+  color: var(--primary);
+  font: 600 var(--pm-note)/1.3 var(--font-sans);
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+@container pm-analogs (max-width: 20em) {
+  .pm-split-address, .pm-split-head { gap: 5px; }
+  .pm-split-prices { gap: 5px 12px; }
+}
+@container pm-analogs (min-width: 30em) {
+  #app #page-container .pm-split-table td { grid-template-columns: minmax(0,1fr) max-content; column-gap: 22px; }
+  .pm-split-head { grid-column: 1 / -1; }
+  .pm-split-prices { grid-column: 1; grid-row: 3; }
+  .pm-split-foot { flex-direction: column; align-items: end; grid-column: 2; grid-row: 2 / 4; }
+  .pm-split-foot [data-distance] { padding-inline-end: 10px; }
+}
+#app .pm-workspace :is([data-split-divider],.pm-split-bar button,.pm-split-table button,.pm-split-table tr):focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+@media (hover: hover) {
+  #app #page-container .pm-split-table tr:not([aria-current]):hover { background: var(--bg-subtle) !important; }
+  .pm-split-foot button:hover, .pm-split-bar button:hover { background: var(--bg-subtle); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pm-split-table tr { transition: background-color 140ms ease-out; }
+  .pm-split-bar button svg { transition: transform 170ms ease-out; }
+}

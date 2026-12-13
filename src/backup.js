@@ -1,3 +1,4 @@
+import { mapStamp } from './map/binding.js';
 import { normalizeCompany } from './model.js';
 
 /**
@@ -134,6 +135,7 @@ export function buildCaseTransferPackage(caseItem, attachments = [], meta = {}) 
           size: Number(a.size) || 0,
           createdAt: a.createdAt || new Date().toISOString(),
           analogNumber: a.analogNumber != null ? Number(a.analogNumber) : null,
+          ...mapStamp(a.mapBinding),
           dataBase64: String(a.dataBase64),
         }))
     : [];

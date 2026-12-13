@@ -1,3 +1,4 @@
+import { mapBinding, mapStamp, outdatedPlan, checkPlanVersions } from './map/binding.js';
 import { caseReferences, captureReport, archiveReport, reportVersions, readVersion, versionZip, deleteVersions } from './versions.js';
 import { captureRole, animateRole, rollNumber } from './motion.js';
 import { bindDealImport } from './dealImport.js';
@@ -110,6 +111,9 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import './mobile.css';
 import './work.css';
+import { renderModes, bindAdjustmentPreview } from './map/case-modes.js';
+import { bindSplit, renderSplit } from './map/split.js';
+import './map/workspace.css';
 
 function showEnhancedModal(dialog) {
   closeAllCustomPopovers();
@@ -121,7 +125,7 @@ function showEnhancedModal(dialog) {
 
 // State
 const NAV_STATE_KEY = 'rosocenka_nav_state_v1';
-const VALID_VIEWS = new Set(['dashboard', 'cabinet', 'case', 'control', 'productivity', 'settings']);
+const VALID_VIEWS = new Set(['dashboard', 'cabinet', 'map', 'case', 'control', 'productivity', 'settings']);
 const VALID_TABS = new Set(['object', 'analogs', 'calculation', 'report']);
 const VALID_REPORT_SUBVIEWS = new Set(['overview', 'editor']);
 
@@ -143,6 +147,7 @@ function persistNavState() {
     localStorage.setItem(NAV_STATE_KEY, JSON.stringify({
       view: currentView,
       tab: activeTab,
+      mapMode,
       caseId: activeCaseId,
       reportSubView,
       filterStatus,
@@ -218,8 +223,8 @@ let lastUserInteractionAt = Date.now();
 if (typeof window !== 'undefined' && window.location) {
   try {
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('view')) currentView = urlParams.get('view');
-    if (urlParams.get('tab')) activeTab = urlParams.get('tab');
+    if (VALID_VIEWS.has(urlParams.get('view'))) currentView = urlParams.get('view');
+    if (VALID_TABS.has(urlParams.get('tab'))) activeTab = urlParams.get('tab');
     if (urlParams.get('case')) {
       activeCaseId = urlParams.get('case');
       setActiveCaseId(activeCaseId);
@@ -365,6 +370,101 @@ function openCase(id) {
   render();
 }
 
+// Список дел и обычная таблица не загружают ни движок, ни городской индекс.
+let mapMode = ['case', 'split'].includes(savedNav?.mapMode) ? savedNav.mapMode : 'table';
+const mapPlaceholder = '<div data-map-root><p class="pm-map-loading" role="status">Открываем карту…</p></div>';
+let mapFrame = null;
+let mapCalculation = null;
+let focusSubject = false;
+
+function switchMapMode(next, focus = false) {
+  if (!['table', 'case', 'split'].includes(next) || !getActiveCase()) return;
+  if (next !== 'table') {
+    analogStatusFilter = 'all';
+    analogCityFilter = 'all';
+  }
+  mapMode = next;
+  currentView = 'case';
+  activeTab = 'analogs';
+  focusSubject = focus;
+  render();
+  document.querySelector('[data-map-mode][aria-pressed=true]')?.focus({ preventScroll: true });
+}
+
+function mapData() {
+  const activeCase = currentView === 'map' ? null : getActiveCase();
+  return { cases, activeCase, mode: activeCase ? mapMode : 'city', calculation: activeCase ? mapCalculation : null };
+}
+
+// Изменение из карты не подменяет исходное дело при переполнении localStorage.
+function saveMapChange(caseId, edit, action) {
+  const original = findCaseById(cases, caseId);
+  if (!original) return false;
+  const copy = structuredClone(original);
+  if (edit(copy) === false) return false;
+  if (action === 'environment') recordManualChanges(original.objectData, copy.objectData, getActiveMember().name);
+  copy.updatedAt = new Date().toISOString();
+  const next = cases.map(c => c === original ? copy : c);
+  if (!saveCases(next).ok) return false;
+  cases = next;
+  if (action === 'copy') render({ animate: false });
+  else mapFrame?.instance?.update(mapData());
+  return true;
+}
+
+function attachMap(container) {
+  const host = container.querySelector('[data-map-root]');
+  mapFrame?.unbindSplit?.();
+  const key = currentView === 'map' ? 'city' : 'case:' + getActiveCase()?.id;
+  if (mapFrame && (!host || mapFrame.key !== key)) {
+    mapFrame.instance?.destroy();
+    mapFrame = null;
+  }
+  if (!host) return;
+  const unbindSplit = bindSplit(host.closest('.pm-workspace'));
+  if (mapFrame) {
+    mapFrame.unbindSplit = unbindSplit;
+    host.replaceWith(mapFrame.host);
+    mapFrame.instance?.update(mapData());
+    if (focusSubject && mapFrame.instance) {
+      mapFrame.instance.home();
+      focusSubject = false;
+    }
+    return;
+  }
+  const frame = mapFrame = { host, key, unbindSplit };
+  import('./map/controller.js').then(({ createMap }) => {
+    if (mapFrame !== frame) return;
+    frame.instance = createMap(host, mapData(), {
+      openCase, editAnalog: openEditAnalogModal, toggle: setAnalogSelection, save: saveMapChange, notify: toast,
+      back() {
+        if (currentView === 'map') transitionRender(() => { currentView = 'cabinet'; });
+        else switchMapMode('table');
+      },
+    }, { focusSubject });
+    focusSubject = false;
+  }).catch(() => {
+    if (mapFrame !== frame) return;
+    frame.unbindSplit?.();
+    mapFrame = null;
+    host.innerHTML = '<div class="notice">Не удалось загрузить карту. Данные дела доступны в таблице. <button class="btn btn-secondary btn-sm" type="button">Повторить</button></div>';
+    host.querySelector('button').onclick = () => render({ animate: false });
+  });
+}
+
+function renderAnalogWorkspace(activeCase, res) {
+  mapCalculation = res;
+  const modes = renderModes(mapMode);
+  if (mapMode === 'table') return modes + renderTabAnalogs(activeCase, res);
+  const table = mapMode === 'split' ? renderSplit(activeCase.analogs || [], escAttr, renderRusocenkaCheckbox) : '';
+  return modes + '<div class="pm-workspace" data-mode="' + mapMode + '">' + mapPlaceholder + table + '</div>';
+}
+
+function selectAnalogRow(id) {
+  if (mapMode === 'split') mapFrame?.instance?.selectAnalog(id);
+  else openAnalogCard(id);
+}
+
 function setupSidebarEvents(sidebar) {
   function syncExpansion(hovered) {
     isSidebarHovered = hovered && !isMobileViewport();
@@ -459,6 +559,11 @@ function renderSidebarContent(activeCase) {
       <button type="button" class="nav-item ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases" title="Мои дела">
         <span class="nav-icon">${icon('folder')}</span>
         <span class="nav-label">Мои дела</span>
+      </button>
+
+      <button type="button" class="nav-item ${currentView === 'map' ? 'active' : ''}" data-nav="map" title="Карта">
+        <span class="nav-icon">${icon('map')}</span>
+        <span class="nav-label">Карта</span>
       </button>
 
       <button type="button" class="nav-item ${currentView === 'productivity' ? 'active' : ''}" data-nav="productivity" title="Моя работа">
@@ -743,6 +848,7 @@ function renderFloatingDock() {
 function getMobileViewTitle(activeCase) {
   if (currentView === 'dashboard') return 'РусОценка';
   if (currentView === 'cabinet') return 'Мои дела';
+  if (currentView === 'map') return 'Карта';
   if (currentView === 'control') return 'Контроль';
   if (currentView === 'productivity') return 'Моя работа';
   if (currentView === 'settings') return 'Настройки';
@@ -823,6 +929,10 @@ function renderTopbarContent(activeCase) {
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
           <strong>Мои дела</strong>
+        ` : currentView === 'map' ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Карта Тольятти</strong>
         ` : currentView === 'control' ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -958,6 +1068,8 @@ function render(opts = {}) {
         ? renderDashboardView()
         : currentView === 'cabinet'
           ? renderCabinetView()
+        : currentView === 'map'
+          ? mapPlaceholder
         : currentView === 'control'
             ? renderControlView()
             : currentView === 'productivity'
@@ -971,6 +1083,7 @@ function render(opts = {}) {
   createIcons({ icons });
   bindEvents();
   enhanceAllCustomControls(app);
+  attachMap(pageContainer);
 
   // При переходе новый раздел начинается с заголовка. Локальные действия сохраняют прокрутку.
   if (isNavigationChange) {
@@ -1608,6 +1721,7 @@ async function exportSingleCaseTransfer(c, { preferShare = true } = {}) {
         size: att.size || att.blob.size || 0,
         createdAt: att.createdAt,
         analogNumber: att.analogNumber ?? null,
+        ...mapStamp(att.mapBinding),
         dataBase64,
       });
     }
@@ -1666,7 +1780,7 @@ async function importSingleCaseTransferText(text) {
       }
       const k = att.kind || 'photo';
       if (!preparedByKind[k]) preparedByKind[k] = [];
-      preparedByKind[k].push(base64ToFile(att.dataBase64, att.name, att.mime));
+      preparedByKind[k].push(Object.assign(base64ToFile(att.dataBase64, att.name, att.mime), mapStamp(att.mapBinding)));
     }
   } catch (err) {
     const msg = err?.message || 'Не удалось прочитать вложения из пакета';
@@ -1708,7 +1822,7 @@ async function importSingleCaseTransferText(text) {
         await deleteAttachmentsForCase(targetCaseId);
       }
       for (const [kind, fileList] of Object.entries(preparedByKind)) {
-        const res = await addAttachments(targetCaseId, fileList, kind);
+        const res = await addAttachments(targetCaseId, fileList, kind, { preserveOriginal: kind === 'map' });
         restoredFiles += res.added || 0;
       }
     } catch (err) {
@@ -3041,7 +3155,7 @@ function renderCaseWorkspaceView(activeCase) {
     <!-- Active Tab Body with smooth slide-fade entrance -->
     <div class="case-tab-pane" data-tab-pane="${activeTab}" id="case-tab-pane">
       ${activeTab === 'object' ? renderTabObject(activeCase) : ''}
-      ${activeTab === 'analogs' ? renderTabAnalogs(activeCase, res) : ''}
+      ${activeTab === 'analogs' ? renderAnalogWorkspace(activeCase, res) : ''}
       ${activeTab === 'calculation' ? renderTabCalculation(activeCase, res) : ''}
       ${activeTab === 'report' ? renderTabReport(activeCase, res) : ''}
     </div>
@@ -3065,6 +3179,7 @@ function renderTabObject(activeCase) {
           <h3>Параметры объекта ${renderInfoBadge('Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра')}</h3>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-show-case-map">${icon('map-pin')} Показать на карте</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-case-sources">${icon('history')} Источники</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
             ${icon('file-up')} Импорт данных
@@ -3336,8 +3451,8 @@ function renderTabObject(activeCase) {
               </div>
             </div>
             <div class="form-field" style="margin-bottom: 14px;">
-              <label>Благоустройство придомовой территории</label>
-              <input type="text" name="envDesc" value="${escAttr(o.envDesc || 'Детская площадка, зеленые насаждения, стихийная парковка возле дома')}">
+              <label>Описание окружения и благоустройства</label>
+              <input type="text" name="envDesc" value="${escAttr(o.envDesc ?? '')}" placeholder="Проверьте на месте или добавьте с карты">
             </div>
             <div class="form-field">
               <label>Инфраструктура в пределах 1 км</label>
@@ -3824,10 +3939,10 @@ function renderTabAnalogs(activeCase, res) {
               const safeUrl = safeHttpUrl(a.url);
 
               return `
-                <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}" tabindex="0" aria-label="Карточка аналога ${position}">
+                <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${escAttr(a.id)}" tabindex="0" aria-label="Карточка аналога ${position}">
                   <td style="text-align: center;">
                     ${renderRusocenkaCheckbox({
-                      attrs: `data-analog-toggle="${a.id}"`,
+                      attrs: `data-analog-toggle="${escAttr(a.id)}"`,
                       checked: isSelected,
                       title: 'Включить аналог в расчёт'
                     })}
@@ -3861,16 +3976,16 @@ function renderTabAnalogs(activeCase, res) {
                     <span class="adj-chip neg">${percent(o.tradeAdjustment)}</span>
                   </td>
                   <td data-column="Отделка">
-                    <button type="button" class="adj-chip adj-chip-btn ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="finishAdj" title="Нажмите, чтобы изменить поправку на отделку вручную">${percent(audit.finishAdj)}</button>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${escAttr(a.id)}" data-focus-adj="finishAdj" title="Нажмите, чтобы изменить поправку на отделку вручную">${percent(audit.finishAdj)}</button>
                   </td>
                   <td data-column="Стены">
-                    <button type="button" class="adj-chip adj-chip-btn ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="wallAdj" title="${escAttr((a.wallMaterial || o.wallMaterial || 'панель') + ' — нажмите для ручной правки')}">${percent(audit.wallAdj)}</button>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${escAttr(a.id)}" data-focus-adj="wallAdj" title="${escAttr((a.wallMaterial || o.wallMaterial || 'панель') + ' — нажмите для ручной правки')}">${percent(audit.wallAdj)}</button>
                   </td>
                   <td data-column="Этаж">
-                    <button type="button" class="adj-chip adj-chip-btn ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${percent(audit.floorAdj)}</button>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${escAttr(a.id)}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${percent(audit.floorAdj)}</button>
                   </td>
                   <td data-column="Площадь">
-                    <button type="button" class="adj-chip adj-chip-btn ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${percent(audit.areaAdj)}</button>
+                    <button type="button" class="adj-chip adj-chip-btn ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${escAttr(a.id)}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${percent(audit.areaAdj)}</button>
                   </td>
                   <td class="price-cell" style="color: var(--primary);" data-cell="adj-price" data-column="Итог 1 м²">
                     <span data-value="${isSelected && row ? row.finalAdjustedPrice : ''}">${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}</span>
@@ -3880,14 +3995,14 @@ function renderTabAnalogs(activeCase, res) {
                   </td>
                   <td>
                     <div class="analog-row-actions">
-                      <button type="button" class="btn-icon-subtle ${isExpanded ? 'active' : ''}" data-action="toggle-audit" data-id="${a.id}" title="${isExpanded ? 'Скрыть ход расчёта' : 'Пошаговая сверка расчёта'}">${icon(isExpanded ? 'chevron-up' : 'calculator')}</button>
-                      <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${a.id}" title="Редактировать">${icon('pencil')}</button>
-                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${a.id}" title="Удалить">${icon('x')}</button>
+                      <button type="button" class="btn-icon-subtle ${isExpanded ? 'active' : ''}" data-action="toggle-audit" data-id="${escAttr(a.id)}" title="${isExpanded ? 'Скрыть ход расчёта' : 'Пошаговая сверка расчёта'}">${icon(isExpanded ? 'chevron-up' : 'calculator')}</button>
+                      <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${escAttr(a.id)}" title="Редактировать">${icon('pencil')}</button>
+                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${escAttr(a.id)}" title="Удалить">${icon('x')}</button>
                     </div>
                   </td>
                 </tr>
                 ${isExpanded ? `
-                  <tr class="audit-drawer-row" data-audit-row="${a.id}">
+                  <tr class="audit-drawer-row" data-audit-row="${escAttr(a.id)}">
                     <td colspan="12">
                       ${renderAnalogAuditDrawer(a, audit, o, position)}
                     </td>
@@ -4391,7 +4506,7 @@ function revokeAttachmentUrls() {
   attachmentObjectUrls = [];
 }
 
-function renderAttachmentsPanel(records) {
+function renderAttachmentsPanel(records, binding) {
   const photos = records.filter(r => r.kind === 'photo');
   const maps = records.filter(r => r.kind === 'map');
   const analogShots = records.filter(r => r.kind === 'analog_screenshot');
@@ -4403,7 +4518,7 @@ function renderAttachmentsPanel(records) {
       ${items.map((item, idx) => {
         const url = URL.createObjectURL(item.blob);
         attachmentObjectUrls.push(url);
-        const caption = badgeFn ? `${badgeFn(idx)} · ${item.name}` : item.name;
+        const caption = outdatedPlan(item, binding) ? 'Обновите план · не в отчёте' : badgeFn ? `${badgeFn(idx)} · ${item.name}` : item.name;
         return `
           <figure class="attachment-photo">
             <a href="${url}" target="_blank" rel="noopener" title="Открыть изображение">
@@ -4470,10 +4585,11 @@ async function hydrateAttachmentsPanel(caseId) {
   if (!panel || panel.dataset.caseId !== caseId) return;
   try {
     const records = await listAttachments(caseId);
+    const binding = records.some(item => item.mapBinding) ? await mapBinding(findCaseById(cases, caseId)) : null;
     const current = document.getElementById('attachments-panel');
     if (!current || current !== panel) return;
     revokeAttachmentUrls();
-    panel.innerHTML = renderAttachmentsPanel(records);
+    panel.innerHTML = renderAttachmentsPanel(records, binding);
     panel.querySelectorAll('[data-delete-attachment]').forEach(btn => {
       btn.addEventListener('click', async () => {
         if (!confirm('Удалить этот файл из дела?')) return;
@@ -4557,13 +4673,16 @@ async function handlePrintReport() {
   const photoUrls = [];
   let attachments = null;
   try {
-    const raw = await getReportAttachments(c.id);
+    const raw = await checkPlanVersions(c, await getReportAttachments(c.id));
+    if (raw.omitSampleMaps) toast('Устаревший план не попадёт в печать. Обновите карту в аналогах.');
+    const printable = file => {
+      const url = URL.createObjectURL(new Blob([file.data], { type: file.mime }));
+      photoUrls.push(url);
+      return { name: file.name, url };
+    };
     attachments = {
-      photos: raw.photos.map(photo => {
-        const url = URL.createObjectURL(new Blob([photo.data], { type: photo.mime }));
-        photoUrls.push(url);
-        return { name: photo.name, url };
-      }),
+      photos: raw.photos.map(printable),
+      maps: raw.maps.map(printable),
       documents: raw.documents,
     };
   } catch (err) {
@@ -4594,7 +4713,8 @@ async function exportWithHistory(c, profile, calculation, isDraft, bundle) {
   // Данные фиксируются до первого await, чтобы параллельная правка не меняла выпуск.
   const snapshot = captureReport(c, getPeriodicRefs(), profile, calculation, getActiveMember().name);
   const copy = snapshot.caseItem;
-  const attachments = await getReportAttachments(c.id, { includeDocumentData: true });
+  const attachments = await checkPlanVersions(copy, await getReportAttachments(c.id, { includeDocumentData: true }));
+  const mapWarning = attachments.omitSampleMaps ? 'Файл выгружен без устаревшего плана. Обновите карту в аналогах.' : '';
   const options = {attachments,periodicRefs:copy.periodicRefs,preserveHighlights:false,isDraft};
   let word;
   if (bundle) {
@@ -4602,7 +4722,7 @@ async function exportWithHistory(c, profile, calculation, isDraft, bundle) {
   } else {
     word = await exportApartmentReport(copy.objectData, copy.analogs, snapshot.profile, options);
   }
-  if (isDraft) return { attachments };
+  if (isDraft) return { attachments, warning:mapWarning };
   const current = cases.find(item => item.id === c.id);
   if (!current) return {attachments,warning:'Дело удалено во время выгрузки. Версия не сохранена.'};
   if (!current.periodicRefs) {
@@ -4615,7 +4735,7 @@ async function exportWithHistory(c, profile, calculation, isDraft, bundle) {
     console.error('Ошибка архива версий',error);
     return {attachments,warning:'Файл скачан, но версия не сохранена. Проверьте свободное место в браузере.'};
   }
-  return {attachments, warning:saveErrorMsg ? 'Версия в архиве. Сохранить изменения дела не удалось.' : ''};
+  return {attachments, warning:saveErrorMsg ? 'Версия в архиве. Сохранить изменения дела не удалось.' : mapWarning};
 }
 
 function historyDialog(title, content) {
@@ -4713,7 +4833,97 @@ async function showVersions(c) {
   };
 }
 
+// Обе галочки вызывают одну и ту же запись, один расчёт и синхронизацию без новой навигации.
+function setAnalogSelection(id, selected, cb = null) {
+  const c = getActiveCase();
+  const item = c?.analogs.find(a => String(a.id) === String(id));
+  if (!item || Boolean(item.selected) === selected) return;
+  const previous = { selected: item.selected, updatedAt: c.updatedAt };
+  item.selected = selected;
+  c.updatedAt = new Date().toISOString();
+  if (!saveCases(cases).ok) {
+    item.selected = previous.selected;
+    c.updatedAt = previous.updatedAt;
+    if (cb) cb.checked = Boolean(previous.selected);
+    return;
+  }
+  const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+  mapCalculation = res;
+  mapFrame?.instance?.update(mapData());
+  if (mapFrame && mapMode === 'split') return; // Строки «Рядом» уже обновлены по ID в syncTable.
+  const count = c.analogs.filter(a => a.selected).length;
+  rollNumber(document.querySelector('[data-analog-status="selected"] span'), count, Math.round);
+  rollNumber(document.querySelector('[data-analog-status="primary"] span'), c.analogs.length - count, Math.round);
+  c.analogs.forEach((a, idx) => {
+    const rowEl = document.querySelector(`[data-analog-row="${CSS.escape(String(a.id))}"]`);
+    if (!rowEl) return;
+    const row = res.rows.find(r => r.id === a.id);
+    const isSelected = a.selected;
+
+    rowEl.classList.toggle('active-row', isSelected);
+    rowEl.classList.toggle('inactive-row', !isSelected);
+
+    const included = isSelected && row;
+    rollNumber(rowEl.querySelector('[data-cell="adj-price"] span'),
+      included ? row.finalAdjustedPrice : null, moneyPerSqm);
+    rollNumber(rowEl.querySelector('[data-cell="weight"] strong'),
+      included ? row.weight : null, weightFmt);
+    const description = rowEl.querySelector('.correction-total');
+    const text = included ? correctionLabel(row.correctionsCount) : '';
+    if (description && description.textContent !== text) {
+      description.textContent = text;
+      if (!reducedMotion()) description.animate([{opacity:0},{opacity:1}], {duration:480});
+    }
+
+    const auditRow = document.querySelector(`[data-audit-row="${CSS.escape(String(a.id))}"] td`);
+    if (auditRow) {
+      const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, c.objectData, c.objectData.tradeAdjustment, res.totalCorrections, res.selectedCount);
+      auditRow.innerHTML = renderAnalogAuditDrawer(a, audit, c.objectData, idx + 1);
+      createIcons({ icons, root: auditRow });
+    }
+  });
+  if (cb && analogStatusFilter !== 'all') {
+    const tr = cb.closest('tr');
+    const remove = () => {
+      if (!tr.isConnected || item.selected === (analogStatusFilter === 'selected')) return;
+      const drawer = tr.nextElementSibling;
+      if (drawer?.hasAttribute('data-audit-row')) drawer.remove();
+      const next = tr.nextElementSibling;
+      const previousTop = next?.getBoundingClientRect().top;
+      tr.remove();
+      if (!next || reducedMotion()) return;
+      const offset = previousTop - next.getBoundingClientRect().top;
+      for (let node = next; node; node = node.nextElementSibling) {
+        node.animate([{translate: '0 ' + offset + 'px'}, {translate:'0 0'}],
+          {duration:360, easing:'cubic-bezier(.22,.68,.26,1)'});
+      }
+    };
+    tr.getAnimations().filter(a => a.id === 'filter-exit').forEach(a => a.cancel());
+    if (item.selected !== (analogStatusFilter === 'selected')) {
+      if (reducedMotion()) remove();
+      else tr.animate([{opacity:1},{opacity:0}], {
+        id:'filter-exit', delay:300, duration:300, fill:'forwards'
+      }).onfinish = remove;
+    }
+  }
+}
+
 function bindEvents() {
+  let edited = false;
+  const form = document.getElementById('form-case-object');
+  form?.addEventListener('input', () => { edited = true; });
+  form?.addEventListener('change', () => { edited = true; });
+  document.getElementById('btn-show-case-map')?.addEventListener('click', () => {
+    if (edited) {
+      if (!form.reportValidity() || !confirm('Сохранить изменения объекта и открыть карту?')) return;
+      document.getElementById('btn-save-obj').click();
+      if (saveErrorMsg) return;
+    }
+    switchMapMode('case', true);
+  });
+  document.querySelectorAll('[data-map-mode]').forEach(button => button.addEventListener('click', () => {
+    if (mapMode !== button.dataset.mapMode) switchMapMode(button.dataset.mapMode);
+  }));
   document.getElementById('case-versions')?.addEventListener('click', () => showVersions(getActiveCase()));
   document.getElementById('btn-case-sources')?.addEventListener('click', () => showSources(getActiveCase()));
   // Glass Appearance Adjuster Toggle & Close
@@ -4919,8 +5129,12 @@ function bindEvents() {
         sb.classList.toggle('is-expanded', isSidebarHovered);
       }
     }
+    const pin = e.currentTarget;
+    pin.classList.toggle('pinned', isSidebarPinned);
+    pin.title = isSidebarPinned ? 'Открепить боковую панель' : 'Закрепить боковую панель';
+    pin.innerHTML = icon(isSidebarPinned ? 'pin-off' : 'pin');
+    createIcons({ icons, root: pin });
     toast(isSidebarPinned ? 'Боковая панель закреплена' : 'Боковая панель откреплена');
-    render();
   });
 
   // Переключатель темы слева в боковом меню и в Настройках (с плавной анимацией без мгновенного пересоздания DOM)
@@ -5057,6 +5271,8 @@ function bindEvents() {
       transitionRender(() => {
         if (target === 'dashboard') {
           currentView = 'dashboard';
+        } else if (target === 'map') {
+          currentView = 'map';
         } else if (target === 'control') {
           currentView = 'control';
         } else if (target === 'productivity') {
@@ -5933,84 +6149,21 @@ function bindEvents() {
   document.querySelectorAll('[data-analog-row]').forEach(row => {
     row.addEventListener('click', event => {
       if (!event.target.closest('button,a,input,label,select,[data-action]') && !window.getSelection()?.toString()) {
-        openAnalogCard(row.dataset.analogRow);
+        selectAnalogRow(row.dataset.analogRow);
       }
     });
     row.addEventListener('keydown', event => {
-      if (event.target === row && event.key === 'Enter') {
+      if (event.target === row && (event.key === 'Enter' || (mapMode === 'split' && event.key === ' '))) {
         event.preventDefault();
-        openAnalogCard(row.dataset.analogRow);
+        selectAnalogRow(row.dataset.analogRow);
       }
     });
   });
   document.querySelectorAll('[data-analog-toggle]').forEach(cb => {
-    cb.addEventListener('change', e => {
-      const id = e.target.dataset.analogToggle;
-      const c = getActiveCase();
-      if (!c) return;
-      const item = c.analogs.find(a => a.id === id);
-      if (!item) return;
-
-      item.selected = e.target.checked;
-      cases = updateCase(cases, c);
-
-      const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
-      const count = c.analogs.filter(a => a.selected).length;
-      rollNumber(document.querySelector('[data-analog-status="selected"] span'), count, Math.round);
-      rollNumber(document.querySelector('[data-analog-status="primary"] span'), c.analogs.length - count, Math.round);
-      c.analogs.forEach((a, idx) => {
-        const rowEl = document.querySelector(`[data-analog-row="${a.id}"]`);
-        if (!rowEl) return;
-        const row = res.rows.find(r => r.id === a.id);
-        const isSelected = a.selected;
-
-        rowEl.classList.toggle('active-row', isSelected);
-        rowEl.classList.toggle('inactive-row', !isSelected);
-
-        const included = isSelected && row;
-        rollNumber(rowEl.querySelector('[data-cell="adj-price"] span'),
-          included ? row.finalAdjustedPrice : null, moneyPerSqm);
-        rollNumber(rowEl.querySelector('[data-cell="weight"] strong'),
-          included ? row.weight : null, weightFmt);
-        const description = rowEl.querySelector('.correction-total');
-        const text = included ? correctionLabel(row.correctionsCount) : '';
-        if (description && description.textContent !== text) {
-          description.textContent = text;
-          if (!reducedMotion()) description.animate([{opacity:0},{opacity:1}], {duration:480});
-        }
-
-        const auditRow = document.querySelector(`[data-audit-row="${a.id}"] td`);
-        if (auditRow) {
-          const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, c.objectData, c.objectData.tradeAdjustment, res.totalCorrections, res.selectedCount);
-          auditRow.innerHTML = renderAnalogAuditDrawer(a, audit, c.objectData, idx + 1);
-          createIcons({ icons, root: auditRow });
-        }
-      });
-      if (analogStatusFilter !== 'all') {
-        const tr = cb.closest('tr');
-        const remove = () => {
-          if (!tr.isConnected || item.selected === (analogStatusFilter === 'selected')) return;
-          const drawer = tr.nextElementSibling;
-          if (drawer?.hasAttribute('data-audit-row')) drawer.remove();
-          const next = tr.nextElementSibling;
-          const previousTop = next?.getBoundingClientRect().top;
-          tr.remove();
-          if (!next || reducedMotion()) return;
-          const offset = previousTop - next.getBoundingClientRect().top;
-          for (let node = next; node; node = node.nextElementSibling) {
-            node.animate([{translate: '0 ' + offset + 'px'}, {translate:'0 0'}],
-              {duration:360, easing:'cubic-bezier(.22,.68,.26,1)'});
-          }
-        };
-        tr.getAnimations().filter(a => a.id === 'filter-exit').forEach(a => a.cancel());
-        if (item.selected !== (analogStatusFilter === 'selected')) {
-          if (reducedMotion()) remove();
-          else tr.animate([{opacity:1},{opacity:0}], {
-            id:'filter-exit', delay:300, duration:300, fill:'forwards'
-          }).onfinish = remove;
-        }
-      }
-    });
+    cb.addEventListener('change', () => setAnalogSelection(cb.dataset.analogToggle, cb.checked, cb));
+  });
+  document.querySelectorAll('[data-map-open-analog]').forEach(btn => {
+    btn.addEventListener('click', () => mapFrame?.instance?.openAnalog(btn.dataset.mapOpenAnalog));
   });
 
   // Edit analog button (or clickable adjustment chip)
@@ -6531,6 +6684,7 @@ function openCreateCaseModal() {
       status: includeAnalogs ? 'В работе' : 'Черновик',
       analogs: includeAnalogs ? defaultAnalogs() : [],
     });
+    if (!includeAnalogs) newCase.objectData.envDesc = '';
     newCase.objectData.tradeAdjustment = Number(userSettings.defaultTradeAdjustment ?? -6.0);
     newCase.objectData.housingClass = userSettings.defaultHousingClass || 'массовое жилье советской постройки';
     newCase.objectData.inspectionAccess = userSettings.defaultInspectionAccess || 'provided';
@@ -7720,17 +7874,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
 
-  const adjustmentFields = [...dialog.querySelectorAll('input[name$="Adj"]')];
-  function previewAdjustment() {
-    let modified = false;
-    for (const input of adjustmentFields) {
-      const changed = input.valueAsNumber !== Number(input.defaultValue);
-      input.classList.toggle('changed-value', changed);
-      modified ||= changed;
-    }
-    dialog.querySelector('#adj-note').hidden = !modified;
-  }
-  adjustmentFields.forEach(input => input.addEventListener('input', previewAdjustment));
+  bindAdjustmentPreview(dialog.querySelector('#form-edit-analog'));
   dialog.querySelector('#btn-reset-leifer-adj').onclick = () => {
     const form = dialog.querySelector('#form-edit-analog');
     const areaVal = parseFloat(form.querySelector('[name="area"]').value) || analog.area;
@@ -7743,7 +7887,6 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     form.querySelector('[name="wallAdj"]').value = calculateWallAdjustment(o.wallMaterial, wallVal);
     form.querySelector('[name="floorAdj"]').value = calculateFloorAdjustment(o.floor, o.totalFloors, floorVal, totalFloorsVal);
     form.querySelector('[name="areaAdj"]').value = calculateAreaAdjustment(o.area, areaVal);
-    previewAdjustment();
     toast('Поправки сброшены на расчёт по Лейферу');
   };
 
@@ -7757,6 +7900,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     else if (rawUrl.includes('volga')) srcName = 'Волга-Инфо';
     else if (rawUrl.includes('domclick')) srcName = 'ДомКлик';
 
+    const oldPrice = analog.price;
     analog.address = String(fd.get('address') || '').trim();
     analog.price = parseFloat(fd.get('price'));
     analog.area = parseFloat(fd.get('area'));
@@ -7785,6 +7929,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
       finishAdj: 'Отделка', wallAdj: 'Стены', floorAdj: 'Этаж', areaAdj: 'Площадь',
     }).filter(([key]) => previous[key] !== analog[key]).map(([key, title]) =>
       `${title} · ${previous[key] == null ? 'авто' : previous[key] + '%'} → ${analog[key]}%`);
+    if (analog.price !== oldPrice) changes.unshift('Цена · ' + money(oldPrice) + ' → ' + money(analog.price));
     saveAdjustment(c, cleanDisplayAddress(analog.address || '') || 'Аналог', changes, fd.get('reason') || '');
     cases = updateCase(cases, c);
     logActivityEvent({
@@ -7796,7 +7941,12 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
       details: [analog.address, money(analog.price), ...changes].join(' · '),
     });
     dialog.close();
-    render();
+    // В карте редактируется одна запись: сохраняем разделитель, фильтры,
+    // прокрутку списка и исходный canvas. Таблица обновляется как прежде.
+    if (mapFrame?.instance && mapFrame.key === 'case:' + c.id && (mapMode === 'case' || mapMode === 'split')) {
+      mapCalculation = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
+      mapFrame.instance.update(mapData());
+    } else render();
     toast('Аналог и поправки обновлены');
   };
 }

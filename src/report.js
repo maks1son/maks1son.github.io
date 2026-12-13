@@ -1,3 +1,4 @@
+import { fitMapSnapshots } from './map/word-slots.js';
 import JSZip from 'jszip';
 import { calculateValuation, calculatePrimaryMarketStats, TEAM_MEMBERS } from './model.js';
 
@@ -969,8 +970,9 @@ async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
   const maps = (attachments?.maps || []).filter(m => m && m.data);
   const analogScreenshots = (attachments?.analogScreenshots || []).filter(s => s && s.data);
 
-  if (maps.length && relsXml) {
+  if ((maps.length || attachments?.omitSampleMaps) && relsXml) {
     relsXml = replaceMapImagesInDocx(zip, relsXml, maps);
+    ({xml, relsXml} = fitMapSnapshots(zip, xml, relsXml, maps, SECTION_82_MAP_SLOTS, attachments?.omitSampleMaps));
   }
 
   let ridNum = 900;
@@ -1587,7 +1589,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
         if (rIdx === 9 && c[2]) c[2] = setCellText(c[2], infraVal('services'));
         if (rIdx === 10 && c[2]) c[2] = setCellText(c[2], infraVal('retail'));
         if (rIdx === 11 && c[2]) c[2] = setCellText(c[2], infraVal('pharmacy'));
-        if (rIdx === 15 && c[1] && objectData.envDesc) c[1] = setCellText(c[1], objectData.envDesc);
+        if (rIdx === 15 && c[1] && objectData.envDesc != null) c[1] = setCellText(c[1], objectData.envDesc || 'Не указано');
         return c;
       })
     )

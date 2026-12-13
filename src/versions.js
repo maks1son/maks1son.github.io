@@ -1,3 +1,4 @@
+import { checkMapQuota } from './map/quota.js';
 import JSZip from 'jszip';
 
 // Отдельная база не меняет формат уже сохранённых фотографий и документов.
@@ -44,20 +45,25 @@ export function captureReport(c, current, profile, calculation, author) {
 export function archiveReport(snapshot, word, attachments) {
   if (!word?.size) throw new Error('Пустой файл Word');
   const {caseItem,createdAt,author,calculation,company} = snapshot;
+  // Искомые поля остаются в лёгком индексе; просмотр карты не читает Word и десятки МБ фото.
+  const {area, rooms, floor, totalFloors, propertyType, valuationDate, mapLocation} = caseItem.objectData;
   const summary = {
+    property: {area, rooms, floor, totalFloors, propertyType, valuationDate, mapLocation},
     caseId:caseItem.id, createdAt, author, company,
     number:caseItem.objectData.reportNumber || caseItem.number,
     appraiser:caseItem.objectData.appraiser, address:caseItem.objectData.address,
-    total:calculation.total, period:caseItem.periodicRefs.macroPeriod,
+    total:calculation.total, perSqm:calculation.pricePerSqm, period:caseItem.periodicRefs.macroPeriod,
     count:caseItem.analogs.filter(item => item.selected).length,
   };
-  return transaction('readwrite',(index,files) => {
+  const bytes = attachments?.maps?.reduce((sum, item) => sum + (item.data?.byteLength || item.size || 0), 0);
+  return checkMapQuota(bytes ? bytes + word.size : 0).then(() => transaction('readwrite',(index,files) => {
     const saved = index.add(summary);
     saved.onsuccess = () => files.add({snapshot,word,attachments},saved.result);
     return saved;
-  });
+  }));
 }
 
+export const mapVersionIndex = () => transaction('readonly', index => index.getAll());
 export const reportVersions = id => transaction('readonly',index => index.index('caseId').getAll(id));
 export const readVersion = key => transaction('readonly',(_,files) => files.get(key));
 export function deleteVersions(caseId) {
