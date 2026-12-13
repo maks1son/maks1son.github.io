@@ -1117,7 +1117,7 @@ export async function parseListingFile(fileOrBuffer, fileName = '', { url = '', 
   return { ...extractListingData({ url, text }), rawText: text, sourceFormat: 'текст' };
 }
 
-const DOC_CONFLICT_FIELDS = [
+export const DOC_CONFLICT_FIELDS = [
   ['cadastralNumber', 'Кадастровый номер'],
   ['address', 'Адрес'],
   ['rooms', 'Комнат'],
@@ -1136,9 +1136,19 @@ const DOC_CONFLICT_FIELDS = [
   ['client', 'Заказчик / собственник'],
   ['basisDoc', 'Документ-основание'],
   ['encumbrances', 'Обременения'],
+  ['purpose', 'Цель оценки'],
+  ['shares', 'Доли собственности'],
 ];
 
+export function readableValue(field, val) {
+  if (field === 'shares' && Array.isArray(val)) {
+    return val.map(s => s.holder + ' (' + s.num + '/' + s.den + ')').join(', ');
+  }
+  return String(val ?? '');
+}
+
 function normalizeCompareValue(field, val) {
+  if (field === 'shares') val = readableValue(field,val);
   if (val === undefined || val === null) return '';
   if (typeof val === 'number') return Number.isFinite(val) ? String(val) : '';
   const str = String(val).trim().replace(/\s+/g, ' ');
@@ -1171,9 +1181,9 @@ export function detectDocumentConflicts(
       conflicts.push({
         field,
         label,
-        existingValue: prevRaw,
-        incomingValue: nextRaw,
-        existingSource,
+        existingValue: field === 'shares' ? readableValue(field,prevRaw) : prevRaw,
+        incomingValue: field === 'shares' ? readableValue(field,nextRaw) : nextRaw,
+        existingSource: existingData.fieldSources?.[field]?.source || existingSource,
         incomingSource,
       });
     }
@@ -1181,3 +1191,45 @@ export function detectDocumentConflicts(
   return conflicts;
 }
 
+
+export function applyDocumentFields(object, incoming, source, choices, author, at = new Date().toISOString()) {
+  const conflicts = detectDocumentConflicts(object,incoming,{incomingSource:source});
+  if (conflicts.some(c => !['incoming','existing'].includes(choices[c.field]))) {
+    throw new Error('Выберите значение для каждого расхождения');
+  }
+  const sources = object.fieldSources ??= {};
+  const decisions = [];
+  let applied = 0;
+  for (const [field,label] of DOC_CONFLICT_FIELDS) {
+    if (!normalizeCompareValue(field,incoming[field])) continue;
+    const conflict = conflicts.find(c => c.field === field);
+    if (conflict) decisions.push({...conflict,choice:choices[field]});
+    if (conflict && choices[field] === 'existing') continue;
+    object[field] = structuredClone(incoming[field]);
+    sources[field] = {label,source,at,author};
+    applied++;
+  }
+  object.importHistory ??= [];
+  object.importHistory.unshift({source,at,author,applied,decisions});
+  return applied;
+}
+
+export function recordManualChanges(before, object, author) {
+  const at = new Date().toISOString();
+  const changes = [];
+  const tracked = [...DOC_CONFLICT_FIELDS, ['reportNumber','Номер отчёта'], ['valuationDate','Дата оценки'],
+    ['reportDate','Дата отчёта'], ['appraiser','Оценщик'], ['condition','Состояние'],
+    ['furniture','Мебель'], ['series','Серия дома'], ['inspectionAccess','Осмотр']];
+  for (const [field,label] of tracked) {
+    if (normalizeCompareValue(field,before[field]) === normalizeCompareValue(field,object[field])) continue;
+    const sources = object.fieldSources ??= {};
+    changes.push({field,label,existingSource:sources[field]?.source || 'Данные дела',
+      existingValue:readableValue(field,before[field]), incomingValue:readableValue(field,object[field]),
+      incomingSource:'Вручную',choice:'incoming'});
+    sources[field] = {label,source:'Вручную',at,author};
+  }
+  if (changes.length) {
+    object.importHistory ??= [];
+    object.importHistory.unshift({source:'Вручную',at,author,applied:changes.length,decisions:changes});
+  }
+}

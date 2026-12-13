@@ -1180,7 +1180,7 @@ export const REPORT_TEXT_GROUPS = [
         key: 'companyPolicy',
         section: 'Таблица 8',
         title: 'Полис страхования ответственности компании',
-        hint: 'Общий реквизит компании (обновляется раз в год для всех дел сразу).',
+        hint: 'Полис компании для этого дела. Общий полис можно изменить в настройках.',
         scope: 'periodic',
       },
       {
@@ -1194,7 +1194,7 @@ export const REPORT_TEXT_GROUPS = [
         key: 'statrieltUrl',
         section: 'Раздел 12',
         title: 'Актуальная ссылка на справочник Статриелт / Лейфера',
-        hint: 'Источник рыночных корректировок, обновляется 1 раз в 3–4 месяца для всех дел.',
+        hint: 'Источник рыночных корректировок для этого дела.',
         scope: 'periodic',
       },
     ],
@@ -1331,7 +1331,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   // Убираем маркеры проверки орфографии Word, чтобы не дробились строки
   xml = xml.replace(/<w:proofErr[^>]*\/>/g, '');
 
-  const reportNum = objectData.reportNumber || '19/0826-2';
+  const reportNum = objectData.reportNumber || 'б/н';
   const valDateIso = objectData.valuationDate || new Date().toISOString().slice(0, 10);
   const repDateIso = objectData.reportDate || valDateIso;
   const valDateRu = formatDateRu(valDateIso);
@@ -1387,7 +1387,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     ? ['Правообладатели:', ...shares.map(s => `${s.holder} (доля ${s.shareFraction})`)]
     : [`Правообладатель: ${ownerHolder}.`];
 
-  const isReferenceCase = reportNum === '19/0826-2';
+  const isReferenceCase = objectData.templateExample === true && reportNum === '19/0826-2';
   const inspectionAccess = objectData.inspectionAccess || (isReferenceCase ? 'no_access' : 'provided');
   const bathroom = objectData.bathroom || 'Раздельный';
   const infra = objectData.infra || {};

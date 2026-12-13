@@ -139,6 +139,7 @@ export async function exportCaseZipBundle(caseItem, appraiserProfile = null, opt
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    options.onWord?.(docxData);
     if (!options.skipDownload) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

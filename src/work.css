@@ -171,3 +171,23 @@
   }
   #app .ro-checkbox:active .ro-checkbox-visual { transform:scale(.94); }
 }
+
+#modal-dialog .case-history {
+  display:grid; gap:16px; padding:20px 24px 24px;
+  color:var(--text-dark); font-size:var(--copy); line-height:1.5;
+  overflow-wrap:anywhere; min-width:0;
+}
+.case-history article, .case-history > details {
+  display:grid; gap:6px; padding:14px 0; border-top:1px solid var(--border);
+}
+.case-history p, .version-head span { color:var(--text-muted); margin:0; }
+.case-history summary { cursor:pointer; font-weight:550; color:var(--primary); }
+.case-history details[open] summary { margin-bottom:10px; }
+.case-history .version-head, .version-actions {
+  display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+}
+.case-history .version-head {justify-content:space-between}
+.version-actions {margin-top:8px}
+@media (prefers-reduced-motion:no-preference) {
+  .case-history details[open] > :not(summary), #version-list article {animation:work-appear .36s ease}
+}

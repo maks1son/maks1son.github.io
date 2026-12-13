@@ -370,7 +370,7 @@ export function normalizeCompany(obj) {
 }
 
 export function normalizeObjectData(obj = {}, caseNumber = '', assignedTo = '') {
-  const isRef = caseNumber === '19/0826-2' || obj.reportNumber === '19/0826-2';
+  const isRef = obj.templateExample === true;
   const resolvedEmp = TEAM_MEMBERS.find(m => m.id === (obj.appraiserId || assignedTo))
     || TEAM_MEMBERS.find(m => m.name === obj.appraiser)
     || TEAM_MEMBERS[0];
@@ -430,7 +430,7 @@ export function createNewCase(opts = {}) {
   const assignedEmp = TEAM_MEMBERS.find(m => m.id === (opts.appraiserId || assignedTo)) || TEAM_MEMBERS[0];
   const defaultProgress = opts.status === 'Готов' ? 100 : (opts.status === 'Черновик' ? 30 : 75);
   const defaultStep = opts.status === 'Готов'
-    ? 'Отчёт согласован и сформирован'
+    ? 'Отчёт сформирован'
     : (opts.status === 'Черновик' ? 'Ожидает подбора аналогов' : 'Проверка корректировок и расчёт');
 
   return {
@@ -506,7 +506,7 @@ export function defaultCases() {
     isPinned: true,
     assignedTo: 'emp_anna',
     progress: 100,
-    progressStep: 'Отчёт согласован, доступен для скачивания Word (.docx)',
+    progressStep: 'Отчёт готов к выгрузке в Word',
     createdAt: '2026-08-19T10:00:00Z',
     updatedAt: '2026-08-20T16:30:00Z',
     checklist: {
@@ -517,6 +517,7 @@ export function defaultCases() {
       shares: true,
     },
     objectData: {
+      templateExample: true,
       reportNumber: '19/0826-2',
       valuationDate: '2026-08-19',
       reportDate: '2026-08-20',
@@ -575,7 +576,7 @@ export function defaultCases() {
     assignedTo: 'emp_lyuda',
     progress: 75,
     checklist: { egrn: true, inspection: true, market: true, leifer: false, shares: false },
-    progressStep: 'Подобрано 3 аналога, требуется согласование поправок Лейфера',
+    progressStep: 'Подобрано 3 аналога, проверьте поправки Лейфера',
     createdAt: '2026-11-09T09:15:00Z',
     updatedAt: '2026-11-10T11:40:00Z',
     address: 'г. Тольятти, Автозаводский район, Приморский б-р, д. 18, кв. 72',
@@ -663,7 +664,7 @@ export function defaultCases() {
     assignedTo: 'emp_masha',
     progress: 80,
     checklist: { egrn: true, inspection: true, market: true, leifer: true, shares: false },
-    progressStep: 'Выборка по Центральному району согласована, проверка долей',
+    progressStep: 'Выборка по Центральному району готова, проверка долей',
     valuationDate: '2026-10-14',
     reportDate: '2026-10-15',
     createdAt: '2026-10-14T10:20:00Z',
@@ -2008,6 +2009,7 @@ export function diffAppraiserSnapshots(caseSnapshot, currentProfile) {
  */
 export function resolveCaseAppraiserProfile(caseItem, currentProfile) {
   const snap = caseItem?.objectData?.appraiserProfile;
+  if (snap?.id && currentProfile?.id && snap.id !== currentProfile.id) return currentProfile;
   if (!snap || typeof snap !== 'object') return currentProfile || null;
   const hasSnapshotReq = Boolean(
     String(snap.sroCert || '').trim()

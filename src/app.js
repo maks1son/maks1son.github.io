@@ -1,3 +1,4 @@
+import { caseReferences, captureReport, archiveReport, reportVersions, readVersion, versionZip, deleteVersions } from './versions.js';
 import { captureRole, animateRole, rollNumber } from './motion.js';
 import { bindDealImport } from './dealImport.js';
 import { workMetrics } from './workMetrics.js';
@@ -53,7 +54,6 @@ import {
   getPeriodicRefs,
   savePeriodicRefs,
   resetPeriodicRefs,
-  DEFAULT_PERIODIC_REFS,
   createWorkspaceBackup,
   restoreWorkspaceBackup,
   getUserSettings,
@@ -91,7 +91,7 @@ import {
   parseEgrnDocument,
   parseEgrnFile,
   checkAnalogComparability,
-  detectDocumentConflicts,
+  detectDocumentConflicts, applyDocumentFields, recordManualChanges, readableValue,
 } from './extractors.js';
 import {
   buildMarketplaceSearchUrls,
@@ -3065,6 +3065,7 @@ function renderTabObject(activeCase) {
           <h3>Параметры объекта ${renderInfoBadge('Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра')}</h3>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-case-sources">${icon('history')} Источники</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
             ${icon('file-up')} Импорт данных
           </button>
@@ -4010,14 +4011,15 @@ function renderTabCalculation(activeCase, res) {
  */
 function renderReportTextEditor(activeCase, res) {
   const o = activeCase.objectData;
-  const periodicRefs = getPeriodicRefs();
+  const sharedRefs = getPeriodicRefs();
+  const periodicRefs = caseReferences(activeCase, sharedRefs);
   const drafts = buildReportTextDrafts(o, activeCase.analogs, { periodicRefs });
   const overrides = (o.reportTextOverrides && typeof o.reportTextOverrides === 'object') ? o.reportTextOverrides : {};
 
   const isEdited = item => {
     if (item.scope === 'periodic') {
       const cur = String(periodicRefs[item.key] || '').trim();
-      const def = String(DEFAULT_PERIODIC_REFS[item.key] || '').trim();
+      const def = String(sharedRefs[item.key] || '').trim();
       return Boolean(cur && cur !== def);
     }
     const val = String(overrides[item.key] || '').trim();
@@ -4115,7 +4117,7 @@ function renderReportTextEditor(activeCase, res) {
           </div>
         ` : visibleItems.map(item => {
           const isPeriodic = item.scope === 'periodic';
-          const autoText = isPeriodic ? (DEFAULT_PERIODIC_REFS[item.key] || '') : (drafts[item.key] || '');
+          const autoText = isPeriodic ? (sharedRefs[item.key] || '') : (drafts[item.key] || '');
           const edited = isEdited(item);
           const currentVal = isPeriodic
             ? (String(periodicRefs[item.key] ?? autoText))
@@ -4129,15 +4131,15 @@ function renderReportTextEditor(activeCase, res) {
               <div class="rte-card-head">
                 <div class="rte-card-title-wrap">
                   <span class="rte-section-badge">${escAttr(item.section)}</span>
-                  ${isPeriodic ? `<span class="rte-scope-pill" title="Изменение сохраняется для всех дел компании">Общий справочник</span>` : ''}
+                  ${isPeriodic ? `<span class="rte-scope-pill" title="Правка действует только в этом деле">Справочник дела</span>` : ''}
                   <h5>${escAttr(item.title)}</h5>
                   ${renderInfoBadge(item.hint)}
                 </div>
                 <div class="rte-card-status-wrap">
                   <span class="rte-status-pill ${edited ? 'edited' : 'auto'}" data-rte-pill="${item.key}">
-                    ${edited ? 'Изменено вручную' : (isPeriodic ? 'Стандарт' : 'Автотекст')}
+                    ${edited ? 'Изменено вручную' : (isPeriodic ? 'Из настроек' : 'Автотекст')}
                   </span>
-                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${item.key}" data-rte-scope="${isPeriodic ? 'periodic' : 'case'}" title="${isPeriodic ? 'Вернуть стандартный справочник' : 'Вернуть исходный автотекст'}" ${edited ? '' : 'style="display:none;"'}>
+                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${item.key}" data-rte-scope="${isPeriodic ? 'periodic' : 'case'}" title="${isPeriodic ? 'Взять значение из настроек' : 'Вернуть исходный автотекст'}" ${edited ? '' : 'style="display:none;"'}>
                     ${icon('rotate-ccw')}
                   </button>
                 </div>
@@ -4147,7 +4149,7 @@ function renderReportTextEditor(activeCase, res) {
 
               <div class="rte-card-foot">
                 <div class="rte-snippets">
-                  ${isPeriodic ? `<span class="rte-periodic-note">Сохраняется сразу для всех дел компании</span>` : snippets.map(sn => `
+                  ${isPeriodic ? `<span class="rte-periodic-note">Только для этого дела</span>` : snippets.map(sn => `
                     <button type="button" class="rte-snippet-btn" data-rte-insert-key="${item.key}" data-rte-insert-val="${escAttr(sn.val)}" title="Вставить в текст: ${escAttr(sn.val)}">
                       ${sn.label}
                     </button>
@@ -4203,7 +4205,8 @@ function renderTabReport(activeCase, res) {
           <span>${manualEditsCount > 0 ? `✎ ${manualEditsCount}` : '13'}</span>
         </button>
       </div>
-      ${renderInfoBadge('Во вкладке «Редактор текстов отчёта» можно вручную поправить формулировки разделов 6, 8.2, 9.3–9.4 и 12 перед скачиванием Word (.docx).')}
+      <button type="button" class="btn btn-secondary btn-sm" id="case-versions">${icon('history')} Версии</button>
+
     </div>
   `;
 
@@ -4587,7 +4590,132 @@ async function handlePrintReport() {
   setTimeout(cleanup, 60000);
 }
 
+async function exportWithHistory(c, profile, calculation, isDraft, bundle) {
+  // Данные фиксируются до первого await, чтобы параллельная правка не меняла выпуск.
+  const snapshot = captureReport(c, getPeriodicRefs(), profile, calculation, getActiveMember().name);
+  const copy = snapshot.caseItem;
+  const attachments = await getReportAttachments(c.id, { includeDocumentData: true });
+  const options = {attachments,periodicRefs:copy.periodicRefs,preserveHighlights:false,isDraft};
+  let word;
+  if (bundle) {
+    await exportCaseZipBundle(copy, snapshot.profile, {...options, onWord: file => { word = file; }});
+  } else {
+    word = await exportApartmentReport(copy.objectData, copy.analogs, snapshot.profile, options);
+  }
+  if (isDraft) return { attachments };
+  const current = cases.find(item => item.id === c.id);
+  if (!current) return {attachments,warning:'Дело удалено во время выгрузки. Версия не сохранена.'};
+  if (!current.periodicRefs) {
+    current.periodicRefs = copy.periodicRefs;
+    cases = updateCase(cases,current);
+  }
+  try {
+    await archiveReport(snapshot,word,attachments);
+  } catch (error) {
+    console.error('Ошибка архива версий',error);
+    return {attachments,warning:'Файл скачан, но версия не сохранена. Проверьте свободное место в браузере.'};
+  }
+  return {attachments, warning:saveErrorMsg ? 'Версия в архиве. Сохранить изменения дела не удалось.' : ''};
+}
+
+function historyDialog(title, content) {
+  const dialog = document.getElementById('modal-dialog');
+  dialog.innerHTML = `<div class="modal-header">
+    <h3>${escAttr(title)}</h3>
+    <button class="btn btn-secondary btn-sm" aria-label="Закрыть" id="modal-close">${CLOSE_ICON_SVG}</button>
+  </div><div class="case-history">${content}</div>`;
+  dialog.querySelector('#modal-close').onclick = () => dialog.close();
+  showEnhancedModal(dialog);
+  return dialog;
+}
+
+const historyDate = date => new Date(date).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
+
+function showSources(c) {
+  const o = c.objectData;
+  const sources = Object.entries(o.fieldSources || {});
+  const history = o.importHistory || [];
+  historyDialog('Источники и изменения',`
+    ${!sources.length ? '<p>Для этого дела источники ещё не записаны.</p>' : ''}
+    ${sources.map(([field,meta]) => `<article>
+      <strong>${escAttr(meta.label)}</strong>
+      <div>${escAttr(readableValue(field,o[field]) || '—')}</div>
+      <p>${escAttr(meta.source)} · ${historyDate(meta.at)} · ${escAttr(meta.author)}</p>
+    </article>`).join('')}
+    ${history.length ? '<h3>История изменений</h3>' : ''}
+    ${history.map(entry => `<details>
+      <summary>${escAttr(entry.source)} · ${historyDate(entry.at)}</summary>
+      <p>${escAttr(entry.author)} · Применено полей — ${entry.applied}</p>
+      ${entry.decisions.map(d => `<article>
+        <strong>${escAttr(d.label)}</strong>
+        <div>${escAttr(d.existingSource)} · ${escAttr(d.existingValue ?? '—')}</div>
+        <div>${escAttr(d.incomingSource)} · ${escAttr(d.incomingValue ?? '—')}</div>
+        <p>${d.choice === 'incoming' ? 'Принято новое значение' : 'Оставлено прежнее значение'}</p>
+      </article>`).join('')}
+    </details>`).join('')}`);
+}
+
+async function showVersions(c) {
+  const dialog = historyDialog('Версии отчёта',`
+    <div class="version-head"><strong>Справочники</strong>
+    ${c.periodicRefs ? '<button class="btn btn-secondary btn-sm" id="refresh-refs">Обновить из настроек</button>' : ''}</div>
+    <p>${c.periodicRefs ? 'В деле сохранена отдельная копия. Обновление не меняет выпущенные файлы.' :
+      'При первой чистовой выгрузке в деле сохранится копия данных из настроек.'}</p>
+    ${c.periodicRefs ? `<details><summary>Данные текущего дела</summary>
+      <p>${escAttr(c.periodicRefs.companyPolicy)}</p>
+      <p>Период обзора · ${escAttr(c.periodicRefs.macroPeriod)}</p>
+      <p>${escAttr(c.periodicRefs.statrieltUrl)}</p>
+    </details>` : ''}
+    <div id="version-list" aria-live="polite">Загрузка…</div>
+    <p>Версии хранятся только в этом браузере. В резервную копию JSON они не входят. Для отдельной копии скачайте ZIP.</p>`);
+  const list = dialog.querySelector('#version-list');
+  dialog.querySelector('#refresh-refs')?.addEventListener('click', () => {
+    if (!confirm('Заменить справочники этого дела данными из настроек? Локальные правки справочников будут заменены.')) return;
+    c.periodicRefs = getPeriodicRefs();
+    cases = updateCase(cases,c);
+    dialog.close();
+    render({animate:false});
+    if (!saveErrorMsg) toast('Справочники дела обновлены');
+  });
+  let versions;
+  try { versions = await reportVersions(c.id); }
+  catch { list.textContent = 'Не удалось открыть хранилище версий.'; return; }
+  list.innerHTML = versions.length ? versions.reverse().map((v,i) => `<article>
+    <div class="version-head"><strong>Версия ${versions.length-i}</strong><span>${historyDate(v.createdAt)}</span></div>
+    <div>№ ${escAttr(v.number)} · ${escAttr(money(v.total))}</div>
+    <p>${escAttr(v.author)} · Аналогов — ${v.count}</p>
+    <details><summary>Данные выпуска</summary>
+      <div>${escAttr(v.address)}</div><div>${escAttr(v.company.name)} · ${escAttr(v.appraiser)}</div>
+      <p>${escAttr(v.company.policy)}</p><p>Обзор рынка · ${escAttr(v.period)}</p>
+    </details>
+    <div class="version-actions">
+      <button type="button" class="btn btn-secondary btn-sm" data-version="${i}">Скачать Word</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-version="${i}" data-zip>ZIP с исходниками</button>
+    </div>
+  </article>`).join('') : '<article>Здесь появятся чистовые отчёты после выгрузки Word или пакета дела.</article>';
+  list.onclick = async event => {
+    const button = event.target.closest('[data-version]');
+    if (!button) return;
+    const i = Number(button.dataset.version);
+    button.disabled = true;
+    try {
+      const version = await readVersion(versions[i].id);
+      const packed = button.hasAttribute('data-zip');
+      const blob = packed ? await versionZip(version) : version.word;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'Отчёт_' + String(versions[i].number).replace(/[\\/]/g,'_') + '_версия_' +
+        (versions.length-i) + (packed ? '.zip' : '.docx');
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href),30000);
+    } catch { toast('Не удалось скачать версию. Проверьте хранилище браузера.'); }
+    finally {button.disabled = false;}
+  };
+}
+
 function bindEvents() {
+  document.getElementById('case-versions')?.addEventListener('click', () => showVersions(getActiveCase()));
+  document.getElementById('btn-case-sources')?.addEventListener('click', () => showSources(getActiveCase()));
   // Glass Appearance Adjuster Toggle & Close
   document.getElementById('btn-toggle-glass')?.addEventListener('click', e => {
     e.stopPropagation();
@@ -5263,15 +5391,16 @@ function bindEvents() {
       } else if (action === 'open-case') {
         openCase(id);
       } else if (action === 'delete-case') {
-        if (confirm('Вы уверены, что хотите удалить это дело и его прикреплённые файлы?')) {
+        if (confirm('Вы уверены, что хотите удалить дело, все версии отчёта и вложения?')) {
           cases = deleteCaseById(cases, id);
-          deleteAttachmentsForCase(id).catch(e => console.warn('Ошибка очистки вложений дела:', e));
+          if (cases.some(c => c.id === id)) return toast('Не удалось сохранить удаление дела');
+          const removed = await Promise.allSettled([deleteVersions(id),deleteAttachmentsForCase(id)]);
           if (activeCaseId === id) {
             activeCaseId = cases[0] ? cases[0].id : null;
             setActiveCaseId(activeCaseId);
           }
           render();
-          toast('Дело и его вложения удалены');
+          toast(removed.some(r => r.status === 'rejected') ? 'Не удалось удалить все локальные файлы' : 'Дело и его версии удалены');
         }
       } else if (action === 'export-word') {
         const c = findCaseById(cases, id);
@@ -5371,18 +5500,8 @@ function bindEvents() {
         }
       }
       const prof = resolveCaseAppraiserProfile(c, currentProf);
-      let attachments = null;
-      try {
-        attachments = await getReportAttachments(c.id);
-      } catch (attachErr) {
-        console.warn('Не удалось прочитать вложения дела:', attachErr);
-      }
-      await exportApartmentReport(c.objectData, c.analogs, prof, {
-        attachments,
-        periodicRefs: getPeriodicRefs(),
-        preserveHighlights: false,
-        isDraft,
-      });
+      const archived = await exportWithHistory(c, prof, res, isDraft, false);
+      const { attachments } = archived;
       const attachCount = (attachments?.photos?.length || 0) + (attachments?.documents?.length || 0);
       logActivityEvent({
         employeeId: currentProfile.employeeId,
@@ -5393,6 +5512,7 @@ function bindEvents() {
         details: `${isDraft ? 'Черновик (ПРОЕКТ)' : 'Чистовой отчёт'}, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
         isWarning: isDraft,
       });
+      if (archived.warning) return toast(archived.warning);
       toast(isDraft ? 'Черновик отчёта Word (ПРОЕКТ) сформирован и загружен' : 'Чистовой отчёт Word (.docx) сформирован и загружен');
     } catch (err) {
       console.error(err);
@@ -5461,18 +5581,8 @@ function bindEvents() {
         }
       }
       const prof = resolveCaseAppraiserProfile(c, currentProf);
-      let attachments = null;
-      try {
-        attachments = await getReportAttachments(c.id, { includeDocumentData: true });
-      } catch (attachErr) {
-        console.warn('Не удалось прочитать вложения дела для ZIP:', attachErr);
-      }
-      await exportCaseZipBundle(c, prof, {
-        attachments,
-        periodicRefs: getPeriodicRefs(),
-        preserveHighlights: false,
-        isDraft,
-      });
+      const archived = await exportWithHistory(c, prof, res, isDraft, true);
+      const { attachments } = archived;
       const attachCount = (attachments?.photos?.length || 0)
         + (attachments?.maps?.length || 0)
         + (attachments?.analogScreenshots?.length || 0)
@@ -5485,7 +5595,7 @@ function bindEvents() {
         label: 'Выгружен пакет дела (.zip)',
         details: `Word + Excel + вложений: ${attachCount}`,
       });
-      toast('Пакет дела (.zip) сформирован и загружен');
+      toast(archived.warning || 'Пакет дела (.zip) сформирован и загружен');
     } catch (err) {
       console.error(err);
       toast('Ошибка при сборке пакета дела: ' + err.message);
@@ -5552,12 +5662,15 @@ function bindEvents() {
     let isCustom = false;
 
     if (scope === 'periodic') {
-      const defVal = String(DEFAULT_PERIODIC_REFS[key] || '').trim();
+      const defVal = String(getPeriodicRefs()[key] || '').trim();
       const nextVal = trimmed || defVal;
-      savePeriodicRefs({ [key]: nextVal });
+      if (nextVal !== caseReferences(c, getPeriodicRefs())[key]) {
+        c.periodicRefs = { ...caseReferences(c, getPeriodicRefs()), [key]: nextVal };
+        cases = updateCase(cases, c);
+      }
       isCustom = Boolean(nextVal && nextVal !== defVal);
     } else {
-      const drafts = buildReportTextDrafts(c.objectData, c.analogs, { periodicRefs: getPeriodicRefs() });
+      const drafts = buildReportTextDrafts(c.objectData, c.analogs, { periodicRefs: caseReferences(c, getPeriodicRefs()) });
       const autoVal = String(drafts[key] || '').trim();
       if (!c.objectData.reportTextOverrides || typeof c.objectData.reportTextOverrides !== 'object') {
         c.objectData.reportTextOverrides = {};
@@ -5576,7 +5689,7 @@ function bindEvents() {
     if (card) card.classList.toggle('is-edited', isCustom);
     const pill = document.querySelector(`[data-rte-pill="${key}"]`);
     if (pill) {
-      pill.textContent = isCustom ? 'Изменено вручную' : (scope === 'periodic' ? 'Стандарт' : 'Автотекст');
+      pill.textContent = isCustom ? 'Изменено вручную' : (scope === 'periodic' ? 'Из настроек' : 'Автотекст');
       pill.classList.toggle('edited', isCustom);
       pill.classList.toggle('auto', !isCustom);
     }
@@ -5590,7 +5703,7 @@ function bindEvents() {
     const badgeEl = document.getElementById('rte-autosave-badge');
     if (badgeEl) {
       badgeEl.classList.remove('saving');
-      badgeEl.innerHTML = `${icon('check-circle-2')} Сохранено автоматически`;
+      badgeEl.innerHTML = saveErrorMsg ? 'Не удалось сохранить' : `${icon('check-circle-2')} Сохранено автоматически`;
       if (typeof createIcons === 'function') createIcons({ icons, root: badgeEl });
     }
     if (rerender) render({ animate: false });
@@ -5599,6 +5712,8 @@ function bindEvents() {
   document.querySelectorAll('.rte-textarea[data-rte-key]').forEach(ta => {
     let timer = null;
     const scope = ta.dataset.rteScope || 'case';
+    const owner = getActiveCase();
+    let savedText = ta.value;
     ta.addEventListener('input', () => {
       const key = ta.dataset.rteKey;
       const val = ta.value;
@@ -5613,11 +5728,21 @@ function bindEvents() {
         badgeEl.textContent = 'Сохранение…';
       }
       clearTimeout(timer);
-      timer = setTimeout(() => saveRteField(key, val, { scope }), 350);
+      timer = setTimeout(() => {
+        if (owner === getActiveCase() && ta.isConnected) saveRteField(key, val, { scope });
+      }, 350);
     });
     ta.addEventListener('blur', () => {
       clearTimeout(timer);
+      if (owner !== getActiveCase() || ta.value === savedText) return;
       saveRteField(ta.dataset.rteKey, ta.value, { scope });
+      if (saveErrorMsg) return;
+      savedText = ta.value;
+      logActivityEvent({
+        employeeId:currentProfile.employeeId, caseId:owner.id, caseNumber:owner.number,
+        actionType:'edit_report_text', label:scope === 'periodic' ? 'Обновлён справочник дела' : 'Изменён текст отчёта',
+        details:ta.closest('.rte-card')?.querySelector('h5')?.textContent || ta.dataset.rteKey,
+      });
     });
   });
 
@@ -5648,9 +5773,10 @@ function bindEvents() {
       const c = getActiveCase();
       if (!c || !key) return;
       if (scope === 'periodic') {
-        savePeriodicRefs({ [key]: DEFAULT_PERIODIC_REFS[key] || '' });
+        c.periodicRefs = { ...caseReferences(c, getPeriodicRefs()), [key]: getPeriodicRefs()[key] };
+        cases = updateCase(cases,c);
         render({ animate: false });
-        toast('Восстановлен стандартный справочник');
+        toast('Поле обновлено из настроек');
         return;
       }
       if (c.objectData.reportTextOverrides) {
@@ -5675,10 +5801,10 @@ function bindEvents() {
 
   // Reset demo cases
   document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
-    if (confirm('Сбросить реестр дел и вложения к исходным демонстрационным примерам?')) {
+    if (confirm('Удалить все дела, версии отчётов и вложения и восстановить демонстрационные примеры?')) {
       cases = resetAllCases();
       try {
-        await clearAllAttachments();
+        await Promise.all([deleteVersions(), clearAllAttachments()]);
       } catch (e) {
         console.warn('Не удалось очистить вложения при сбросе:', e);
       }
@@ -5987,10 +6113,14 @@ function bindEvents() {
     const c = getActiveCase();
     if (!c) return;
     const emp = getResolvedTeamMembers().find(m => m.id === e.target.value);
-    if (emp) {
+    if (emp && emp.id !== c.objectData.appraiserId) {
+      const before = structuredClone(c.objectData);
+      delete c.objectData.appraiserProfile;
+      delete c.objectData.appraiserSnapshotAck;
       c.objectData.appraiserId = emp.id;
       c.objectData.appraiser = emp.name;
       c.assignedTo = emp.id;
+      recordManualChanges(before, c.objectData, getActiveMember().name);
       cases = updateCase(cases, c);
       render();
       toast(`Оценщик по делу: ${emp.name}`);
@@ -6004,6 +6134,7 @@ function bindEvents() {
     const fd = new FormData(form);
     const c = getActiveCase();
     if (c) {
+      const before = structuredClone(c.objectData);
       c.objectData.reportNumber = fd.get('reportNumber');
       c.objectData.valuationDate = fd.get('valuationDate');
       c.objectData.reportDate = fd.get('reportDate') || c.objectData.valuationDate;
@@ -6052,6 +6183,11 @@ function bindEvents() {
         c.objectData.infra[k] = Boolean(form.querySelector(`[name="infra_${k}"]`)?.checked);
       });
 
+      if (before.appraiserId !== c.objectData.appraiserId) {
+        delete c.objectData.appraiserProfile;
+        delete c.objectData.appraiserSnapshotAck;
+      }
+      recordManualChanges(before, c.objectData, getActiveMember().name);
       c.number = c.objectData.reportNumber;
       cases = updateCase(cases, c);
       logActivityEvent({
@@ -6070,6 +6206,7 @@ function bindEvents() {
   // Add share button (строго <= 100%: остаток или деление 1 поровну на всех)
   document.getElementById('btn-add-share')?.addEventListener('click', () => {
     const c = getActiveCase();
+    const before = c && structuredClone(c.objectData);
     if (c) {
       if (!c.objectData.shares) c.objectData.shares = [];
       const shares = c.objectData.shares;
@@ -6095,6 +6232,7 @@ function bindEvents() {
           s.den = totalOwners;
         });
       }
+      recordManualChanges(before, c.objectData, getActiveMember().name);
       cases = updateCase(cases, c);
       render();
       toast('Собственник добавлен, доли распределены на 100%');
@@ -6104,12 +6242,14 @@ function bindEvents() {
   // Equal shares button (разделить 100% поровну)
   document.getElementById('btn-equal-shares')?.addEventListener('click', () => {
     const c = getActiveCase();
+    const before = c && structuredClone(c.objectData);
     if (c && c.objectData.shares && c.objectData.shares.length > 0) {
       const n = c.objectData.shares.length;
       c.objectData.shares.forEach(s => {
         s.num = 1;
         s.den = n;
       });
+      recordManualChanges(before, c.objectData, getActiveMember().name);
       cases = updateCase(cases, c);
       render();
       toast(`Единица разделена поровну (по 1/${n})`);
@@ -6121,6 +6261,7 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.index);
       const c = getActiveCase();
+      const before = c && structuredClone(c.objectData);
       if (c && c.objectData.shares && c.objectData.shares.length > 1) {
         c.objectData.shares.splice(idx, 1);
         const shares = c.objectData.shares;
@@ -6137,6 +6278,7 @@ function bindEvents() {
             });
           }
         }
+        recordManualChanges(before, c.objectData, getActiveMember().name);
         cases = updateCase(cases, c);
         render();
         toast('Собственник удалён');
@@ -6147,6 +6289,7 @@ function bindEvents() {
   // Live edit shares with strict <= 100% cap
   const applyShareChange = (idx, nextNum, nextDen) => {
     const c = getActiveCase();
+    const before = c && structuredClone(c.objectData);
     if (!c || !c.objectData.shares[idx]) return;
     const shares = c.objectData.shares;
     const safeDen = Math.max(1, Math.round(nextDen) || 1);
@@ -6161,6 +6304,7 @@ function bindEvents() {
       shares[idx].num = safeNum;
       shares[idx].den = safeDen;
     }
+    recordManualChanges(before, c.objectData, getActiveMember().name);
     cases = updateCase(cases, c);
     render();
   };
@@ -6169,8 +6313,10 @@ function bindEvents() {
     inp.addEventListener('change', e => {
       const idx = parseInt(e.target.dataset.shareHolder);
       const c = getActiveCase();
+      const before = c && structuredClone(c.objectData);
       if (c && c.objectData.shares[idx]) {
         c.objectData.shares[idx].holder = e.target.value;
+        recordManualChanges(before, c.objectData, getActiveMember().name);
         cases = updateCase(cases, c);
       }
     });
@@ -6390,6 +6536,13 @@ function openCreateCaseModal() {
     newCase.objectData.inspectionAccess = userSettings.defaultInspectionAccess || 'provided';
 
     if (includeAnalogs) newCase.id = 'example_' + newCase.id;
+    for (const field of e.target.querySelectorAll('[data-import-value]')) {
+      if (field.dataset.importValue !== field.value) continue;
+      const key = ({number:'reportNumber', assignedTo:'appraiser'})[field.name] || field.name;
+      newCase.objectData.fieldSources ??= {};
+      newCase.objectData.fieldSources[key] = {label:field.dataset.importLabel,source:'Битрикс24',
+        at:newCase.createdAt,author:getActiveMember().name};
+    }
     examples = includeAnalogs;
     cases.unshift(newCase);
     saveCases(cases);
@@ -7665,11 +7818,11 @@ function openImportEgrnModal() {
     conflictChoices = {};
     if (!parsed?.ok || !parsed?.data) return;
     const conflicts = detectDocumentConflicts(c.objectData, parsed.data, {
-      existingSource: c.objectData.lastImportSource || 'Текущие данные дела',
+      existingSource: 'Текущие данные дела',
       incomingSource: incomingLabel,
     });
     for (const cf of conflicts) {
-      conflictChoices[cf.field] = 'existing';
+      conflictChoices[cf.field] = '';
     }
   };
 
@@ -7826,7 +7979,7 @@ function openImportEgrnModal() {
 
         ${parsed && !ocrStatus ? (rows.length ? (() => {
           const conflicts = detectDocumentConflicts(c.objectData, d, {
-            existingSource: c.objectData.lastImportSource || 'Текущие данные дела',
+            existingSource: 'Текущие данные дела',
             incomingSource: incomingLabel,
           });
           return `
@@ -7841,10 +7994,10 @@ function openImportEgrnModal() {
             ${conflicts.length ? `
               <div class="egrn-conflicts-box" role="alert">
                 <div style="font-weight: 700; margin-bottom: 6px;">
-                  ⚠ Обнаружены расхождения с текущими данными (${conflicts.length}) — требуется ручная проверка:
+                  Выберите верные значения · ${conflicts.length}
                 </div>
                 ${conflicts.map(cf => {
-                  const chosen = conflictChoices[cf.field] || 'existing';
+                  const chosen = conflictChoices[cf.field];
                   return `
                     <div class="egrn-conflict-item">
                       <div><b>${escAttr(cf.label)}</b></div>
@@ -7872,7 +8025,7 @@ function openImportEgrnModal() {
 
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length || ocrStatus ? 'disabled' : ''}>
+          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!rows.length || ocrStatus || Object.values(conflictChoices).includes('') ? 'disabled' : ''}>
             Подставить в объект
           </button>
         </div>
@@ -7950,6 +8103,7 @@ function openImportEgrnModal() {
     dialog.querySelectorAll('[data-conflict-field]').forEach(radio => {
       radio.addEventListener('change', () => {
         conflictChoices[radio.dataset.conflictField] = radio.value;
+        dialog.querySelector('#btn-apply-egrn').disabled = Object.values(conflictChoices).includes('');
       });
     });
 
@@ -7964,29 +8118,7 @@ function openImportEgrnModal() {
       if (!parsed?.ok) return;
       const d = parsed.data;
       const o = c.objectData;
-      const shouldApply = field => !(field in conflictChoices) || conflictChoices[field] === 'incoming';
-      if (d.cadastralNumber && shouldApply('cadastralNumber')) o.cadastralNumber = d.cadastralNumber;
-      if (d.address && shouldApply('address')) o.address = d.address;
-      if (d.rooms && shouldApply('rooms')) o.rooms = d.rooms;
-      if (d.area && shouldApply('area')) o.area = d.area;
-      if (d.livingArea && shouldApply('livingArea')) o.livingArea = d.livingArea;
-      if (d.kitchenArea && shouldApply('kitchenArea')) o.kitchenArea = d.kitchenArea;
-      if (d.floor && shouldApply('floor')) o.floor = d.floor;
-      if (d.totalFloors && shouldApply('totalFloors')) o.totalFloors = d.totalFloors;
-      if (d.buildYear && shouldApply('buildYear')) o.buildYear = d.buildYear;
-      if (d.wallMaterial && shouldApply('wallMaterial')) o.wallMaterial = d.wallMaterial;
-      if (d.finish && shouldApply('finish')) o.finish = d.finish;
-      if (d.balcony && shouldApply('balcony')) o.balcony = d.balcony;
-      if (d.bathroom && shouldApply('bathroom')) o.bathroom = d.bathroom;
-      if (d.ceilingHeight && shouldApply('ceilingHeight')) o.ceilingHeight = d.ceilingHeight;
-      if (d.egrnDate && shouldApply('egrnDate')) o.egrnDate = d.egrnDate;
-      if (d.basisDoc && shouldApply('basisDoc')) o.basisDoc = d.basisDoc;
-      if (d.encumbrances && shouldApply('encumbrances')) o.encumbrances = d.encumbrances;
-      if (d.purpose) o.purpose = d.purpose;
-      if (d.client && shouldApply('client')) o.client = d.client;
-      if (Array.isArray(d.shares) && d.shares.length) o.shares = d.shares;
-      o.lastImportSource = incomingLabel;
-
+      const applied = applyDocumentFields(o, d, incomingLabel, conflictChoices, getActiveMember().name);
       cases = updateCase(cases, c);
       logActivityEvent({
         employeeId: currentProfile.employeeId,
@@ -7994,11 +8126,11 @@ function openImportEgrnModal() {
         caseNumber: c.number,
         actionType: 'save_object',
         label: 'Импортированы данные объекта',
-        details: `Заполнено полей: ${parsed.fieldsCount}`,
+        details: `Заполнено полей: ${applied}`,
       });
       dialog.close();
       render();
-      toast(`Подставлено полей: ${parsed.fieldsCount}`);
+      toast(`Подставлено полей: ${applied}`);
     });
   };
 
@@ -8036,7 +8168,7 @@ function openPeriodicRefsModal() {
         <div>
           <h3>Справочники отчёта (зелёная зона)</h3>
           <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
-            Обновляются раз в 3–4 месяца и подставляются во все выгружаемые Word-отчёты
+            Общие данные для дел без сохранённой копии справочников
           </p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>

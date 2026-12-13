@@ -81,7 +81,7 @@ export function getStoredCases() {
     let modified = false;
     parsed.forEach(c => {
       if (typeof c.isPinned !== 'boolean') {
-        c.isPinned = c.number === '19/0826-2';
+        c.isPinned = c.id === 'case_anna_19_0826';
         modified = true;
       }
       if (c.progress == null) {
@@ -89,8 +89,8 @@ export function getStoredCases() {
         modified = true;
       }
       if (!c.assignedTo) {
-        if (c.number === '21/0926-1') c.assignedTo = 'emp_lyuda';
-        else if (c.number === '24/1105-3') c.assignedTo = 'emp_petya';
+        if (c.id === 'case_21_0926') c.assignedTo = 'emp_lyuda';
+        else if (c.id === 'case_24_1105') c.assignedTo = 'emp_petya';
         else c.assignedTo = 'emp_anna';
         modified = true;
       }
@@ -107,6 +107,10 @@ export function getStoredCases() {
       }
       if (!c.objectData || typeof c.objectData !== 'object') {
         c.objectData = {};
+        modified = true;
+      }
+      if (c.id === 'case_anna_19_0826' && c.objectData.templateExample == null) {
+        c.objectData.templateExample = true;
         modified = true;
       }
       if (normalizeObjectData(c.objectData, c.number, c.assignedTo)) {
@@ -215,8 +219,7 @@ export function updateCase(cases, updatedCase) {
 
 export function deleteCaseById(cases, id) {
   const filtered = cases.filter(c => c.id !== id);
-  saveCases(filtered);
-  return filtered;
+  return saveCases(filtered).ok ? filtered : cases;
 }
 
 /* ============================================================================
@@ -399,7 +402,7 @@ function buildSeedActivityStore(now = new Date()) {
       caseNumber: '24/0998-1',
       actionType: 'export_word',
       label: 'Выгружен официальный Word (.docx)',
-      details: 'Отчёт согласован (V = 5,10%), 3 правообладателя (100%)',
+      details: 'Отчёт готов (V = 5,10%), 3 правообладателя (100%)',
       isWarning: false,
     },
     {
@@ -420,8 +423,8 @@ function buildSeedActivityStore(now = new Date()) {
       caseId: 'case_anna_19_0826',
       caseNumber: '19/0826-2',
       actionType: 'export_word',
-      label: 'Выгружен эталонный Word (.docx)',
-      details: 'Дело № 19/0826-2 согласовано (3 506 000 ₽, V = 4,09%)',
+      label: 'Выгружен Word (.docx)',
+      details: 'Дело № 19/0826-2 готово (3 506 000 ₽, V = 4,09%)',
       isWarning: false,
     },
   ];

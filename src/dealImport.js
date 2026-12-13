@@ -95,6 +95,8 @@ export function bindDealImport(form, team) {
     for (const check of preview.querySelectorAll(':checked')) {
       const field = form.elements.namedItem(check.value);
       field.value = values[check.value];
+      field.dataset.importValue = field.value;
+      field.dataset.importLabel = fields[check.value][0];
       field.dispatchEvent(new Event('change', {bubbles:true}));
     }
     panel.open = false;
