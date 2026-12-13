@@ -46,7 +46,7 @@ import {
   toLocalDateStr,
   getResolvedTeamMembers,
   getResolvedAppraiserProfile,
-  saveAppraiserProfileOverride,
+  saveAppraiserProfileOverride, addLocalAppraiser, loadLocalMembers,
   getPeriodicRefs,
   savePeriodicRefs,
   resetPeriodicRefs,
@@ -98,6 +98,12 @@ import {
 } from './analogMatcher.js';
 import { enhanceAllCustomControls, closeAllCustomPopovers } from './controls.js';
 import '@fontsource-variable/onest';
+import '@fontsource-variable/golos-text';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/lora';
+import '@fontsource-variable/nunito';
+import '@fontsource-variable/roboto-condensed';
+import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import './mobile.css';
 
@@ -141,6 +147,7 @@ function persistNavState() {
 }
 
 const savedNav = loadSavedNavState();
+loadLocalMembers();
 let cases = getStoredCases();
 let activeCaseId = (savedNav?.caseId && findCaseById(cases, savedNav.caseId) ? savedNav.caseId : null)
   || getActiveCaseId()
@@ -151,7 +158,7 @@ let currentView = (savedNav?.view && VALID_VIEWS.has(savedNav.view)) ? savedNav.
 if (currentView === 'case' && !findCaseById(cases, activeCaseId)) {
   currentView = 'dashboard';
 }
-let activeTab = (savedNav?.tab && VALID_TABS.has(savedNav.tab)) ? savedNav.tab : 'analogs';
+let activeTab = (savedNav?.tab && VALID_TABS.has(savedNav.tab)) ? savedNav.tab : 'object';
 let expandedAuditIds = new Set();
 let analogCityFilter = 'all'; // 'all' | 'Тольятти' | 'Самара' | 'Сызрань'
 let analogStatusFilter = 'all'; // 'all' | 'selected' | 'primary'
@@ -171,6 +178,7 @@ function applyUserSettings(settings = userSettings) {
   const root = document.documentElement;
   const isDark = settings.theme === 'dark';
   root.dataset.theme = isDark ? 'dark' : 'light';
+  root.dataset.fontFamily = settings.fontFamily || 'golos';
   root.dataset.fontSize = settings.fontSize || 'large';
   root.dataset.contrast = settings.highContrast ? 'high' : 'normal';
   root.dataset.density = settings.tableDensity || 'comfortable';
@@ -207,8 +215,6 @@ let searchQuery = '';
 let scrollObserver = null;
 let isSidebarHovered = false;
 let isSidebarPinned = typeof localStorage !== 'undefined' && localStorage.getItem('rosocenka_sidebar_pinned') === 'true';
-let sidebarCasesOpen = true;
-let sidebarLeaveTimer = null;
 let isMobileDrawerOpen = false;
 
 function isMobileViewport() {
@@ -292,7 +298,7 @@ function renderRosocenkaCheckbox({ attrs = '', checked = false, title = '', asSp
 function renderInfoBadge(text) {
   return `
     <span class="info-tip-wrap">
-      <button type="button" class="info-tip-btn" aria-label="Пояснение показателя">i</button>
+      <button type="button" class="info-tip-btn" aria-label="Пояснение">${icon('info')}</button>
       <span class="info-tip-popover" role="tooltip">${text}</span>
     </span>
   `;
@@ -326,67 +332,30 @@ function getActiveCase() {
   return findCaseById(cases, activeCaseId) || cases[0] || null;
 }
 
-/**
- * Плавный переход между вкладками и представлениями (View Transitions API + Fallback)
- */
+const reducedMotion = () => typeof window !== 'undefined'
+  && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// Один CSS-переход на навигацию. Снимок документа повторно запускал вход страницы.
 function transitionRender(actionFn) {
-  if (typeof document !== 'undefined' && typeof document.startViewTransition === 'function') {
-    document.startViewTransition(() => {
-      if (actionFn) actionFn();
-      render();
-    });
-  } else {
-    if (actionFn) actionFn();
-    render();
-  }
+  actionFn();
+  render();
 }
 
-/**
- * Непрерывное отслеживание курсора над боковой панелью, чтобы она не закрывалась при кликах
- */
+function openCase(id) {
+  activeCaseId = id;
+  setActiveCaseId(id);
+  currentView = 'case';
+  activeTab = 'object';
+  render();
+}
+
 function setupSidebarEvents(sidebar) {
-  sidebar.addEventListener('click', e => {
-    const toggleBtn = e.target.closest('#btn-sidebar-cases-toggle');
-    if (toggleBtn) {
-      e.stopPropagation();
-      sidebarCasesOpen = !sidebarCasesOpen;
-      render({ animate: false });
-    }
-  });
-  sidebar.addEventListener('mouseenter', () => {
-    if (isMobileViewport()) return;
-    isSidebarHovered = true;
-    if (sidebarLeaveTimer) {
-      clearTimeout(sidebarLeaveTimer);
-      sidebarLeaveTimer = null;
-    }
-    sidebar.classList.add('is-expanded');
-  });
-
-  sidebar.addEventListener('mousemove', () => {
-    if (isMobileViewport()) return;
-    isSidebarHovered = true;
-    if (sidebarLeaveTimer) {
-      clearTimeout(sidebarLeaveTimer);
-      sidebarLeaveTimer = null;
-    }
-    if (!sidebar.classList.contains('is-expanded')) {
-      sidebar.classList.add('is-expanded');
-    }
-  });
-
-  sidebar.addEventListener('mouseleave', () => {
-    if (isMobileViewport()) return;
-    isSidebarHovered = false;
-    if (sidebarLeaveTimer) {
-      clearTimeout(sidebarLeaveTimer);
-    }
-    sidebarLeaveTimer = setTimeout(() => {
-      if (!isSidebarHovered && !isSidebarPinned) {
-        sidebar.classList.remove('is-expanded');
-      }
-    }, 200);
-  });
+  function syncExpansion(hovered) {
+    isSidebarHovered = hovered && !isMobileViewport();
+    sidebar.classList.toggle('is-expanded', isSidebarPinned || isSidebarHovered);
+  }
+  sidebar.addEventListener('mouseenter', () => syncExpansion(true));
+  sidebar.addEventListener('mouseleave', () => syncExpansion(false));
 
   // Свайп влево по мобильной шторке закрывает её
   let touchStartX = null;
@@ -407,7 +376,8 @@ function setupSidebarEvents(sidebar) {
     }
   }, { passive: true });
 
-  window.addEventListener('resize', () => {
+  window.matchMedia('(max-width: 900px)').addEventListener('change', () => {
+    syncExpansion(sidebar.matches(':hover'));
     if (!isMobileViewport() && isMobileDrawerOpen) {
       setMobileDrawerOpen(false);
     }
@@ -435,7 +405,7 @@ function formatDurationShort(sec) {
   return `${m}м`;
 }
 
-function renderSidebarContent(activeCase, inProgressCount, readyCount) {
+function renderSidebarContent(activeCase) {
   const member = getActiveMember();
   const isManager = currentProfile.role === 'manager';
   const appraisers = TEAM_MEMBERS.filter(m => m.role === 'appraiser');
@@ -448,7 +418,6 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
       <img class="brand-emblem-img" src="/images/rosocenka-emblem.png" alt="РосОценка">
       <div class="brand-title">
         <strong>РОСОЦЕНКА</strong>
-        <span>${isManager ? 'Управление' : 'Кабинет оценщика'}</span>
       </div>
       <button type="button" class="btn-sidebar-pin ${isSidebarPinned ? 'pinned' : ''}" id="btn-sidebar-pin" title="${isSidebarPinned ? 'Открепить боковую панель' : 'Закрепить боковую панель'}">
         ${icon(isSidebarPinned ? 'pin-off' : 'pin')}
@@ -470,49 +439,22 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
         <span class="nav-label">Главная</span>
       </button>
 
-      <div class="nav-group ${sidebarCasesOpen ? 'is-open' : ''}">
-        <div class="nav-group-row">
-          <button type="button" class="nav-item nav-group-trigger ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases" title="Мои дела (${cases.length})">
-            <span class="nav-icon">${icon('folder')}</span>
-            <span class="nav-label">Мои дела</span>
-            <span class="nav-badge">${cases.length}</span>
-          </button>
-          <button type="button" class="nav-group-toggle" id="btn-sidebar-cases-toggle" aria-expanded="${sidebarCasesOpen}" aria-label="Развернуть список дел">
-            ${icon(sidebarCasesOpen ? 'chevron-down' : 'chevron-right')}
-          </button>
-        </div>
-        ${sidebarCasesOpen ? `
-          <div class="nav-sublist">
-            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'all' ? 'active' : ''}" data-nav="all-cases" title="Все дела (${cases.length})">
-              <span class="nav-icon">${icon('layers')}</span>
-              <span class="nav-label">Все дела</span>
-              <span class="nav-badge">${cases.length}</span>
-            </button>
-            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'В работе' ? 'active' : ''}" data-nav="in-progress" title="В работе (${inProgressCount})">
-              <span class="nav-icon">${icon('clock')}</span>
-              <span class="nav-label">В работе</span>
-              <span class="nav-badge">${inProgressCount}</span>
-            </button>
-            <button class="nav-item nav-subitem ${currentView === 'cabinet' && filterStatus === 'Готов' ? 'active' : ''}" data-nav="ready" title="Готовые отчёты (${readyCount})">
-              <span class="nav-icon">${icon('check-circle')}</span>
-              <span class="nav-label">Готовые отчёты</span>
-              <span class="nav-badge">${readyCount}</span>
-            </button>
-          </div>
-        ` : ''}
-      </div>
+      <button type="button" class="nav-item ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases" title="Мои дела">
+        <span class="nav-icon">${icon('folder')}</span>
+        <span class="nav-label">Мои дела</span>
+      </button>
+
+      <button type="button" class="nav-item ${currentView === 'productivity' ? 'active' : ''}" data-nav="productivity" title="Моя работа">
+        <span class="nav-icon">${icon('briefcase')}</span>
+        <span class="nav-label">Моя работа</span>
+      </button>
 
       ${isManager ? `
-        <button class="nav-item ${currentView === 'control' ? 'active' : ''}" data-nav="control" title="Контроль команды">
+        <button type="button" class="nav-item ${currentView === 'control' ? 'active' : ''}" data-nav="control" title="Контроль команды">
           <span class="nav-icon">${icon('shield-check')}</span>
           <span class="nav-label">Контроль команды</span>
         </button>
-      ` : `
-        <button class="nav-item ${currentView === 'productivity' ? 'active' : ''}" data-nav="productivity" title="Мои заказы и отчёты">
-          <span class="nav-icon">${icon('briefcase')}</span>
-          <span class="nav-label">Моя работа</span>
-        </button>
-      `}
+      ` : ''}
 
       ${activeCase ? `
         <div class="sidebar-divider"></div>
@@ -541,18 +483,6 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
       </button>
     </nav>
 
-    <!-- Минималистичный переключатель темы -->
-    <div class="sidebar-theme-wrap">
-      <button type="button" class="theme-pill-toggle ${userSettings.theme === 'dark' ? 'is-dark' : ''}" id="btn-sidebar-theme-toggle" role="switch" aria-checked="${userSettings.theme === 'dark' ? 'true' : 'false'}" title="${userSettings.theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'}">
-        <span class="theme-pill-track">
-          <span class="theme-pill-thumb"></span>
-          <span class="theme-pill-opt sun" aria-hidden="true">${icon('sun')}</span>
-          <span class="theme-pill-opt moon" aria-hidden="true">${icon('moon')}</span>
-        </span>
-        <span class="theme-pill-label">${userSettings.theme === 'dark' ? 'Тёмная' : 'Светлая'}</span>
-      </button>
-    </div>
-
     <!-- Временный переключатель профиля: Руководитель / Оценщик -->
     <div class="sidebar-role-box">
       <div class="role-toggle-pills">
@@ -568,6 +498,18 @@ function renderSidebarContent(activeCase, inProgressCount, readyCount) {
           ${appraisers.map(m => `<option value="${m.id}" ${m.id === member.id ? 'selected' : ''}>${m.shortName}</option>`).join('')}
         </select>
       ` : ''}
+      <!-- Минималистичный переключатель темы -->
+      <div class="sidebar-theme-wrap">
+        <button type="button" class="theme-pill-toggle ${userSettings.theme === 'dark' ? 'is-dark' : ''}" id="btn-sidebar-theme-toggle" role="switch" aria-checked="${userSettings.theme === 'dark' ? 'true' : 'false'}" title="${userSettings.theme === 'dark' ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'}">
+          <span class="theme-pill-track">
+            <span class="theme-pill-thumb"></span>
+            <span class="theme-pill-opt sun" aria-hidden="true">${icon('sun')}</span>
+            <span class="theme-pill-opt moon" aria-hidden="true">${icon('moon')}</span>
+          </span>
+          <span class="theme-pill-label">${userSettings.theme === 'dark' ? 'Тёмная' : 'Светлая'}</span>
+        </button>
+      </div>
+
       <div class="sidebar-profile" title="${member.name} · ${isManager ? 'Руководитель' : 'Оценщик'}">
         <div class="profile-avatar">${member.initials}</div>
         <div class="profile-info">
@@ -783,9 +725,9 @@ function renderFloatingDock() {
  */
 function getMobileViewTitle(activeCase) {
   if (currentView === 'dashboard') return 'РосОценка';
-  if (currentView === 'cabinet') return 'Дела';
+  if (currentView === 'cabinet') return 'Мои дела';
   if (currentView === 'control') return 'Контроль';
-  if (currentView === 'productivity') return 'Мои заказы';
+  if (currentView === 'productivity') return 'Моя работа';
   if (currentView === 'settings') return 'Настройки';
   return activeCase ? `Дело № ${activeCase.number}` : 'Дело';
 }
@@ -824,16 +766,22 @@ function renderMobileBottomNav(activeCase) {
     </button>
     <button type="button" class="mobile-bnav-btn ${currentView === 'cabinet' ? 'active' : ''}" data-nav="all-cases">
       ${icon('folder-open')}
-      <span>Дела</span>
+      <span>Мои дела</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn ${currentView === 'productivity' ? 'active' : ''}" data-nav="productivity">
+      ${icon('briefcase')}
+      <span>Моя работа</span>
     </button>
     <button type="button" class="mobile-bnav-btn mobile-bnav-create" data-mobile-action="new-case" aria-label="Создать дело">
       <span class="mobile-bnav-plus">${icon('plus')}</span>
       <span>Новое</span>
     </button>
-    <button type="button" class="mobile-bnav-btn ${currentView === (isManager ? 'control' : 'productivity') ? 'active' : ''}" data-nav="${isManager ? 'control' : 'productivity'}">
-      ${icon(isManager ? 'bar-chart-3' : 'clipboard-list')}
-      <span>${isManager ? 'Команда' : 'Заказы'}</span>
-    </button>
+    ${isManager ? `
+      <button type="button" class="mobile-bnav-btn ${currentView === 'control' ? 'active' : ''}" data-nav="control">
+        ${icon('bar-chart-3')}
+        <span>Команда</span>
+      </button>
+    ` : ''}
     <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
       ${icon('menu')}
       <span>Меню</span>
@@ -857,7 +805,7 @@ function renderTopbarContent(activeCase) {
         ` : currentView === 'cabinet' ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
-          <strong>Личный кабинет</strong>
+          <strong>Мои дела</strong>
         ` : currentView === 'control' ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -865,7 +813,7 @@ function renderTopbarContent(activeCase) {
         ` : currentView === 'productivity' ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
-          <strong>Мои заказы и отчёты</strong>
+          <strong>Моя работа</strong>
         ` : currentView === 'settings' ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -873,7 +821,7 @@ function renderTopbarContent(activeCase) {
         ` : `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
-          <a href="#" id="crumb-cabinet">Личный кабинет</a>
+          <a href="#" id="crumb-cabinet">Мои дела</a>
           <span>/</span>
           <strong>Дело № ${activeCase ? escAttr(activeCase.number) : '—'}</strong>
           ${activeCase ? `<span>(${escAttr(activeCase.objectData.rooms)}-к. кв., ${sqm(activeCase.objectData.area)})</span>` : ''}
@@ -951,28 +899,22 @@ function render(opts = {}) {
   if (currentView === 'control' && currentProfile.role !== 'manager') {
     currentView = 'productivity';
   }
-  if (currentView === 'productivity' && currentProfile.role === 'manager') {
-    currentView = 'control';
-  }
   persistNavState();
 
-  const isNavigationChange =
-    lastRenderedView !== null &&
-    (lastRenderedView !== currentView || (currentView === 'case' && lastRenderedTab !== activeTab));
+  const switchingCaseTab = currentView === 'case' && lastRenderedView === 'case' && lastRenderedTab !== activeTab;
+  const isNavigationChange = lastRenderedView !== null && (lastRenderedView !== currentView || switchingCaseTab);
   const shouldAnimate = opts.animate !== undefined ? opts.animate : (lastRenderedView === null || isNavigationChange);
-  const prevScrollY = typeof window !== 'undefined' ? window.scrollY : 0;
+  const prevScrollY = window.scrollY;
 
   lastRenderedView = currentView;
   lastRenderedTab = activeTab;
 
   pageContainer.classList.toggle('no-enter-anim', !shouldAnimate);
+  pageContainer.classList.toggle('switching-case-tab', switchingCaseTab && shouldAnimate);
   pageContainer.classList.toggle('page-container-wide', currentView === 'case' && activeTab === 'analogs');
 
   const activeCase = getActiveCase();
-  const inProgressCount = cases.filter(c => c.status === 'В работе').length;
-  const readyCount = cases.filter(c => c.status === 'Готов').length;
-
-  sidebar.innerHTML = renderSidebarContent(activeCase, inProgressCount, readyCount);
+  sidebar.innerHTML = renderSidebarContent(activeCase);
   topbar.innerHTML = renderTopbarContent(activeCase);
   if (mobileBottomNav) {
     mobileBottomNav.innerHTML = renderMobileBottomNav(activeCase);
@@ -993,13 +935,16 @@ function render(opts = {}) {
     </div>
   `;
 
-  if (!shouldAnimate && typeof window !== 'undefined') {
-    window.scrollTo(0, prevScrollY);
-  }
-
   createIcons({ icons });
   bindEvents();
   enhanceAllCustomControls(app);
+
+  // Устанавливаем положение до первого кадра, когда элементы формы уже готовы.
+  if (isNavigationChange && currentView === 'case') {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } else if (!shouldAnimate) {
+    window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+  }
 
   // Подгружаем фотографии и документы после отрисовки вкладки объекта
   if (currentView === 'case' && activeTab === 'object' && activeCaseId) {
@@ -1012,6 +957,10 @@ function render(opts = {}) {
  */
 function cleanDisplayAddress(addr) {
   if (!addr) return '';
+  // Keep the original in forms, search and exports.
+  const parts = addr.split(/,\s*/);
+  const street = parts.findIndex(part => /^(?:ул\.|улица |пр-т |проспект |б-р |бульвар |пер\.|шоссе |проезд |наб\.)| (?:б-р|пр-т|шоссе|проезд|проспект|бульвар)$/i.test(part.trim()));
+  if (street > 0) return parts.slice(street).join(', ');
   return addr.replace(/^(Самарская область|Самарская обл\.),?\s*/i, '');
 }
 
@@ -1031,13 +980,13 @@ function renderCaseDashboardCard(c) {
   const displayAddr = cleanDisplayAddress(c.objectData.address);
 
   return `
-    <div class="case-card ${c.isPinned ? 'is-pinned-card' : ''}" data-card-open-case="${c.id}">
+    <div tabindex="0" class="case-card ${c.isPinned ? 'is-pinned-card' : ''}" data-card-open-case="${c.id}">
       <div class="case-card-main">
         <div class="case-card-header">
           <button class="btn-star ${c.isPinned ? 'pinned' : ''}" data-action="toggle-pin" data-id="${c.id}" title="${c.isPinned ? 'Открепить дело' : 'Закрепить дело на главной'}">
             ${icon('star')}
           </button>
-          <span class="case-num">Дело № ${c.number}</span>
+          <span class="case-num">№ ${c.number}</span>
           <span class="badge-status ${statusClass}">${c.status}</span>
           <span class="case-date-tag">${c.objectData.valuationDate}</span>
         </div>
@@ -1063,9 +1012,6 @@ function renderCaseDashboardCard(c) {
           <button class="btn btn-danger btn-sm btn-icon-only" data-action="delete-case" data-id="${c.id}" title="Удалить дело">
             ${icon('trash-2')}
           </button>
-          <button class="btn btn-primary btn-sm" data-action="${c.status === 'Готов' ? 'open-case' : 'continue-case'}" data-id="${c.id}">
-            ${icon('arrow-right')} ${c.status === 'Готов' ? 'Открыть' : (c.status === 'Черновик' ? 'Заполнить' : 'Продолжить')}
-          </button>
         </div>
       </div>
     </div>
@@ -1082,7 +1028,7 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
   if (!totalCount || !nonZero.length) {
     return `
       <svg class="portfolio-donut-svg" viewBox="0 0 280 280" aria-hidden="true">
-        <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="30" opacity="0.5"/>
+        <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="27" opacity="0.5"/>
       </svg>
     `;
   }
@@ -1101,7 +1047,7 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
         r="${r}"
         fill="none"
         stroke="${st.color}"
-        stroke-width="30"
+        stroke-width="27"
         stroke-dasharray="${segLen.toFixed(2)} ${(c - segLen).toFixed(2)}"
         stroke-dashoffset="${dashOffset.toFixed(2)}"
         data-dash-filter="${st.id}"
@@ -1113,7 +1059,7 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
 
   return `
     <svg class="portfolio-donut-svg" viewBox="0 0 280 280" role="img" aria-label="Диаграмма распределения дел по статусам">
-      <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="30" opacity="0.2"/>
+      <circle cx="140" cy="140" r="${r}" fill="none" stroke="var(--border)" stroke-width="27" opacity="0.2"/>
       <g transform="rotate(-90 140 140)">
         ${segments}
       </g>
@@ -1122,6 +1068,7 @@ function renderPortfolioDonutSvg(statusSummary, totalCount, activeFilter) {
 }
 
 function spawnStarSparkBurst(btn) {
+  if (reducedMotion()) return;
   if (!btn || typeof document === 'undefined') return;
   const rect = btn.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
@@ -1171,7 +1118,6 @@ function renderDashboardView() {
     : null;
 
   const readyPct = cases.length ? Math.round((readyCases.length / cases.length) * 100) : 0;
-  const fullFsoCount = caseStats.filter(x => x.q.score >= 100).length;
   const avgFsoScore = caseStats.length
     ? Math.round(caseStats.reduce((sum, x) => sum + x.q.score, 0) / caseStats.length)
     : 0;
@@ -1188,14 +1134,6 @@ function renderDashboardView() {
   const member = getActiveMember();
   const greetingName = (member.name || '').split(' ').slice(1).join(' ') || member.shortName || '';
 
-  const tableCases = cases.filter(c => {
-    if (dashTableFilter === 'pinned') return c.isPinned;
-    if (dashTableFilter === 'В работе' || dashTableFilter === 'Готов' || dashTableFilter === 'Черновик') {
-      return c.status === dashTableFilter;
-    }
-    return true;
-  });
-
   // Районы / города считаем динамически по выбранным аналогам всех дел (любой город РФ).
   const districts = buildDistrictStats(selectedAnalogs).slice(0, 6);
   const marketSeries = getDashboardMarketSeries(chartPeriod);
@@ -1208,14 +1146,14 @@ function renderDashboardView() {
     <section class="dash-top-row anim-fade-up">
       <h1 class="welcome-title">Здравствуйте, ${greetingName}!</h1>
       <button class="btn btn-primary" id="btn-hero-new">
-        ${icon('plus')} Добавить объект
+        ${icon('plus')} Новый объект
       </button>
     </section>
 
     <!-- Tier 1: 4 Lightweight KPI Cards -->
     <section class="kpi-strip-grid anim-fade-up anim-delay-1" aria-label="Ключевые показатели">
       <article class="kpi-card">
-        <div class="kpi-card-label">Портфель в оценке</div>
+        <div class="kpi-card-label">Портфель</div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${valuedCases.length ? money(totalValuation) : '—'}</div>
@@ -1225,7 +1163,7 @@ function renderDashboardView() {
       </article>
 
       <article class="kpi-card">
-        <div class="kpi-card-label">Средняя цена 1 м²</div>
+        <div class="kpi-card-label">Средняя цена м²</div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${moneyPerSqm(avgPricePerSqm)}</div>
@@ -1235,7 +1173,7 @@ function renderDashboardView() {
       </article>
 
       <article class="kpi-card" style="cursor: pointer;" data-nav="all-cases" title="Открыть все дела">
-        <div class="kpi-card-label">В работе / Готово</div>
+        <div class="kpi-card-label">В работе / готово</div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
             <div class="kpi-card-val">${inProgressCases.length} <span style="font-size: 16px; color: var(--text-muted); font-weight: 500;">/ ${readyCases.length}</span></div>
@@ -1246,12 +1184,12 @@ function renderDashboardView() {
 
       <article class="kpi-card">
         <div class="kpi-card-top-row">
-          <div class="kpi-card-label">Однородность (V)</div>
+          <div class="kpi-card-label">Вариация</div>
           ${renderInfoBadge('Коэффициент вариации V по выбранным аналогам. По нормам ФСО должен быть ≤ 33% для достоверности расчёта.')}
         </div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
-            <div class="kpi-card-val">V = ${avgVariation != null ? avgVariation.toFixed(1).replace('.', ',') : '—'}%</div>
+            <div class="kpi-card-val">${avgVariation != null ? avgVariation.toFixed(1).replace('.', ',') : '—'}%</div>
           </div>
           ${variations.length >= 2 ? renderSparklineSvg(variations.slice(-7), '#10b981', 'fso') : ''}
         </div>
@@ -1262,10 +1200,9 @@ function renderDashboardView() {
     <div class="dash-analytics-grid anim-fade-up anim-delay-2">
       <section class="gw-panel dash-chart-panel portfolio-donut-panel">
         <div class="dash-chart-head portfolio-head-row">
-          <h2 class="gw-cashflow-title">Структура портфеля</h2>
+          <h2 class="gw-cashflow-title">Статусы дел</h2>
           <div class="portfolio-head-right">
-            <strong class="portfolio-head-total">${valuedCases.length ? money(totalValuation) : '—'}</strong>
-            ${renderInfoBadge('Распределение дел по этапам работы. Нажмите на сектор диаграммы или этап справа, чтобы отфильтровать реестр дел ниже.')}
+            ${renderInfoBadge(`Готовые отчёты: ${readyCases.length} из ${cases.length} (${readyPct}%). Выберите сектор или статус, чтобы отфильтровать реестр.`)}
           </div>
         </div>
 
@@ -1281,7 +1218,7 @@ function renderDashboardView() {
           <div class="portfolio-right-col">
             <div class="portfolio-stage-grid">
               ${statusSummary.map(st => `
-                <button type="button" class="portfolio-stage-card ${dashTableFilter === st.id ? 'is-active' : ''}" data-dash-filter="${st.id}" title="Показать в реестре: ${st.label}">
+                <button type="button" class="portfolio-stage-card ${dashTableFilter === st.id ? 'is-active' : ''}" data-dash-filter="${st.id}" title="Фильтр по статусу «${st.label}». Повторное нажатие покажет все дела.">
                   <div class="portfolio-stage-card-head">
                     <span class="portfolio-stage-dot" style="background: ${st.color};"></span>
                     <span class="portfolio-stage-name">${st.label}</span>
@@ -1297,10 +1234,9 @@ function renderDashboardView() {
 
             <div class="portfolio-readiness-box">
               <div class="portfolio-readiness-head">
-                <span class="portfolio-readiness-title">Средняя готовность дел</span>
+                <span class="portfolio-readiness-title">Готовность</span>
                 <div class="portfolio-readiness-metrics">
                   <strong class="portfolio-readiness-pct">${avgFsoScore}%</strong>
-                  <span class="portfolio-readiness-sub">${fullFsoCount} из ${cases.length} готовы</span>
                 </div>
               </div>
               <div class="portfolio-readiness-segments" role="progressbar" aria-valuenow="${avgFsoScore}" aria-valuemin="0" aria-valuemax="100" aria-label="Средняя готовность дел">
@@ -1325,9 +1261,8 @@ function renderDashboardView() {
       <!-- Крупный ранжированный список «1 м² по районам» с чёткой градацией -->
       <section class="gw-panel dash-breakdown-panel">
         <div class="panel-head-flex" style="margin-bottom: 12px;">
-          <h2 class="gw-cashflow-title">1 м² по районам</h2>
+          <h2 class="gw-cashflow-title">Цена за м² по районам</h2>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="breakdown-total">₽/м²</span>
             ${renderInfoBadge('Средняя стоимость квадратного метра по районам от самых дорогих к доступным.')}
           </div>
         </div>
@@ -1349,19 +1284,15 @@ function renderDashboardView() {
           `}
         </div>
 
-        <div class="district-clean-footer">
-          <span>Готовность реестра ${renderInfoBadge('Доля дел в статусе «Готов», прошедших все проверки ФСО.')}</span>
-          <strong>${readyCases.length} из ${cases.length} (${readyPct}%)</strong>
-        </div>
       </section>
     </div>
 
     <!-- Tier 3: Clean Filterable Registry Table -->
-    <section class="gw-panel dash-table-panel anim-fade-up anim-delay-3" style="padding: 0; overflow: hidden;">
+    <section class="gw-panel dash-table-panel anim-fade-up anim-delay-3">
       <div class="dash-table-header">
         <div class="dash-table-title-wrap">
           <h2 class="gw-cashflow-title">Реестр дел</h2>
-          <span class="dash-count-pill" id="dash-table-count">${tableCases.length}</span>
+          <span class="dash-count-pill" id="dash-table-count">${cases.length}</span>
         </div>
 
         <div class="dash-filter-pills" role="group" aria-label="Фильтр дел">
@@ -1382,7 +1313,7 @@ function renderDashboardView() {
       </div>
 
       <div class="table-wrap" style="border: none; border-radius: 0;" id="dash-table-slot">
-        ${renderDashRegistryTableBody(tableCases)}
+        ${renderDashRegistryTableBody(cases)}
       </div>
     </section>
 
@@ -1390,7 +1321,7 @@ function renderDashboardView() {
     <section class="gw-panel dash-chart-panel dash-chart-compact anim-fade-up anim-delay-3" style="margin-top: 16px;">
       <div class="dash-chart-head">
         <div>
-          <h2 class="gw-cashflow-title">Динамика рынка (1 м²)</h2>
+          <h2 class="gw-cashflow-title">Динамика рынка</h2>
           <div class="dash-chart-kpi-line">
             <strong>${moneyPerSqm(avgPricePerSqm)}</strong>
             <span id="dash-market-delta-slot">${marketDeltaBadge}</span>
@@ -1428,7 +1359,7 @@ function renderDashboardView() {
   `;
 }
 
-function renderDashRegistryTableBody(tableCases) {
+function renderDashRegistryTableBody(cases) {
   return `
     <table class="dash-registry-table">
       <thead>
@@ -1439,16 +1370,16 @@ function renderDashRegistryTableBody(tableCases) {
           <th>Статус</th>
           <th>Дата</th>
           <th style="text-align: right;">Стоимость</th>
-          <th style="text-align: right; width: 146px;"></th>
+          <th style="text-align: right; width: 64px;"></th>
         </tr>
       </thead>
       <tbody>
-        ${tableCases.map(c => {
+        ${cases.map(c => {
           const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
           const valText = res.total ? money(res.total) : '—';
           const statusClass = c.status === 'Готов' ? 'ready' : (c.status === 'В работе' ? 'in-progress' : 'draft');
           return `
-            <tr class="dash-registry-row" data-case-row="${c.id}" data-card-open-case="${c.id}">
+            <tr tabindex="0" class="dash-registry-row" data-case-row="${c.id}" data-card-open-case="${c.id}">
               <td style="text-align: center;">
                 <button type="button" class="btn-pin-star ${c.isPinned ? 'pinned' : ''}" data-action="toggle-pin" data-id="${c.id}" title="${c.isPinned ? 'Открепить' : 'Закрепить'}">
                   ${icon('star')}
@@ -1460,7 +1391,6 @@ function renderDashRegistryTableBody(tableCases) {
               </td>
               <td class="reg-addr-cell">
                 <strong>${escAttr(cleanDisplayAddress(c.objectData.address))}</strong>
-                <span>${c.objectData.area} м² · ${c.objectData.floor}/${c.objectData.totalFloors} эт.</span>
               </td>
               <td>
                 <span class="badge-status ${statusClass}">${escAttr(c.status)}</span>
@@ -1469,9 +1399,7 @@ function renderDashRegistryTableBody(tableCases) {
               <td class="reg-price-cell">${valText}</td>
               <td style="text-align: right;">
                 <div class="reg-actions-wrap">
-                  <button type="button" class="btn btn-primary btn-xs" data-action="open-case" data-id="${c.id}">
-                    Открыть
-                  </button>
+
                   <button type="button" class="btn btn-secondary btn-xs" data-action="export-word" data-id="${c.id}" title="Скачать Word (.docx)">
                     ${icon('file-text')}
                   </button>
@@ -1506,8 +1434,7 @@ function renderCabinetView() {
   return `
     <div class="dashboard-heading">
       <div>
-        <h2>Личный кабинет оценщика</h2>
-        <p>Реестр экспертных дел, отчётов и расчётов жилой недвижимости</p>
+        <h2>Мои дела</h2>
       </div>
       <div class="cabinet-heading-actions">
         <details class="data-menu">
@@ -1533,7 +1460,7 @@ function renderCabinetView() {
           </div>
         </details>
         <button class="btn btn-primary" id="btn-new-case-head">
-          ${icon('plus')} Добавить новый объект оценки
+          ${icon('plus')} Новый объект
         </button>
       </div>
     </div>
@@ -1541,24 +1468,20 @@ function renderCabinetView() {
     <!-- Stat Cards Ribbon -->
     <div class="stat-cards-ribbon">
       <div class="stat-card">
-        <span class="stat-card-title">Всего дел в реестре</span>
+        <span class="stat-card-title">Всего дел</span>
         <div class="stat-card-value">${cases.length}</div>
-        <span class="stat-card-sub">Локальный архив специалиста</span>
       </div>
       <div class="stat-card">
-        <span class="stat-card-title">Дела в работе</span>
+        <span class="stat-card-title">В работе</span>
         <div class="stat-card-value" style="color: var(--amber);">${cases.filter(c => c.status === 'В работе').length}</div>
-        <span class="stat-card-sub">Требуют подбора или проверки</span>
       </div>
       <div class="stat-card">
         <span class="stat-card-title">Готовые отчёты</span>
         <div class="stat-card-value" style="color: var(--green);">${cases.filter(c => c.status === 'Готов').length}</div>
-        <span class="stat-card-sub">Согласованы и выгружены</span>
       </div>
       <div class="stat-card">
-        <span class="stat-card-title">Портфель объектов</span>
+        <span class="stat-card-title">Портфель</span>
         <div class="stat-card-value">${money(totalValuation)}</div>
-        <span class="stat-card-sub">Суммарная рыночная стоимость</span>
       </div>
     </div>
 
@@ -1566,13 +1489,14 @@ function renderCabinetView() {
     <div class="toolbar-card">
       <div class="search-field">
         ${icon('search')}
-        <input type="text" id="search-cases-input" placeholder="Поиск по адресу, номеру или клиенту..." value="${searchQuery}">
+        <input type="text" id="search-cases-input" aria-label="Поиск по адресу, номеру или клиенту" placeholder="Адрес, номер или клиент" value="${searchQuery}">
       </div>
 
       <div class="filter-pills">
-        <button class="filter-pill ${filterStatus === 'all' ? 'active' : ''}" data-filter="all">Все (${cases.length})</button>
-        <button class="filter-pill ${filterStatus === 'В работе' ? 'active' : ''}" data-filter="В работе">В работе (${cases.filter(c=>c.status==='В работе').length})</button>
-        <button class="filter-pill ${filterStatus === 'Готов' ? 'active' : ''}" data-filter="Готов">Готовы (${cases.filter(c=>c.status==='Готов').length})</button>
+        <button class="filter-pill ${filterStatus === 'all' ? 'active' : ''}" data-filter="all">Все <span class="quiet-count">${cases.length}</span></button>
+        <button class="filter-pill ${filterStatus === 'В работе' ? 'active' : ''}" data-filter="В работе">В работе <span class="quiet-count">${cases.filter(c=>c.status==='В работе').length}</span></button>
+        <button class="filter-pill ${filterStatus === 'Готов' ? 'active' : ''}" data-filter="Готов">Готовы <span class="quiet-count">${cases.filter(c=>c.status==='Готов').length}</span></button>
+        <button class="filter-pill ${filterStatus === 'Черновик' ? 'active' : ''}" data-filter="Черновик">Черновики <span class="quiet-count">${cases.filter(c => c.status === 'Черновик').length}</span></button>
       </div>
     </div>
 
@@ -1582,7 +1506,7 @@ function renderCabinetView() {
         <div style="background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
           <div style="font-size: 18px; font-weight: 600; margin-bottom: 6px;">Дел не найдено</div>
           <p style="font-size: 15px; margin-bottom: 16px;">Попробуйте изменить параметры поиска или создайте новое дело.</p>
-          <button class="btn btn-primary" id="btn-empty-create">${icon('plus')} Добавить объект оценки</button>
+          <button class="btn btn-primary" id="btn-empty-create">${icon('plus')} Новый объект оценки</button>
         </div>
       `}
     </div>
@@ -1992,6 +1916,17 @@ function getControlPeriodBounds() {
 /**
  * Экран руководителя: Зона управления и честного контроля команды
  */
+function shortActivity(event) {
+  const names = {
+    export_word: 'Выгрузка Word', export_excel: 'Выгрузка Excel', export_zip_bundle: 'Архив ZIP',
+    audit_formula: 'Сверка расчёта', add_analog: 'Новый аналог', edit_analog: 'Правка аналога',
+    edit_trade: 'Правка торга', status_ready: 'Дело готово', status_blocked: 'Сдача отклонена',
+    save_object: 'Правка объекта', create_case: 'Новое дело', import_analogs: 'Импорт аналогов',
+    auto_select_analogs: 'Подбор аналогов', upload_attachment: 'Загрузка файла',
+  };
+  return names[event.actionType] || event.label;
+}
+
 function renderControlView() {
   const store = getActivityStore();
   const { from, to } = getControlPeriodBounds();
@@ -2107,9 +2042,9 @@ function renderControlView() {
       <!-- Шапка и гибкий фильтр периодов -->
       <div class="control-header">
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-          <h2>Контроль команды и качество работы</h2>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles">
-            ${icon('user-check')} Реквизиты оценщиков (Табл. 7)
+          <h2>Контроль команды</h2>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
+            ${icon('user-check')} Реквизиты оценщиков
           </button>
         </div>
 
@@ -2131,9 +2066,9 @@ function renderControlView() {
       </div>
 
       <!-- Фильтр по сотрудникам -->
-      <div class="city-filter-bar" style="margin-bottom: 4px;">
-        <span class="city-filter-label">${icon('users')} Сотрудник:</span>
-        <button type="button" class="city-pill ${controlEmployeeFilter === 'all' ? 'active' : ''}" data-ctrl-emp="all">Вся команда (${TEAM_MEMBERS.length})</button>
+      <div class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
+
+        <button type="button" class="city-pill ${controlEmployeeFilter === 'all' ? 'active' : ''}" data-ctrl-emp="all">Вся команда</button>
         ${TEAM_MEMBERS.map(m => `
           <button type="button" class="city-pill ${controlEmployeeFilter === m.id ? 'active' : ''}" data-ctrl-emp="${m.id}">
             ${m.shortName}
@@ -2146,56 +2081,55 @@ function renderControlView() {
       <div class="control-kpi-grid">
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('check-circle-2')} Проверено и готово</div>
+            <div class="kpi-label">${icon('check-circle-2')} К сдаче</div>
             ${renderInfoBadge('Количество дел, прошедших все автоматические проверки (ЕГРН, аналоги, вариация ≤ 33%, доли 100%) и готовых к сдаче.')}
           </div>
-          <div class="kpi-val">${verifiedCasesTotal} <span class="kpi-sub">дел 100%</span></div>
-          <div class="kpi-foot">${issueCasesTotal > 0 ? `<span class="kpi-warn">Ещё ${issueCasesTotal} в работе</span>` : '<span class="kpi-ok">Нарушений нет</span>'}</div>
+          <div class="kpi-val">${verifiedCasesTotal}</div>
+
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('file-text')} Выгрузок Word (.docx)</div>
+            <div class="kpi-label">${icon('file-text')} Выгрузки Word</div>
             ${renderInfoBadge('Число реально сформированных и скачанных документов отчёта за выбранный период.')}
           </div>
-          <div class="kpi-val">${sumWordExports} <span class="kpi-sub">за период</span></div>
-          <div class="kpi-foot"><span>Готовые отчёты</span></div>
+          <div class="kpi-val">${sumWordExports}</div>
+
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('award')} Готовность и качество дел</div>
+            <div class="kpi-label">${icon('award')} Готовность</div>
             ${renderInfoBadge('Средняя полнота заполнения дел по команде: реквизиты, ссылки на аналоги, доли 100% и проверка ошибок.')}
           </div>
           <div class="kpi-val" style="color: ${avgTeamQuality >= 85 ? 'var(--green)' : (avgTeamQuality >= 65 ? 'var(--amber)' : 'var(--red)')};">${avgTeamQuality}%</div>
-          <div class="kpi-foot"><span>Полнота данных и проверок</span></div>
+
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('activity')} Средняя вариация (Vср)</div>
+            <div class="kpi-label">${icon('activity')} Вариация</div>
             ${renderInfoBadge('Средний коэффициент вариации стоимости аналогов. Выборка считается однородной при V ≤ 33%.')}
           </div>
           <div class="kpi-val">${avgTeamVar != null ? `${avgTeamVar.toFixed(2).replace('.', ',')}%` : '—'}</div>
-          <div class="kpi-foot"><span class="${avgTeamVar != null && avgTeamVar <= 33 ? 'kpi-ok' : ''}">Порог нормы: ≤ 33,0%</span></div>
+
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('clock')} Чистое активное время</div>
-            ${renderInfoBadge('Учёт чистого времени работы за экраном: таймер ставится на паузу после 45 секунд бездействия.')}
+            <div class="kpi-label">${icon('clock')} Активность</div>
+            ${renderInfoBadge(`Простой за период — ${fmtTimeHM(sumIdleSec)}. КПД — ${teamEfficiency}%. Время бездействия учитывается после 45 секунд.`)}
           </div>
-          <div class="kpi-val">${fmtTimeHM(sumActiveSec)} <span class="kpi-sub">КПД ${teamEfficiency}%</span></div>
-          <div class="kpi-foot"><span>Простой: <b>${fmtTimeHM(sumIdleSec)}</b></span></div>
+          <div class="kpi-val">${fmtTimeHM(sumActiveSec)}</div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('briefcase')} Нагрузка команды</div>
-            ${renderInfoBadge('Текущее количество незакрытых дел в работе и выполненных действий по всей команде за период.')}
+            <div class="kpi-label">${icon('briefcase')} В работе</div>
+            ${renderInfoBadge('Незакрытые дела выбранных сотрудников, включая черновики.')}
           </div>
-          <div class="kpi-val">${visibleCases.filter(i => i.caseItem.status !== 'Готов').length} <span class="kpi-sub">в работе</span></div>
-          <div class="kpi-foot"><span>Действий за период: <b>${sumActions}</b></span></div>
+          <div class="kpi-val">${visibleCases.filter(i => i.caseItem.status !== 'Готов').length}</div>
+
         </div>
       </div>
 
@@ -2203,7 +2137,7 @@ function renderControlView() {
       <div class="panel control-team-panel" style="margin-bottom: 20px; margin-top: 16px;">
         <div class="panel-header">
           <div class="panel-title">
-            <h3>Объективные показатели по сотрудникам</h3>
+            <h3>Показатели сотрудников</h3>
           </div>
           ${renderInfoBadge('Оценивается реальная активность за экраном (пауза после 45 сек простоя), выгрузки Word и полнота заполнения дел.')}
         </div>
@@ -2223,7 +2157,7 @@ function renderControlView() {
                   <span class="th-with-info">Готовность ${renderInfoBadge('Средняя полнота и качество заполнения дел сотрудника (ЕГРН, аналоги, доли 100%, без ошибок).')}</span>
                 </th>
                 <th class="col-links">
-                  <span class="th-with-info">Ссылки / Vср ${renderInfoBadge('Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (норма ≤ 33%).')}</span>
+                  <span class="th-with-info">Ссылки / V ср. ${renderInfoBadge('Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (норма ≤ 33%).')}</span>
                 </th>
                 <th class="col-avg">Ср. время</th>
                 <th class="col-last">Последнее</th>
@@ -2233,19 +2167,18 @@ function renderControlView() {
               ${visibleStats.map(s => {
                 const isSelectedEmp = controlEmployeeFilter === s.emp.id;
                 const isLive = s.emp.id === currentProfile.employeeId;
-                const effColor = s.efficiencyPct >= 75 ? 'var(--green)' : (s.efficiencyPct >= 50 ? 'var(--amber)' : 'var(--red)');
                 const qColor = s.avgQuality == null ? 'var(--text-muted)' : (s.avgQuality >= 85 ? 'var(--green)' : (s.avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'));
                 return `
                   <tr class="${isSelectedEmp ? 'active-row' : ''}">
                     <td class="col-emp">
                       <div class="control-emp-cell">
-                        <div class="profile-avatar" style="width: 32px; height: 32px; font-size: 11px; flex-shrink: 0;">${s.emp.initials}</div>
+                        <div class="profile-avatar" style="width: 40px; height: 40px; font-size: 16px; flex-shrink: 0;">${s.emp.initials}</div>
                         <div class="control-emp-meta">
                           <div class="control-emp-name" title="${escAttr(s.emp.name)}">
                             ${escAttr(s.emp.shortName)}
                             ${isLive ? '<span class="live-dot" title="Текущий активный профиль">●</span>' : ''}
                           </div>
-                          <div class="control-emp-sub">${s.emp.roleLabel} · ${s.verifiedCount + s.inProgressCount} дел</div>
+                          <div class="control-emp-sub">${s.emp.roleLabel}</div>
                         </div>
                       </div>
                     </td>
@@ -2256,10 +2189,7 @@ function renderControlView() {
                       </div>
                     </td>
                     <td>
-                      <div class="weight-bar-wrap control-eff-wrap">
-                        <div class="weight-track"><div class="weight-fill" style="width: ${s.efficiencyPct}%; background: ${effColor};"></div></div>
-                        <span class="weight-label" style="color: ${effColor};">${s.efficiencyPct}%</span>
-                      </div>
+                      <strong class="staff-efficiency">${s.activeSec + s.idleSec ? s.efficiencyPct + '%' : '—'}</strong>
                     </td>
                     <td style="font-weight: 700; font-size: 14px;">
                       ${s.wordExports}
@@ -2284,8 +2214,8 @@ function renderControlView() {
                     </td>
                     <td class="col-last">
                       ${s.lastEvent ? `
-                        <div class="control-last-title" title="${escAttr(s.lastEvent.label)}">${s.lastEvent.label}</div>
-                        <div class="control-last-sub">${new Date(s.lastEvent.timestamp).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · № ${s.lastEvent.caseNumber}</div>
+                        <div class="control-last-title" title="${escAttr(s.lastEvent.label)}">${escAttr(shortActivity(s.lastEvent))}</div>
+                        <div class="control-last-sub">${new Date(s.lastEvent.timestamp).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
                       ` : '<span style="color: var(--text-dim); font-size: 12px;">Нет активности</span>'}
                     </td>
                   </tr>
@@ -2301,8 +2231,7 @@ function renderControlView() {
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Честный аудит полноты дел</h3>
-              <p>Конкретные причины, почему дело готово или не допускается к сдаче</p>
+              <h3>Готовность дел ${renderInfoBadge('Для сдачи нужны все шесть проверок. В списке указаны причины, мешающие сдаче.')}</h3>
             </div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -2319,7 +2248,7 @@ function renderControlView() {
                   </div>
                   <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="quality-pill ${quality.canMarkReady ? 'ok' : 'warn'}" style="cursor: default;">
-                      ${quality.score}% (${quality.passedCount}/${quality.totalChecks})
+                      ${quality.passedCount} из ${quality.totalChecks}
                     </span>
                     <button type="button" class="btn btn-secondary btn-sm" data-action="open-case" data-id="${c.id}">Открыть</button>
                   </div>
@@ -2328,9 +2257,7 @@ function renderControlView() {
                   <div class="audit-blockers-list">
                     ${quality.blockers.map(b => `<span class="blocker-chip">${icon('alert-triangle')} ${b}</span>`).join('')}
                   </div>
-                ` : `
-                  <div class="audit-ok-note">${icon('check-circle')} Все 6 критериев ФСО пройдены: ЕГРН, доли 100%, 3+ аналога со ссылками, V ≤ 33%, самоконтроль.</div>
-                `}
+                ` : ''}
               </div>
             `).join('')}
           </div>
@@ -2340,8 +2267,8 @@ function renderControlView() {
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Хронология работы (${filteredEvents.length})</h3>
-              <p>События за выбранный период: ${from === to ? from : `${from} — ${to}`}</p>
+              <h3>Хронология работы <span class="quiet-count">${filteredEvents.length}</span></h3>
+              <p>${from === to ? from : `${from} — ${to}`}</p>
             </div>
           </div>
           <div class="timeline-feed">
@@ -2357,7 +2284,7 @@ function renderControlView() {
                       <strong>${emp.shortName}</strong> · <span>${ev.label}</span>
                       ${ev.caseNumber && ev.caseNumber !== '—' ? `<span class="timeline-case">№ ${ev.caseNumber}</span>` : ''}
                     </div>
-                    ${ev.details ? `<div class="timeline-desc">${ev.details}</div>` : ''}
+                    ${ev.details ? `<div class="timeline-desc">${escAttr(ev.details)}</div>` : ''}
                   </div>
                 </div>
               `;
@@ -2415,7 +2342,7 @@ function openQualityDetailsModal(caseItem, quality, blockedAttempt = false) {
  * Экран оценщика: Личный кабинет продуктивности, плана работы и качества ФСО
  */
 function renderProductivityView() {
-  const member = getActiveMember();
+  const member = getResolvedAppraiserProfile(currentProfile.employeeId);
   const store = getActivityStore();
   const { from, to } = getControlPeriodBounds();
 
@@ -2503,10 +2430,22 @@ function renderProductivityView() {
 
   return `
     <div class="control-view productivity-view">
-      <!-- Шапка и фильтр периода -->
       <div class="control-header">
-        <h2>Мои заказы и отчёты</h2>
+        <h2>Моя работа</h2>
+        <button type="button" class="btn btn-primary" id="btn-prod-new-case">
+          ${icon('plus')} Новое дело
+        </button>
+      </div>
 
+      <div class="prod-scope-bar">
+        <div class="city-filter-bar" role="group" aria-label="Область дел">
+          <button type="button" class="city-pill ${prodScope === 'mine' ? 'active' : ''}" data-prod-scope="mine">
+            Мои дела <span>${myCases.length}</span>
+          </button>
+          <button type="button" class="city-pill ${prodScope === 'all' ? 'active' : ''}" data-prod-scope="all">
+            Все дела <span>${allCasesWithQuality.length}</span>
+          </button>
+        </div>
         <div class="control-filters-box">
           <div class="period-pills">
             <button type="button" class="city-pill ${controlPeriod === 'today' ? 'active' : ''}" data-ctrl-period="today">Сегодня</button>
@@ -2526,79 +2465,56 @@ function renderProductivityView() {
         </div>
       </div>
 
-      <!-- Переключатель области: Мои дела / Все дела -->
-      <div class="prod-scope-bar">
-        <div class="city-filter-bar" style="margin-bottom: 0;">
-          <span class="city-filter-label">${icon('folder')} Заказы:</span>
-          <button type="button" class="city-pill ${prodScope === 'mine' ? 'active' : ''}" data-prod-scope="mine">
-            Мои дела (${myCases.length})
-          </button>
-          <button type="button" class="city-pill ${prodScope === 'all' ? 'active' : ''}" data-prod-scope="all">
-            Все дела (${allCasesWithQuality.length})
-          </button>
-        </div>
-
-        <button type="button" class="btn btn-primary" id="btn-prod-new-case">
-          ${icon('plus')} Новое дело в работу
-        </button>
-      </div>
-
       <!-- 6 ключевых показателей оценщика -->
       <div class="control-kpi-grid">
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('check-circle-2')} Сделано отчётов</div>
-            ${renderInfoBadge('Количество полностью завершённых и верифицированных отчётов за период.')}
+            <div class="kpi-label">Готово</div>
+            ${renderInfoBadge(`Дела со статусом «Готов». Выгрузок в Word за период: <b data-anim-key="prod-exports" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b>.`)}
           </div>
-          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${doneCount}" data-anim-fmt="int">${doneCount}</span> <span class="kpi-sub">готово</span></div>
-          <div class="kpi-foot"><span>Выгружено Word: <b data-anim-key="prod-exports" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${doneCount}" data-anim-fmt="int">${doneCount}</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('list-todo')} Предстоит доработать</div>
-            ${renderInfoBadge('Текущие заказы в работе и черновики, требующие завершения расчётов или проверки.')}
+            <div class="kpi-label">В очереди</div>
+            ${renderInfoBadge(`В работе: <b data-anim-key="prod-inprog" data-anim-val="${inProgCount}" data-anim-fmt="int">${inProgCount}</b>. Черновики: <b data-anim-key="prod-draft" data-anim-val="${draftCount}" data-anim-fmt="int">${draftCount}</b>.`)}
           </div>
-          <div class="kpi-val"><span data-anim-key="prod-pending" data-anim-val="${pendingCases.length}" data-anim-fmt="int">${pendingCases.length}</span> <span class="kpi-sub">в очереди</span></div>
-          <div class="kpi-foot"><span>В работе: <b data-anim-key="prod-inprog" data-anim-val="${inProgCount}" data-anim-fmt="int">${inProgCount}</b> · Черновики: <b data-anim-key="prod-draft" data-anim-val="${draftCount}" data-anim-fmt="int">${draftCount}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-pending" data-anim-val="${pendingCases.length}" data-anim-fmt="int">${pendingCases.length}</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('award')} Готовность и качество дел</div>
-            ${renderInfoBadge('Средняя полнота заполнения дел: реквизиты ЕГРН, аналоги, доли 100% и проверка опечаток.')}
+            <div class="kpi-label">Готовность</div>
+            ${renderInfoBadge(`Средняя полнота заполнения дел: реквизиты, аналоги, доли и проверки ФСО.`)}
           </div>
           <div class="kpi-val" style="color: ${avgQuality == null ? 'var(--text-muted)' : (avgQuality >= 85 ? 'var(--green)' : (avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'))};">
             ${avgQuality != null ? `<span data-anim-key="prod-quality" data-anim-val="${avgQuality}" data-anim-fmt="pct">${avgQuality}%</span>` : '—'}
           </div>
-          <div class="kpi-foot"><span>Полнота данных</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('activity')} Однородность (Vср)</div>
-            ${renderInfoBadge('Средний коэффициент вариации цен аналогов. Выборка однородна при V ≤ 33%.')}
+            <div class="kpi-label">Вариация</div>
+            ${renderInfoBadge(`Средний коэффициент вариации цен аналогов. Однородная выборка: V ≤ 33%.`)}
           </div>
           <div class="kpi-val">${avgVariation != null ? `<span data-anim-key="prod-var" data-anim-val="${avgVariation}" data-anim-fmt="dec2pct">${avgVariation.toFixed(2).replace('.', ',')}%</span>` : '—'}</div>
-          <div class="kpi-foot"><span class="${avgVariation != null && avgVariation <= 33 ? 'kpi-ok' : ''}">Порог нормы: ≤ 33,0%</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('clock')} Моё рабочее время</div>
-            ${renderInfoBadge('Чистое активное время работы на экране (пауза после 45 сек бездействия).')}
+            <div class="kpi-label">Время</div>
+            ${renderInfoBadge(`Активное время за период. Простой после 45 секунд бездействия: <b data-anim-key="prod-idle" data-anim-val="${idleSec}" data-anim-fmt="hm">${fmtTimeHM(idleSec)}</b>. КПД: <b data-anim-key="prod-eff" data-anim-val="${efficiencyPct}" data-anim-fmt="pct">${efficiencyPct}%</b>.`)}
           </div>
-          <div class="kpi-val"><span data-anim-key="prod-active" data-anim-val="${activeSec}" data-anim-fmt="hm">${fmtTimeHM(activeSec)}</span> <span class="kpi-sub">КПД <span data-anim-key="prod-eff" data-anim-val="${efficiencyPct}" data-anim-fmt="pct">${efficiencyPct}%</span></span></div>
-          <div class="kpi-foot"><span>Простой: <b data-anim-key="prod-idle" data-anim-val="${idleSec}" data-anim-fmt="hm">${fmtTimeHM(idleSec)}</b></span></div>
+          <div class="kpi-val"><span data-anim-key="prod-active" data-anim-val="${activeSec}" data-anim-fmt="hm">${fmtTimeHM(activeSec)}</span></div>
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('gauge')} Скорость на 1 отчёт</div>
-            ${renderInfoBadge('Среднее чистое время, затраченное на подготовку и выгрузку одного отчёта.')}
+            <div class="kpi-label">На отчёт</div>
+            ${renderInfoBadge(`Среднее активное время на одну выгрузку Word. Выгрузок за период: <b data-anim-key="prod-exports2" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b>.`)}
           </div>
           <div class="kpi-val">${avgMinPerReport != null ? `<span data-anim-key="prod-speed" data-anim-val="${avgMinPerReport}" data-anim-fmt="min">${avgMinPerReport} мин</span>` : '—'}</div>
-          <div class="kpi-foot"><span>Выгрузок: <b data-anim-key="prod-exports2" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b></span></div>
         </div>
       </div>
 
@@ -2607,14 +2523,14 @@ function renderProductivityView() {
         <div class="prod-col-stack">
           <section class="control-panel">
             <div class="control-panel-head">
-              <h3>${icon('clipboard-list')} Что предстоит доработать</h3>
+              <h3>Очередь</h3>
             </div>
 
             ${pendingCases.length === 0 ? `
               <div class="prod-empty-box">
                 <div class="prod-empty-icon">${icon('check-circle-2')}</div>
                 <div>
-                  <strong>Все текущие заказы завершены</strong>
+                  <strong>Нет открытых дел</strong>
                 </div>
               </div>
             ` : `
@@ -2623,11 +2539,11 @@ function renderProductivityView() {
                   const statusClass = c.status === 'В работе' ? 'status-work' : 'status-draft';
                   const missingChecks = quality.checks.filter(ch => !ch.passed);
                   return `
-                    <article class="prod-task-card" data-card-open-case="${c.id}">
+                    <article class="prod-task-card" tabindex="0" data-card-open-case="${c.id}">
                       <div class="prod-task-top">
                         <div>
                           <div class="prod-task-title-row">
-                            <span class="prod-case-num">Дело № ${c.number}</span>
+                            <span class="prod-case-num">№ ${c.number}</span>
                             <span class="badge ${statusClass}">${c.status}</span>
                           </div>
                           <div class="prod-task-addr">${cleanDisplayAddress(c.objectData.address) || 'Адрес не указан'}</div>
@@ -2642,23 +2558,14 @@ function renderProductivityView() {
                         </div>
                       </div>
 
-                      <div class="prod-missing-inline">
-                        ${missingChecks.length === 0
-                          ? `<span class="prod-missing-ok">${icon('check')} Готово к сдаче</span>`
-                          : `<span class="prod-missing-lbl">Осталось:</span> ${missingChecks.map(ch => `<span class="prod-missing-tag">${ch.label}</span>`).join('')}`
-                        }
-                      </div>
-
-                      <div class="prod-task-actions">
-                        <div class="prod-progress-wrap">
-                          <div class="prod-progress-track">
-                            <div class="prod-progress-fill" style="width: ${quality.score}%;"></div>
-                          </div>
-                          <span>${quality.score}%</span>
+                      <div class="prod-task-footer">
+                        <div class="prod-missing-inline">
+                          ${missingChecks.length === 0
+                            ? `<span class="prod-missing-ok">${icon('check')} Готово к сдаче</span>`
+                            : `<span class="prod-missing-lbl">Пройдено ${quality.passedCount} из ${quality.totalChecks}</span> ${missingChecks.map(ch => `<span class="prod-missing-tag">${ch.label}</span>`).join('')}`
+                          }
                         </div>
-                        <button type="button" class="btn btn-primary btn-sm" data-action="open-case" data-id="${c.id}">
-                          Открыть
-                        </button>
+                        <button type="button" class="case-forward" aria-label="Открыть дело № ${escAttr(c.number)}" data-action="open-case" data-id="${c.id}">${icon('arrow-right')}</button>
                       </div>
                     </article>
                   `;
@@ -2670,32 +2577,58 @@ function renderProductivityView() {
           <!-- Уже сделанные отчёты -->
           <section class="control-panel">
             <div class="control-panel-head">
-              <h3>${icon('check-circle')} Готовые отчёты</h3>
+              <h3>Готовые отчёты</h3>
             </div>
 
             ${doneCases.length === 0 ? `
-              <div class="control-empty">Готовых отчётов в этой выборке пока нет.</div>
+              <div class="control-empty">Пока нет отчётов</div>
             ` : `
               <div class="prod-done-list">
                 ${doneCases.map(({ caseItem: c, res, quality, owner }) => `
-                  <div class="prod-done-row">
+                  <div class="prod-done-row" data-card-open-case="${c.id}">
                     <div class="prod-done-info">
                       <div class="prod-done-title">
-                        <strong>Дело № ${c.number}</strong>
-                        <span class="badge status-ready">Готов</span>
+                        <strong>№ ${c.number}</strong>
                       </div>
                       <div class="prod-done-sub">${cleanDisplayAddress(c.objectData.address)} · ${c.objectData.client}${prodScope === 'all' ? ` · ${owner.shortName}` : ''}</div>
                     </div>
                     <div class="prod-done-right">
                       <div class="prod-done-sum">${res.total ? money(res.total) : '—'}</div>
-                      <button type="button" class="btn btn-secondary btn-sm" data-action="open-case" data-id="${c.id}">
-                        Открыть
-                      </button>
+                      <button type="button" class="case-forward" aria-label="Открыть дело № ${escAttr(c.number)}" data-action="open-case" data-id="${c.id}">${icon('arrow-right')}</button>
                     </div>
                   </div>
                 `).join('')}
               </div>
             `}
+          </section>
+
+          <section class="control-panel prod-history-full">
+            <div class="control-panel-head" style="display: flex; justify-content: space-between; align-items: center;">
+              <h3>История действий</h3>
+              ${renderInfoBadge('Журнал последних действий по делам за выбранный период.')}
+            </div>
+
+            <div class="control-feed control-feed-wide">
+              ${empEvents.length === 0 ? `
+                <div class="control-empty">За выбранный период действий пока не зафиксировано.</div>
+              ` : empEvents.slice(0, 12).map(ev => {
+                const d = new Date(ev.timestamp);
+                const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                const dateStr = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+                return `
+                  <div class="control-feed-item ${ev.isWarning ? 'warning' : ''}">
+                    <div class="feed-time">${dateStr} ${timeStr}</div>
+                    <div class="feed-body">
+                      <div class="feed-top">
+                        <span class="feed-action">${ev.label}</span>
+                        ${ev.caseNumber ? `<span class="feed-case">Дело № ${ev.caseNumber}</span>` : ''}
+                      </div>
+                      ${ev.details ? `<div class="feed-details">${escAttr(ev.details)}</div>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
           </section>
         </div>
 
@@ -2703,10 +2636,9 @@ function renderProductivityView() {
         <div class="prod-col-stack">
           <section class="control-panel fso-dashboard-card">
             <div class="control-panel-head">
-              <h3>${icon('shield-check')} Готовность дел к сдаче</h3>
+              <h3>Проверки ФСО</h3>
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="fso-scope-pill">${scopedCases.length} ${scopedCases.length === 1 ? 'дело' : (scopedCases.length >= 2 && scopedCases.length <= 4 ? 'дела' : 'дел')}</span>
-                ${renderInfoBadge('Показывает, сколько дел прошли каждую из 6 обязательных проверок перед выгрузкой отчёта.')}
+                ${renderInfoBadge(`Выбрано дел: ${scopedCases.length}. Процент показывает среднюю готовность. В каждой строке указано число дел, прошедших проверку.`)}
               </div>
             </div>
 
@@ -2714,73 +2646,31 @@ function renderProductivityView() {
               <div class="control-empty">Нет дел для анализа критериев.</div>
             ` : (() => {
               const overallPct = avgQuality != null ? avgQuality : 0;
-              const ringRadius = 28;
-              const ringCirc = 2 * Math.PI * ringRadius;
-              const ringOffset = ringCirc * (1 - overallPct / 100);
-              const ringColor = overallPct >= 85 ? '#10b981' : (overallPct >= 60 ? '#2563eb' : (overallPct >= 40 ? '#f59e0b' : '#ef4444'));
               const fullReadyCases = scopedCases.filter(i => i.quality.canMarkReady).length;
               const weakCriterion = [...fsoCriteria].sort((a, b) => a.pct - b.pct)[0];
               const failedCritCount = fsoCriteria.filter(cr => cr.pct < 100).length;
 
               return `
-                <div class="fso-summary-hero">
-                  <div class="fso-ring-wrap" aria-label="Общая готовность дел ${overallPct}%">
-                    <svg viewBox="0 0 68 68" class="fso-ring-svg">
-                      <circle class="fso-ring-bg" cx="34" cy="34" r="${ringRadius}" />
-                      <circle class="fso-ring-fg" cx="34" cy="34" r="${ringRadius}"
-                        stroke="${ringColor}"
-                        stroke-dasharray="${ringCirc.toFixed(2)}"
-                        stroke-dashoffset="${ringOffset.toFixed(2)}" />
-                    </svg>
-                    <div class="fso-ring-val">${overallPct}%</div>
-                  </div>
-                  <div class="fso-summary-meta">
-                    <div class="fso-summary-title">Общая готовность дел</div>
-                    <div class="fso-summary-plain">
-                      <span>Полностью готовы: <b>${fullReadyCases} из ${scopedCases.length}</b></span>
-                      ${failedCritCount > 0
-                        ? `<span class="fso-plain-sep">·</span><span class="fso-plain-warn">Требуют доработки: <b>${failedCritCount}</b></span>`
-                        : `<span class="fso-plain-sep">·</span><span class="fso-plain-ok">Все 6 проверок пройдены</span>`
-                      }
-                    </div>
+                <div class="checks-summary">
+                  <strong>${overallPct}%</strong>
+                  <div>К сдаче · ${fullReadyCases} из ${scopedCases.length}
+                    <div>${failedCritCount ? 'Требуют внимания · ' + failedCritCount : 'Все проверки пройдены'}</div>
                   </div>
                 </div>
-
-                <div class="prod-quality-list">
-                  ${fsoCriteria.map(cr => {
-                    const tier = cr.pct >= 80 ? 'good' : (cr.pct >= 50 ? 'mid' : 'low');
-                    const statusIcon = cr.pct === 100 ? 'check-circle-2' : (cr.pct >= 50 ? 'alert-circle' : 'x-circle');
-                    return `
-                      <div class="prod-quality-row fso-crit-tile ${tier}">
-                        <div class="prod-quality-labels">
-                          <span class="fso-crit-name">
-                            <span class="fso-crit-icon ${tier}">${icon(statusIcon)}</span>
-                            <span>${cr.label}</span>
-                          </span>
-                          <span class="fso-crit-right">
-                            <span class="fso-crit-frac">${cr.passed}/${cr.total}</span>
-                            <b class="fso-crit-pct ${tier}">${cr.pct}%</b>
-                          </span>
-                        </div>
-                        <div class="prod-quality-track">
-                          <div class="prod-quality-fill ${tier}" style="width: ${cr.pct}%;"></div>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-
+                <ul class="checks-list">
+                  ${fsoCriteria.map(cr => `
+                    <li class="${cr.pct === 100 ? 'passed' : 'pending'}">
+                      ${icon(cr.pct === 100 ? 'check' : 'alert-circle')}
+                      <span>${cr.label}</span>
+                      <strong>${cr.passed} из ${cr.total}</strong>
+                    </li>`).join('')}
+                </ul>
                 ${weakCriterion && weakCriterion.pct < 100 ? `
                   <div class="fso-focus-foot">
                     ${icon('info')}
-                    <span><b>Точка роста:</b> «${weakCriterion.label}» — выполнено у ${weakCriterion.passed} из ${weakCriterion.total} дел (${weakCriterion.pct}%).</span>
+                    <span><b>Проверить:</b> «${weakCriterion.label}» — выполнено у ${weakCriterion.passed} из ${weakCriterion.total} дел (${weakCriterion.pct}%).</span>
                   </div>
-                ` : `
-                  <div class="fso-focus-foot ok">
-                    ${icon('check-circle')}
-                    <span>Все дела в выборке прошли проверки и готовы к выгрузке отчёта.</span>
-                  </div>
-                `}
+                ` : ''}
               `;
             })()}
           </section>
@@ -2798,15 +2688,14 @@ function renderProductivityView() {
             return `
               <section class="control-panel prod-profile-card">
                 <div class="control-panel-head">
-                  <h3>${icon('user-check')} Мои реквизиты (Таблица 7)</h3>
+                  <h3>Реквизиты ${renderInfoBadge('Сведения переносятся в новые дела и в таблицу 7 отчёта Word.')}</h3>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-prod-edit-profile">
                     ${icon('edit-3')} Изменить
                   </button>
                 </div>
-                <p class="prod-profile-sub">
-                  Подставляются автоматически во все ваши новые дела и в Word-отчёт (${filledCount} из ${profFields.length} заполнено).
-                </p>
-                <div class="prod-profile-list">
+                <details class="prod-profile-details" ${filledCount < profFields.length ? 'open' : ''}>
+                  <summary>Заполнено ${filledCount} из ${profFields.length} ${icon('chevron-down')}</summary>
+                  <div class="prod-profile-list">
                   ${profFields.map(([lbl, val]) => {
                     const clean = String(val || '').trim();
                     return `
@@ -2816,42 +2705,15 @@ function renderProductivityView() {
                       </div>
                     `;
                   }).join('')}
-                </div>
+                  </div>
+                </details>
               </section>
             `;
           })()}
         </div>
       </div>
 
-      <!-- Полноширинная история действий от края до края -->
-      <section class="control-panel prod-history-full">
-        <div class="control-panel-head" style="display: flex; justify-content: space-between; align-items: center;">
-          <h3>${icon('activity')} История моих действий</h3>
-          ${renderInfoBadge('Журнал последних действий по делам за выбранный период.')}
-        </div>
 
-        <div class="control-feed control-feed-wide">
-          ${empEvents.length === 0 ? `
-            <div class="control-empty">За выбранный период действий пока не зафиксировано.</div>
-          ` : empEvents.slice(0, 12).map(ev => {
-            const d = new Date(ev.timestamp);
-            const timeStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-            const dateStr = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
-            return `
-              <div class="control-feed-item ${ev.isWarning ? 'warning' : ''}">
-                <div class="feed-time">${dateStr} ${timeStr}</div>
-                <div class="feed-body">
-                  <div class="feed-top">
-                    <span class="feed-action">${ev.label}</span>
-                    ${ev.caseNumber ? `<span class="feed-case">Дело № ${ev.caseNumber}</span>` : ''}
-                  </div>
-                  ${ev.details ? `<div class="feed-details">${ev.details}</div>` : ''}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </section>
     </div>
   `;
 }
@@ -2873,22 +2735,28 @@ function renderSettingsView() {
     <div class="settings-page">
       <div class="dashboard-heading" style="margin-bottom: 22px;">
         <div>
-          <h2 style="margin: 0 0 6px;">Настройки</h2>
-          <p style="margin: 0; color: var(--text-muted);">Оформление, размер шрифта, параметры новых дел и выгрузка Word</p>
+          <h2>Настройки</h2>
         </div>
         <button type="button" class="btn btn-secondary" id="btn-settings-reset">
           ${icon('rotate-ccw')} Сбросить настройки
         </button>
       </div>
 
+      ${isManager ? `
+        <section class="settings-card staff-card">
+          <h3>Команда</h3>
+          <form id="staff-add">
+            <input class="form-input" name="name" required maxlength="100" aria-label="ФИО оценщика" placeholder="Фамилия Имя Отчество">
+            <button type="submit" class="btn btn-primary">${icon('plus')} Добавить оценщика</button>
+          </form>
+        </section>` : ''}
       <div class="settings-grid">
         <!-- 1. Внешний вид и комфорт для глаз -->
         <section class="settings-card">
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('eye')}</span>
             <div>
-              <h3>Внешний вид и комфорт для глаз</h3>
-              <p>Крупный шрифт, контрастность и тема оформления</p>
+              <h3>Интерфейс ${renderInfoBadge('Крупный шрифт, контрастность и тема оформления')}</h3>
             </div>
           </div>
 
@@ -2906,27 +2774,35 @@ function renderSettingsView() {
             </button>
           </div>
 
+          <div class="settings-row font-choice">
+            <strong>Шрифт интерфейса</strong>
+            <div class="font-options" role="group" aria-label="Шрифт интерфейса">
+              ${Object.entries({
+                golos: 'Golos Text', lora: 'Lora', nunito: 'Nunito', condensed: 'Roboto Condensed',
+                mono: 'JetBrains Mono', inter: 'Inter', manrope: 'Manrope', onest: 'Onest',
+              }).map(([id, name]) => `
+                <button type="button" data-set-setting="fontFamily" data-set-val="${id}" aria-pressed="${s.fontFamily === id}">
+                  <strong>${name}</strong><span>Оценка 123</span>
+                </button>`).join('')}
+            </div>
+          </div>
+
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Размер текста ${renderInfoBadge('Увеличивает только размер шрифта во всей программе от 100% до 150%, не раздувая кнопки и карточки.')}</strong>
-              <span>Увеличивает шрифт во всей программе (от 100% до 150%)</span>
+              <strong>Размер текста ${renderInfoBadge('Масштаб текста в интерфейсе от 80% до 150%. Размер шрифта в отчёте не меняется.')}</strong>
             </div>
             <div class="analogs-seg settings-font-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'normal' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="normal">100%</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'large' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="large">110%</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xlarge">120%</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xxlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xxlarge">130%</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'xxxlarge' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="xxxlarge">140%</button>
-              <button type="button" class="analogs-seg-btn ${s.fontSize === 'max' ? 'active' : ''}" data-set-setting="fontSize" data-set-val="max">150%</button>
+              ${['compact', 'small', 'normal', 'large', 'xlarge', 'xxlarge', 'xxxlarge', 'max'].map((size, index) => `
+                <button type="button" class="analogs-seg-btn ${s.fontSize === size ? 'active' : ''}" aria-pressed="${s.fontSize === size}" data-set-setting="fontSize" data-set-val="${size}">${80 + 10 * index}%</button>
+              `).join('')}
             </div>
           </div>
 
           <div class="settings-row">
             <div class="settings-row-info">
               <strong>Повышенная контрастность ${renderInfoBadge('Усиливает чёткость рамок, разделителей таблиц и второстепенных подписей.')}</strong>
-              <span>Более чёткие границы карточек и таблиц</span>
             </div>
-            <button type="button" class="settings-switch ${s.highContrast ? 'on' : ''}" data-toggle-setting="highContrast" role="switch" aria-checked="${s.highContrast}">
+            <button type="button" class="settings-switch ${s.highContrast ? 'on' : ''}" data-toggle-setting="highContrast" aria-label="Повышенная контрастность" role="switch" aria-checked="${s.highContrast}">
               <span class="settings-switch-thumb"></span>
             </button>
           </div>
@@ -2934,7 +2810,6 @@ function renderSettingsView() {
           <div class="settings-row">
             <div class="settings-row-info">
               <strong>Плотность таблиц ${renderInfoBadge('«Свободная» даёт больше воздуха между строками; «Компактная» умещает больше дел и аналогов на одном экране.')}</strong>
-              <span>Отступы строк в реестре и таблице аналогов</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${s.tableDensity === 'comfortable' ? 'active' : ''}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
@@ -2945,9 +2820,8 @@ function renderSettingsView() {
           <div class="settings-row">
             <div class="settings-row-info">
               <strong>Закрепить боковое меню ${renderInfoBadge('Если включено, левое меню всегда остаётся раскрытым с названиями разделов.')}</strong>
-              <span>Всегда показывать названия разделов слева</span>
             </div>
-            <button type="button" class="settings-switch ${isSidebarPinned ? 'on' : ''}" data-toggle-setting="sidebarPinned" role="switch" aria-checked="${isSidebarPinned}">
+            <button type="button" class="settings-switch ${isSidebarPinned ? 'on' : ''}" data-toggle-setting="sidebarPinned" aria-label="Закрепить боковое меню" role="switch" aria-checked="${isSidebarPinned}">
               <span class="settings-switch-thumb"></span>
             </button>
           </div>
@@ -2958,8 +2832,7 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('sliders')}</span>
             <div>
-              <h3>Параметры новых дел</h3>
-              <p>Подставляются автоматически при создании нового отчёта</p>
+              <h3>Новые дела ${renderInfoBadge('Подставляются автоматически при создании нового отчёта')}</h3>
             </div>
           </div>
 
@@ -3027,8 +2900,7 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('file-text')}</span>
             <div>
-              <h3>Word-отчёт (.docx) и периодические справочники</h3>
-              <p>Статика шаблона ООО «РосОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)</p>
+              <h3>Отчёт и справочники ${renderInfoBadge('Статика шаблона ООО «РосОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)')}</h3>
             </div>
           </div>
 
@@ -3037,7 +2909,7 @@ function renderSettingsView() {
               <strong>Предупреждать о критериях ФСО ${renderInfoBadge('Если в деле не хватает аналогов, ссылок или долей до 100%, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.')}</strong>
               <span>Спрашивать подтверждение для черновиков</span>
             </div>
-            <button type="button" class="settings-switch ${s.warnBeforeDraftWord ? 'on' : ''}" data-toggle-setting="warnBeforeDraftWord" role="switch" aria-checked="${s.warnBeforeDraftWord}">
+            <button type="button" class="settings-switch ${s.warnBeforeDraftWord ? 'on' : ''}" data-toggle-setting="warnBeforeDraftWord" aria-label="Предупреждать о критериях ФСО" role="switch" aria-checked="${s.warnBeforeDraftWord}">
               <span class="settings-switch-thumb"></span>
             </button>
           </div>
@@ -3054,15 +2926,13 @@ function renderSettingsView() {
           <div class="settings-card-head">
             <span class="settings-card-icon">${icon('user-check')}</span>
             <div>
-              <h3>Профиль и права доступа</h3>
-              <p>Текущий специалист и реквизиты СРО для отчёта</p>
+              <h3>Профиль и доступ ${renderInfoBadge('Текущий специалист и реквизиты СРО для отчёта')}</h3>
             </div>
           </div>
 
           <div class="settings-row">
             <div class="settings-row-info">
               <strong>Режим работы ${renderInfoBadge('«Оценщик» — работа со своими делами. «Руководитель» — общий контроль команды, журнала активности и системных параметров.')}</strong>
-              <span>Оценщик или руководитель (администратор)</span>
             </div>
             <div class="analogs-seg" role="group">
               <button type="button" class="analogs-seg-btn ${!isManager ? 'active' : ''}" data-role-switch="appraiser">Оценщик</button>
@@ -3089,8 +2959,8 @@ function renderSettingsView() {
           `}
 
           <div class="settings-action-bar">
-            <button type="button" class="btn btn-secondary" id="btn-settings-edit-profile">
-              ${icon('id-card')} Реквизиты оценщика (СРО, полис, аттестат)
+            <button type="button" class="btn btn-secondary" id="btn-settings-edit-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
+              ${icon('id-card')} Реквизиты оценщика
             </button>
           </div>
         </section>
@@ -3135,21 +3005,21 @@ function renderCaseWorkspaceView(activeCase) {
     <!-- Case Sub-Tabs Navigation -->
     <div class="case-tabs-nav">
       <button class="case-tab-btn ${activeTab === 'object' ? 'active' : ''}" data-tab="object">
-        ${icon('home')} 1. Объект оценки
+        ${icon('home')} Объект оценки
       </button>
       <button class="case-tab-btn ${activeTab === 'analogs' ? 'active' : ''}" data-tab="analogs">
-        ${icon('layers')} 2. Аналоги и поправки
+        ${icon('layers')} Аналоги и поправки
       </button>
       <button class="case-tab-btn ${activeTab === 'calculation' ? 'active' : ''}" data-tab="calculation">
-        ${icon('calculator')} 3. Расчёт и доли
+        ${icon('calculator')} Расчёт и доли
       </button>
       <button class="case-tab-btn ${activeTab === 'report' ? 'active' : ''}" data-tab="report">
-        ${icon('file-text')} 4. Готовый документ
+        ${icon('file-text')} Готовый документ
       </button>
       <div class="case-tabs-right">
         <span class="case-status-label">Статус:</span>
         <div class="case-status-select-wrap">
-          <select id="case-status-select" class="compact-select">
+          <select id="case-status-select" aria-label="Статус дела" class="compact-select">
             <option value="В работе" ${activeCase.status === 'В работе' ? 'selected' : ''}>В работе</option>
             <option value="Готов" ${activeCase.status === 'Готов' ? 'selected' : ''}>Готов</option>
             <option value="Черновик" ${activeCase.status === 'Черновик' ? 'selected' : ''}>Черновик</option>
@@ -3182,8 +3052,7 @@ function renderTabObject(activeCase) {
     <div class="object-flow">
       <div class="object-flow-top">
         <div>
-          <h3>Параметры объекта оценки</h3>
-          <p>Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра</p>
+          <h3>Параметры объекта ${renderInfoBadge('Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра')}</h3>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
@@ -3199,8 +3068,7 @@ function renderTabObject(activeCase) {
           <div class="obj-step-head">
             <span class="obj-step-num">1</span>
             <div>
-              <h4>Дело и договор</h4>
-              <p>Основные реквизиты отчёта и заказчика</p>
+              <h4>Дело и договор ${renderInfoBadge('Основные реквизиты отчёта и заказчика')}</h4>
             </div>
           </div>
           <div class="form-grid-3" style="margin-bottom: 14px;">
@@ -3249,8 +3117,8 @@ function renderTabObject(activeCase) {
               </select>
             </div>
             <div class="form-field" style="display: flex; flex-direction: column; justify-content: flex-end;">
-              <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" style="height: 38px;">
-                ${icon('user-check')} Реквизиты оценщика (СРО, аттестат, полис)
+              <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
+                ${icon('user-check')} Реквизиты оценщика
               </button>
             </div>
           </div>
@@ -3261,8 +3129,7 @@ function renderTabObject(activeCase) {
           <div class="obj-step-head">
             <span class="obj-step-num">2</span>
             <div>
-              <h4>ЕГРН и характеристики объекта</h4>
-              <p>Сведения из выписки ЕГРН и правоустанавливающих документов</p>
+              <h4>ЕГРН и характеристики объекта ${renderInfoBadge('Сведения из выписки ЕГРН и правоустанавливающих документов')}</h4>
             </div>
           </div>
           <div class="form-field" style="margin-bottom: 14px;">
@@ -3322,8 +3189,7 @@ function renderTabObject(activeCase) {
           <div class="obj-step-head">
             <span class="obj-step-num">3</span>
             <div>
-              <h4>Осмотр и состояние</h4>
-              <p>Отделка, оснащение и формат проведения осмотра</p>
+              <h4>Осмотр и состояние ${renderInfoBadge('Отделка, оснащение и формат проведения осмотра')}</h4>
             </div>
           </div>
           <div class="form-grid-3" style="margin-bottom: 14px;">
@@ -3565,8 +3431,7 @@ function renderTabObject(activeCase) {
           <div style="display: flex; align-items: center; gap: 12px;">
             <span class="obj-step-num">5</span>
             <div>
-              <h4>Фотографии и документы</h4>
-              <p>Фото объекта и сканы ЕГРН / акта осмотра — попадут в Word-отчёт и печатную версию</p>
+              <h4>Фотографии и документы ${renderInfoBadge('Фото объекта и сканы ЕГРН / акта осмотра — попадут в Word-отчёт и печатную версию')}</h4>
             </div>
           </div>
           <div class="attachments-actions">
@@ -3726,11 +3591,62 @@ function renderAnalogAuditDrawer(a, audit, o, analogNum) {
   `;
 }
 
+function renderWeightCell(row) {
+  if (!row) return '—';
+  const n = row.correctionsCount;
+  const noun = n === 1 ? 'поправка' : n > 1 && n < 5 ? 'поправки' : 'поправок';
+  return `<strong>${weightFmt(row.weight)}</strong><span class="correction-total">${n} ${noun}</span>`;
+}
+
+function openAnalogCard(id) {
+  const c = getActiveCase();
+  const a = c?.analogs.find(item => String(item.id) === id);
+  if (!a) return;
+  const dialog = document.getElementById('modal-dialog');
+  const o = c.objectData;
+  const res = calculateValuation(o, c.analogs, o.tradeAdjustment);
+  const row = res.rows.find(item => item.id === a.id);
+  const audit = row?.audit || calculateAnalogAudit(a, o, o.tradeAdjustment, res.totalCorrections, res.selectedCount);
+  const score = scoreAllAnalogs(o, c.analogs).get(a.id);
+  const url = safeHttpUrl(a.url);
+  const facts = [
+    ['Площадь', sqm(a.area)], ['Этаж', a.floor + ' из ' + a.totalFloors],
+    ['Отделка', a.finish], ['Материал стен', a.wallMaterial], ['Состояние', a.condition],
+    ['Балкон', a.balcony], ['Мебель', a.furniture], ['Публикация', a.published],
+    ['Источник', a.source], ['Сопоставимость', score && score.score + '%'],
+  ];
+  const adjustments = [['Торг', audit.tradeAdj], ['Отделка', audit.finishAdj], ['Стены', audit.wallAdj],
+    ['Этаж', audit.floorAdj], ['Площадь', audit.areaAdj]].map(([key, val]) => [key, percent(val)]);
+  const list = pairs => `<dl>${pairs.map(([label, value]) => `<div><dt>${label}</dt><dd>${escAttr(String(value ?? '—') || '—')}</dd></div>`).join('')}</dl>`;
+  dialog.innerHTML = `
+    <div class="modal-header">
+      <h3>Аналог № ${c.analogs.indexOf(a) + 1} · ${a.selected ? 'В расчёте' : 'Вне расчёта'}</h3>
+      <button class="btn btn-secondary" aria-label="Закрыть" id="modal-close">${CLOSE_ICON_SVG}</button>
+    </div>
+    <div class="analog-profile">
+      <h3>${escAttr(a.address)}</h3>
+      <div class="analog-value">${money(a.price)} <span>${moneyPerSqm(Math.round(a.price / a.area))}</span></div>
+      ${list(facts)}
+      <h4>Поправки</h4>
+      ${list(adjustments)}
+      ${row ? list([['После поправок', moneyPerSqm(row.finalAdjustedPrice)], ['Вес', weightFmt(row.weight)]]) : ''}
+      <footer>
+        ${url ? `<a href="${escAttr(url)}" target="_blank" rel="noopener noreferrer">Открыть объявление</a>` : ''}
+        <button class="btn btn-primary" id="profile-edit">Изменить аналог</button>
+      </footer>
+    </div>`;
+  dialog.querySelector('#modal-close').onclick = () => dialog.close();
+  dialog.querySelector('#profile-edit').onclick = () => {
+    dialog.close();
+    openEditAnalogModal(a.id);
+  };
+  showEnhancedModal(dialog);
+}
+
 function renderTabAnalogs(activeCase, res) {
   const o = activeCase.objectData;
   const allAnalogs = activeCase.analogs || [];
   const marketStats = calculatePrimaryMarketStats(allAnalogs);
-  const scoreMap = scoreAllAnalogs(o, allAnalogs);
   const marketSearch = buildMarketplaceSearchUrls(o);
   const selectedCount = allAnalogs.filter(a => a.selected).length;
   const primaryOnlyCount = allAnalogs.length - selectedCount;
@@ -3808,7 +3724,7 @@ function renderTabAnalogs(activeCase, res) {
         <div class="marketplace-search-links">
           ${marketSearch.links.map(link => `
             <a class="marketplace-link-btn" href="${escAttr(link.url)}" target="_blank" rel="noopener noreferrer" title="${escAttr(link.hint)}">
-              ${escAttr(link.name)} ${icon('external-link')}
+              ${escAttr(link.name)}
             </a>
           `).join('')}
         </div>
@@ -3817,6 +3733,7 @@ function renderTabAnalogs(activeCase, res) {
       <!-- Лаконичная строка сводки рынка -->
       <div class="analogs-summary-strip">
         <div class="analogs-summary-metrics">
+          <span class="mobile-weight-info">Вес ${renderInfoBadge('Доля аналога в итоговой цене. Под весом указано число ненулевых поправок.')}</span>
           <span>Выборка: <b>${marketStats.count}</b></span>
           <span>1 м²: <b>${fmtInt(marketStats.minPSqm)}–${fmtInt(marketStats.maxPSqm)} ₽</b></span>
           <span>Медиана: <b>${fmtInt(marketStats.medianPSqm)} ₽/м²</b></span>
@@ -3846,6 +3763,7 @@ function renderTabAnalogs(activeCase, res) {
           <thead>
             <tr>
               <th style="width: 44px; text-align: center;"></th>
+              <th class="analog-no">№</th>
               <th>Объект</th>
               <th>Цена</th>
               <th>Торг</th>
@@ -3854,23 +3772,23 @@ function renderTabAnalogs(activeCase, res) {
               <th>Этаж</th>
               <th title="Поправка на площадь (эффект масштаба по Лейферу)">Площадь</th>
               <th>Итог 1 м²</th>
-              <th style="width: 112px;">Вес / K<sub>i</sub></th>
+              <th class="analog-weight-head">Вес ${renderInfoBadge('Вес показывает вклад аналога в итоговую цену. Под ним указано количество ненулевых поправок (Kᵢ). Чем их меньше, тем больше вес аналога.')}</th>
               <th style="width: 112px; text-align: right;"></th>
             </tr>
           </thead>
           <tbody>
-            ${filteredAnalogs.map((a, idx) => {
+            ${filteredAnalogs.map(a => {
+              const position = allAnalogs.indexOf(a) + 1;
               const row = res.rows.find(r => r.id === a.id);
               const isSelected = a.selected;
               const rawPerSqm = Math.round(a.price / a.area);
               const isExpanded = expandedAuditIds.has(a.id);
               const audit = (row && row.audit) ? row.audit : calculateAnalogAudit(a, o, o.tradeAdjustment, res.totalCorrections, res.selectedCount);
               const comp = checkAnalogComparability(o, a);
-              const sc = scoreMap.get(a.id);
               const safeUrl = safeHttpUrl(a.url);
 
               return `
-                <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}">
+                <tr class="${isSelected ? 'active-row' : 'inactive-row'}" data-analog-row="${a.id}" tabindex="0" aria-label="Карточка аналога ${position}">
                   <td style="text-align: center;">
                     ${renderRosocenkaCheckbox({
                       attrs: `data-analog-toggle="${a.id}"`,
@@ -3878,16 +3796,14 @@ function renderTabAnalogs(activeCase, res) {
                       title: 'Включить аналог в расчёт'
                     })}
                   </td>
+                  <td class="analog-no">${position}</td>
                   <td>
                     <div class="analog-desc">
                       <div class="analog-address-row">
-                        <span class="analog-address">№${idx + 1}. ${escAttr((a.address || '').replace('г. Тольятти, Комсомольский район, мкрн Поволжский, ', ''))}</span>
-                        ${sc ? `
-                          <span class="score-pill score-${sc.grade}" title="${escAttr(sc.tooltipText)}">${sc.score}%</span>
-                        ` : ''}
+                        <span class="analog-address"><span>${escAttr(cleanDisplayAddress(a.address))}</span></span>
                         ${safeUrl ? `
                           <a class="analog-inline-src" href="${escAttr(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${escAttr(a.source || 'сайте')}">
-                            ${escAttr(a.source || 'Ссылка')} ${icon('external-link')}
+                            ${escAttr(a.source || 'Ссылка')}
                           </a>
                         ` : ''}
                       </div>
@@ -3901,35 +3817,30 @@ function renderTabAnalogs(activeCase, res) {
                       </div>
                     </div>
                   </td>
-                  <td class="price-cell">
+                  <td class="price-cell" data-column="Цена">
                     ${money(a.price)}
                     <span class="price-sub">${moneyPerSqm(rawPerSqm)}</span>
                   </td>
-                  <td>
+                  <td data-column="Торг">
                     <span class="adj-chip neg">${percent(o.tradeAdjustment)}</span>
                   </td>
-                  <td>
+                  <td data-column="Отделка">
                     <button type="button" class="adj-chip adj-chip-btn ${audit.finishAdj > 0 ? 'pos' : (audit.finishAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="finishAdj" title="Нажмите, чтобы изменить поправку на отделку вручную">${percent(audit.finishAdj)}</button>
                   </td>
-                  <td>
+                  <td data-column="Стены">
                     <button type="button" class="adj-chip adj-chip-btn ${audit.wallAdj > 0 ? 'pos' : (audit.wallAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="wallAdj" title="${escAttr((a.wallMaterial || o.wallMaterial || 'панель') + ' — нажмите для ручной правки')}">${percent(audit.wallAdj)}</button>
                   </td>
-                  <td>
+                  <td data-column="Этаж">
                     <button type="button" class="adj-chip adj-chip-btn ${audit.floorAdj > 0 ? 'pos' : (audit.floorAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${percent(audit.floorAdj)}</button>
                   </td>
-                  <td>
+                  <td data-column="Площадь">
                     <button type="button" class="adj-chip adj-chip-btn ${audit.areaAdj > 0 ? 'pos' : (audit.areaAdj < 0 ? 'neg' : 'neutral')}" data-action="edit-analog" data-id="${a.id}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${percent(audit.areaAdj)}</button>
                   </td>
-                  <td class="price-cell" style="color: var(--primary);" data-cell="adj-price">
+                  <td class="price-cell" style="color: var(--primary);" data-cell="adj-price" data-column="Итог 1 м²">
                     ${isSelected && row ? moneyPerSqm(row.finalAdjustedPrice) : '—'}
                   </td>
-                  <td data-cell="weight">
-                    ${isSelected && row ? `
-                      <div class="weight-bar-wrap">
-                        <div class="weight-track"><div class="weight-fill" style="width: ${Math.min(100, row.weight * 100 * 3)}%;"></div></div>
-                        <span class="weight-label">${weightFmt(row.weight)} <small class="ki-tag">K${row.correctionsCount}</small></span>
-                      </div>
-                    ` : '<span style="color: var(--text-dim);">—</span>'}
+                  <td data-cell="weight" data-column="Вес">
+                    ${renderWeightCell(isSelected && row)}
                   </td>
                   <td>
                     <div class="analog-row-actions">
@@ -3941,8 +3852,8 @@ function renderTabAnalogs(activeCase, res) {
                 </tr>
                 ${isExpanded ? `
                   <tr class="audit-drawer-row" data-audit-row="${a.id}">
-                    <td colspan="11">
-                      ${renderAnalogAuditDrawer(a, audit, o, idx + 1)}
+                    <td colspan="12">
+                      ${renderAnalogAuditDrawer(a, audit, o, position)}
                     </td>
                   </tr>
                 ` : ''}
@@ -3964,17 +3875,16 @@ function renderTabAnalogs(activeCase, res) {
  */
 function renderTabCalculation(activeCase, res) {
   return `
-    <div style="display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start;">
-      <div style="display: flex; flex-direction: column; gap: 24px;">
+    <div class="valuation-layout">
+      <div class="valuation-column">
         <!-- Valuation Card -->
-        <div style="background: #2563eb; color: #ffffff; border-radius: 12px; padding: 28px; border: 1px solid #2563eb;">
-          <span style="font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: #bfdbfe; font-weight: 600;">Итоговая рыночная стоимость объекта (100% доля)</span>
-          <div style="font-size: 44px; font-weight: 750; letter-spacing: -1.2px; margin: 8px 0 4px; font-variant-numeric: tabular-nums;">
+        <div class="panel valuation-summary">
+          <h3>Рыночная стоимость объекта ${renderInfoBadge('Итоговая стоимость объекта целиком, доля 100%.')}</h3>
+          <div class="valuation-amount">
             ${res.total ? money(res.total) : '—'}
           </div>
-          <div style="font-size: 17px; color: #e0e7ff; display: flex; gap: 14px;">
+          <div class="valuation-meta">
             <span>Удельная цена: <b>${res.pricePerSqm ? moneyPerSqm(res.pricePerSqm) : '—'}</b></span>
-            <span>·</span>
             <span>Выборка: <b>${res.selectedCount} аналогов</b></span>
           </div>
         </div>
@@ -3983,14 +3893,13 @@ function renderTabCalculation(activeCase, res) {
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Распределение стоимости по долям (Таблица 12.5)</h3>
-              <p>Определение рыночной стоимости прав собственности каждого правообладателя</p>
+              <h3>Стоимость по долям ${renderInfoBadge('Таблица 12.5 отчёта. Рыночная стоимость права каждого владельца.')}</h3>
             </div>
           </div>
 
           <div style="display: grid; gap: 10px;">
             ${res.shares.map(s => `
-              <div style="display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--border); padding: 12px 16px; border-radius: 8px;">
+              <div class="valuation-share">
                 <div>
                   <strong style="font-size: 16px; color: var(--text-dark);">${escAttr(s.holder)}</strong>
                   <div style="font-size: 14px; color: var(--text-muted); margin-top: 2px;">
@@ -4010,37 +3919,36 @@ function renderTabCalculation(activeCase, res) {
       </div>
 
       <!-- Right Column: Variation Statistics -->
-      <div style="display: flex; flex-direction: column; gap: 20px;">
+      <div class="valuation-column valuation-quality">
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Контроль качества выборки</h3>
-              <p>Таблица 22 отчёта</p>
+              <h3>Качество выборки ${renderInfoBadge('Таблица 22 отчёта')}</h3>
             </div>
           </div>
 
-          <div style="display: flex; flex-direction: column; gap: 12px; font-size: 15px;">
-            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-light); padding-bottom: 8px;">
+          <div class="valuation-statistics">
+            <div class="valuation-row">
               <span style="color: var(--text-muted);">Средняя цена (Pср)</span>
               <b>${res.meanPrice ? moneyPerSqm(res.meanPrice) : '—'}</b>
             </div>
-            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-light); padding-bottom: 8px;">
+            <div class="valuation-row">
               <span style="color: var(--text-muted);">Стандартное отклонение (σ)</span>
               <b>${res.stdDev ? `±${res.stdDev} ₽/м²` : '—'}</b>
             </div>
-            <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-light); padding-bottom: 8px;">
+            <div class="valuation-row">
               <span style="color: var(--text-muted);">Коэффициент вариации (V)</span>
-              <b style="font-size: 17px; color: ${res.variationPass ? 'var(--green)' : 'var(--amber)'};">
+              <b style="font-size: 17px; color: ${res.variationPass ? 'var(--positive)' : 'var(--warning)'};">
                 ${res.variationCoeff != null ? res.variationCoeff.toFixed(2) + '%' : '—'}
               </b>
             </div>
             <div style="margin-top: 8px;">
               ${res.variationPass ? `
-                <div style="background: var(--green-light); color: #065f46; border: 1px solid var(--green-border); padding: 8px 12px; border-radius: 6px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                <div class="valuation-status green">
                   ${icon('check-circle')} Допуск соблюдён: V ≤ 33% (выборка однородна)
                 </div>
               ` : `
-                <div style="background: var(--amber-light); color: #92400e; border: 1px solid var(--amber-border); padding: 8px 12px; border-radius: 6px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                <div class="valuation-status amber">
                   ${icon('alert-triangle')} Внимание: V > 33%
                 </div>
               `}
@@ -4048,13 +3956,13 @@ function renderTabCalculation(activeCase, res) {
           </div>
         </div>
 
-        <div class="panel">
-          <h4 style="font-size: 15px; font-weight: 700; margin-bottom: 8px;">Формула весов аналогов:</h4>
+        <div class="panel weights-rule">
+          <h4>Формула весов аналогов</h4>
           <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 8px;">
-            Взвешивание выполняется по правилу минимального вмешательства:
+            Чем меньше поправок, тем больше вес аналога.
           </p>
-          <code style="display: block; background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); padding: 8px; border-radius: 4px; font-size: 13px; color: var(--primary);">
-            Вес = (ΣK - Ki) / (ΣK × (N - 1))
+          <code>
+            Вес = (ΣK − Kᵢ) / (ΣK × (N − 1))
           </code>
         </div>
       </div>
@@ -4157,8 +4065,7 @@ function renderReportTextEditor(activeCase, res) {
           <div class="rte-intro-main">
             ${icon('file-pen-line')}
             <div>
-              <strong>Единый редактор текстов отчёта и справочников</strong>
-              <span>Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) — все правки сразу попадают в чистовой <code>.docx</code>.</span>
+              <strong>Тексты и справочники ${renderInfoBadge('Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) сразу попадают в чистовой .docx.')}</strong>
             </div>
           </div>
           <span class="rte-autosave-badge" id="rte-autosave-badge" title="Кнопка сохранения не требуется — изменения записываются сразу при вводе">
@@ -4246,7 +4153,6 @@ function renderTabReport(activeCase, res) {
   const checkedCount = [cl.egrn, cl.inspection, cl.market, cl.leifer, cl.shares].filter(Boolean).length;
   const allChecked = checkedCount === 5;
   const diagErrors = (quality.diagnostics || []).filter(d => d.severity === 'error');
-  const diagWarnings = (quality.diagnostics || []).filter(d => d.severity !== 'error');
 
   const overrides = (o.reportTextOverrides && typeof o.reportTextOverrides === 'object') ? o.reportTextOverrides : {};
   const manualEditsCount = Object.values(overrides).filter(v => String(v || '').trim().length > 0).length;
@@ -4258,7 +4164,7 @@ function renderTabReport(activeCase, res) {
           ${icon('file-check-2')} Обзор и выгрузка
         </button>
         <button type="button" class="analogs-seg-btn ${reportSubView === 'editor' ? 'active' : ''}" data-report-subview="editor">
-          ${icon('file-pen-line')} Редактор текстов отчёта
+          ${icon('file-pen-line')} Редактор
           <span>${manualEditsCount > 0 ? `✎ ${manualEditsCount}` : '13'}</span>
         </button>
       </div>
@@ -4293,8 +4199,7 @@ function renderTabReport(activeCase, res) {
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Отчёт об оценке № ${escAttr(o.reportNumber)}</h3>
-              <p>Официальный документ ООО «РосОценка» по стандартам ФСО</p>
+              <h3>Отчёт об оценке № ${escAttr(o.reportNumber)} ${renderInfoBadge('Официальный документ ООО «РосОценка» по стандартам ФСО')}</h3>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
@@ -4306,37 +4211,22 @@ function renderTabReport(activeCase, res) {
               <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
                 ${icon('printer')} PDF
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-export-excel-tab" title="Выгрузить расчёт сравнительного подхода и Таблицы 15–16 в Excel с живыми формулами">
-                ${icon('file-spreadsheet')} Excel
-              </button>
-              <button class="btn btn-primary btn-sm" id="btn-export-word-tab">
-                ${icon('download')} Word (.docx)
-              </button>
             </div>
           </div>
 
-          <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; font-size: 15.5px; line-height: 1.6;">
+          <div class="document-preview">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
               <div style="display: flex; align-items: center; gap: 10px;">
                 <img src="/images/rosocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
                 <div>
                   <strong style="color: var(--primary); font-size: 16.5px;">ООО «РосОценка»</strong><br>
-                  <span style="font-size: 13.5px; color: var(--text-muted);">г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</span>
+                  <span>Тольятти · ro63.ru</span>
                 </div>
-              </div>
-              <div style="text-align: right; font-size: 14px; color: var(--text-muted);">
-                <strong>УТВЕРЖДАЮ</strong><br>
-                Директор ООО «РосОценка»<br>
-                ___________ А.А. Орлова
               </div>
             </div>
 
-            <h3 style="font-size: 18px; font-weight: 700; color: var(--text-dark); margin-bottom: 6px;">
-              ОТЧЕТ ОБ ОЦЕНКЕ № ${escAttr(o.reportNumber)}
-            </h3>
-            <p style="margin-bottom: 12px; color: var(--text-body);">
-              Объект: ${escAttr(o.propertyType)}, КН <b>${escAttr(o.cadastralNumber)}</b>, площадь <b>${sqm(o.area)}</b>, адрес: <b>${escAttr(o.address)}</b>
-            </p>
+            <div class="report-address">${escAttr(o.address)}</div>
+            <p class="report-details">${escAttr(o.propertyType)} · ${sqm(o.area)} · КН ${escAttr(o.cadastralNumber)}</p>
 
             <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 18px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
               <div>
@@ -4349,10 +4239,8 @@ function renderTabReport(activeCase, res) {
               </div>
             </div>
 
-            <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
-              <div style="font-size: 13.5px; font-weight: 650; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 8px;">
-                Состав Word-документа (.docx):
-              </div>
+            <details class="document-contents">
+              <summary>Состав документа Word ${icon('chevron-down')}</summary>
               <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
                 <li>Титульный лист ООО «РосОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
                 <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${escAttr(o.appraiser || 'Орлова Анна Александровна')}) и компании</li>
@@ -4360,7 +4248,7 @@ function renderTabReport(activeCase, res) {
                 <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
                 <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
               </ul>
-            </div>
+            </details>
           </div>
         </div>
 
@@ -4369,7 +4257,6 @@ function renderTabReport(activeCase, res) {
           <div class="report-export-head">
             <div>
               <strong>Выгрузка официального отчёта</strong>
-              <span>Чистовой документ по стандарту ООО «РосОценка». Все тексты и справочники можно поправить во вкладке «Редактор текстов».</span>
             </div>
           </div>
 
@@ -4400,8 +4287,7 @@ function renderTabReport(activeCase, res) {
         <div class="checklist-panel unified-check-panel">
           <div class="checklist-panel-header">
             <div class="checklist-panel-title">
-              <span class="checklist-tag">${icon('shield-check')} Автоматический контроль ФСО</span>
-              <h4>Аудит отчёта системой ${renderInfoBadge('Программа сама проверяет все реквизиты, логику дат, этажность, доли 100%, ссылки, дубли, разброс цен V ≤ 33% и полноту данных для Word.')}</h4>
+              <h4>Контроль ФСО ${renderInfoBadge('Программа сама проверяет все реквизиты, логику дат, этажность, доли 100%, ссылки, дубли, разброс цен V ≤ 33% и полноту данных для Word.')}</h4>
             </div>
             <div class="checklist-status-badge ${quality.canMarkReady ? 'verified' : 'pending'}">
               ${icon(quality.canMarkReady ? 'check-circle-2' : 'shield-alert')}
@@ -4416,7 +4302,7 @@ function renderTabReport(activeCase, res) {
                 <span class="auto-audit-ico">${icon(ch.passed ? 'check-circle-2' : 'x-circle')}</span>
                 <div class="auto-audit-body">
                   <strong>${escAttr(ch.label)}</strong>
-                  <span>${escAttr(ch.reason)}</span>
+                  ${renderInfoBadge(escAttr(ch.reason))}
                 </div>
                 ${!ch.passed && ch.targetTab ? `
                   <button type="button" class="diag-fix-btn" data-diag-target="${escAttr(ch.targetTab)}">
@@ -4427,22 +4313,9 @@ function renderTabReport(activeCase, res) {
             `).join('')}
           </div>
 
-          <!-- Замечания и необязательные рекомендации -->
-          <div class="unified-diag-block" style="border-bottom: none; padding-bottom: 0; margin-bottom: 0;">
-            <div class="unified-subhead">
-              <span>${diagErrors.length > 0 ? 'Ошибки и замечания' : (diagWarnings.length > 0 ? 'Рекомендации' : 'Дополнительные замечания')}</span>
-              <span class="diag-count-pill ${diagErrors.length ? 'err' : (diagWarnings.length ? 'warn' : 'ok')}">
-                ${diagErrors.length > 0
-                  ? `Ошибок: ${diagErrors.length}`
-                  : (diagWarnings.length > 0 ? `${diagWarnings.length}` : 'Всё чисто')}
-              </span>
-            </div>
-            ${quality.diagnostics.length === 0 ? `
-              <div class="diag-clean-box">
-                ${icon('check-circle-2')}
-                <span>Ошибок, противоречий в датах, дублей ссылок и пропущенных полей не обнаружено.</span>
-              </div>
-            ` : `
+          ${quality.diagnostics.length ? `
+            <div class="unified-diag-block">
+              <div class="unified-subhead">${diagErrors.length ? 'Ошибки и замечания' : 'Рекомендации'}</div>
               <div class="diag-list">
                 ${quality.diagnostics.map(d => `
                   <div class="diag-item ${d.severity}">
@@ -4458,8 +4331,8 @@ function renderTabReport(activeCase, res) {
                   </div>
                 `).join('')}
               </div>
-            `}
-          </div>
+            </div>
+          ` : ''}
         </div>
       </div>
     </div>
@@ -4775,8 +4648,11 @@ function bindEvents() {
       return;
     }
     if (chartFadeTimer) clearTimeout(chartFadeTimer);
-    slot.style.opacity = '0';
-    slot.style.transform = 'translateY(3px)';
+    const immediate = reducedMotion();
+    if (!immediate) {
+      slot.style.opacity = '0';
+      slot.style.transform = 'translateY(3px)';
+    }
     chartFadeTimer = setTimeout(() => {
       slot.innerHTML = renderGlassChart(chartPeriod);
       const deltaSlot = document.getElementById('dash-market-delta-slot');
@@ -4792,7 +4668,7 @@ function bindEvents() {
         slot.style.opacity = '1';
         slot.style.transform = 'translateY(0)';
       });
-    }, 150);
+    }, immediate ? 0 : 150);
   }
 
   // Chart Period Switcher (in-place, smooth crossfade)
@@ -4840,13 +4716,28 @@ function bindEvents() {
     });
   });
 
-  // Dashboard Registry Table Filter Pills (in-place, zero page jump)
-  document.querySelectorAll('[data-dash-filter]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      dashTableFilter = btn.dataset.dashFilter;
-      render({ animate: false });
-    });
-  });
+  // Keep the SVG mounted so selection and deselection share one transition.
+  const filters = document.querySelectorAll('[data-dash-filter]');
+  if (filters.length) {
+    const rows = document.querySelectorAll('#dash-table-slot [data-case-row]');
+    const syncFilters = () => {
+      const visible = new Set(cases.filter(c => dashTableFilter === 'all' ||
+        (dashTableFilter === 'pinned' ? c.isPinned : c.status === dashTableFilter)).map(c => String(c.id)));
+      rows.forEach(row => { row.hidden = !visible.has(row.dataset.caseRow); });
+      document.getElementById('dash-table-count').textContent = String(visible.size);
+      filters.forEach(control => {
+        const selected = control.dataset.dashFilter === dashTableFilter;
+        control.classList.toggle(control.matches('.dash-filter-pill') ? 'active' : 'is-active', selected);
+        if (control.matches('button')) control.setAttribute('aria-pressed', String(selected));
+      });
+    };
+    filters.forEach(control => control.addEventListener('click', () => {
+      const next = control.dataset.dashFilter;
+      dashTableFilter = next === dashTableFilter ? 'all' : next;
+      syncFilters();
+    }));
+    syncFilters();
+  }
 
   // Закрепление боковой панели (Pin toggle)
   document.getElementById('btn-sidebar-pin')?.addEventListener('click', e => {
@@ -4862,6 +4753,7 @@ function bindEvents() {
         sb.classList.add('is-expanded');
       } else {
         sb.classList.remove('is-pinned');
+        sb.classList.toggle('is-expanded', isSidebarHovered);
       }
     }
     toast(isSidebarPinned ? 'Боковая панель закреплена' : 'Боковая панель откреплена');
@@ -4880,7 +4772,7 @@ function bindEvents() {
       const lbl = el.querySelector('.theme-pill-label');
       if (lbl) lbl.textContent = isDark ? 'Тёмная' : 'Светлая';
     });
-    const sub = document.querySelector('#btn-settings-theme-toggle')?.closest('.settings-row')?.querySelector('.settings-row-info span');
+    const sub = document.querySelector('#btn-settings-theme-toggle')?.closest('.settings-row')?.querySelector('.settings-row-info > span');
     if (sub) sub.textContent = isDark ? 'Включена тёмная тема' : 'Включена светлая тема';
   };
   document.getElementById('btn-sidebar-theme-toggle')?.addEventListener('click', handleThemeToggle);
@@ -4993,7 +4885,7 @@ function bindEvents() {
     document.getElementById('btn-reset-demo')?.click();
   });
 
-  // Navigation: Sidebar items with smooth view transition
+  // У разделов есть CSS-вход workspace-in. Не снимаем весь документ повторно.
   document.querySelectorAll('[data-nav]').forEach(btn => {
     btn.addEventListener('click', () => {
       closeMobileDrawer();
@@ -5023,7 +4915,6 @@ function bindEvents() {
       const nextRole = btn.dataset.roleSwitch;
       if (nextRole === 'manager') {
         currentProfile = setCurrentProfile({ role: 'manager', employeeId: 'emp_anna' });
-        if (currentView === 'productivity') currentView = 'control';
       } else {
         const defaultAppraiser = currentProfile.employeeId === 'emp_anna' ? 'emp_lyuda' : currentProfile.employeeId;
         currentProfile = setCurrentProfile({ role: 'appraiser', employeeId: defaultAppraiser });
@@ -5070,6 +4961,7 @@ function bindEvents() {
   }
 
   function refreshControlSmoothly() {
+    if (reducedMotion()) return render({ animate: false });
     const prevNums = {};
     document.querySelectorAll('[data-anim-key]').forEach(el => {
       const v = parseFloat(el.dataset.animVal);
@@ -5169,11 +5061,20 @@ function bindEvents() {
     btn.addEventListener('click', () => {
       closeMobileDrawer();
       const targetTab = btn.dataset.tab;
-      transitionRender(() => {
-        currentView = 'case';
-        activeTab = targetTab;
-      });
+      if (currentView === 'case' && activeTab === targetTab) return;
+      currentView = 'case';
+      activeTab = targetTab;
+      render();
     });
+  });
+
+  document.getElementById('staff-add')?.addEventListener('submit', e => {
+    e.preventDefault();
+    try {
+      const member = addLocalAppraiser(e.currentTarget.elements.namedItem('name').value);
+      render({ animate: false });
+      toast(member.shortName + ' добавлен в команду');
+    } catch (error) { toast(error.message); }
   });
 
   // Create new case buttons
@@ -5213,21 +5114,16 @@ function bindEvents() {
 
   // Клик по всей карточке или строке дела открывает его (игнорируя кнопки/ссылки внутри)
   document.querySelectorAll('[data-card-open-case]').forEach(card => {
+    card.addEventListener('keydown', e => { if (e.target === card && e.key === 'Enter') card.click(); });
     card.addEventListener('click', e => {
       if (e.target.closest('button, a, input, select, label, [data-action]')) return;
       const id = card.dataset.cardOpenCase;
       if (!id) return;
-      transitionRender(() => {
-        activeCaseId = id;
-        setActiveCaseId(id);
-        currentView = 'case';
-        const c = findCaseById(cases, id);
-        activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'object' : 'analogs';
-      });
+      openCase(id);
     });
   });
 
-  // Case card actions (open, continue, toggle-pin, delete, export)
+  // Case card actions (open, toggle-pin, delete, export)
   document.querySelectorAll('[data-action]').forEach(btn => {
     btn.addEventListener('click', async e => {
       const action = btn.dataset.action;
@@ -5256,20 +5152,7 @@ function bindEvents() {
           setTimeout(() => render({ animate: false }), 380);
         }
       } else if (action === 'open-case') {
-        transitionRender(() => {
-          activeCaseId = id;
-          setActiveCaseId(id);
-          currentView = 'case';
-          activeTab = 'analogs';
-        });
-      } else if (action === 'continue-case') {
-        transitionRender(() => {
-          activeCaseId = id;
-          setActiveCaseId(id);
-          currentView = 'case';
-          const c = findCaseById(cases, id);
-          activeTab = (c && c.status === 'Черновик' && c.analogs.length === 0) ? 'object' : 'analogs';
-        });
+        openCase(id);
       } else if (action === 'delete-case') {
         if (confirm('Вы уверены, что хотите удалить это дело и его прикреплённые файлы?')) {
           cases = deleteCaseById(cases, id);
@@ -5413,7 +5296,6 @@ function bindEvents() {
     if (c) await exportCaseWord(c);
   };
   document.getElementById('btn-top-word')?.addEventListener('click', handleExportWord);
-  document.getElementById('btn-export-word-tab')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-sidebar')?.addEventListener('click', handleExportWord);
   document.getElementById('btn-export-word-rte')?.addEventListener('click', handleExportWord);
 
@@ -5447,7 +5329,6 @@ function bindEvents() {
       toast('Ошибка при формировании Excel: ' + err.message);
     }
   };
-  document.getElementById('btn-export-excel-tab')?.addEventListener('click', handleExportExcel);
   document.getElementById('btn-export-excel-sidebar')?.addEventListener('click', handleExportExcel);
 
   const handleExportZipBundle = async () => {
@@ -5701,27 +5582,30 @@ function bindEvents() {
   // Case trade slider + direct numeric input in tab analogs
   const tradeSlider = document.getElementById('case-trade-slider');
   const tradeInput = document.getElementById('case-trade-input');
-  if (tradeSlider) {
-    tradeSlider.addEventListener('input', e => {
-      const c = getActiveCase();
-      if (c) {
-        c.objectData.tradeAdjustment = parseFloat(e.target.value);
-        cases = updateCase(cases, c);
-        render();
-      }
+  function commitTrade(event) {
+    const c = getActiveCase();
+    const val = event.target.valueAsNumber;
+    if (!c) return;
+    const before = c.objectData.tradeAdjustment;
+    if (!Number.isFinite(val)) {
+      event.target.value = before;
+      return;
+    }
+    if (Number(before) === val) return;
+    c.objectData.tradeAdjustment = val;
+    cases = updateCase(cases, c);
+    logActivityEvent({
+      employeeId: currentProfile.employeeId, caseId: c.id, caseNumber: c.number,
+      actionType: 'edit_trade', label: 'Изменена поправка на торг',
+      details: `${before}% → ${val}%`,
     });
+    render({ animate: false });
   }
-  if (tradeInput) {
-    tradeInput.addEventListener('change', e => {
-      const val = parseFloat(String(e.target.value).replace(',', '.'));
-      const c = getActiveCase();
-      if (c && Number.isFinite(val)) {
-        c.objectData.tradeAdjustment = val;
-        cases = updateCase(cases, c);
-        render();
-      }
-    });
-  }
+  tradeSlider?.addEventListener('input', () => {
+    if (tradeInput) tradeInput.value = tradeSlider.value;
+  });
+  tradeSlider?.addEventListener('change', commitTrade);
+  tradeInput?.addEventListener('change', commitTrade);
 
   // City filter in analogs tab
   document.querySelectorAll('[data-city-filter]').forEach(btn => {
@@ -5810,6 +5694,19 @@ function bindEvents() {
   });
 
   // Toggle analog checkbox (in-place recalculation, no page jump or animation replay)
+  document.querySelectorAll('[data-analog-row]').forEach(row => {
+    row.addEventListener('click', event => {
+      if (!event.target.closest('button,a,input,label,select,[data-action]') && !window.getSelection()?.toString()) {
+        openAnalogCard(row.dataset.analogRow);
+      }
+    });
+    row.addEventListener('keydown', event => {
+      if (event.target === row && event.key === 'Enter') {
+        event.preventDefault();
+        openAnalogCard(row.dataset.analogRow);
+      }
+    });
+  });
   document.querySelectorAll('[data-analog-toggle]').forEach(cb => {
     cb.addEventListener('change', e => {
       const id = e.target.dataset.analogToggle;
@@ -5841,9 +5738,7 @@ function bindEvents() {
         }
         const weightCell = rowEl.querySelector('[data-cell="weight"]');
         if (weightCell) {
-          weightCell.innerHTML = isSelected && row
-            ? `<div class="weight-bar-wrap"><div class="weight-track"><div class="weight-fill" style="width: ${Math.min(100, row.weight * 100 * 3)}%;"></div></div><span class="weight-label">${weightFmt(row.weight)} <small class="ki-tag">K${row.correctionsCount}</small></span></div>`
-            : '<span style="color: var(--text-dim);">—</span>';
+          weightCell.innerHTML = renderWeightCell(isSelected && row);
         }
 
         const auditRow = document.querySelector(`[data-audit-row="${a.id}"] td`);
@@ -6178,7 +6073,7 @@ function setupScrollReveal() {
   const els = document.querySelectorAll('.reveal-on-scroll');
   if (!els.length) return;
 
-  if (typeof IntersectionObserver === 'undefined') {
+  if (reducedMotion() || typeof IntersectionObserver === 'undefined') {
     els.forEach(el => el.classList.add('is-visible'));
     return;
   }
@@ -6222,7 +6117,7 @@ function openCreateCaseModal() {
 
   dialog.innerHTML = `
     <div class="modal-header">
-      <h3>Новый объект оценки (Квартира)</h3>
+      <h3>Новая оценка квартиры</h3>
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
     </div>
     <form id="form-new-case" class="modal-form">
@@ -6353,7 +6248,7 @@ function openCreateCaseModal() {
     activeCaseId = newCase.id;
     setActiveCaseId(activeCaseId);
     currentView = 'case';
-    activeTab = 'analogs';
+    activeTab = 'object';
     dialog.close();
     render();
     toast(`Дело № ${newCase.number} успешно создано`);
@@ -7551,6 +7446,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     analog.source = rawUrl ? srcName : analog.source;
     analog.published = String(fd.get('published') || 'текущий месяц').trim();
 
+    const previous = { ...analog };
     const fAdj = parseFloat(fd.get('finishAdj'));
     const wAdj = parseFloat(fd.get('wallAdj'));
     const flAdj = parseFloat(fd.get('floorAdj'));
@@ -7560,6 +7456,10 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     analog.floorAdj = Number.isFinite(flAdj) ? flAdj : calculateFloorAdjustment(o.floor, o.totalFloors, analog.floor, analog.totalFloors);
     analog.areaAdj = Number.isFinite(aAdj) ? aAdj : calculateAreaAdjustment(o.area, analog.area);
 
+    const changes = Object.entries({
+      finishAdj: 'Отделка', wallAdj: 'Стены', floorAdj: 'Этаж', areaAdj: 'Площадь',
+    }).filter(([key]) => previous[key] !== analog[key]).map(([key, title]) =>
+      `${title} · ${previous[key] == null ? 'авто' : previous[key] + '%'} → ${analog[key]}%`);
     cases = updateCase(cases, c);
     logActivityEvent({
       employeeId: currentProfile.employeeId,
@@ -7567,7 +7467,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
       caseNumber: c.number,
       actionType: 'edit_analog',
       label: `Изменён аналог №${analog.number || ''}`,
-      details: `${analog.address}, ${money(analog.price)} (${analog.finishAdj}% / ${analog.floorAdj}% / ${analog.areaAdj}%)`,
+      details: [analog.address, money(analog.price), ...changes].join(' · '),
     });
     dialog.close();
     render();

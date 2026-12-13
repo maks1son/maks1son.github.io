@@ -396,11 +396,15 @@ export function enhanceCustomDatePickers(root = document) {
 }
 
 let infoTipGlobalBound = false;
+let infoTipId = 0;
 
 function closeAllInfoTips(exceptWrap = null) {
   if (typeof document === 'undefined') return;
   document.querySelectorAll('.info-tip-wrap.is-open').forEach(w => {
-    if (w !== exceptWrap) w.classList.remove('is-open');
+    if (w !== exceptWrap) {
+      w.classList.remove('is-open');
+      w.querySelector('.info-tip-btn')?.setAttribute('aria-expanded', 'false');
+    }
   });
 }
 
@@ -414,50 +418,51 @@ export function enhanceInfoTips(root = document) {
       if (!wrap) closeAllInfoTips();
     });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') closeAllInfoTips();
+      if (e.key !== 'Escape') return;
+      closeAllInfoTips();
+      document.querySelectorAll('.info-tip-wrap:hover, .info-tip-wrap:focus-within')
+        .forEach(w => w.classList.add('tip-dismissed'));
     });
   }
 
   root.querySelectorAll('.info-tip-wrap:not([data-tip-ready="1"])').forEach(wrap => {
     wrap.dataset.tipReady = '1';
+    const btn = wrap.querySelector('.info-tip-btn');
+    const pop = wrap.querySelector('.info-tip-popover');
+    if (!btn || !pop) return;
+    pop.id = 'rc-tip-' + (++infoTipId);
+    btn.setAttribute('aria-describedby', pop.id);
+    btn.setAttribute('aria-expanded', 'false');
     const align = () => {
+      wrap.classList.remove('tip-dismissed');
       const rect = wrap.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const pop = wrap.querySelector('.info-tip-popover');
-      if (vw <= 540 && pop) {
-        const popW = Math.min(280, vw - 24);
-        pop.style.width = `${popW}px`;
-        const desiredLeft = Math.max(12, Math.min(rect.left - popW / 2 + rect.width / 2, vw - popW - 12));
-        pop.style.left = `${Math.round(desiredLeft - rect.left)}px`;
-        pop.style.right = 'auto';
-        wrap.classList.remove('tip-align-left');
-        return;
-      }
-      if (pop) {
-        pop.style.width = '';
-        pop.style.left = '';
-        pop.style.right = '';
-      }
-      const fitsRight = rect.left + 276 <= vw - 14;
-      wrap.classList.toggle('tip-align-left', !fitsRight);
+      // В прокручиваемой таблице подсказка должна помещаться и в её видимую часть.
+      const table = wrap.closest('.table-wrap');
+      const clip = table && getComputedStyle(table).overflowX !== 'visible' ? table.getBoundingClientRect() : null;
+      const min = Math.max(16, clip ? clip.left + 6 : 0);
+      const max = Math.min(document.documentElement.clientWidth - 16, clip ? clip.right - 6 : Infinity);
+      const width = Math.min(290, max - min);
+      const left = Math.max(min, Math.min(rect.left + (rect.width - width) / 2, max - width));
+      pop.style.maxWidth = clip ? width + 'px' : '';
+      pop.style.setProperty('--tip-left', Math.round(left - rect.left) + 'px');
+      wrap.classList.toggle('tip-below', rect.top < Math.max(0, clip?.top ?? 0) + pop.offsetHeight + 20);
     };
     wrap.addEventListener('mouseenter', align);
     wrap.addEventListener('focusin', align);
-    const btn = wrap.querySelector('.info-tip-btn');
-    if (btn) {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const willOpen = !wrap.classList.contains('is-open');
-        closeAllInfoTips(willOpen ? wrap : null);
-        if (willOpen) {
-          align();
-          wrap.classList.add('is-open');
-        } else {
-          wrap.classList.remove('is-open');
-        }
-      });
-    }
+    wrap.addEventListener('focusout', () => closeAllInfoTips());
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const willOpen = !wrap.classList.contains('is-open');
+      closeAllInfoTips();
+      if (willOpen) {
+        wrap.classList.add('is-open');
+        btn.setAttribute('aria-expanded', 'true');
+        align();
+      } else {
+        wrap.classList.add('tip-dismissed');
+      }
+    });
   });
 }
 

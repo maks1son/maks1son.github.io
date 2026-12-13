@@ -1068,7 +1068,7 @@ export const REPORT_TEXT_GROUPS = [
   {
     id: 'location',
     title: 'Осмотр и локация',
-    badge: 'Разд. 6 · 8.2',
+    badge: 'Разделы 6 и 8.2',
     items: [
       {
         key: 'inspectionAccessText',
@@ -1087,7 +1087,7 @@ export const REPORT_TEXT_GROUPS = [
   {
     id: 'market',
     title: 'Анализ рынка',
-    badge: 'Разд. 9.3–9.4',
+    badge: 'Разделы 9.3 и 9.4',
     items: [
       {
         key: 'marketOverviewText',
@@ -1161,7 +1161,7 @@ export const REPORT_TEXT_GROUPS = [
   {
     id: 'summary',
     title: 'Итоговый вывод',
-    badge: 'Разд. 12.5',
+    badge: 'Раздел 12.5',
     items: [
       {
         key: 'finalSummaryText',
@@ -1174,7 +1174,7 @@ export const REPORT_TEXT_GROUPS = [
   {
     id: 'refs',
     title: 'Справочники компании',
-    badge: 'Табл. 8 · 9.1',
+    badge: 'Таблица 8 и раздел 9.1',
     items: [
       {
         key: 'companyPolicy',

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getStoredCases,
+  addLocalAppraiser, loadLocalMembers, getResolvedTeamMembers, createWorkspaceBackup, restoreWorkspaceBackup,
   saveCases,
   deleteCaseById,
   resetAllCases,
@@ -153,4 +154,23 @@ test('storage: ошибка чтения/парсинга не перезапи�
 
   const noStorageRes = saveCases([{ id: 'x' }]);
   assert.equal(noStorageRes.ok, false);
+});
+
+test('локальный оценщик сохраняется в резервной копии и не дублируется', () => {
+  installMockBrowser();
+  try {
+    const member = addLocalAppraiser(' Петров  Иван Сергеевич ');
+    assert.throws(() => addLocalAppraiser('петров Иван Сергеевич'), /уже есть/);
+    const backup = createWorkspaceBackup();
+    window.localStorage.clear();
+    loadLocalMembers();
+    assert.ok(!getResolvedTeamMembers().some(m => m.id === member.id));
+    restoreWorkspaceBackup(backup);
+    loadLocalMembers();
+    assert.deepEqual(getResolvedTeamMembers().filter(m => m.id === member.id), [member]);
+  } finally {
+    window.localStorage.clear();
+    loadLocalMembers();
+    uninstallMockBrowser();
+  }
 });

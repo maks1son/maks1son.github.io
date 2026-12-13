@@ -525,6 +525,38 @@ export function getAppraiserProfileOverrides() {
   return {};
 }
 
+const staffName = /^[А-Яа-яЁёA-Za-z-]+(?: [А-Яа-яЁёA-Za-z-]+)+$/u;
+
+function localMember(id, name) {
+  const [surname, first] = name.split(' ');
+  return { id, name, shortName: surname + ' ' + first, initials: (first[0] + surname[0]).toUpperCase(),
+    role: 'appraiser', roleLabel: 'Оценщик', education: [] };
+}
+
+export function loadLocalMembers() {
+  const profiles = getAppraiserProfileOverrides();
+  const members = TEAM_MEMBERS.filter(m => !m.id.startsWith('local_'));
+  for (const [id, profile] of Object.entries(profiles)) {
+    const name = profile?.name;
+    if (/^local_[a-f0-9-]{36}$/.test(id) && typeof name === 'string' && staffName.test(name)) {
+      members.push(localMember(id, name));
+    }
+  }
+  TEAM_MEMBERS.splice(0, TEAM_MEMBERS.length, ...members);
+}
+
+export function addLocalAppraiser(value) {
+  const name = value.trim().replace(/\s+/g, ' ');
+  if (!staffName.test(name) || name.length > 100) throw Error('Введите фамилию и имя буквами');
+  if (TEAM_MEMBERS.some(m => m.name.toLowerCase() === name.toLowerCase())) throw Error('Такой сотрудник уже есть');
+  const profile = localMember('local_' + crypto.randomUUID(), name);
+  const profiles = getAppraiserProfileOverrides();
+  profiles[profile.id] = profile;
+  window.localStorage.setItem(STORAGE_KEY_APPRAISER_PROFILES, JSON.stringify(profiles));
+  TEAM_MEMBERS.push(profile);
+  return profile;
+}
+
 export function saveAppraiserProfileOverride(employeeId, patch) {
   if (!employeeId) return null;
   const overrides = getAppraiserProfileOverrides();
@@ -661,6 +693,7 @@ export function restoreWorkspaceBackup(data) {
   }
 
   setActiveCaseId(data.cases.length ? data.cases[0].id : null);
+  loadLocalMembers();
   return data.cases.length;
 }
 
@@ -672,6 +705,7 @@ const STORAGE_KEY_SETTINGS = 'rosocenka_settings_v1';
 
 export const DEFAULT_USER_SETTINGS = {
   theme: 'light',                // 'light' | 'dark'
+  fontFamily: 'golos',
   fontSize: 'large',             // 'normal' | 'large' | 'xlarge'
   highContrast: false,           // повышенная контрастность рамок и текста
   tableDensity: 'comfortable',   // 'comfortable' | 'compact'

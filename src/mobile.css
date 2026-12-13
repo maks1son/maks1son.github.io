@@ -1015,3 +1015,430 @@
     min-height: 44px;
   }
 }
+
+/* Сохраняем приоритет сумм и действий на узких экранах. */
+@media screen and (max-width: 900px) {
+  :root[data-theme] {
+    --space: 18px;
+    --radius: 16px;
+    --section: calc(17px * var(--text-scale));
+  }
+  #app .page-container { padding: 20px 14px 28px !important; }
+  #app .dash-top-row { margin: 0 0 20px; }
+  #app .welcome-title, #app .dashboard-heading h2 {
+    font-size: calc(23px * var(--text-scale)) !important;
+    line-height: 1.21;
+  }
+  /* На телефоне это же действие уже есть в шапке и нижней навигации. */
+  #app #btn-hero-new { display: none; }
+  #app :is(.kpi-strip-grid, .stat-cards-ribbon, .control-kpi-grid) {
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    row-gap: 22px !important;
+    column-gap: 0 !important;
+    padding: 19px 0;
+    margin-bottom: 14px;
+  }
+  #app :is(.kpi-card, .control-kpi-card, .stat-card) { gap: 6px !important; }
+  #app :is(.kpi-card-label, .stat-card-title, .control-kpi-card .kpi-label) { font-size: calc(12px * var(--text-scale)); }
+  #app :is(.kpi-card-val, .stat-card-value, .control-kpi-card .kpi-val) {
+    font-size: calc(clamp(16px, 4.65vw, 22px) * var(--text-scale));
+  }
+  #app .dash-analytics-grid { margin-bottom: 14px; }
+  #app .portfolio-donut-layout { margin: auto 0; }
+  #app .portfolio-head-row, #app .dash-breakdown-panel .panel-head-flex {
+    flex-direction: row;
+    margin-bottom: 12px !important;
+    align-items: center !important;
+  }
+  #app .portfolio-stage-card { min-height: 44px; font-size: var(--fine); }
+  #app .portfolio-right-col { gap: 9px; }
+  #app .portfolio-readiness-box { padding-top: 14px; }
+  #app .portfolio-readiness-title, #app .portfolio-readiness-sub { font-size: calc(12px * var(--text-scale)); }
+  #app .portfolio-readiness-metrics { gap: 7px; }
+  #app .district-clean-row { min-height: 40px; }
+  #app .district-clean-price { font-size: var(--fine); }
+  #app .mobile-bottom-nav {
+    border-color: var(--paper-line) !important;
+    background: var(--bg-card) !important;
+    box-shadow: 0 -3px 14px #11244406 !important;
+  }
+  #app .mobile-bnav-btn.active { color: var(--primary); background: var(--primary-light); }
+  #app .mobile-menu-btn { color: var(--text-body); border-color: transparent; background: none; }
+  #app .report-subbar { display: flex !important; flex-wrap: wrap; gap: 8px; }
+  #app .report-subbar .analogs-seg { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  #app .report-subbar .analogs-seg-btn { white-space: normal; text-align: center; }
+  #app .document-preview > div { gap: 10px; flex-wrap: wrap; }
+  #app .document-preview > div > div { min-width: 0; overflow-wrap: anywhere; }
+  #app .valuation-share > div:last-child { margin-left: 0; text-align: left !important; }
+  #app .valuation-share { padding-block: 14px; }
+  #app .valuation-amount { font-size: calc(clamp(26px,8.1vw,36px) * var(--text-scale)); }
+}
+@media screen and (max-width: 540px) {
+  #app :is(.kpi-strip-grid .kpi-card, .stat-cards-ribbon .stat-card, .control-kpi-grid .control-kpi-card) {
+    padding: 0 clamp(10px, 3.9vw, 16px);
+  }
+  #app .kpi-card-top-row { gap: 4px; }
+  #app .kpi-sparkline { display: none; }
+  #app .portfolio-stage-card { grid-template-columns: 1fr .75fr 1.12fr; gap: 5px; }
+  #app .portfolio-stage-card-head { gap: 6px; }
+  #app .portfolio-stage-card-num { gap: 4px; }
+  #app .portfolio-donut-wrap { max-width: 146px; }
+  #app .portfolio-donut-center strong { font-size: calc(30px * var(--text-scale)); }
+}
+
+@media screen and (max-width: 900px) {
+  #app .dashboard-heading { gap: 14px; align-items: flex-start; margin-bottom: 20px; }
+  #app .cabinet-heading-actions { margin-top: 0; }
+  #app .toolbar-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+  #app .search-field { max-width: none; width: 100%; }
+  #app .filter-pills { display: flex; flex-wrap: wrap; }
+  #app .filter-pill { flex-grow: 1; background: var(--bg-card) !important; color: var(--text-body) !important; }
+  #app .filter-pill.active { background: var(--primary-light) !important; }
+  #app .cases-grid { margin-top: 12px; }
+  #app .case-card { display: flex; flex-direction: column; align-items: stretch; padding: 17px; }
+  #app .case-card-header { gap: 5px 8px; }
+  #app .case-card-side { gap: 10px; padding-top: 13px; border-top: 1px solid var(--border-light); flex-wrap: wrap; }
+  #app .case-tags { flex-wrap: wrap; }
+  #app .case-tag { font-size: var(--fine); }
+  #app .case-price-box { align-items: flex-start; }
+  #app .case-actions { flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+  #app .case-actions .btn { padding: 8px 10px; min-height: 41px; }
+  #app .case-actions .btn-primary { background: var(--primary-light) !important; }
+  #app .case-addr { font-size: var(--copy); overflow-wrap: anywhere; }
+  #app .case-val-amount { font-size: var(--section); }
+  #app .attachments-actions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #app .attachments-actions .btn { min-width: 0; white-space: normal; font-size: var(--fine); padding: 9px 8px; overflow-wrap: anywhere; }
+  #app :is(.settings-row, .report-subbar, .analogs-toolbar-filters) .analogs-seg { max-width: 100%; flex-wrap: wrap; }
+  #app .settings-row .analogs-seg-btn { flex: auto; min-width: fit-content; }
+  #app .settings-row .settings-font-seg { display: grid !important; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #app .settings-row .settings-font-seg .analogs-seg-btn { min-width: 0; }
+  #app .control-header { align-items: flex-start; }
+  #app .control-header h2 { font-size: calc(22px * var(--text-scale)); }
+  #app .control-kpi-grid .kpi-label { flex-wrap: wrap; white-space: normal; }
+  #app .control-kpi-grid .kpi-label svg { display: none; }
+  #app .control-kpi-card .kpi-card-top-row { align-items: flex-start; gap: 4px; }
+  #app .control-kpi-card :is(.kpi-foot, .kpi-sub) { font-size: calc(12px * var(--text-scale)); white-space: normal; }
+  #app .control-header .period-pills { justify-content: flex-start; flex-wrap: wrap; }
+  #app .control-header .city-pill { padding-inline: 8px; }
+  #app .period-date-range { max-width: 100%; }
+  #app .report-subbar { align-items: center; display: grid !important; grid-template-columns: minmax(0,1fr) auto; gap: 5px; }
+  #app .report-subbar .analogs-seg { flex-wrap: nowrap; justify-content: stretch; width: 100%; }
+  #app .report-subbar .analogs-seg-btn { flex: 1; min-width: 0; padding: 7px; }
+  #app .report-subbar .analogs-seg-btn svg { display: none; }
+  #app .report-tab-col > .panel > .panel-header > div { max-width: 100%; }
+  #app .report-tab-col > .panel > .panel-header .btn { font-size: var(--fine); padding-inline: 10px; }
+  #app .rte-nav .rte-nav-btn { width: auto; min-width: max-content; gap: 9px; }
+  #app .rte-nav .rte-nav-main { display: flex; flex-direction: column; align-items: flex-start; }
+  #app :is(.rte-intro-bar, .rte-card-head, .rte-card-foot, .rte-card-title-wrap, .rte-card-status-wrap) { flex-wrap: wrap; }
+  #app .rte-snippets { flex-wrap: wrap !important; }
+  #app .rte-card, #app .rte-sidebar { padding: 16px; }
+  #app .rte-card-title-wrap { min-width: 0; overflow-wrap: anywhere; }
+  #app .rte-intro-bar { margin: 0; padding: 0 2px; }
+  #app .rte-autosave-badge { padding: 0; }
+  #app .case-tabs-right { padding-bottom: 0; }
+  #app .analogs-panel { padding: 16px; }
+  #app :is(.analogs-toolbar, .analogs-toolbar-filters, .analogs-toolbar-actions, .marketplace-search-bar) { width: 100%; min-width: 0; gap: 10px; }
+  #app .analogs-toolbar-filters .analogs-seg { display: flex; width: 100%; }
+  #app .analogs-toolbar-filters .analogs-seg-btn { flex: auto; min-width: 0; padding: 7px 4px; font-size: var(--fine); }
+  #app .analogs-toolbar .analogs-city-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    padding-bottom: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  #app .analogs-city-pills .city-pill { flex-shrink: 0; }
+  #app .analogs-toolbar-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #app .analogs-toolbar-actions > :is(.trade-bar, #btn-auto-select-analogs) { grid-column: 1 / -1; }
+  #app .analogs-toolbar-actions .trade-bar { justify-content: flex-start; width: 100%; }
+  #app #case-trade-slider { flex: 1; min-width: 0; }
+  #app .marketplace-search-meta { display: flex; flex-wrap: wrap; line-height: 1.4; }
+  #app .marketplace-search-links { flex-wrap: wrap; gap: 6px; }
+  #app .marketplace-link-btn { padding: 5px 7px; min-height: 34px; background: var(--bg-subtle) !important; }
+  #app .analogs-summary-metrics { flex-wrap: wrap; gap: 5px 15px; }
+  #app .analogs-summary-strip { margin-bottom: 0; }
+  #app .analogs-t16-grid { max-width: 100%; grid-template-columns: minmax(0,1fr); }
+
+  /* Таблицы остаются таблицами — те же данные и кнопки, но без горизонтального маршрута. */
+  #app :is(.analogs-calc-table, .dash-registry-table),
+  #app :is(.analogs-calc-table, .dash-registry-table) tbody {
+    display: block;
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100%;
+  }
+  #app :is(.analogs-calc-table, .dash-registry-table) thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #app .dash-table-header { padding: 19px var(--space) 12px; }
+  #app .dash-filter-pills { flex-wrap: wrap !important; gap: 3px; }
+  #app .dash-filter-pill { min-height: 34px; font-size: var(--fine); padding: 5px 8px; }
+  #app .dash-registry-row {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: 10px 8px;
+    align-items: start;
+    padding: 17px var(--space);
+    border-top: 1px solid var(--border-light);
+    border-bottom: 0;
+  }
+  #app .dash-registry-row td, #app .analogs-calc-table tr[data-analog-row] td {
+    display: block;
+    min-width: 0 !important;
+    width: auto !important;
+    border: none;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #app .dash-registry-row .reg-num-cell { grid-column: 2; }
+  #app .dash-registry-row .reg-addr-cell { grid-row: 2; grid-column: 1 / -1; }
+  #app .dash-registry-row td:nth-child(4) { grid-row: 1; grid-column: 3; }
+  #app .dash-registry-row .reg-date-cell { grid-row: 3; grid-column: 1 / 3; align-self: center; }
+  #app .dash-registry-row .reg-price-cell { grid-row: 3; grid-column: 3; font-size: var(--copy); }
+  #app .dash-registry-row td:last-child { grid-column: 1 / -1; }
+  #app .dash-registry-row .reg-actions-wrap { display: flex; }
+  #app .dash-registry-row .reg-actions-wrap .btn-primary { background: var(--primary-light) !important; }
+  #app .analogs-calc-table tr[data-analog-row] {
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0,1fr));
+    align-items: center;
+    row-gap: 13px;
+    padding-block: 19px;
+    border-top: 1px solid var(--border);
+  }
+  #app .analogs-calc-table tr[data-analog-row] td:first-child { grid-row: 1; grid-column: 1; align-self: start; text-align: left !important; }
+  #app .analogs-calc-table tr[data-analog-row] td:nth-child(3) { grid-row: 1; grid-column: 3 / -1; }
+  #app .analogs-calc-table tr[data-analog-row] .analog-no { grid-row: 1; grid-column: 2; }
+  #app .analogs-calc-table :is(.analog-address-row, .analog-meta) { flex-wrap: wrap; gap: 5px; }
+  #app .analogs-calc-table .analog-address { width: 100%; }
+  #app .analogs-calc-table tr[data-analog-row] td:nth-child(4) { grid-row: 2; grid-column: 1 / 6; }
+  #app .analogs-calc-table tr[data-analog-row] td:nth-child(10) { grid-row: 2; grid-column: 6 / -1; text-align: right; }
+  #app .analogs-calc-table tr[data-analog-row] td:nth-child(n+5):nth-child(-n+9) {
+    grid-row: 3;
+    grid-column: span 2;
+    text-align: center;
+  }
+  #app .analogs-calc-table tr[data-analog-row] td[data-column]::before {
+    content: attr(data-column);
+    display: block;
+    color: var(--text-muted);
+    font-size: calc(11px * var(--text-scale));
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  #app .analogs-calc-table .adj-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    width: calc(100% - 3px);
+    min-width: 0;
+    font-size: calc(12px * var(--text-scale));
+    padding: 2px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #app .analogs-calc-table tr[data-analog-row] td:nth-child(11) { grid-row: 4; grid-column: 1 / 5; }
+  #app .analogs-calc-table tr[data-analog-row] td:last-child { grid-row: 4; grid-column: 5 / -1; }
+  #app .analog-row-actions { gap: 6px; flex-wrap: wrap; }
+  #app .analog-row-actions .btn-icon-subtle { width: 40px; height: 40px; }
+  #app .audit-drawer-row, #app .audit-drawer-row > td { display: block; padding: 0; width: 100%; min-width: 0; }
+  #app .audit-drawer-row * { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  #app .analogs-calc-table tr[data-analog-row]:hover td, #app .dash-registry-row:hover td { background: var(--bg-card) !important; }
+  :root[data-density="compact"] #app .dash-registry-row,
+  :root[data-density="compact"] #app .analogs-calc-table tr[data-analog-row] { padding-block: 12px; row-gap: 8px; }
+}
+@media screen and (max-width: 530px) {
+  #app .case-card-side { align-items: stretch; flex-direction: column; }
+  #app .case-price-box { align-items: baseline; flex-direction: row; gap: 10px; flex-wrap: wrap; }
+  #app .case-actions { justify-content: space-between; }
+  #app .case-actions .btn-primary { margin-left: auto; }
+  #app .case-card-header { display: grid; grid-template-columns: auto minmax(0,1fr) auto; }
+  #app .case-card-header .case-date-tag { grid-column: 2 / -1; }
+  #app .case-card-header .case-num { overflow-wrap: anywhere; }
+  #app .btn-star { align-self: center; }
+}
+
+@media screen and (max-width: 900px) {
+  #app .app-sidebar { transition: transform 280ms var(--ease-out); }
+  #app .obj-step-card .btn { max-width: 100%; white-space: normal !important; height: auto; }
+  #app :is(.dash-registry-table, .analogs-calc-table) thead { overflow: clip; }
+  #app :is(.analogs-calc-table, .dash-registry-table) tr { background: var(--bg-card) !important; }
+  #app .analogs-calc-table tr[data-analog-row] td:is(:nth-child(4), :nth-child(10)) { align-self: start; }
+  #app .case-status-select-wrap .rc-select-trigger { background: var(--bg-card) !important; border: 1px solid var(--border); }
+}
+@media screen and (max-width: 640px) {
+  #modal-dialog[open] { --dialog-enter: translateY(24px); }
+  #modal-dialog[open] .form-row { grid-template-columns: minmax(0, 1fr); }
+  #modal-dialog[open] .modal-header { padding: 0 0 12px; }
+  #modal-dialog[open] .modal-form { padding: 8px 1px 0; }
+  #modal-dialog[open] .modal-actions { padding: 8px 0 0; }
+  #modal-dialog[open] .modal-header h3 { font-size: var(--section); }
+}
+
+/* Верхнеуровневая навигация одинакова в шторке и на панели быстрого доступа.
+   У руководителя остаётся отдельный вход в контроль команды. */
+@media screen and (max-width: 900px) {
+  :root[data-theme] {
+    --air-gap: 16px;
+    --air-inset: clamp(15px, 4vw, 23px);
+    --copy: calc(15px * var(--text-scale));
+    --fine: calc(13.5px * var(--text-scale));
+    --air-gutter: clamp(12px, 3.6vw, 26px);
+    --air-caption: calc(13.5px * var(--text-scale));
+    --air-title: calc(clamp(26px,7vw,33px) * var(--text-scale));
+    --air-number: calc(clamp(19px,5.25vw,27px) * var(--text-scale));
+    --section: calc(19px * var(--text-scale));
+  }
+  #app .page-container:has(:is([data-view-pane="dashboard"], [data-view-pane="cabinet"], [data-view-pane="productivity"])) {
+    padding: 26px var(--air-gutter) 32px !important;
+  }
+  #app .mobile-bottom-nav:has([data-nav="dashboard"]) {
+    grid-template-columns: 1fr 1.09fr 1.27fr .87fr .83fr;
+    column-gap: 2px;
+    padding-inline: 5px;
+  }
+  #app .mobile-bottom-nav:has([data-nav="control"]) {
+    grid-template-columns: 1fr 1.05fr 1.23fr .81fr 1fr .81fr;
+  }
+  #app .mobile-bottom-nav:has([data-nav="dashboard"]) .mobile-bnav-btn {
+    font-size: clamp(10px,3.09vw,13.5px);
+    letter-spacing: -.025em;
+    padding-inline: 0;
+    line-height: 1.24;
+    min-width: 0;
+    gap: 5px;
+  }
+  #app .mobile-bottom-nav:has([data-nav="dashboard"]) .mobile-bnav-btn svg { width: 22px; height: 22px; }
+  #app .mobile-bnav-create .mobile-bnav-plus { width: 28px; height: 28px; box-shadow: none; }
+  #app .app-sidebar .sidebar-nav { gap: 4px; }
+  #app .app-sidebar .sidebar-nav .nav-item { min-height: 48px; }
+  #app :is(.kpi-strip-grid, .stat-cards-ribbon, .productivity-view .control-kpi-grid) { padding: 19px var(--air-inset); }
+  #app .toolbar-card .search-field { max-width: none; width: 100%; }
+  #app .toolbar-card .filter-pills { flex-wrap: wrap; }
+  #app .toolbar-card .filter-pill { padding-inline: 8px; }
+  #app .case-card .case-addr { font-size: var(--copy); }
+  #app .case-card .case-actions { flex-wrap: wrap; }
+  #app :is(.dash-top-row, [data-view-pane="cabinet"] .dashboard-heading, .productivity-view .control-header) {
+    align-items: flex-start;
+    gap: 14px;
+    margin: 0 0 var(--air-gap);
+  }
+  #app .productivity-view .control-header {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 21px;
+  }
+  #app .productivity-view .control-header .btn { padding: 8px 11px; min-height: 41px; font-size: var(--fine); }
+  #app .dash-analytics-grid { gap: var(--air-gap) !important; }
+  #app .portfolio-donut-layout { gap: 14px; }
+  #app .portfolio-right-col { gap: 10px; }
+  #app .portfolio-stage-card { font-size: var(--fine); min-height: 44px; }
+  #app .portfolio-readiness-metrics { gap: 8px; }
+  #app .district-clean-row { padding: 8px 0 !important; }
+  #app .district-clean-row .district-clean-price { font-size: var(--copy) !important; }
+  #app .district-clean-row .district-clean-name { font-size: var(--copy) !important; }
+  #app .dashboard-heading .cabinet-heading-actions { margin-top: 0; }
+  #app .dash-registry-row { padding-inline: 0; }
+  #app .dash-table-header { padding: 0 0 14px; }
+  #app .dash-filter-pill { min-height: 42px; font-size: var(--fine); padding: 6px 9px; }
+  #app .cabinet-heading-actions :is(.btn, .btn.btn-primary) { padding: 10px 12px; }
+  #app :is(.kpi-strip-grid .kpi-card-label, .stat-cards-ribbon .stat-card-title) { font-size: var(--air-caption); }
+  #app :is(.portfolio-readiness-sub, .portfolio-readiness-title) { font-size: var(--fine); }
+  #app .case-card .case-tag:nth-last-child(2)::after { display: none; }
+  #app .case-card .case-tags { gap: 6px 12px; }
+  #app .case-card .case-tag:last-child { flex-basis: 100%; }
+  #app .mobile-bottom-nav .mobile-bnav-btn span { max-width: 100%; }
+  #app .productivity-view .prod-scope-bar .period-pills { width: 100%; justify-content: space-between; }
+  #app .dash-registry-row .reg-price-cell { text-align: right; }
+  :root[data-theme] #app .cases-grid .case-card { padding: 22px 0; align-items: stretch; }
+  #app .case-card .case-card-side { border: 0; padding: 0; }
+  #app .case-card .case-val-amount { font-size: calc(21px * var(--text-scale)); }
+  #app .case-card .case-actions { gap: 5px; }
+  #app .stat-cards-ribbon, #app .kpi-strip-grid {
+    column-gap: 12px !important;
+    row-gap: 23px !important;
+  }
+  #app .productivity-view .prod-scope-bar {
+    gap: 14px;
+    margin-bottom: var(--air-gap);
+  }
+  #app .productivity-view .prod-scope-bar :is(.control-filters-box, .period-pills) { width: auto; max-width: 100%; }
+  @media (max-width: 600px) {
+    #app .productivity-view .prod-scope-bar .control-filters-box { width: 100%; }
+  }
+  #app .productivity-view .period-pills { justify-content: flex-start; gap: 2px; }
+  #app .productivity-view .period-pills .city-pill { padding-inline: 9px; font-size: var(--air-caption); }
+  #app .productivity-view .period-date-range {
+    position: static;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    padding: 6px 0 0;
+  }
+  #app .productivity-view .control-kpi-grid {
+    gap: 24px 12px !important;
+    grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+  }
+  #app .productivity-view .control-kpi-card .kpi-val { font-size: var(--air-number); }
+  #app .productivity-view .control-kpi-card .kpi-label { font-size: var(--air-caption); }
+  #app .productivity-view .prod-main-grid { gap: var(--air-gap); grid-template-columns: minmax(0,1fr); }
+  #app .productivity-view .prod-col-stack { gap: var(--air-gap); }
+  #app .productivity-view .control-panel-head { margin-bottom: 17px; }
+  #app .productivity-view .prod-task-top { gap: 10px; }
+  #app .productivity-view .prod-task-price { display: flex; flex-direction: row; align-items: baseline; flex-wrap: wrap; gap: 9px; }
+  #app .productivity-view .fso-summary-plain { display: grid; }
+
+  #app .productivity-view .prod-profile-row { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  #app .productivity-view .control-feed-item { flex-wrap: wrap; gap: 8px; }
+  #app .productivity-view :is(.feed-body, .prod-done-info, .prod-task-top, .prod-profile-val) { min-width: 0; overflow-wrap: anywhere; }
+}
+@media screen and (max-width: 540px) {
+  #app .kpi-card-body { gap: 0; }
+  /* Цена последней точки остаётся внутри экрана, хвостик указывает на маркер. */
+  #app .chart-html-dot.active + .gw-chart-pin-badge { transform: translate(-84%, calc(-100% - 12px)); }
+  #app .chart-html-dot.active + .gw-chart-pin-badge::after { left: 84%; }
+  #app .portfolio-donut-layout { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  #app .portfolio-donut-wrap { max-width: 165px; }
+  #app .portfolio-donut-center strong { font-size: calc(31px * var(--text-scale)); }
+  #app .productivity-view .control-kpi-grid,
+  :root[data-theme][data-font-size] #app .productivity-view .control-kpi-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    gap: 21px 16px !important;
+  }
+  #app .productivity-view .control-kpi-card .kpi-card-top-row { align-items: center; }
+  #app .productivity-view .prod-scope-bar .control-filters-box { align-items: flex-start; }
+  #app .productivity-view .prod-scope-bar .period-pills .city-pill { padding: 6px 7px; }
+}
+
+/* Не разрываем разряды суммы на телефоне. Когда пара значений уже не
+   помещается, сумма портфеля получает полную ширину над остальными числами. */
+@media screen and (max-width: 540px) {
+  #app :is(.kpi-strip-grid, .stat-cards-ribbon) { container: figures / inline-size; font-size: var(--air-number); }
+  @container figures (width < 13.72em) {
+    #app .kpi-strip-grid .kpi-card:nth-child(-n+2), #app .stat-cards-ribbon .stat-card:last-child {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #app .kpi-strip-grid .kpi-card:nth-child(-n+2) .kpi-card-body { flex: 0 1 auto; width: auto; }
+    #app .kpi-strip-grid .kpi-card:nth-child(-n+2) .kpi-card-label { flex: 1 1 4.7em; max-width: 6.4em; }
+    #app .stat-cards-ribbon .stat-card:nth-child(3) { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+  }
+  :root:is([data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"]) #app .productivity-view .prod-scope-bar .period-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  #app .period-pills .city-pill { white-space: normal; }
+}
