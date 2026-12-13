@@ -22,6 +22,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Prepare and validate the static site
+        run: |
+          set -eu
+          for image in dist/images/{ural-*.png,ice-sculpture.png,pitch-*.jpg,*-widget.jpg,report-showcase.jpg,screen-calc.jpg}; do
+            if ! grep -rFq --include='*.html' --include='*.css' --include='*.js' "$(basename "$image")" dist; then
+              rm -f "$image"
+            fi
+          done
+          cd dist/map/togliatti
+          jq -r '.sha256 + "  " + .file' manifest.json | sha256sum --check -
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
