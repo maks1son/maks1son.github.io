@@ -9141,10 +9141,10 @@ dialog.modal-add-analog .rc-select-trigger.field-missing {
        (Сайдбар верх/низ, Личный кабинет, Моя работа, Контроль, Аналоги, Документ)
    ============================================================================ */
 
-/* Сайдбар верх и низ (убираем белые полосы) */
+/* Общий фон задаёт сама боковая панель. */
 :root[data-theme="dark"] .sidebar-header,
 :root[data-theme="dark"] .sidebar-role-box {
-  background: #0f172a !important;
+  background: transparent;
   border-color: #1e293b !important;
 }
 
