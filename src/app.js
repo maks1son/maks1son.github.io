@@ -1,3 +1,5 @@
+import { bindDealImport } from './dealImport.js';
+import { workMetrics } from './workMetrics.js';
 import { createIcons, icons } from 'lucide';
 import {
   calculateValuation,
@@ -40,7 +42,7 @@ import {
   toggleCasePin,
   getCurrentProfile,
   setCurrentProfile,
-  getActivityStore,
+  exampleActivity, isExample, getActivityStore,
   logActivityEvent,
   recordTimeTick,
   toLocalDateStr,
@@ -106,6 +108,7 @@ import '@fontsource-variable/roboto-condensed';
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import './mobile.css';
+import './work.css';
 
 function showEnhancedModal(dialog) {
   closeAllCustomPopovers();
@@ -194,7 +197,18 @@ let currentProfile = getCurrentProfile();
 let controlPeriod = 'today'; // 'today' | 'week' | 'month' | 'custom'
 let controlDateFrom = toLocalDateStr(new Date());
 let controlDateTo = toLocalDateStr(new Date());
-let controlEmployeeFilter = 'all';
+const selectedStaff = new Set();
+const includesStaff = id => !selectedStaff.size || selectedStaff.has(id);
+let examples = false;
+let staffExpanded = false;
+function analyticsStore() {
+  if (examples) return exampleActivity();
+  const store = getActivityStore();
+  return { ...store, events: store.events.filter(e => !isExample(e.caseId)) };
+}
+function exampleSwitch() {
+  return `<button type="button" class="sample-switch" data-examples aria-pressed="${examples}">${icon('layers')} ${examples ? 'Примеры · к рабочим делам' : 'Примеры'}</button>`;
+}
 let prodScope = 'mine'; // 'mine' | 'all'
 let lastUserInteractionAt = Date.now();
 
@@ -398,6 +412,7 @@ function getActiveMember() {
 }
 
 function formatDurationShort(sec) {
+  if (sec > 0 && sec < 60) return 'до 1 мин';
   const s = Math.max(0, Math.round(sec || 0));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -847,6 +862,7 @@ function renderTopbarContent(activeCase) {
 }
 
 function render(opts = {}) {
+  syncWorkContext();
   closeAllCustomPopovers();
   const app = document.getElementById('app');
   let sidebar = document.getElementById('app-sidebar');
@@ -1928,10 +1944,10 @@ function shortActivity(event) {
 }
 
 function renderControlView() {
-  const store = getActivityStore();
-  const { from, to } = getControlPeriodBounds();
+  const store = analyticsStore();
+  const { from, to, label: periodTitle } = getControlPeriodBounds();
 
-  const casesWithQuality = cases.map(c => {
+  const casesWithQuality = cases.filter(c => isExample(c.id) === examples).map(c => {
     const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
     const quality = evaluateCaseQuality(c, res);
     const owner = TEAM_MEMBERS.find(m => m.id === c.assignedTo) || TEAM_MEMBERS[0];
@@ -1944,34 +1960,23 @@ function renderControlView() {
   });
 
   const filteredEvents = periodEventsAll.filter(ev =>
-    controlEmployeeFilter === 'all' || ev.employeeId === controlEmployeeFilter
+    includesStaff(ev.employeeId)
   );
 
   // Агрегируем время и метрики по каждому сотруднику за период [from..to]
-  const memberStats = TEAM_MEMBERS.map(emp => {
-    let activeSec = 0;
-    let idleSec = 0;
-    Object.entries(store.timeByDayEmp || {}).forEach(([day, dayMap]) => {
-      if (day >= from && day <= to && dayMap[emp.id]) {
-        activeSec += dayMap[emp.id].activeSec || 0;
-        idleSec += dayMap[emp.id].idleSec || 0;
-      }
-    });
-
+  const memberStats = getResolvedTeamMembers().map(emp => {
+    const { activeSec, idleSec, exported: wordExports, avgMinPerReport, drafts, finals } =
+      workMetrics(store, from, to, id => id === emp.id);
     const empEvents = periodEventsAll.filter(ev => ev.employeeId === emp.id);
-    const wordExports = empEvents.filter(ev => ev.actionType === 'export_word').length;
-    const blockedCount = empEvents.filter(ev => ev.actionType === 'status_blocked').length;
-    const actionsCount = empEvents.filter(ev => ev.actionType !== 'status_blocked').length;
+
     const totalSec = activeSec + idleSec;
     const efficiencyPct = totalSec > 0 ? Math.round((activeSec / totalSec) * 100) : 0;
 
     const empCases = casesWithQuality.filter(item => item.owner.id === emp.id);
-    const verifiedCount = empCases.filter(i => i.caseItem.status === 'Готов' && i.quality.canMarkReady).length;
-    const inProgressCount = empCases.filter(i => i.caseItem.status !== 'Готов').length;
 
     const avgQuality = empCases.length
       ? Math.round(empCases.reduce((s, i) => s + i.quality.score, 0) / empCases.length)
-      : (wordExports > 0 ? 100 : null);
+      : null;
 
     const varItems = empCases.filter(i => i.quality.variationCoeff != null && i.quality.selectedCount >= 3);
     const avgVariation = varItems.length
@@ -1981,10 +1986,6 @@ function renderControlView() {
     const srcItems = empCases.filter(i => i.quality.selectedCount > 0);
     const avgSourceCov = srcItems.length
       ? Math.round(srcItems.reduce((s, i) => s + i.quality.sourceCoveragePct, 0) / srcItems.length)
-      : (wordExports > 0 ? 100 : null);
-
-    const avgMinPerReport = wordExports > 0 && activeSec > 0
-      ? Math.round((activeSec / 60) / wordExports)
       : null;
 
     return {
@@ -1992,11 +1993,7 @@ function renderControlView() {
       activeSec,
       idleSec,
       efficiencyPct,
-      wordExports,
-      blockedCount,
-      actionsCount,
-      verifiedCount,
-      inProgressCount,
+      wordExports, drafts, finals,
       avgQuality,
       avgVariation,
       avgSourceCov,
@@ -2006,31 +2003,27 @@ function renderControlView() {
   });
 
   const visibleStats = memberStats.filter(s =>
-    controlEmployeeFilter === 'all' || s.emp.id === controlEmployeeFilter
+    includesStaff(s.emp.id)
   );
   const visibleCases = casesWithQuality.filter(i =>
-    controlEmployeeFilter === 'all' || i.owner.id === controlEmployeeFilter
+    includesStaff(i.owner.id)
   );
 
   // Сводные KPI за выбранный период
-  const sumActiveSec = visibleStats.reduce((s, m) => s + m.activeSec, 0);
-  const sumIdleSec = visibleStats.reduce((s, m) => s + m.idleSec, 0);
+  const totals = workMetrics(store, from, to, id => includesStaff(id) && TEAM_MEMBERS.some(m => m.id === id));
+  const { activeSec: sumActiveSec, idleSec: sumIdleSec } = totals;
   const sumTotalSec = sumActiveSec + sumIdleSec;
   const teamEfficiency = sumTotalSec > 0 ? Math.round((sumActiveSec / sumTotalSec) * 100) : 0;
-  const sumWordExports = visibleStats.reduce((s, m) => s + m.wordExports, 0);
-  const sumActions = visibleStats.reduce((s, m) => s + m.actionsCount, 0);
-  const sumBlocked = visibleStats.reduce((s, m) => s + m.blockedCount, 0);
-  const verifiedCasesTotal = visibleCases.filter(i => i.caseItem.status === 'Готов' && i.quality.canMarkReady).length;
-  const issueCasesTotal = visibleCases.filter(i => !i.quality.canMarkReady).length;
   const avgTeamQuality = visibleCases.length
     ? Math.round(visibleCases.reduce((s, i) => s + i.quality.score, 0) / visibleCases.length)
-    : 100;
+    : null;
   const varList = visibleCases.filter(i => i.quality.variationCoeff != null && i.quality.selectedCount >= 3);
   const avgTeamVar = varList.length
     ? (varList.reduce((s, i) => s + i.quality.variationCoeff, 0) / varList.length)
     : null;
 
   const fmtTimeHM = sec => {
+    if (sec > 0 && sec < 60) return 'до 1 мин';
     const m = Math.round((sec || 0) / 60);
     const h = Math.floor(m / 60);
     const rem = m % 60;
@@ -2042,7 +2035,7 @@ function renderControlView() {
       <!-- Шапка и гибкий фильтр периодов -->
       <div class="control-header">
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-          <h2>Контроль команды</h2>
+          <h2>Контроль команды</h2>${exampleSwitch()}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
             ${icon('user-check')} Реквизиты оценщиков
           </button>
@@ -2056,21 +2049,24 @@ function renderControlView() {
             <button type="button" class="city-pill ${controlPeriod === 'custom' ? 'active' : ''}" data-ctrl-period="custom">Свой период</button>
           </div>
 
-          <div class="period-date-range">
+          ${controlPeriod === 'custom' ? `<div class="period-date-range">
             <span>с</span>
             <input type="date" id="control-date-from" value="${from}">
             <span>по</span>
             <input type="date" id="control-date-to" value="${to}">
-          </div>
+          </div>` : ''}
         </div>
       </div>
 
       <!-- Фильтр по сотрудникам -->
-      <div class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
+      <button class="staff-expand" type="button" aria-controls="staff-members" aria-expanded="${staffExpanded}">
+        ${icon('users')} ${selectedStaff.size ? 'Выбрано сотрудников · ' + selectedStaff.size : 'Вся команда'} ${icon('chevron-down')}
+      </button>
+      <div id="staff-members" class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
 
-        <button type="button" class="city-pill ${controlEmployeeFilter === 'all' ? 'active' : ''}" data-ctrl-emp="all">Вся команда</button>
+        <button type="button" class="city-pill ${!selectedStaff.size ? 'active' : ''}" aria-pressed="${!selectedStaff.size}" data-ctrl-emp="all">Вся команда</button>
         ${TEAM_MEMBERS.map(m => `
-          <button type="button" class="city-pill ${controlEmployeeFilter === m.id ? 'active' : ''}" data-ctrl-emp="${m.id}">
+          <button type="button" class="city-pill ${selectedStaff.has(m.id) ? 'active' : ''}" aria-pressed="${selectedStaff.has(m.id)}" data-ctrl-emp="${m.id}">
             ${m.shortName}
           </button>
         `).join('')}
@@ -2081,28 +2077,28 @@ function renderControlView() {
       <div class="control-kpi-grid">
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('check-circle-2')} К сдаче</div>
-            ${renderInfoBadge('Количество дел, прошедших все автоматические проверки (ЕГРН, аналоги, вариация ≤ 33%, доли 100%) и готовых к сдаче.')}
+            <div class="kpi-label">${icon('check-circle-2')} Готово</div>
+            ${renderInfoBadge('Уникальные дела, переведённые в «Готов» за период. Повторный перевод не увеличивает счётчик.')}
           </div>
-          <div class="kpi-val">${verifiedCasesTotal}</div>
+          <div class="kpi-val">${totals.ready}</div>
 
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
-            <div class="kpi-label">${icon('file-text')} Выгрузки Word</div>
-            ${renderInfoBadge('Число реально сформированных и скачанных документов отчёта за выбранный период.')}
+            <div class="kpi-label">${icon('file-text')} Дела в Word</div>
+            ${renderInfoBadge(`Уникальные дела за период. Чистовых файлов — ${totals.finals}, черновиков — ${totals.drafts}.`)}
           </div>
-          <div class="kpi-val">${sumWordExports}</div>
+          <div class="kpi-val">${totals.exported}</div>
 
         </div>
 
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">${icon('award')} Готовность</div>
-            ${renderInfoBadge('Средняя полнота заполнения дел по команде: реквизиты, ссылки на аналоги, доли 100% и проверка ошибок.')}
+            ${renderInfoBadge('Текущая полнота дел выбранных сотрудников за всё время.')}
           </div>
-          <div class="kpi-val" style="color: ${avgTeamQuality >= 85 ? 'var(--green)' : (avgTeamQuality >= 65 ? 'var(--amber)' : 'var(--red)')};">${avgTeamQuality}%</div>
+          <div class="kpi-val" style="color: ${avgTeamQuality >= 85 ? 'var(--green)' : (avgTeamQuality >= 65 ? 'var(--amber)' : 'var(--red)')};">${avgTeamQuality == null ? "—" : avgTeamQuality + "%"}</div>
 
         </div>
 
@@ -2126,7 +2122,7 @@ function renderControlView() {
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">${icon('briefcase')} В работе</div>
-            ${renderInfoBadge('Незакрытые дела выбранных сотрудников, включая черновики.')}
+            ${renderInfoBadge('Все открытые сейчас дела, включая черновики.')}
           </div>
           <div class="kpi-val">${visibleCases.filter(i => i.caseItem.status !== 'Готов').length}</div>
 
@@ -2150,7 +2146,7 @@ function renderControlView() {
                   <span class="th-with-info">Активность ${renderInfoBadge('Чистое время работы на экране и время бездействия (простой фиксируется после 45 сек без активности).')}</span>
                 </th>
                 <th class="col-eff">
-                  <span class="th-with-info">КПД ${renderInfoBadge('Доля чистого активного времени от общего времени открытой вкладки.')}</span>
+                  <span class="th-with-info">КПД ${renderInfoBadge('Доля активного времени в окне приложения с фокусом. Фоновые вкладки исключены.')}</span>
                 </th>
                 <th class="col-word">Word</th>
                 <th class="col-qual">
@@ -2165,7 +2161,7 @@ function renderControlView() {
             </thead>
             <tbody>
               ${visibleStats.map(s => {
-                const isSelectedEmp = controlEmployeeFilter === s.emp.id;
+                const isSelectedEmp = selectedStaff.has(s.emp.id);
                 const isLive = s.emp.id === currentProfile.employeeId;
                 const qColor = s.avgQuality == null ? 'var(--text-muted)' : (s.avgQuality >= 85 ? 'var(--green)' : (s.avgQuality >= 65 ? 'var(--amber)' : 'var(--red)'));
                 return `
@@ -2192,7 +2188,7 @@ function renderControlView() {
                       <strong class="staff-efficiency">${s.activeSec + s.idleSec ? s.efficiencyPct + '%' : '—'}</strong>
                     </td>
                     <td style="font-weight: 700; font-size: 14px;">
-                      ${s.wordExports}
+                      <span title="Чистовых файлов — ${s.finals}, черновиков — ${s.drafts}">${s.wordExports}</span>
                     </td>
                     <td>
                       ${s.avgQuality != null ? `
@@ -2235,6 +2231,7 @@ function renderControlView() {
             </div>
           </div>
           <div style="display: flex; flex-direction: column; gap: 10px;">
+            ${!visibleCases.length ? '<div class="control-empty">Нет дел для проверки</div>' : ''}
             ${visibleCases.map(({ caseItem: c, quality, owner }) => `
               <div class="audit-case-row">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
@@ -2268,7 +2265,7 @@ function renderControlView() {
           <div class="panel-header">
             <div class="panel-title">
               <h3>Хронология работы <span class="quiet-count">${filteredEvents.length}</span></h3>
-              <p>${from === to ? from : `${from} — ${to}`}</p>
+              <p>${periodTitle}</p>
             </div>
           </div>
           <div class="timeline-feed">
@@ -2290,7 +2287,7 @@ function renderControlView() {
               `;
             }).join('') : `
               <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">
-                За выбранный период (${from} — ${to}) событий не зафиксировано.
+                Нет событий за этот период.
               </div>
             `}
           </div>
@@ -2343,10 +2340,10 @@ function openQualityDetailsModal(caseItem, quality, blockedAttempt = false) {
  */
 function renderProductivityView() {
   const member = getResolvedAppraiserProfile(currentProfile.employeeId);
-  const store = getActivityStore();
+  const store = analyticsStore();
   const { from, to } = getControlPeriodBounds();
 
-  const allCasesWithQuality = cases.map(c => {
+  const allCasesWithQuality = cases.filter(c => isExample(c.id) === examples).map(c => {
     const res = calculateValuation(c.objectData, c.analogs, c.objectData.tradeAdjustment);
     const quality = evaluateCaseQuality(c, res);
     const owner = TEAM_MEMBERS.find(m => m.id === c.assignedTo) || TEAM_MEMBERS[0];
@@ -2361,26 +2358,18 @@ function renderProductivityView() {
   const draftCases = scopedCases.filter(i => i.caseItem.status === 'Черновик');
   const pendingCases = scopedCases.filter(i => i.caseItem.status !== 'Готов');
 
-  // Личное время оценщика за выбранный период
-  let activeSec = 0;
-  let idleSec = 0;
-  Object.entries(store.timeByDayEmp || {}).forEach(([day, dayMap]) => {
-    if (day >= from && day <= to && dayMap[member.id]) {
-      activeSec += dayMap[member.id].activeSec || 0;
-      idleSec += dayMap[member.id].idleSec || 0;
-    }
-  });
+  const inScope = id => prodScope === 'all' || id === member.id;
+  const { activeSec, idleSec, avgMinPerReport, ready, drafts, finals, exported } =
+    workMetrics(store, from, to, inScope);
   const totalSec = activeSec + idleSec;
   const efficiencyPct = totalSec > 0 ? Math.round((activeSec / totalSec) * 100) : 0;
 
   const empEvents = (store.events || []).filter(ev => {
     const day = toLocalDateStr(new Date(ev.timestamp));
-    return ev.employeeId === member.id && day >= from && day <= to;
+    return inScope(ev.employeeId) && day >= from && day <= to;
   });
-  const wordExports = empEvents.filter(ev => ev.actionType === 'export_word').length;
-  const blockedCount = empEvents.filter(ev => ev.actionType === 'status_blocked').length;
-  const actionsCount = empEvents.filter(ev => ev.actionType !== 'status_blocked').length;
-  const avgMinPerReport = wordExports > 0 && activeSec > 0 ? Math.round((activeSec / 60) / wordExports) : null;
+
+
 
   const avgQuality = scopedCases.length
     ? Math.round(scopedCases.reduce((s, i) => s + i.quality.score, 0) / scopedCases.length)
@@ -2390,18 +2379,9 @@ function renderProductivityView() {
     ? varItems.reduce((s, i) => s + i.quality.variationCoeff, 0) / varItems.length
     : null;
 
-  // План на месяц (8 отчётов на оценщика; при просмотре всех дел компании — 20)
-  const monthlyPlan = prodScope === 'all' ? 20 : 8;
-  const doneCount = doneCases.length;
   const inProgCount = inProgressCases.length;
   const draftCount = draftCases.length;
-  const remainingToPlan = Math.max(0, monthlyPlan - doneCount);
-  const planPct = Math.min(100, Math.round((doneCount / monthlyPlan) * 100));
 
-  const denom = Math.max(monthlyPlan, doneCount + inProgCount + draftCount);
-  const doneBarPct = Math.round((doneCount / denom) * 100);
-  const inProgBarPct = Math.round((inProgCount / denom) * 100);
-  const draftBarPct = Math.round((draftCount / denom) * 100);
 
   // Анализ качества по 6 автоматическим проверкам («Как я делаю отчёты»)
   const fsoCriteria = [
@@ -2422,6 +2402,7 @@ function renderProductivityView() {
   });
 
   const fmtTimeHM = sec => {
+    if (sec > 0 && sec < 60) return 'до 1 мин';
     const m = Math.round((sec || 0) / 60);
     const h = Math.floor(m / 60);
     const rem = m % 60;
@@ -2431,7 +2412,7 @@ function renderProductivityView() {
   return `
     <div class="control-view productivity-view">
       <div class="control-header">
-        <h2>Моя работа</h2>
+        <div class="work-heading"><h2>Моя работа</h2>${exampleSwitch()}</div>
         <button type="button" class="btn btn-primary" id="btn-prod-new-case">
           ${icon('plus')} Новое дело
         </button>
@@ -2470,9 +2451,9 @@ function renderProductivityView() {
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">Готово</div>
-            ${renderInfoBadge(`Дела со статусом «Готов». Выгрузок в Word за период: <b data-anim-key="prod-exports" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b>.`)}
+            ${renderInfoBadge(`Уникальные дела, отмеченные готовыми за период. В Word выгружено дел — ${exported}. Чистовых файлов — ${finals}, черновиков — ${drafts}.`)}
           </div>
-          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${doneCount}" data-anim-fmt="int">${doneCount}</span></div>
+          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${ready}" data-anim-fmt="int">${ready}</span></div>
         </div>
 
         <div class="control-kpi-card">
@@ -2512,7 +2493,7 @@ function renderProductivityView() {
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">На отчёт</div>
-            ${renderInfoBadge(`Среднее активное время на одну выгрузку Word. Выгрузок за период: <b data-anim-key="prod-exports2" data-anim-val="${wordExports}" data-anim-fmt="int">${wordExports}</b>.`)}
+            ${renderInfoBadge('Среднее время работы за выбранный период по делам, отмеченным готовыми в этот период. Дела без замеров исключены.')}
           </div>
           <div class="kpi-val">${avgMinPerReport != null ? `<span data-anim-key="prod-speed" data-anim-val="${avgMinPerReport}" data-anim-fmt="min">${avgMinPerReport} мин</span>` : '—'}</div>
         </div>
@@ -3643,6 +3624,28 @@ function openAnalogCard(id) {
   showEnhancedModal(dialog);
 }
 
+function saveAdjustment(c, title, changes, reason = '') {
+  if (!changes.length) return;
+  c.adjustmentHistory ??= [];
+  c.adjustmentHistory.unshift({
+    date: new Date().toISOString(), author: getResolvedAppraiserProfile(currentProfile.employeeId).name,
+    title, changes, reason: reason.trim(),
+  });
+}
+
+function renderAdjustmentHistory(c) {
+  if (!c.adjustmentHistory?.length) return '';
+  return `<details class="adjustment-history">
+    <summary>${icon('history')} История поправок <span>${c.adjustmentHistory.length}</span>${icon('chevron-down')}</summary>
+    <div>${c.adjustmentHistory.map(entry => `<article>
+      <strong>${escAttr(entry.title)}</strong>
+      <span>${escAttr(entry.author)} · ${new Date(entry.date).toLocaleString('ru-RU', {dateStyle:'short',timeStyle:'short'})}</span>
+      <div>${entry.changes.map(escAttr).join(' · ')}</div>
+      ${entry.reason ? `<div>${escAttr(entry.reason)}</div>` : ''}
+    </article>`).join('')}</div>
+  </details>`;
+}
+
 function renderTabAnalogs(activeCase, res) {
   const o = activeCase.objectData;
   const allAnalogs = activeCase.analogs || [];
@@ -3714,6 +3717,7 @@ function renderTabAnalogs(activeCase, res) {
         </div>
       </div>
 
+      ${renderAdjustmentHistory(activeCase)}
       <!-- Умный поиск на площадках в 1 клик (параметры объекта ±20% площади) -->
       <div class="marketplace-search-bar">
         <div class="marketplace-search-meta">
@@ -4935,7 +4939,7 @@ function bindEvents() {
   document.querySelectorAll('[data-prod-scope]').forEach(btn => {
     btn.addEventListener('click', () => {
       prodScope = btn.dataset.prodScope;
-      render({ animate: false });
+      refreshControlSmoothly();
     });
   });
 
@@ -4952,6 +4956,7 @@ function bindEvents() {
     if (fmt === 'dec2pct') return `${val.toFixed(2).replace('.', ',')}%`;
     if (fmt === 'min') return `${Math.round(val)} мин`;
     if (fmt === 'hm') {
+      if (val > 0 && val < 60) return 'до 1 мин';
       const m = Math.round(val / 60);
       const h = Math.floor(m / 60);
       const rem = m % 60;
@@ -4989,7 +4994,7 @@ function bindEvents() {
     });
 
     if (targets.length > 0 && typeof requestAnimationFrame === 'function') {
-      const duration = 420;
+      const duration = 260;
       const start = performance.now();
       const tick = now => {
         const t = Math.min(1, (now - start) / duration);
@@ -5035,10 +5040,22 @@ function bindEvents() {
     refreshControlSmoothly();
   });
 
+  document.querySelector('[data-examples]')?.addEventListener('click', () => {
+    examples = !examples;
+    refreshControlSmoothly();
+  });
+  document.querySelector('.staff-expand')?.addEventListener('click', e => {
+    staffExpanded = !staffExpanded;
+    e.currentTarget.setAttribute('aria-expanded', String(staffExpanded));
+  });
   document.querySelectorAll('[data-ctrl-emp]').forEach(btn => {
     btn.addEventListener('click', () => {
-      controlEmployeeFilter = btn.dataset.ctrlEmp;
+      const id = btn.dataset.ctrlEmp;
+      if (id === 'all') selectedStaff.clear();
+      else if (!selectedStaff.delete(id)) selectedStaff.add(id);
+      if (selectedStaff.size === TEAM_MEMBERS.length) selectedStaff.clear();
       refreshControlSmoothly();
+      document.querySelector(`[data-ctrl-emp="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
     });
   });
 
@@ -5279,7 +5296,7 @@ function bindEvents() {
         employeeId: currentProfile.employeeId,
         caseId: c.id,
         caseNumber: c.number,
-        actionType: 'export_word',
+        actionType: 'export_word', draft: isDraft,
         label: isDraft ? 'Выгружен Word — ПРОЕКТ (.docx)' : 'Выгружен официальный Word (.docx)',
         details: `${isDraft ? 'Черновик (ПРОЕКТ)' : 'Чистовой отчёт'}, ФСО: ${quality.score}%, аналогов: ${quality.selectedCount}, вложений: ${attachCount}`,
         isWarning: isDraft,
@@ -5592,6 +5609,7 @@ function bindEvents() {
       return;
     }
     if (Number(before) === val) return;
+    saveAdjustment(c, 'Торг', [`${before}% → ${val}%`]);
     c.objectData.tradeAdjustment = val;
     cases = updateCase(cases, c);
     logActivityEvent({
@@ -5816,7 +5834,7 @@ function bindEvents() {
     openAppraiserProfileModal(empId);
   });
   document.getElementById('btn-open-appraiser-profiles')?.addEventListener('click', () => {
-    openAppraiserProfileModal(controlEmployeeFilter !== 'all' ? controlEmployeeFilter : 'emp_anna');
+    openAppraiserProfileModal(selectedStaff.size === 1 ? [...selectedStaff][0] : currentProfile.employeeId);
   });
   document.getElementById('btn-open-appraiser-profiles-tab')?.addEventListener('click', () => {
     const c = getActiveCase();
@@ -6121,6 +6139,14 @@ function openCreateCaseModal() {
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${CLOSE_ICON_SVG}</button>
     </div>
     <form id="form-new-case" class="modal-form">
+      <details class="deal-import">
+        <summary>${icon('clipboard-list')}<span>Вставить из Битрикс24</span>${icon('chevron-down')}</summary>
+        <div>
+          <textarea rows="3" aria-label="Текст сделки Битрикс24" placeholder="Вставьте поля из карточки сделки, каждое с новой строки"></textarea>
+          <output aria-live="polite"></output>
+          <button type="button" class="btn btn-primary btn-sm" hidden>Перенести выбранное</button>
+        </div>
+      </details>
       <div class="form-row">
         <div class="form-group">
           <label>Номер отчёта / дела</label>
@@ -6188,15 +6214,23 @@ function openCreateCaseModal() {
         </div>
       </div>
 
-      <div class="form-group">
-        <label>Заказчик оценки (ФИО)</label>
-        <input type="text" name="client" placeholder="Иванов Иван Иванович" required>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="new-client">Заказчик оценки (ФИО)</label>
+          <input type="text" id="new-client" name="client" placeholder="Иванов Иван Иванович" required>
+        </div>
+        <div class="form-group">
+          <label for="new-owner">Ответственный</label>
+          <select id="new-owner" name="assignedTo">
+            ${getResolvedTeamMembers().map(m => `<option value="${escAttr(m.id)}" ${m.id === currentProfile.employeeId ? 'selected' : ''}>${escAttr(m.shortName)}</option>`).join('')}
+          </select>
+        </div>
       </div>
 
-      <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 15px; color: var(--text-muted); display: flex; align-items: center; gap: 10px;">
+      <div class="sample-choice">
         <input type="checkbox" id="check-include-sample-analogs" style="width: 16px; height: 16px; flex-shrink: 0;">
         <label for="check-include-sample-analogs" style="cursor: pointer;">
-          Добавить демонстрационную выборку аналогов (для обучения)
+          Учебное дело с аналогами · вне рабочей статистики
         </label>
       </div>
 
@@ -6210,12 +6244,14 @@ function openCreateCaseModal() {
 
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
+  bindDealImport(dialog.querySelector('#form-new-case'), getResolvedTeamMembers());
   dialog.querySelector('#form-new-case').onsubmit = e => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const includeAnalogs = dialog.querySelector('#check-include-sample-analogs').checked;
 
     const newCase = createNewCase({
+      appraiser: getResolvedAppraiserProfile(fd.get('assignedTo')).name,
       number: fd.get('number'),
       valuationDate: fd.get('valuationDate'),
       address: fd.get('address'),
@@ -6227,7 +6263,7 @@ function openCreateCaseModal() {
       wallMaterial: fd.get('wallMaterial'),
       finish: fd.get('finish'),
       client: fd.get('client'),
-      assignedTo: currentProfile.employeeId,
+      assignedTo: fd.get('assignedTo'),
       status: includeAnalogs ? 'В работе' : 'Черновик',
       analogs: includeAnalogs ? defaultAnalogs() : [],
     });
@@ -6235,6 +6271,8 @@ function openCreateCaseModal() {
     newCase.objectData.housingClass = userSettings.defaultHousingClass || 'массовое жилье советской постройки';
     newCase.objectData.inspectionAccess = userSettings.defaultInspectionAccess || 'provided';
 
+    if (includeAnalogs) newCase.id = 'example_' + newCase.id;
+    examples = includeAnalogs;
     cases.unshift(newCase);
     saveCases(cases);
     logActivityEvent({
@@ -7386,6 +7424,10 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
           </div>
         </div>
       </div>
+      <div class="form-group" id="adj-note" hidden>
+        <label for="adj-reason">Пояснение к поправкам</label>
+        <input name="reason" id="adj-reason" maxlength="400" placeholder="Необязательно">
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
         <button type="submit" class="btn btn-primary">Сохранить изменения</button>
@@ -7407,6 +7449,17 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
   dialog.querySelector('#modal-close').onclick = () => dialog.close();
   dialog.querySelector('#modal-cancel').onclick = () => dialog.close();
 
+  const adjustmentFields = [...dialog.querySelectorAll('input[name$="Adj"]')];
+  function previewAdjustment() {
+    let modified = false;
+    for (const input of adjustmentFields) {
+      const changed = input.valueAsNumber !== Number(input.defaultValue);
+      input.classList.toggle('changed-value', changed);
+      modified ||= changed;
+    }
+    dialog.querySelector('#adj-note').hidden = !modified;
+  }
+  adjustmentFields.forEach(input => input.addEventListener('input', previewAdjustment));
   dialog.querySelector('#btn-reset-leifer-adj').onclick = () => {
     const form = dialog.querySelector('#form-edit-analog');
     const areaVal = parseFloat(form.querySelector('[name="area"]').value) || analog.area;
@@ -7419,6 +7472,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     form.querySelector('[name="wallAdj"]').value = calculateWallAdjustment(o.wallMaterial, wallVal);
     form.querySelector('[name="floorAdj"]').value = calculateFloorAdjustment(o.floor, o.totalFloors, floorVal, totalFloorsVal);
     form.querySelector('[name="areaAdj"]').value = calculateAreaAdjustment(o.area, areaVal);
+    previewAdjustment();
     toast('Поправки сброшены на расчёт по Лейферу');
   };
 
@@ -7446,7 +7500,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
     analog.source = rawUrl ? srcName : analog.source;
     analog.published = String(fd.get('published') || 'текущий месяц').trim();
 
-    const previous = { ...analog };
+    const previous = { finishAdj: curFinishAdj, wallAdj: curWallAdj, floorAdj: curFloorAdj, areaAdj: curAreaAdj };
     const fAdj = parseFloat(fd.get('finishAdj'));
     const wAdj = parseFloat(fd.get('wallAdj'));
     const flAdj = parseFloat(fd.get('floorAdj'));
@@ -7460,6 +7514,7 @@ function openEditAnalogModal(analogId, { focusAdj = '' } = {}) {
       finishAdj: 'Отделка', wallAdj: 'Стены', floorAdj: 'Этаж', areaAdj: 'Площадь',
     }).filter(([key]) => previous[key] !== analog[key]).map(([key, title]) =>
       `${title} · ${previous[key] == null ? 'авто' : previous[key] + '%'} → ${analog[key]}%`);
+    saveAdjustment(c, cleanDisplayAddress(analog.address || '') || 'Аналог', changes, fd.get('reason') || '');
     cases = updateCase(cases, c);
     logActivityEvent({
       employeeId: currentProfile.employeeId,
@@ -7951,21 +8006,38 @@ function openPeriodicRefsModal() {
 /**
  * Умный трекинг чистого активного времени (исключает простой при открытой вкладке)
  */
+let trackedContext;
+function syncWorkContext(now = Date.now()) {
+  const focused = document.visibilityState === 'visible' && document.hasFocus();
+  const caseId = currentView === 'case' ? activeCaseId : null;
+  const viewingExamples = examples && ['control','productivity'].includes(currentView);
+  const employeeId = currentProfile.employeeId;
+  const prev = trackedContext;
+  trackedContext = { employeeId, caseId, focused: focused && !viewingExamples, at: now };
+  if (!prev?.focused || now <= prev.at || now - prev.at > 15000) return;
+  const active = Math.max(0, Math.min(now, lastUserInteractionAt + 45000) - prev.at);
+  recordTimeTick(prev.employeeId, true, active / 1000, prev.caseId);
+  recordTimeTick(prev.employeeId, false, (now - prev.at - active) / 1000, prev.caseId);
+}
+
 function setupActivityTracker() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const markActive = () => {
-    lastUserInteractionAt = Date.now();
+    const now = Date.now();
+    if (now - lastUserInteractionAt >= 45000) syncWorkContext(now);
+    lastUserInteractionAt = now;
   };
-  ['keydown', 'mousedown', 'click', 'input', 'change', 'scroll', 'mousemove'].forEach(evt => {
+  for (const evt of ['keydown', 'pointerdown', 'input', 'scroll', 'pointermove']) {
     window.addEventListener(evt, markActive, { passive: true });
-  });
-
+  }
+  for (const evt of ['focus','blur','pagehide','pageshow','visibilitychange']) {
+    window.addEventListener(evt, () => {
+      syncWorkContext();
+      if (trackedContext.focused) markActive();
+    });
+  }
   setInterval(() => {
-    const isVisible = document.visibilityState === 'visible';
-    const isRecentlyActive = (Date.now() - lastUserInteractionAt) < 45_000;
-    const isWorking = isVisible && isRecentlyActive;
-    recordTimeTick(currentProfile.employeeId, isWorking, 5);
-
+    syncWorkContext();
+    const isWorking = trackedContext.focused && !isExample(trackedContext.caseId) && Date.now() - lastUserInteractionAt < 45000;
     const liveLabel = document.getElementById('sidebar-live-time');
     if (liveLabel) {
       const member = getActiveMember();

@@ -1,3 +1,4 @@
+import { countReport } from './workMetrics.js';
 import { defaultCases, normalizeObjectData, TEAM_MEMBERS } from './model.js';
 import { buildBackup } from './backup.js';
 
@@ -255,8 +256,7 @@ export function setCurrentProfile(profile) {
    Умный трекинг активного времени (без простоя) и журнал действий отдела
    ============================================================================ */
 
-function buildSeedActivityStore() {
-  const now = new Date();
+function buildSeedActivityStore(now = new Date()) {
   const daysAgo = (d, hour = 10, min = 0) => {
     const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - d, hour, min, 0);
     return dt;
@@ -429,6 +429,44 @@ function buildSeedActivityStore() {
   return { timeByDayEmp, events };
 }
 
+function employeeDay(store, day, id) {
+  store.timeByDayEmp ??= {};
+  const employees = store.timeByDayEmp[day] ??= {};
+  return employees[id] ??= { activeSec: 0, idleSec: 0 };
+}
+
+// В ранних версиях демонстрационное время добавлялось при первом запуске.
+export function migrateActivity(store) {
+  if (store.metricsVersion === 1) return store;
+  const first = store.events.find(e => e.id === 'ev_1' && e.caseId === 'case_21_0926');
+  if (first) {
+    const seed = buildSeedActivityStore(new Date(first.timestamp));
+    for (const [date, employees] of Object.entries(seed.timeByDayEmp)) {
+      for (const [id, sample] of Object.entries(employees)) {
+        const day = store.timeByDayEmp?.[date]?.[id];
+        if (!day) continue;
+        for (const key of ['activeSec','idleSec']) day[key] = Math.max(0, day[key] - sample[key]);
+      }
+    }
+    store.events = store.events.filter(e => !seed.events.some(x => e.id === x.id && e.caseId === x.caseId));
+  }
+  for (const e of store.events) {
+    if (!isExample(e.caseId) && e.employeeId && e.timestamp) countReport(employeeDay(store, toLocalDateStr(new Date(e.timestamp)), e.employeeId), e);
+  }
+  store.metricsVersion = 1;
+  return store;
+}
+
+const sampleIds = new Set(defaultCases().map(c => c.id));
+export const isExample = id => sampleIds.has(id) || String(id).startsWith('example_');
+
+export function exampleActivity() {
+  const sample = buildSeedActivityStore();
+  sample.metricsVersion = 1;
+  for (const e of sample.events) countReport(employeeDay(sample, toLocalDateStr(e.timestamp), e.employeeId), e);
+  return sample;
+}
+
 export function getActivityStore() {
   try {
     if (hasLocalStorage()) {
@@ -436,14 +474,14 @@ export function getActivityStore() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && Array.isArray(parsed.events)) {
-          return parsed;
+          return migrateActivity(parsed);
         }
       }
     }
   } catch (e) {
     console.error('Error loading activity store:', e);
   }
-  const seed = buildSeedActivityStore();
+  const seed = { metricsVersion: 1, events: [], timeByDayEmp: {} };
   saveActivityStore(seed);
   return seed;
 }
@@ -458,7 +496,7 @@ export function saveActivityStore(store) {
   }
 }
 
-export function logActivityEvent({ employeeId, caseId, caseNumber, actionType, label, details = '', isWarning = false }) {
+export function logActivityEvent({ employeeId, caseId, caseNumber, actionType, label, details = '', isWarning = false, draft }) {
   const store = getActivityStore();
   store.events.unshift({
     id: 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -469,8 +507,10 @@ export function logActivityEvent({ employeeId, caseId, caseNumber, actionType, l
     actionType,
     label,
     details,
-    isWarning: Boolean(isWarning),
+    draft, isWarning: Boolean(isWarning),
   });
+  const event = store.events[0];
+  if (!isExample(caseId)) countReport(employeeDay(store, toLocalDateStr(event.timestamp), event.employeeId), event);
   // Ограничиваем историю 500 последними событиями
   if (store.events.length > 500) {
     store.events = store.events.slice(0, 500);
@@ -479,19 +519,17 @@ export function logActivityEvent({ employeeId, caseId, caseNumber, actionType, l
   return store;
 }
 
-export function recordTimeTick(employeeId, isActive, secondsDelta = 5) {
-  if (!employeeId) return;
+export function recordTimeTick(employeeId, isActive, secondsDelta = 5, caseId = null) {
+  if (!employeeId || isExample(caseId) || secondsDelta <= 0) return;
   const store = getActivityStore();
-  const day = toLocalDateStr(new Date());
-  if (!store.timeByDayEmp[day]) store.timeByDayEmp[day] = {};
-  if (!store.timeByDayEmp[day][employeeId]) {
-    store.timeByDayEmp[day][employeeId] = { activeSec: 0, idleSec: 0 };
-  }
+  const day = employeeDay(store, toLocalDateStr(), employeeId);
   if (isActive) {
-    store.timeByDayEmp[day][employeeId].activeSec += secondsDelta;
-  } else {
-    store.timeByDayEmp[day][employeeId].idleSec += secondsDelta;
-  }
+    day.activeSec += secondsDelta;
+    if (caseId) {
+      day.caseSeconds ??= {};
+      day.caseSeconds[caseId] = (day.caseSeconds[caseId] || 0) + secondsDelta;
+    }
+  } else day.idleSec += secondsDelta;
   saveActivityStore(store);
 }
 
@@ -499,7 +537,7 @@ export function resetAllCases() {
   const initial = defaultCases();
   saveCases(initial);
   setActiveCaseId(initial[0].id);
-  const seed = buildSeedActivityStore();
+  const seed = { metricsVersion: 1, events: [], timeByDayEmp: {} };
   saveActivityStore(seed);
   return initial;
 }

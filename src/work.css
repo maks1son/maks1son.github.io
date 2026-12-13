@@ -1,0 +1,107 @@
+.work-heading, .sample-switch, .deal-import summary, .adjustment-history summary {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.work-heading { flex-wrap:wrap; gap:16px; }
+.sample-switch, .deal-import summary, .adjustment-history summary {
+  cursor:pointer;
+  background:none;
+  color:var(--text-muted);
+  font:inherit;
+  font-size:1rem;
+  font-weight:550;
+  border:none;
+  padding:6px 0;
+  list-style:none;
+}
+:is(.deal-import,.adjustment-history) summary::-webkit-details-marker { display:none; }
+:is(.sample-switch,.deal-import summary,.adjustment-history summary) svg {
+  width:19px;
+  height:19px;
+  flex:none;
+}
+:is(.deal-import,.adjustment-history) summary svg:last-child { margin-left:auto; }
+:is(.deal-import,.adjustment-history)[open] summary svg:last-child { transform:rotate(180deg); }
+.sample-switch:is(:hover,[aria-pressed=true]), .deal-import summary, .adjustment-history summary:hover {
+  color:var(--primary);
+}
+#form-new-case .deal-import { padding:0 0 10px; border-bottom:1px solid var(--border); }
+#form-new-case .deal-import textarea {
+  box-sizing:border-box;
+  width:100%;
+  resize:vertical;
+  color:var(--text-dark);
+  font:inherit;
+  line-height:1.45;
+  background:var(--bg-page);
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:12px 14px;
+  margin-top:10px;
+}
+.deal-import output { display:grid; color:var(--text-muted); overflow-wrap:anywhere; }
+.deal-import output:not(:empty) { padding:8px 0 14px; }
+#form-new-case .deal-import output label {
+  display:grid;
+  grid-template-columns:auto minmax(100px, 1fr) 2fr;
+  align-items:center;
+  cursor:pointer;
+  margin:0;
+  padding:9px 0;
+  gap:10px;
+  font-weight:450;
+  color:var(--text-muted);
+}
+.deal-import output strong { color:var(--text-dark); font-weight:550; }
+#form-new-case output input[type=checkbox] { width:17px; height:17px; accent-color:var(--primary); }
+.deal-import output label:has(:not(:checked)[type=checkbox]) strong { opacity:.5; }
+#form-new-case .deal-import button[hidden], #form-edit-analog #adj-note[hidden] {display:none!important}
+#form-edit-analog input.changed-value { border-color:var(--primary); color:var(--primary); }
+.adjustment-history { margin:6px 0 14px; }
+.adjustment-history summary span { font-variant-numeric:tabular-nums; color:var(--text-dark); }
+.adjustment-history > div { max-height:18rem; overflow:auto; }
+.adjustment-history article {
+  display:flex; flex-wrap:wrap; justify-content:space-between;
+  padding:14px 0; gap:6px 16px; border-top:1px solid var(--border);
+  color:var(--text-body); line-height:1.5; overflow-wrap:anywhere;
+}
+.adjustment-history article span { color:var(--text-muted); }
+.adjustment-history article div { flex-basis:100%; }
+@media (max-width:600px) {
+  #form-new-case .deal-import output label {grid-template-columns:auto 1fr;gap:3px 10px}
+  .deal-import output strong {grid-column:2}
+  .work-heading {gap:6px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .staff-filter button, .sample-switch, .adjustment-history summary,
+  #form-edit-analog input, .deal-import output strong {
+    transition:background-color .18s, color .18s, border-color .18s, opacity .18s;
+  }
+  :is(.deal-import,.adjustment-history) summary svg:last-child {transition:transform .22s ease}
+  :is(.deal-import,.adjustment-history)[open]>div, .deal-import output label,
+  #adj-note:not([hidden]), .control-view .control-kpi-grid .kpi-val {
+    animation:work-appear .22s cubic-bezier(.22,.7,.25,1) both;
+  }
+  @keyframes work-appear {from {opacity:0; transform:translateY(3px)}}
+}
+.sample-choice { display:flex; gap:10px; align-items:center; color:var(--text-muted); }
+#app .staff-expand {display:none}
+@media (max-width:760px) {
+  #app .staff-expand {
+    display:flex; align-items:center; gap:10px; width:100%;
+    padding:12px 0; border:0; border-bottom:1px solid var(--border);
+    font:inherit; font-weight:550; color:var(--text-body); background:none;
+  }
+  #app .staff-expand svg { width:18px; height:18px }
+  #app .staff-expand svg:last-child { margin-left:auto }
+  #app .staff-expand[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+  #app #page-container .staff-expand[aria-expanded=false] + #staff-members {display:none!important}
+  #app #page-container .control-view .control-kpi-grid {gap:10px!important}
+  #app #page-container .control-view .period-pills {gap:3px; flex-wrap:wrap}
+  #app #page-container .control-view .period-pills button {padding:8px 6px;font-size:15px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .staff-expand svg:last-child { transition:transform .2s ease }
+  .staff-expand[aria-expanded=true] + .staff-filter {animation:work-appear .2s ease}
+}
