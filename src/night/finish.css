@@ -1,0 +1,173 @@
+/* РусОценка · списки, выбор, узкие экраны */
+#app .infra-checks-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+#app .infra-check-item,
+#app .infra-check-item span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app .infra-check-item input {
+  flex-shrink: 0;
+}
+#app .ls-library {
+  --accent-soft: color-mix(in srgb, var(--primary, #2862ef) 8%, transparent);
+}
+#app .ls-library .ls-row {
+  position: relative;
+  isolation: isolate;
+}
+#app .ls-library .ls-row:before {
+  content: "";
+  position: absolute;
+  inset: 3px -6px;
+  border-radius: 12px;
+  z-index: -1;
+  pointer-events: none;
+}
+#app .ls-row:has([data-ls-toggle]:checked):before {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--primary, #2862ef);
+}
+#app .ls-library :is(.ls-price-cell, .ls-summary, .ls-source-cell) {
+  font-variant-numeric: tabular-nums;
+}
+#app .ls-library .ls-price-cell strong {
+  white-space: nowrap;
+  letter-spacing: -0.015em;
+}
+#app .ls-library .ls-main-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app
+  .ls-library
+  :is(
+    .ls-search:focus-within,
+    .ls-btn:focus-visible,
+    .ls-row-open:focus-visible
+  ) {
+  outline: 2px solid var(--primary, #2862ef);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+#app .ls-row-open:focus-visible {
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  #app .ls-library .ls-row:hover:before {
+    background: var(--accent-soft);
+  }
+}
+@media (max-width: 600px) {
+  #app .ls-library .ls-summary:not([hidden]) {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 5px 14px;
+    padding-block: 12px;
+    align-items: center;
+  }
+  #app .ls-summary :is(.ls-period, .ls-omitted) {
+    font-size: 0.875em;
+  }
+  #app .ls-library .ls-row-open {
+    padding-block: 14px;
+    row-gap: 6px;
+  }
+  #app .ls-library .ls-price-cell {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  #app .ls-library .ls-source-cell {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app .ls-library .ls-row:before {
+    transition:
+      background-color 0.22s ease,
+      box-shadow 0.25s ease;
+  }
+  #app .ls-library :is(.ls-btn, .ls-search) {
+    transition:
+      background-color 0.22s ease,
+      border-color 0.22s ease,
+      box-shadow 0.24s ease;
+  }
+  #app .ls-library .ls-check input {
+    transition:
+      background-color 0.23s ease,
+      border-color 0.23s ease,
+      box-shadow 0.23s ease;
+  }
+  #app .ls-library .ls-check input:checked {
+    animation: mark-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes mark-in {
+    0% {
+      scale: 0.88;
+    }
+    65% {
+      scale: 1.04;
+    }
+    100% {
+      scale: 1;
+    }
+  }
+}
+@media (max-width: 600px) {
+  #app .ls-library .ls-row:before {
+    inset: 3px 0;
+  }
+  #app .ls-library .ls-summary:not([hidden]) {
+    position: relative;
+    padding-inline-end: 38px;
+    gap: 4px 10px;
+  }
+  #app .ls-library .ls-summary > button:last-child {
+    position: absolute;
+    right: 4px;
+    top: 6px;
+  }
+  #app .ls-library .ls-list {
+    scroll-padding-bottom: 148px;
+  }
+  #app .ls-library:has(.ls-selection:not([hidden])) .ls-row {
+    scroll-margin-bottom: 148px;
+  }
+}
+/* Hide text before the rail edge starts sliding over it. Hover alone
+   must never reveal a clipped label while pointer intent is pending. */
+@media (min-width: 901px) {
+  #app
+    #app-sidebar:not(.is-pinned, .is-expanded)
+    :is(.nav-label, .nav-badge, .profile-name, .profile-role, .brand-text) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: none;
+  }
+  #app #app-sidebar:is(.is-expanded, .is-pinned) :is(.nav-label, .nav-badge) {
+    transition:
+      opacity 0.2s ease 0.1s,
+      transform 0.28s ease 0.08s;
+  }
+  #app
+    #app-sidebar:not(.is-expanded, .is-pinned)
+    :is(.nav-item, .btn-create-case) {
+    transform-origin: 22px center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app #app-sidebar,
+  #app #app-sidebar * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@media(min-width:901px){
+  #app #app-sidebar:not(.is-pinned,.is-expanded) :is(.brand-title,.theme-pill-label,.sidebar-role-box .rc-select,.role-toggle-pills,.profile-info) {
+    visibility:hidden;opacity:0;pointer-events:none;transition:none;
+  }
+}

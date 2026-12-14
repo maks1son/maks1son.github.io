@@ -1,0 +1,17 @@
+Локальное распознавание русского текста · материалы и лицензии
+
+Движок: Tesseract.js 7.0.0, Tesseract.js-core 7.0.0.
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+Лицензия Apache-2.0, текст: LICENSE-APACHE-2.0.txt.
+Рабочие файлы JS и WebAssembly поступают из пакетов npm, версии и контрольные суммы записаны в package-lock.json. При сборке Vite меняет имена выходных ресурсов. Изменений алгоритма распознавания нет.
+
+Модель русского языка: rus.traineddata.gz, 4.0.0_best_int
+https://github.com/naptha/tessdata/blob/gh-pages/4.0.0_best_int/rus.traineddata.gz
+Лицензия репозитория данных: https://github.com/naptha/tessdata/blob/gh-pages/LICENSE (Apache-2.0).
+SHA-256 сжатой модели: f51f5edc992249ff9b70a227b22f242dfa47b2b1bbc7ae0ea74908640c101f6a
+SHA-256 распакованной: eb9be824435f6bb0f993925acb85fd842c8418d6db7613c818e749e619a1ad6d
+Без изменений. Сверена побайтно с файлом в @tesseract.js-data/rus 1.0.0; обёртка npm указывает MIT и в поставку не включена.
+
+Прочие уведомления: worker.min.js.LICENSE.txt и THIRD-PARTY.txt.
+Ссылки приведены для справки. Файлы распознавания поставляются вместе с программой, загружаются с её адреса только при необходимости и не требуют отправки текста, изображения или дела в облачный сервис.

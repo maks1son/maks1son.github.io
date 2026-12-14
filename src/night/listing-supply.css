@@ -1,0 +1,223 @@
+.ls-library
+  .ls-sheet
+  :is(
+    .ls-query-copy,
+    .ls-catalogues a,
+    .ls-material-drop,
+    .ls-inbox-open,
+    .ls-choice-rows,
+    .ls-pair-summary,
+    .ls-field-value
+  ) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ls-library .ls-sheet [data-ls-market-results] {
+  min-width: 0;
+}
+.ls-library .ls-sheet [aria-invalid="true"] {
+  border-color: var(--warning);
+}
+.ls-library .ls-query-copy {
+  display: grid;
+  gap: 2px;
+  padding-top: 12px;
+  border-top: var(--ls-stroke);
+}
+.ls-library .ls-query-copy .ls-link {
+  justify-self: start;
+}
+.ls-library .ls-query-copy textarea {
+  width: 100%;
+  resize: none;
+  min-height: 3em;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font: 530 var(--ls-body)/1.44 var(--font-sans);
+  color: var(--text-dark);
+  field-sizing: content;
+}
+.ls-library .ls-catalogues li,
+.ls-library .ls-inbox li,
+.ls-library .ls-candidate-fields > li {
+  border-top: 1px solid var(--paper-line);
+}
+.ls-library .ls-catalogues a,
+.ls-library .ls-inbox-open {
+  display: grid;
+  min-height: 52px;
+  width: 100%;
+  padding: 15px 3px;
+  gap: 5px;
+  text-decoration: none;
+  color: var(--text-dark);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--ls-time),
+    color var(--ls-time);
+}
+.ls-library .ls-catalogues strong {
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 610;
+  color: var(--primary);
+}
+.ls-library .ls-inbox-open {
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+}
+.ls-library .ls-inbox-open > span {
+  display: grid;
+  gap: 5px;
+}
+.ls-library .ls-inbox-open > .ls-icon {
+  color: var(--text-muted);
+  justify-self: end;
+}
+.ls-library .ls-inbox-open strong {
+  font-size: var(--ls-title);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+.ls-library
+  .ls-sheet
+  :is(
+    .ls-inbox-open,
+    .ls-catalogues a,
+    .ls-evidence-image summary,
+    .ls-candidate-option input
+  ):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 9px;
+}
+.ls-library .ls-material-drop {
+  gap: 11px;
+}
+.ls-library .ls-drop-active textarea {
+  background: var(--primary-light);
+  border-color: var(--primary);
+}
+.ls-library
+  .ls-sheet
+  :is([data-ls-job], [data-ls-file-summary], [data-ls-copy-status]):empty {
+  display: none;
+}
+.ls-library [data-ls-job] {
+  font-size: var(--ls-small);
+  color: var(--text-muted);
+}
+.ls-library [data-ls-queue] {
+  display: grid;
+  gap: 12px;
+}
+.ls-library .ls-pair-summary {
+  display: grid;
+  gap: 8px;
+  font-size: var(--ls-small);
+}
+.ls-library .ls-evidence-image summary {
+  min-height: 40px;
+  color: var(--primary);
+  font-weight: 540;
+  cursor: pointer;
+}
+.ls-library .ls-evidence-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.ls-library .ls-choice {
+  padding-block: 8px 14px;
+}
+.ls-library .ls-choice > .ls-row-title .ls-check strong {
+  font-weight: 585;
+}
+.ls-library .ls-choice .ls-row-title {
+  gap: 2px 9px;
+}
+.ls-library .ls-choice-rows {
+  display: grid;
+  gap: 5px;
+}
+.ls-library .ls-choice-rows > .ls-field-value {
+  padding-left: 32px;
+}
+.ls-library .ls-field-value {
+  display: grid;
+  gap: 3px;
+}
+.ls-library .ls-field-value strong {
+  color: var(--text-dark);
+  font-weight: 610;
+  line-height: 1.35;
+}
+.ls-library .ls-evidence {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--ls-small);
+  line-height: 1.45;
+}
+.ls-library .ls-candidate-option {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 5px 8px 0;
+  cursor: pointer;
+  transition: color var(--ls-time);
+}
+.ls-library .ls-candidate-option input {
+  width: 21px;
+  height: 21px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--action);
+  appearance: auto;
+  cursor: pointer;
+}
+.ls-library .ls-candidate-option:has(:checked) strong {
+  color: var(--primary);
+}
+.ls-library .ls-source-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-top: var(--ls-stroke);
+  padding-top: 9px;
+  font-size: var(--ls-small);
+}
+@media (hover: hover) {
+  .ls-library .ls-inbox-open:hover strong,
+  .ls-library .ls-catalogues a:hover strong {
+    color: var(--primary);
+  }
+  .ls-library .ls-catalogues a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@container sheet (width < 19em) {
+  .ls-library #ls-market .ls-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .ls-library .ls-verify .ls-row-title > .ls-link {
+    font-size: var(--ls-small);
+  }
+}
+.ls-library
+  .ls-sheet
+  :is(#ls-market, .ls-verify, .ls-material-drop)
+  :is(select, textarea) {
+  font-size: var(--ls-body) !important;
+}

@@ -1,0 +1,295 @@
+.q-checks {
+  --q-size: max(16px, calc(17px * var(--text-scale, 1)));
+  --q-small: max(14px, calc(15px * var(--text-scale, 1)));
+  --q-gap: clamp(12px, 1vw, 18px);
+  width: 100%;
+  min-width: 0;
+  color: var(--text-dark);
+  font: 450 var(--q-size)/1.44 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  container: quality / inline-size;
+}
+.q-checks:empty,
+.q-checks
+  :is(
+    [data-q-error],
+    [data-q-note],
+    [data-q-note-action],
+    [data-q-status],
+    .q-actions
+  ):empty {
+  display: none;
+}
+.q-checks :is(ol, h5, h6, dl, dd, p, blockquote, form) {
+  margin: 0;
+  padding: 0;
+}
+.q-checks
+  :is(.q-list, [data-q-issue], .q-editor, .q-editor label, .q-proof, .q-note) {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.q-checks .q-list {
+  list-style: none;
+  gap: 0;
+}
+.q-checks [data-q-issue] {
+  padding-block: var(--q-gap);
+  scroll-margin-block: 96px;
+}
+.q-checks [data-q-issue] + [data-q-issue] {
+  border-top: 1px solid var(--border);
+}
+.q-checks [data-q-issue]:first-child {
+  padding-top: 0;
+}
+.q-checks [data-q-issue]:last-child {
+  padding-bottom: 0;
+}
+.q-checks .q-group {
+  color: var(--text-muted);
+  font: 550 var(--q-small)/1.35 var(--font-sans);
+  padding-block: 5px 3px;
+  letter-spacing: 0.002em;
+}
+.q-checks [data-q-critical] .q-group {
+  color: var(--negative);
+}
+.q-checks .q-reason {
+  color: var(--text-dark);
+  font: 645 var(--q-size)/1.35 var(--font-sans);
+  letter-spacing: -0.014em;
+  text-wrap: pretty;
+}
+.q-checks .q-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  padding-block: 3px;
+}
+.q-checks [data-q-side] {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.q-checks .q-comparison dt,
+.q-checks .q-note > span {
+  color: var(--text-muted);
+  font-size: var(--q-small);
+}
+.q-checks .q-comparison dd {
+  font-weight: 570;
+  letter-spacing: -0.015em;
+}
+.q-checks
+  :is(
+    .q-copy,
+    .q-proof,
+    .q-editor,
+    .q-note,
+    .q-actions,
+    [data-q-status],
+    details
+  ) {
+  color: var(--text-body);
+  font-size: var(--q-small);
+}
+.q-checks :is(.q-actions, summary, .q-action) {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.q-checks .q-actions {
+  justify-content: space-between;
+}
+.q-checks .q-action,
+.q-checks summary {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  min-height: 40px;
+  padding: 4px 0;
+  max-width: 100%;
+  gap: 4px;
+  border: none;
+  border-radius: 8px;
+  font: 560 var(--q-small)/1.34 var(--font-sans);
+  white-space: normal;
+  text-align: left;
+  color: var(--text-body);
+  background: none;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background 0.16s ease,
+    opacity 0.16s ease;
+}
+.q-checks .q-action.q-go {
+  color: var(--primary);
+  font-weight: 640;
+}
+.q-checks .q-action.q-danger {
+  color: var(--negative);
+}
+.q-checks .q-action.q-save {
+  padding-inline: 13px;
+  background: var(--action);
+  color: #fff;
+  min-height: 44px;
+}
+.q-checks .q-action:not(:disabled, :active):hover,
+.q-checks summary:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.q-checks .q-action.q-save:not(:disabled, :active):hover {
+  color: #fff;
+  background: var(--action-hover);
+  text-decoration: none;
+}
+.q-checks .q-action:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.q-checks .ls-icon {
+  height: 1.12em;
+  width: 1.12em;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+.q-checks .q-go:hover .ls-icon {
+  transform: translate(2px);
+}
+.q-checks summary {
+  list-style: none;
+  gap: 7px;
+}
+.q-checks summary::-webkit-details-marker {
+  display: none;
+}
+.q-checks details[open] .ls-icon {
+  transform: rotate(180deg);
+}
+.q-checks
+  :is(button, summary, [data-q-issue], textarea, .q-clear):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+.q-checks .q-proof,
+.q-checks .q-note {
+  padding: 6px 0 6px 12px;
+  border-left: 2px solid var(--primary-border);
+  gap: 3px;
+}
+.q-checks .q-proof + .q-proof {
+  margin-top: 10px;
+}
+.q-checks :is([data-q-text], blockquote, .q-editor > p) {
+  white-space: pre-wrap;
+}
+.q-checks .q-editor {
+  padding-top: 6px;
+}
+.q-checks .q-editor label {
+  font-weight: 580;
+  color: var(--text-dark);
+}
+.q-checks .q-editor textarea {
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text-dark);
+  resize: vertical;
+  font: 450 max(16px, var(--q-small))/1.48 var(--font-sans) !important;
+  scroll-margin-block: 105px;
+}
+.q-checks .q-editor textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.q-checks .q-editor > p {
+  color: var(--text-muted);
+}
+.q-checks [data-q-error] {
+  color: var(--negative);
+  scroll-margin-block: 96px;
+}
+.q-checks [data-q-status] {
+  padding-bottom: 12px;
+}
+.q-checks [data-q-status] .q-action,
+.q-checks [data-q-error] .q-action {
+  color: var(--primary);
+  margin-inline-start: 0.35em;
+}
+@container quality (width >= 19em) {
+  .q-checks [data-q-issue]:has(details:not([open])) {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 6px clamp(16px, 2.4vw, 36px);
+    align-items: center;
+  }
+  .q-checks [data-q-issue]:has(details:not([open])) > * {
+    grid-column: 1 / -1;
+  }
+  .q-checks [data-q-issue]:has(details:not([open])) > details {
+    grid-column: 1;
+  }
+  .q-checks [data-q-issue]:has(details:not([open])) > .q-actions {
+    grid-column: 2;
+  }
+}
+.q-checks [data-q-issue]:has([data-q-editor]) > .q-actions {
+  display: none;
+}
+.q-checks .q-editor:has([data-q-error]:not(:empty)) label + p {
+  display: none;
+}
+.q-checks .q-pending {
+  color: var(--text-muted);
+  font-size: var(--q-small);
+}
+@container quality (width < 19em) {
+  .q-checks .q-comparison {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .q-checks [data-q-issue] {
+    gap: 6px;
+  }
+  .q-checks :is(.q-action, summary) {
+    min-height: 44px;
+  }
+  .q-checks .q-editor .q-actions {
+    justify-content: flex-start;
+    column-gap: 15px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .q-checks :is(.q-editor, .q-proof) {
+    animation: q-surface 0.17s var(--ease-out) both;
+  }
+  @keyframes q-surface {
+    0% {
+      transform: translateY(-3px);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-checks :is(.q-action, summary, .ls-icon) {
+    transition: none;
+    transform: none !important;
+  }
+}
