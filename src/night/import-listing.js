@@ -99,7 +99,9 @@ export function splitOffers(input) {
 }
 const moneyPattern = /(?<![\d+])(?:\d{1,3}(?:[ .]\d{3})+(?:,\d{1,2})?|\d{1,12}(?:[.,]\d{1,6})?)\s*(?:(?:тыс\.?|млн\.?|тысяч(?:и|а)?|миллион(?:а|ов)?)\s*(?:₽|руб(?:лей|ля|ль|\.)?|р\.?)?|₽|руб(?:лей|ля|ль|\.)?|р\.?(?=$|[\s,;]))(?!\p{L})/giu;
 const units = { price: '₽', area: 'м²', livingArea: 'м²', kitchenArea: 'м²', quotedPerSqm: '₽/м²', perSqm: '₽/м²', latitude: '°', longitude: '°' };
-const addressHint = /(?:^|[\s,])(?:ул(?:ица)?\.?|просп(?:ект)?\.?|пр-т|бул(?:ьвар)?\.?|б-р|шоссе|пер(?:еулок)?\.?|проезд|пр-д|наб(?:ережная)?\.?|аллея|площадь(?=\s+[а-яё-]+,\s*\d))(?=[\s.])/iu;
+// A type may come before or after the street name ("ул. Победы", "Жигулёвская улица, 4").
+const addressHint = /(?:^|[\s,])(?:ул(?:ица)?\.?|просп(?:ект)?\.?|пр-т|пр-кт|бул(?:ьвар)?\.?|б-р|шоссе|пер(?:еулок)?\.?|проезд|пр-д|наб(?:ережная)?\.?|аллея|площадь(?=\s+[а-яё-]+,\s*\d))(?=[\s,.]|$)/iu;
+const addressHouse = /(?:,\s*|\s+)(?:д(?:ом)?\.?\s*)?№?\s*(\d{1,5}[а-яёa-z]?(?:\s*[/‑–−-]\s*\d{1,5}[а-яёa-z]?)?)(?:\s*,?\s*(?:к(?:орп(?:ус)?)?\.?|строение|стр\.?)\s*([а-яёa-z\d/-]+))?[.\s]*$/iu;
 function addressParts(value, put) {
   const city = value.match(/(?:^|[,\s])(?:г(?:ород)?\.?\s+([а-яё-]+)|(тольятти|самара|сызрань|жигулёвск|новокуйбышевск|москва|казань))(?=[,\s]|$)/iu);
   if (city) put('city', city[1] || city[2], city[0]);
@@ -107,7 +109,7 @@ function addressParts(value, put) {
   if (district) put('district', district[1], district[0]);
   const micro = value.match(/(?:мкр[н.]?|микрорайон)\s*([^,]+)/iu);
   if (micro) put('microdistrict', micro[1], micro[0]);
-  const house = value.match(/(?:,\s*|\s+)(?:д(?:ом)?\.?\s*)?(\d{1,5}[а-яё]?(?:\/\d+[а-яё]?)?)(?:\s*,?\s*(?:к(?:орп(?:ус)?)?\.?|стр\.?)\s*([а-яё\d/-]+))?\s*$/iu);
+  const house = value.match(addressHouse);
   if (house) {
     put('house', house[1], house[0]);
     if (house[2]) put('building', house[2], house[0]);
@@ -234,7 +236,8 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     const head = address !== line;
     if (head || addressHint.test(address)) {
       address = address.split(/[,;]\s*(?=\d+\s*[-–]?\s*(?:комн|к\.|м[²2])|цена|площадь|этаж|[\d ]+\s*₽)/iu, 1)[0].trim();
-      if (address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address)) put('address', address, address);
+      if ((head || addressHouse.test(address)) && address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address))
+        put('address', address, address);
     }
     if (!fields.city && /^(?:тольятти|самара|сызрань|жигулёвск)(?:$|,)/iu.test(line)) put('city', line.split(',')[0]);
     if (/^(?:источник|площадка)\s*[:=]\s*.+/iu.test(line) && info.adapter === 'other') put('source', line.split(/[:=]/).slice(1).join(':'));
