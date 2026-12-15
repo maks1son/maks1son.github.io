@@ -1,4 +1,5 @@
 import "./controller.css";
+import { orderLayer } from "./map-order-layer.js";
 import { workspaceStorage as yt } from "./storage.js";
 import { createElement as An, Check as wn, ChevronDown as kn, MoreHorizontal as Cn, Info as xn, FileImage as Sn, MapPinPlus as Mn, Maximize as In, Map as Vt, LocateFixed as En, Minus as Ln, Plus as Pn, List as On, X as Gt, SquareDashed as Tn, Pentagon as Dn, Radius as qn, Scan as jn, Layers3 as Bn, SlidersHorizontal as Zt, Search as zn, ArrowLeft as Nn, Route as Rn, Waves as Fn, Trees as _n, Store as Hn, Cross as Wn, Baby as Kn, GraduationCap as Un, Bus as $n, Building2 as Yt, Layers2 as Vn, MapPinned as Gn, ChartNoAxesColumn as Zn, Archive as Yn, FileCheck as Xn, Folder as Jn } from "lucide";
 import { Va as Qn, zq as Xt, u1 as zt, f1 as Nt, s3 as Rt, Kq as ss, Uq as Ot, K5 as on, Wq as ct, qd as as, Gq as rn, vl as os, Wo as ls, Z5 as ds, qq as Ct, Zq as ps, Jq as fs, Yq as Jt } from "./listings.js";
@@ -126,6 +127,9 @@ function ks(e, t, n) {
   }), r;
 }
 const Cs = {
+  order: Jn,
+  sqm: Gn,
+  total: Vn,
   case: Jn,
   valuation: Xn,
   analog: Yt,
@@ -1118,7 +1122,9 @@ function Fs({
         picked: l,
         current: l,
         selected: l || void 0,
-        number: l ? "✓" : null,
+        number: l ? "✓" : o.recommended ? "Р" : null,
+        recommended: !!o.recommended && !l,
+        explanation: [Number.isFinite(o.similarity) && "Сходство "+o.similarity+"/100", ...(o.reasons?.slice(0,2)||[]), ...(o.warnings?.slice(0,1)||[])].filter(Boolean).join(" · "),
         priceKind: "offer",
         future: !!o.future,
         price: o.future ? null : o.price,
@@ -1334,12 +1340,14 @@ function fn(e) {
   switch (e.kind) {
     case "subject":
       return "Объект оценки";
+    case "order":
+      return e.approximate ? "Заказ · приблизительно" : "Заказ";
     case "case":
       return "Дело в работе";
     case "valuation":
       return e.versionId != null ? "Оценка из архива" : "Готовая оценка";
     case "analog":
-      return e.library ? e.future ? "Дата в будущем · уточните в базе" : e.picked ? "В подборке" : "Предложение" : e.current ? "Аналог" + nn(e) + (e.selected ? " · В расчёте" : " · Вне расчёта") : (e.versionId != null ? "Архив" : "Другое дело") + " · Аналог" + nn(e);
+      return e.library ? e.future ? "Дата в будущем · уточните в базе" : e.picked ? "В подборке" : e.recommended ? "Рекомендован" : "Предложение" : e.current ? "Аналог" + nn(e) + (e.selected ? " · В расчёте" : " · Вне расчёта") : (e.versionId != null ? "Архив" : "Другое дело") + " · Аналог" + nn(e);
     default:
       return "Объект";
   }
@@ -1375,7 +1383,7 @@ function Ys(e, t, n, s, c, r) {
   a.dataset.mapPoint = e.id, e.id === n && a.setAttribute("aria-current", "true");
   const p = vt(c) && e.current ? "Указать вручную" : "Без точки",
     o = Ut(e, t),
-    l = e.library ? [e.future && "Дата в будущем", e.coordinates ? o === "Менее 1 м" ? "У объекта" : o : p] : [fn(e), e.coordinates ? o && o + " по прямой" : p],
+    l = e.library ? [e.future ? "Дата в будущем" : (e.picked || e.recommended) && fn(e), e.coordinates ? o === "Менее 1 м" ? "У объекта" : o : p] : [fn(e), e.coordinates ? o && o + " по прямой" : p],
     g = B("strong", "pm-case-address", hn(e) + r);
   g.title = wt(e), a.append(g);
   const h = priceLabel(e);
@@ -1468,6 +1476,14 @@ function ea(e, {
   if (e.replaceChildren(), !t) return;
   const l = B("article", "pm-case-card");
   l.dataset.mapPoint = t.id;
+  if (t.kind==="order") {
+    l.append(B("div","pm-case-kicker",fn(t)),B("h3","pm-case-title",t.address));
+    l.append(B("p","pm-case-caption",!t.coordinates ? "Без координат. Уточните адрес в карточке заказа." :
+      t.approximate ? "Приблизительная точка. Не используйте для расчёта расстояний." : t.precision==="manual" ? "Точка подтверждена вручную" : "Привязка по дому"));
+    const buttons=B("div","pm-case-buttons");
+    buttons.append(control("Открыть заказ",()=>c("openOrder",t.id),"pm-btn pm-primary"));
+    l.append(buttons);e.append(l);e.scrollTop=0;return;
+  }
   const h = vt(s) && t.current && t.kind === "analog" ? rs(a, wt(t)) : wt(t),
     i = B("h3", "pm-case-title", h);
   l.append(B("div", "pm-case-kicker", fn(t)), i);
@@ -1480,7 +1496,7 @@ function ea(e, {
   }
   const x = vt(s) && t.current;
   if (t.library ? l.append(gn(t, c)) : x && De(t) && l.append(selection(t, c)), l.append(Qs(t, n, r)), t.explanation && t.explanation !== A && t.explanation !== "Не включён в расчёт") {
-    const y = De(t) && !t.current ? "В исходном деле: " + t.explanation : t.explanation;
+    const y = De(t) && !t.current && !t.library ? "В исходном деле: " + t.explanation : t.explanation;
     l.append(B("p", "pm-case-caption", y));
   }
   const d = B("div", "pm-case-buttons");
@@ -1582,9 +1598,20 @@ function renderLayers(e, t, n) {
     } = t,
     h = s ? [["analog", "Аналоги дела"], ["archive", "Аналоги из других дел"], ["valuation", "Завершённые оценки"], ["case", "Другие дела"]] : [["case", "Дела"], ["valuation", "Завершённые оценки"], ["analog", "Аналоги"]],
     i = H("div", "", "pm-tools-stack");
-  t.library || i.append(options("Данные", h, c, n.layers)), i.append(options("Анализ", [["off", "Обычная карта"], ["density", "Плотность наблюдений"], ["price", "Цены по районам"]], p, n.heatmap, !0));
+  if(t.canShowOrders) h.push(["order","Заказы"]);
+  if(!t.library) i.append(options("Данные",h,c,n.layers));
+  if(t.canShowOrders) i.append(Se("Заказы без контактов и номеров квартир, вне статистики цен. ≈ — приблизительная точка."));
+  if(t.library) i.append(Se("Объект оценки · ✓ в подборке · Р рекомендуется для сравнения. Отметки не включают аналог в расчёт."));
+  else if (s) i.append(Se("Номера соответствуют таблице дела. Пунктиром отмечены аналоги вне расчёта."));
+  const units=options("Подписи цен", [["sqm","За м², ₽/м²"],["total","За объект, ₽"]], g==="adjusted" ? "sqm" : t.priceUnit, n.priceUnit, true);
+  if(g==="adjusted") {
+    units.querySelector('[value="total"]').disabled=true;
+    units.append(Se("После поправок отображается цена за м²."));
+  }
+  i.append(units);
+  i.append(options("Анализ", [["off", "Обычная карта"], ["density", "Плотность наблюдений"], ["price", "Цены по районам"]], p, n.heatmap, !0));
   const b = [["offer", "Предложения"], ["adjusted", "После поправок"], ["valuation", "Итоги оценки"]];
-  if (t.library || i.append(options("Цена на карте, ₽/м²", b, g, n.priceMode, !0)), l) {
+  if (t.library || i.append(options("Вид цены", b, g, n.priceMode, !0)), l) {
     const x = options("Здания в 3D", [["known", "Только известные высоты"]], o ? ["known"] : [], d => n.knownHeightsOnly(d.includes("known")));
     x.append(Se("Без точной высоты показываем только контур.")), i.append(x);
   }
@@ -1705,6 +1732,7 @@ function ia(e) {
       selectedId: null,
       heatmap: "off",
       knownHeightsOnly: !1,
+      priceUnit: "sqm",
       layers: e ? ["analog"] : ["analog", "valuation", "case"],
       surroundings: [],
       ...t
@@ -1732,6 +1760,11 @@ function ca(e, t, n, {
     g = o && c ? st(o, c) : null,
     h = l ? "listings:" + (t.caseId || "") : o,
     i = ia(h);
+  const canShowOrders = !l && !o && t.mode==="city" && typeof n.getOrders==="function" && typeof n.openOrder==="function";
+  // The layer is opt-in on each opening. An opaque token belongs to this view only.
+  i.layers=i.layers.filter(layer=>layer!=="order");
+  if (i.selectedId?.startsWith("order:")) i.selectedId=null;
+  let orders=null, orderRequest=0, pendingListing=null;
   l && (i.area = structuredClone(t.scope?.area || null));
   let b = l ? Ct(i.area) : "",
     A = !!b;
@@ -1815,6 +1848,7 @@ function ca(e, t, n, {
       densityPoints: qe,
       dark: document.documentElement.dataset.theme === "dark",
       priceMode: i.filters.priceMode,
+      priceUnit: i.filters.priceMode==="adjusted" ? "sqm" : i.priceUnit,
       searchPoint: q === "place" ? R?.coordinates || null : W
     });
   }
@@ -1862,13 +1896,18 @@ function ca(e, t, n, {
   function ne() {
     const u = l ? X.filter(P => P !== j) : X.filter(P => P === j ? !0 : o && !P.current && P.kind === "analog" ? i.layers.includes("archive") : i.layers.includes(P.kind)),
       m = i.area?.type === "polygon" && i.area.vertices.length < 3 ? null : i.area;
-    J = ps(u, i.filters, m), l && !Y && (b = Ct(m));
+    J = ps(u, i.filters, m);
+    if (canShowOrders && orders && i.layers.includes("order")) {
+      const current = ps(orders.points,{district:i.filters.district},m);
+      J = J.concat(current);
+    }
+    l && !Y && (b = Ct(m));
     const v = l && !Y ? n.selectListings(J, m, u) : null;
     y.analytics && v && (J = v.spatial), Q = j && !J.includes(j) ? [j, ...J] : J, L = Q.find(P => P.id === i.selectedId) || null, !L && !Y && (i.selectedId = null, (O === "details" || q === "place") && (O = "", q = ""));
     const C = k?.districts.map(P => P.properties.name) || [],
-      S = v?.spatial || J;
+      S = v?.spatial || (orders ? J.filter(point=>point.kind!=="order") : J);
     N = fs(S, i.filters.priceMode, C), qe = i.heatmap === "density" ? rn(S) : [], l && y.analytics ? d.summary.replaceChildren() : Gs(d.summary, {
-      points: J,
+      points: orders ? S : J,
       filters: i.filters,
       districtStats: N,
       heatmap: i.heatmap,
@@ -1902,6 +1941,7 @@ function ca(e, t, n, {
   }
   function We(u, m = !1) {
     p.cancel(), clearTimeout(ye), d.input.value = "", d.results.replaceChildren(), d.showResults(!1), K(""), L = u, i.selectedId = u.id, W = null, U = null, table(m);
+    if (u.library && u.analogId) n.focusListing?.(u.analogId);
   }
   function Be(u, m = !1) {
     const v = Q.find(C => C.id === u);
@@ -1949,10 +1989,37 @@ function ca(e, t, n, {
     } catch {}
     $();
   }
+  async function changeLayers(next) {
+    const wanted=canShowOrders && next.includes("order");
+    const needsLoad=wanted && !i.layers.includes("order");
+    i.layers=next;
+    if (!wanted) {orders=null;orderRequest++;}
+    ne();
+    if (!needsLoad) return;
+    const request=++orderRequest;
+    try {
+      const records=await n.getOrders();
+      if (a.aborted || request!==orderRequest || !i.layers.includes("order")) return;
+      orders=orderLayer(records,k);
+      ne();
+      if (!orders.points.length) K("Пока нет заказов на карте.");
+      else {
+        const missing=orders.points.filter(item=>!item.coordinates).length;
+        if (missing) K("Заказов без координат: "+missing+". Они доступны в списке.");
+      }
+    } catch {
+      if (a.aborted || request!==orderRequest) return;
+      orders=null;i.layers=i.layers.filter(layer=>layer!=="order");ne();
+      if(O==="layers") Ye();
+      K("Не удалось открыть список заказов. Остальные слои доступны.",true);
+    }
+  }
   function Ye() {
     Le("layers", "Слои"), renderLayers(d.tools, {
       currentCase: o,
       library: l,
+      canShowOrders: canShowOrders && !!k,
+      priceUnit: i.priceUnit,
       active: i.layers,
       categories: oe?.categories || [],
       surroundings: i.surroundings,
@@ -1961,8 +2028,10 @@ function ca(e, t, n, {
       can3d: w?.can3d,
       priceMode: i.filters.priceMode
     }, {
-      layers: u => {
-        i.layers = u, ne();
+      layers: changeLayers,
+      priceUnit: value=>{
+        i.priceUnit=value;
+        $();
       },
       heatmap: u => {
         i.heatmap = u, ne();
@@ -1972,6 +2041,7 @@ function ca(e, t, n, {
           ...i.filters,
           priceMode: u
         }, ne();
+        if (O==="layers") Ye();
       },
       surroundings: me,
       knownHeightsOnly(u) {
@@ -2268,6 +2338,11 @@ function ca(e, t, n, {
       switch (Y && !X.length && (u === "list" || u === "filters") && ue(), u) {
         case "back":
           return n.back();
+        case "openOrder": {
+          const orderId=orders?.getId(m);
+          if (orderId && i.layers.includes("order")) return n.openOrder(orderId);
+          return;
+        }
         case "openCase":
           return n.openCase(m);
         case "editAnalog":
@@ -2398,6 +2473,7 @@ function ca(e, t, n, {
       }), Y = !1, ue(), l && i.area ? A = !Je(!1) : (!i.camera || s) && (l && j ? se(j.coordinates, 15.2, !1) : l ? w.showCity({
         animate: !1
       }) : ze(!1)), g ? (Ae(g, !1), L?.id !== g ? K("Аналог недоступен на карте этого дела.") : Q.includes(L) || K("Аналог вне фильтра.")) : s && j && Ae(j.id, !1), o && !j && K("Карта доступна только для городского округа Тольятти."), O === "layers" && Ye(), d.input.value && I(d.input.value.trim());
+      if (l && pendingListing) { Ae(pendingListing,false); pendingListing=null; }
     } catch {
       if (a.aborted || (Y = !1, w?.destroy(), w = null, T = await u, a.aborted)) return;
       ue();
@@ -2413,6 +2489,12 @@ function ca(e, t, n, {
   });
   return $t(), {
     home: pe,
+    selectListing(id) {
+      if (!l || !id) return;
+      const key="library:"+encodeURIComponent(id);
+      if (Y || !w) pendingListing=key;
+      else Ae(key);
+    },
     selectAnalog(u) {
       Be(st(o, u));
     },

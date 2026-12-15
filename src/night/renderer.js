@@ -420,19 +420,23 @@ const Yt = new Intl.NumberFormat("ru-RU", {
     useGrouping: "always"
   }),
   qt = " ₽/м²";
-function Ee(t, r = "offer") {
+function Ee(t, r = "offer", unit = "sqm") {
+  if (t.kind === "order") return t.approximate ? "≈ Заказ" : "Заказ";
   if (t.kind === "subject") return "Объект";
   if (t.kind === "case") return "Дело";
   const i = t.kind === "valuation" ? "Оценка" : "";
+  if (unit==="total" && r!=="adjusted") {
+    return t.priceKind===r && Number.isFinite(t.price) && t.price>0 ? Yt.format(t.price)+" ₽" : i;
+  }
   let e = pe(t, r);
   return t.area === void 0 && (r === "adjusted" && t.priceKind === "offer" && t.selected !== !1 ? e = t.adjustedPerSqm : (r === "offer" || r === "valuation") && t.priceKind === r && (e = t.perSqm)), Number.isFinite(e) && e > 0 ? Yt.format(e) + qt : i;
 }
-function Ae(t, r = "offer") {
+function Ae(t, r = "offer", unit = "sqm") {
   const i = [];
   for (const e of t ?? []) {
     if (!Mt(e.coordinates)) continue;
     const [c, s] = ft(e.coordinates),
-      l = Ee(e, r),
+      l = Ee(e, r, unit),
       u = l.endsWith(qt);
     i.push({
       x: c,
@@ -440,7 +444,7 @@ function Ae(t, r = "offer") {
       point: e,
       text: l,
       compact: u ? l.slice(0, -qt.length) : l,
-      priceType: u ? he[r] : ""
+      priceType: u || l.endsWith("₽") ? he[r] : ""
     });
   }
   return i;
@@ -528,6 +532,10 @@ function Ot(t, r, i, e, c, s) {
       break;
     case "stack":
       it(t, [[-7, -2], [0, -6], [7, -2], [0, 2], [-7, -2]]), it(t, [[-7, 2], [0, 6], [7, 2]]);
+      break;
+    case "order":
+      it(t, [[-5,-6],[5,-6],[5,6],[-5,6],[-5,-6]]);
+      it(t, [[-2,-2],[2,-2]]); it(t,[[-2,2],[1,2]]);
       break;
     case "case":
       it(t, [[-6, -6], [-1, -6], [1, -3], [6, -3], [6, 5], [-6, 5], [-6, -6]]);
@@ -751,7 +759,7 @@ function Ke({
     data: r,
     title: u
   };
-  const m = e.kind === "analog" && e.number != null ? "Аналог № " + e.number : "",
+  const m = e.library ? e.picked ? "В подборке" : e.recommended ? "Рекомендован" : "Предложение" : e.kind === "analog" && e.number != null ? "Аналог № " + e.number : "",
     w = e.kind === "analog" && e.selected === !1 ? "Не включён в расчёт" : "",
     a = [u, m, e.address, s ? s + ": " + c : c, w].filter(Boolean).join(" · ");
   return {
@@ -828,7 +836,7 @@ function Fe(t, r, i, e, c, s, l, u, m, w) {
       const N = lt > 1 ? Yt.format(lt) : "",
         mt = L.kind === "analog";
       let n = u ? O.compact : O.text;
-      const v = mt && (L.current !== !1 || nt || !n) ? String(L.number ?? "А") : "",
+      const v = mt && (L.current !== !1 || L.recommended || nt || !n) ? String(L.number ?? "А") : "",
         T = !mt || !!v,
         D = nt && N ? Math.round(g * .78) : 0,
         x = N ? Math.max(g, Math.ceil(t.measureText(N).width) + 10) + D : 0,
@@ -1005,6 +1013,7 @@ function qe(t) {
   let i = null,
     e = [],
     c = "",
+    priceUnit = "",
     s = null,
     l = [],
     u = null,
@@ -1042,7 +1051,7 @@ function qe(t) {
         Y = Math.min(I.height, R + 5);
       nt > K && Y > O && B.add((K + nt) / 2, (O + Y) / 2, nt - K, Y - O, !0);
     }
-    (d.points !== i || c !== d.priceMode) && (i = d.points, c = d.priceMode, e = Ae(i, c), r.reset(), p = null);
+    (d.points !== i || c !== d.priceMode || priceUnit !== d.priceUnit) && (i = d.points, c = d.priceMode, priceUnit=d.priceUnit, e = Ae(i, c, priceUnit), r.reset(), p = null);
     const C = $t(I.camera.zoom);
     (!p || p.level !== C || p.focus !== d.selectedId || p.factor !== f.factor) && (b.clear(), p = {
       level: C,
@@ -1529,6 +1538,7 @@ function Je(t, {
       points: [],
       layers: [],
       priceMode: "offer",
+      priceUnit: "sqm",
       heatmap: "off",
       dark: !1
     },
@@ -1863,4 +1873,4 @@ function Je(t, {
     }
   };
 }
-export { Je as createRenderer };
+export { Je as createRenderer, Ee as mapMarkerLabel };
