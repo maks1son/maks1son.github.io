@@ -1,6 +1,6 @@
 import { planOrderLink, publicOrderPoints } from './case-order.js';
-import { listOrders, importOrder, reportOrderError, ORDER_KEY } from './orders.js';
-import { desktopNotices, orderUnread } from './orders-notices.js';
+import { listOrders, importOrder, reportOrderError } from './orders.js';
+import { createNoticeClock } from './orders-notice-clock.js';
 import { cr } from './activity.js';
 import { da } from './common.js';
 
@@ -25,25 +25,15 @@ export function createPilotHost(host) {
   let generation = 0;
   let orderFocus = {};
   let dialog = null;
-  let previousBadges;
-  let previousStamp;
+  const noticeClock = createNoticeClock({
+    context: () => host.ready() ? {
+      profile:host.profile(), storage:host.storage, employees:host.employees(),
+    } : null,
+    update: ({count}) => paintNotices(count),
+    error: () => paintNotices(null),
+  });
 
-  // Refresh only in response to a write, a foreground transition or a screen change.
-  function syncNotices() {
-    if (!host.ready()) return;
-    let count = null;
-    const profile = host.profile();
-    const ctx = { profile, storage:host.storage, employees:host.employees() };
-    try {
-      const currentMinute = Math.floor(Date.now()/60000);
-      const stamp = [host.storage.getItem(ORDER_KEY), profile.employeeId, currentMinute];
-      if (!previousStamp || stamp.some((value, i) => value !== previousStamp[i])) {
-        previousBadges = orderUnread(ctx);
-        previousStamp = stamp;
-        desktopNotices(ctx).catch(() => {});
-      }
-      count = previousBadges;
-    } catch { previousStamp = null; }
+  function paintNotices(count) {
     for (const bell of document.querySelectorAll('[data-pilot-bell]')) {
       const value = count === null ? '!' : count ? (count > 99 ? '99+' : String(count)) : '';
       const label = count === null ? 'Уведомления: ошибка чтения' : count ? 'Уведомления, непрочитанных: ' + count : 'Уведомления';
@@ -53,10 +43,6 @@ export function createPilotHost(host) {
       bell.title = label;
     }
   }
-  window.addEventListener('rusocenka:orders-changed', syncNotices);
-  window.addEventListener('focus', syncNotices);
-  window.addEventListener('storage', event => { if (event.key?.endsWith(ORDER_KEY)) syncNotices(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNotices(); });
   function report(type, message, caseId) {
     if (!host.ready() || cr(caseId)) return;
     // Keep the immediate error visible even when the registry itself cannot be saved.
@@ -64,6 +50,7 @@ export function createPilotHost(host) {
   }
 
   function dispose() {
+    noticeClock.pause();
     generation++;
     if (dialog?.open) dialog.close();
     for (const disposePanel of disposers.splice(0)) disposePanel?.();
@@ -76,6 +63,7 @@ export function createPilotHost(host) {
       caseId: host.caseId(), icons: host.icons, notify: host.notify,
       refresh: host.refresh, openCase: host.openCase, openTarget: host.openTarget, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
+      observeNotices: noticeClock.subscribe,
       importOrder: fields => {
         if (!host.ready() || host.profile().employeeId !== profile.employeeId) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
         return importOrder(fields, ctx);
@@ -119,7 +107,7 @@ export function createPilotHost(host) {
     host.navigate('orders');
   }
   async function attach(root) {
-    syncNotices();
+    noticeClock.sync();
     const id = generation;
     const slots = root.querySelectorAll('[data-pilot-section]');
     if (!slots.length) return;
