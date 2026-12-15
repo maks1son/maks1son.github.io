@@ -1,6 +1,6 @@
 import { workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
-import { br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
-import { relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
+import { isExampleListing, br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
+import { exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
 const ee = "rusocenka-listings",
   P = e => e && typeof e == "object" && !Array.isArray(e),
   D = e => typeof e == "string" && Number.isFinite(Date.parse(e)) && new Date(e).toISOString() === e,
@@ -448,6 +448,14 @@ function Oe({
       !f && y.ids.length && m();
     }
   }
+  // A previously indexed clone can leave a retained historical card after
+  // its usages move to the canonical example. Keep its IDs in storage and
+  // export, but do not display a second identical training card in the list.
+  function libraryRows(listings, usages) {
+    const rows = H(listings, usages);
+    const active = new Set(rows.filter(row => isExampleListing(row) && !row.orphaned).map(exampleFingerprint));
+    return rows.filter(row => !isExampleListing(row) || !row.orphaned || !active.has(exampleFingerprint(row)));
+  }
   async function h({
     reuse: t = !1
   } = {}) {
@@ -460,7 +468,7 @@ function Oe({
         y = t && f && f === g?.revision && g.rows.deref();
       if (y) return y;
       const [i, k] = await Promise.all([E(o), E(d)]),
-        b = H(i, k);
+        b = libraryRows(i, k);
       return t && f && typeof WeakRef < "u" && (g = {
         revision: f,
         rows: new WeakRef(Ae(b))
@@ -515,7 +523,15 @@ function Oe({
         const w = y[k];
         for (let S = 0; S < b.length; S += 256) z(d), await Promise.all(b.slice(S, S + 256).map(A => O(k === "removed" ? w.put(!0, A) : w.put(A))));
       }
-      if ((i.listings.length || i.usages.length) && x(y.meta), z(d), o?.(i.summary)?.then) throw new Error("Сохранение профиля должно быть синхронным.");
+      if (i.listings.length || i.usages.length) {
+        // Restored rows can predate the classification policy. Recheck
+        // their references even if neither the case nor version ID changed.
+        for (const key of await O(y.meta.getAllKeys())) {
+          if (key === fixturePolicyKey || /^(?:live|v):/.test(key)) y.meta.delete(key);
+        }
+        x(y.meta);
+      }
+      if (z(d), o?.(i.summary)?.then) throw new Error("Сохранение профиля должно быть синхронным.");
       return i.summary;
     });
     return m(), f;
@@ -565,20 +581,46 @@ function Oe({
       keep: o,
       live: d,
       versions: p,
-      changed: f
+      changed: f,
+      repairExamples,
+      fixturePolicyComplete
     }) {
+      let repaired = 0;
       const y = await s.write(async ({
         meta: i,
-        usages: k
+        usages: k,
+        listings
       }) => {
         if ((await O(i.get("active"))) !== t) throw new DOMException("Индексация заменена.", "AbortError");
         let b = 0;
         const [w, S] = await Promise.all([O(i.getAllKeys()), O(k.getAll())]);
-        for (const A of w) A === "active" || A === "revision" || String(A).startsWith(journalPrefix) || o.has(A) || !p && A.startsWith("v:") || i.delete(A);
-        for (const A of S) (A.versionId ? p && !p.has(A.versionId) : !d.has(A.id)) && (k.delete(A.id), b++);
-        return b && x(i), b;
+        for (const A of w) A === "active" || A === "revision" || A === fixturePolicyKey || String(A).startsWith(journalPrefix) || o.has(A) || !p && A.startsWith("v:") || i.delete(A);
+        const attached = new Set();
+        for (const A of S) {
+          if (A.versionId ? p && !p.has(A.versionId) : !d.has(A.id)) k.delete(A.id), b++;
+          else if (repairExamples?.size) attached.add(A.listingId);
+        }
+        if (repairExamples?.size) {
+          const candidates = await K(listings.index("byKey"), [...repairExamples.keys()]);
+          const seen = new Set();
+          for (const group of candidates) for (const row of group) {
+            if (seen.has(row.id)) continue;
+            seen.add(row.id);
+            if (row.demo || row.manual || row.mergedInto || row.linkedIds.length || attached.has(row.id) || !row.origins.length) continue;
+            // Keep every real observation, every manual/linked card and every
+            // origin not proven to be an unchanged, explicitly marked sample.
+            const signatures = row.origins.map(origin => repairExamples.get(origin));
+            if (signatures.some(value => !value)) continue;
+            const exact = new Set(signatures);
+            if (!row.observations.every(offer => !offer.correctedAt && !offer.superseded?.length && exact.has(exampleFingerprint(offer)))) continue;
+            listings.put({...row, demo:true});
+            repaired++;
+          }
+        }
+        if (fixturePolicyComplete) i.put(fixturePolicyVersion, fixturePolicyKey);
+        return (b || repaired) && x(i), b;
       });
-      return (f || y) && m(), y;
+      return (f || y || repaired) && m(), y;
     },
     subscribe(t) {
       if (!u && typeof BroadcastChannel < "u") try {

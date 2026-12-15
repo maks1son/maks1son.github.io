@@ -208,3 +208,46 @@ test('Д · учебные примеры не меняют рабочий по�
   assert.deepEqual(filterListings(all).rows.map(r=>r.id),fresh.ids);
   assert.deepEqual(filterListings(all,{query:'Без совпадений'}).excluded.query,1);
 });
+
+
+test('Д · смена ID дела не делает его точные учебные публикации рабочими, но метка не скрывает реальную правку', async()=>{
+  const {defaultCases}=await import('../src/night/cases.js');
+  const {indexCaseListings}=await import('../src/night/listing-migration.js');
+  const defaults=defaultCases(), [base,weak]=defaults, [seed]=base.analogs;
+  const [weakSeed]=weak.analogs;
+  const exact=structuredClone(seed), changed={...seed,price:seed.price+125000,observedAt:'2026-12-01'};
+  const working={...base,id:'work_same_facts',objectData:{...base.objectData,templateExample:false},analogs:[structuredClone(seed)]};
+  const cloned=(source,id,analogs)=>({...source,id,objectData:{...source.objectData,templateExample:true},analogs});
+  const inputs=[];
+  await indexCaseListings([...defaults,
+    cloned(base,'admin_pilot_copy',[exact]),
+    cloned(weak,'admin_pilot_weak',[structuredClone(weakSeed)]),
+    cloned(base,'admin_pilot_edited',[changed]),
+    cloned(base,'admin_pilot_source',[{...seed,listingId:'l_11111111-2222-4333-8444-555555555555'}]),
+    working
+  ],{versions:false,repo:{
+    beginIndex:async()=>({token:'test',checkpoints:new Map()}),
+    finishIndex:async()=>0,
+    save:async items=>{inputs.push(...items);return counts()}
+  }});
+  const pick=id=>inputs.find(row=>row.caseId===id);
+  assert.equal(pick('admin_pilot_copy')?.demo,true);
+  assert.deepEqual(pick('admin_pilot_copy')?.provenance,{caseId:base.id,analogId:seed.id});
+  assert.equal(pick('admin_pilot_weak')?.demo,true);
+  assert.deepEqual(pick('admin_pilot_weak')?.provenance,{caseId:weak.id,analogId:weakSeed.id});
+  assert.equal(pick('admin_pilot_edited')?.demo,false);
+  assert.equal(pick('admin_pilot_source')?.demo,false);
+  assert.equal(pick(working.id)?.demo,false);
+  const idx=index([]), summary=counts(), usages=[];
+  apply(idx,inputs.map(row=>prepare(row,{migration:true})),new Set(),summary,usages);
+  const all=rows([...idx.byId.values()],usages);
+  const expected=all.find(row=>row.demo && row.usages.some(use=>use.caseId===base.id && use.analogId===seed.id));
+  const exactUse=usages.find(use=>use.caseId==='admin_pilot_copy');
+  assert.equal(exactUse.listingId,expected.id);
+  assert.ok(expected.observations.every(offer=>offer.price===seed.price));
+  const weakUse=usages.find(use=>use.caseId==='admin_pilot_weak');
+  assert.equal(weakUse.listingId,usages.find(use=>use.caseId===weak.id && use.analogId===weakSeed.id).listingId);
+  const market=filterListings(all).rows;
+  assert.ok(market.some(row=>row.id===usages.find(use=>use.caseId===working.id)?.listingId));
+  assert.ok(market.some(row=>row.price===changed.price));
+});
