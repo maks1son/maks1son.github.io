@@ -37,7 +37,12 @@ const due = input => input.filter(n => ['today','soon','late'].includes(n.kind))
 test('Добровольная передача: отказ ничего не меняет, новую принимает только адресат, история не теряется', async () => {
   const {a,b,own,notices} = setup();
   const row = await own();
-  const first = await change(row,{type:'offer',to:'b',reason:'Подмена'},a);
+  await attachOrderCase(row.id,a.cases[0].id,a);
+  const linked = listOrders(a.storage).find(o=>o.id===row.id);
+  a.cases[0].assignedTo = b.cases[0].assignedTo = a.profile.employeeId;
+  a.cases[0].objectData = {appraiserId:a.profile.employeeId, appraiser:'Ольга', appraiserSnapshot:{signature:'Синтетическая подпись'}};
+  const signature = structuredClone(a.cases[0]);
+  const first = await change(linked,{type:'offer',to:'b',reason:'Подмена'},a);
   assert.equal(first.employeeId,'a');
   assert.equal(notices(b).filter(n => n.kind === 'transfer').length,1);
   await assert.rejects(change(first,{type:'accept',offerId:first.offer.id},a),/другому сотруднику/);
@@ -48,7 +53,10 @@ test('Добровольная передача: отказ ничего не м
   await assert.rejects(change(second,{type:'accept',offerId:first.offer.id},b),/устарело/);
   const accepted = await change(second,{type:'accept',offerId:second.offer.id},b);
   assert.equal(accepted.employeeId,'b');
-  assert.deepEqual(accepted.events.map(e=>e.type),['created','taken','offered','declined','offered','accepted']);
+  assert.equal(accepted.caseId,signature.id);
+  assert.deepEqual(a.cases[0],signature);
+  assert.equal(b.cases[0].assignedTo,'a');
+  assert.deepEqual(accepted.events.map(e=>e.type),['created','taken','linked','offered','declined','offered','accepted']);
   await assert.rejects(change(accepted,{type:'return'},a),/ответственный/);
   const released = await change(accepted,{type:'return'},b);
   assert.equal(released.employeeId,null);

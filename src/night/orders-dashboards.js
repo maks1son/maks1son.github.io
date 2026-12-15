@@ -1,5 +1,6 @@
 import { cr, getActivityStore } from './activity.js';
 import { workMetrics } from '../workMetrics.js';
+import { observedExports } from './orders-export-metrics.js';
 import { orderData, instant } from './orders.js';
 import { activeOrder, completed, printDay, samaraDay, shiftDay, when } from './orders-time.js';
 import { changePreferences, orderMetrics, updateTask } from './orders-flow.js';
@@ -188,14 +189,24 @@ export function mountOrdersAnalytics(root,ctx) {
   const draw = () => {
     const rows = orderData(ctx.storage).orders;
     const o = orderMetrics(rows,{ ...filters, now: instant(ctx) });
-    const metrics = workMetrics(getActivityStore(),filters.from,filters.to,id => !filters.employeeIds.length || filters.employeeIds.includes(id));
+    const activity = getActivityStore();
+    const included = id => !filters.employeeIds.length || filters.employeeIds.includes(id);
+    const metrics = workMetrics(activity,filters.from,filters.to,included);
+    const examples = new Set(ctx.cases.filter(c=>c.objectData?.templateExample).map(c=>c.id));
+    const exports = observedExports(activity,filters.from,filters.to,included,id=>!cr(id) && !examples.has(id));
+    const observed = exports.observedFrom
+      ? 'Даты сохранившихся событий: ' + printDay(exports.observedFrom)
+        + (exports.observedTo === exports.observedFrom ? '.' : ' — ' + printDay(exports.observedTo) + '.')
+      : 'За выбранный период нет сохранённых событий журнала.';
+    const format = (label, values) => [label, values.drafts + values.finals + values.unknown,
+      'Черновики: ' + values.drafts + '. Чистовые: ' + values.finals + '. Без типа: ' + values.unknown + '.'];
     const labels = [
       ['Поступило',o.incoming,'По дате поступления и текущему ответственному.'],
       ['Принято',o.accepted,'Заказы, взятые из очереди или принятые от коллеги за период.'],
       ['Активно',o.active,'Сейчас: назначены, не отменены, не завершены и не в архиве.'],
       ['Свободно',o.free,'Сейчас: без исполнителя; при фильтре сотрудников не учитываются.'],
       ['Просрочено',o.late,'Сейчас: срок истёк, заказ открыт и не на паузе.'],
-      ['Завершено',o.finished,'Уникальные заказы с переходом в «Готов» за период.'],
+      ['Готовые заказы',o.finished,'Уникальные заказы с переходом в «Готов» за период.'],
       ['Открыто повторно',o.reopened,'Уникальные заказы, возвращённые из закрытых за период.'],
       ['В срок',o.withDue ? o.onTimePercent + '% · ' + o.onTime + ' из ' + o.withDue : 'Нет сроков','По последней готовности за период. Заказы без срока исключены.'],
       ['Среднее / медиана',duration(o.meanDays) + ' / ' + duration(o.medianDays),'Календарные дни от поступления до готовности. Измерено: ' + o.durationDays.length + '.'],
@@ -204,10 +215,12 @@ export function mountOrdersAnalytics(root,ctx) {
       ['Готовые дела',metrics.ready,'Уникальные дела со статусом «Готов» за период.'],
       ['На готовое дело',metrics.avgMinPerReport == null ? '—' : metrics.avgMinPerReport + ' мин','Среднее активное время за период по готовым делам с замерами.'],
       ['Выгрузки Word',metrics.drafts + metrics.finals,'Черновики: ' + metrics.drafts + '. Чистовые: ' + metrics.finals + '. Уникальных дел с чистовой выгрузкой: ' + metrics.exported + '.'],
+      format('Выгрузки Excel',exports.excel),
+      format('Выгрузки ZIP',exports.zip),
     ];
     root.innerHTML = `<section class="or-hub or-list pilot-page">
       ${feedback}<div class="or-between"><h3>Заказы и время</h3>${button('all','Открыть реестр','or-link')}</div>
-      <details class="or-metrics"><summary>${printDay(filters.from)} — ${printDay(filters.to)} · Принято: ${o.accepted} · Готово: ${o.finished} · Просрочено сейчас: ${o.late}</summary>
+      <details class="or-metrics"><summary>${printDay(filters.from)} — ${printDay(filters.to)} · Принято: ${o.accepted} · Готово заказов: ${o.finished} · Просрочено сейчас: ${o.late}</summary>
       <form class="or-stack" data-order-form="period">
         <div class="or-pair">${field('from','С',filters.from,'date')}${field('to','По',filters.to,'date')}</div>
         <fieldset><legend>Сотрудники · без выбора вся команда</legend><div class="or-actions">
@@ -216,6 +229,7 @@ export function mountOrdersAnalytics(root,ctx) {
       </form>
       <small>Период включает обе даты по Самаре. Организационные заказы и дела считаются отдельно.</small>
       <dl>${labels.map(([label,value,hint])=>`<div><dt>${esc(label)}</dt><dd><strong>${esc(value)}</strong><small>${esc(hint)}</small></dd></div>`).join('')}</dl>
+      <small>Excel и ZIP: только зарегистрированные выгрузки, включая события из восстановленной копии. ${esc(observed)} Полнота старой истории не гарантируется.</small>
       </details></section>`;
   };
   draw();
