@@ -61,7 +61,7 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
       }
       const raw = entry.text || '';
       const metadata = { batchId: row.intake.batchId, name: label(entry, source),
-        excerpt: (entry.excerpt || raw).slice(0, 12000), region: entry.region, rotation: entry.rotation,
+        excerpt: (entry.excerpt || raw).slice(0, 12000), region: entry.region, rotation: entry.rotation, pageNumber: entry.pageNumber,
         images: entry.images || [], imageHashes: entry.imageHashes || [], options: row.intake.options,
         ...(options.table ? { options: { table: options.table } } : {}) };
       const intake = await makeIntake(raw, { method: entry.method, meta: entry.meta || {}, origin: metadata.name }, metadata, reviewed);
@@ -97,10 +97,18 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
         };
         try {
           if (navigator.locks?.request) {
-            await navigator.locks.request('rusocenka:parse:' + row.id, { ifAvailable: true }, lock => lock && task());
+            await navigator.locks.request('rusocenka:parse:' + row.id, { signal }, async () => {
+              if (!active()) return;
+              const fresh = await candidates.get(row.id);
+              if (fresh?.state === 'pending' && fresh.revision === row.revision) await task();
+            });
           } else await task();
         } catch (error) {
-          notify(failure(error), true);
+          if (signal.aborted && active()) {
+            errors++;
+            try { await markError(row, error); }
+            catch (conflict) { notify(failure(conflict), true); }
+          } else notify(failure(error), true);
         }
         if (active()) await reload();
       }

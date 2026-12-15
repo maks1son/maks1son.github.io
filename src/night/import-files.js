@@ -3,6 +3,8 @@ import { F5 as extractHtml, yc as extractDocument, cleanOcrText, enhanceOcrImage
 import { cleanUrl } from './import-deal.js';
 import { identifySource, splitOffers } from './import-listing.js';
 import { checksum } from './import-dialog.js';
+import { mergeTextBlocks } from './import-overlap.js';
+export { mergeTextBlocks };
 
 export function kindOf(file) {
   const name = file.name?.toLowerCase() || '';
@@ -106,18 +108,6 @@ export async function readPublicOffer(input, signal) {
   if (/капч[ау]|captcha|введите код с картинки|доступ ограничен|войдите в аккаунт/i.test(result.text))
     throw new Error('Страница требует авторизации или проверки.');
   return result;
-}
-
-const normalizeLine = line => line.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\d]/gu, '');
-export function mergeTextBlocks(chunks) {
-  const lines = [];
-  for (const chunk of chunks) {
-    const part = chunk.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    let common = Math.min(20, lines.length, part.length);
-    while (common && !part.slice(0, common).every((line, i) => normalizeLine(line) === normalizeLine(lines[lines.length - common + i]))) common--;
-    lines.push(...part.slice(common));
-  }
-  return lines.join('\n');
 }
 
 async function recognize(draw, count, { signal, progress }) {

@@ -6,6 +6,7 @@ import { previewQueue, saveOffer, undoBatch } from './import-queue.js';
 import { createProcessor } from './import-processor.js';
 import { canRequest } from './import-files.js';
 import { groupMaterials, splitMaterials, setupImage } from './import-file-dialogs.js';
+import { canGroup } from './import-groups.js';
 import { editOffer, rubles, warningList } from './import-review.js';
 
 export { pasteDeal };
@@ -51,7 +52,7 @@ function layout() {
     <div data-imp-list></div>
   </section>`;
 }
-function rowMarkup(row, preview, selected, saving) {
+function rowMarkup(row, preview, selected, saving, grouping) {
   const { fields = {}, evidence = {}, excerpt, name, commit, message } = row.intake;
   const title = fields.address || fields.url || name || 'Материал';
   const saved = row.state === 'saved';
@@ -85,6 +86,7 @@ function rowMarkup(row, preview, selected, saving) {
         <div class="pilot-actions">
           ${fields && row.state !== 'pending' && !saved && !commit && row.intake.evidence ? button('edit', 'Проверить поля', disable(saving)) : ''}
           ${editable && grouped ? button('split', 'Разделить материалы', disable(saving)) : ''}
+          ${grouping && canGroup(row) ? button('group-row', 'Собрать с другим материалом', disable(saving)) : ''}
           ${editable && !grouped && row.kind === 'image' && !row.originalRemoved ? button('ocr', 'Повторить OCR', disable(saving)) : ''}
           ${editable && row.state === 'error' && !row.originalRemoved ? button('retry', 'Повторить', disable(saving)) : ''}
           ${allowSupplement ? button('append', 'Дополнить из поля', disable(saving)) + button('replace', 'Прикрепить файл', disable(saving)) : ''}
@@ -123,8 +125,8 @@ export function mountImport(root, ctx) {
   function render() {
     const visible = rows.filter(row => row.intake && !row.intake.groupParent);
     read(page, '[data-imp-action=retry-errors]').hidden = !visible.some(row => row.state === 'error' && !row.originalRemoved);
-    read(page, '[data-imp-action=group]').hidden = visible.filter(row => row.intake.fields &&
-      !row.intake.commit && !row.intake.groupIds?.length && ['ready', 'review'].includes(row.state)).length < 2;
+    const grouping = visible.filter(canGroup).length >= 2;
+    read(page, '[data-imp-action=group]').hidden = !grouping;
     const focus = document.activeElement?.closest('[data-imp-id]')?.dataset.impId;
     read(page, '[data-count]').textContent = `Очередь · ${visible.filter(row => row.state !== 'saved').length}`;
     const last = Math.max(0, Math.ceil(visible.length / PAGE_SIZE) - 1);
@@ -136,7 +138,7 @@ export function mountImport(root, ctx) {
     read(page, '[data-imp-action=back-page]').disabled = !pageIndex;
     read(page, '[data-imp-action=next-page]').disabled = pageIndex === last;
     read(page, '[data-imp-action=clear-selection]').disabled = saving;
-    list.innerHTML = slice.length ? slice.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving)).join('') :
+    list.innerHTML = slice.length ? slice.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving, grouping)).join('') :
       '<p class="pilot-hint">Здесь появятся материалы для проверки. В базу они попадут только после подтверждения.</p>';
     if (focus) read(list, `[data-imp-id="${CSS.escape(focus)}"] :is(button,input):not(:disabled)`)?.focus({ preventScroll: true });
     count();
@@ -228,6 +230,9 @@ export function mountImport(root, ctx) {
       }
       case 'group':
         if (await groupMaterials(rows)) await reload();
+        break;
+      case 'group-row':
+        if (row && await groupMaterials(rows, row.id)) await reload();
         break;
       case 'split':
         await splitMaterials(row, rows); await reload(); break;

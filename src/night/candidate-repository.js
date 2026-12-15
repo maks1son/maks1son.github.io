@@ -312,6 +312,7 @@ function te({
     list: () => r.read(["queue"], ({
       queue: s
     }) => h(s.index("byOrder").getAll())),
+    get: id => r.read(["queue"], async ({ queue }) => (await h(queue.get(id))) || null),
     getOriginal: s => r.read(["originals"], async ({
       originals: a
     }) => (await h(a.get(s))) || null),

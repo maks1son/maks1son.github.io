@@ -112,7 +112,15 @@
 .imp-dialog .imp-deal-source:not(:empty) { display: block; margin-top: 5px; }
 .imp-dialog .imp-attribute { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 .imp-dialog .imp-evidence { display: grid; gap: 4px; min-width: 0; }
-.imp-dialog .imp-evidence q { font-size: .9em; }
+.imp-dialog .imp-evidence q, .imp-dialog .imp-variant q { font-size: .9em; display: block; white-space: pre-wrap; }
+.imp-dialog .imp-variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 7px; }
+.imp-dialog .imp-variant { min-width: 0; border-inline-start: 2px solid var(--border); padding-inline: 8px; }
+.imp-dialog .imp-variant > :is(small, strong) { display: block; }
+.imp-dialog .imp-variant .pilot-btn { padding: 4px 8px; margin-block: 4px; font-size: .85em; }
+.imp-dialog .imp-group-conflict { margin-block: 8px; }
+.imp-dialog .imp-pick small { display: block; }
+.imp-dialog [data-group-pages][hidden] { display: none; }
+.imp-dialog .imp-price-history { margin-block: 6px; padding-inline-start: 1.4em; }
 .imp-dialog img { max-width: 100%; max-height: 65dvh; object-fit: contain; }
 .imp-dialog .imp-error:not([hidden]) { padding-bottom: 14px; }
 @media (max-width: 720px) {

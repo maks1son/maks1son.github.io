@@ -1,5 +1,6 @@
+import { orderGroupCandidates } from './import-groups.js';
 import { button, escape, modal } from './import-dialog.js';
-import { combineEvidence, listingLabels } from './import-listing.js';
+import { combineEvidence, listingLabels, needsEvidenceReview } from './import-listing.js';
 import { candidatePatch } from './import-queue.js';
 import { candidateRepository as candidates } from './candidate-repository.js';
 
@@ -148,33 +149,74 @@ export async function setupImage(row) {
   finally { URL.revokeObjectURL(url); }
 }
 
-export async function groupMaterials(rows) {
-  const available = rows.filter(row => row.intake?.fields && !row.intake.groupParent && !row.intake.groupIds?.length &&
-    !row.intake.commit && ['ready', 'review'].includes(row.state));
+export async function groupMaterials(rows, anchorId) {
+  const available = orderGroupCandidates(rows, anchorId);
   if (available.length < 2) throw new Error('Для сопоставления нужны хотя бы два разобранных материала.');
   let result;
   const { dialog, form, dismiss, fail } = modal('Сопоставить материалы', `
-    <p>Отметьте части одного объявления. Несовпадающие значения останутся на проверке.</p>
-    ${available.map((row, i) => {
+    <p>Выберите части одного объявления. Даже похожие карточки не объединяются автоматически.</p>
+    ${available.length > 12 ? '<label class="imp-label">Найти материал<input name="search" type="search" placeholder="Имя, адрес или источник"></label>' : ''}
+    <div data-group-list></div><div class="pilot-actions" data-group-pages hidden>
+      ${button('group-prev', 'Назад')}<span data-group-page></span>${button('group-next', 'Далее')}</div>
+    <div data-conflicts aria-live="polite"></div>
+    <footer class="pilot-actions"><button class="pilot-btn is-primary" type="submit">Собрать для проверки</button></footer>`);
+  const picks = new Set(available.some(({ row }) => row.id === anchorId) ? [anchorId] : []);
+  const list = form.querySelector('[data-group-list]');
+  const pager = form.querySelector('[data-group-pages]');
+  let page = 0;
+  function paint() {
+    const query = form.elements.search?.value.trim().toLowerCase().replace(/ё/g, 'е') || '';
+    const filtered = available.filter(({ row }) => {
+      const { fields, name } = row.intake;
+      return !query || [name, fields.address, fields.url, fields.source].join(' ').toLowerCase().replace(/ё/g, 'е').includes(query);
+    });
+    const limit = 30;
+    const max = Math.max(0, Math.ceil(filtered.length / limit) - 1);
+    page = Math.max(0, Math.min(max, page));
+    list.innerHTML = filtered.slice(page * limit, (page + 1) * limit).map(({ row, signals, sourceIdConflict }) => {
       const { fields, name } = row.intake;
       const title = [name, fields.address || fields.url, fields.price && fields.price + ' ₽', fields.area && fields.area + ' м²'].filter(Boolean).join(' · ');
-      return `<label class="imp-check imp-pick"><input type="checkbox" value="${i}">${escape(title)}</label>`;
-    }).join('')}
-    <output data-conflicts></output>
-    <footer class="pilot-actions"><button class="pilot-btn is-primary" type="submit">Собрать для проверки</button></footer>`);
-  function selection() {
-    return [...form.querySelectorAll('input:checked')].map(input => available[Number(input.value)]);
+      const reason = row.id === anchorId ? 'Текущий материал' : signals.map(signal => signal.label).join('. ');
+      return `<label class="imp-check imp-pick"><input type="checkbox" value="${escape(row.id)}" ${picks.has(row.id) ? 'checked' : ''}>
+        <span>${escape(title)}${reason ? `<small>${escape(reason)}</small>` : ''}
+          ${sourceIdConflict ? '<small class="imp-warning">У этих публикаций разные ID на одной площадке.</small>' : ''}</span></label>`;
+    }).join('') || '<p>По этому запросу нет материалов.</p>';
+    pager.hidden = !max;
+    pager.querySelector('[data-group-page]').textContent = (page + 1) + ' из ' + (max + 1);
+    pager.querySelector('[data-imp-action=group-prev]').disabled = !page;
+    pager.querySelector('[data-imp-action=group-next]').disabled = page >= max;
   }
+  const selection = () => available.filter(({ row }) => picks.has(row.id)).map(({ row }) => row);
   function merged(group) {
     const [first, ...other] = group;
     return other.reduce((all, row) => combineEvidence(all, row.intake), first.intake);
   }
-  form.onchange = () => {
+  function showConflicts() {
     const chosen = selection();
     const combined = chosen.length ? merged(chosen) : null;
-    const conflicts = Object.keys(combined?.evidence || {}).filter(key => combined.evidence[key].state === 'disputed');
-    form.querySelector('[data-conflicts]').textContent = conflicts.length ? 'Не совпадает: ' +
-      conflicts.map(key => listingLabels[key]).join(', ') : '';
+    const conflicts = Object.entries(combined?.evidence || {}).filter(([, item]) => needsEvidenceReview(item));
+    form.querySelector('[data-conflicts]').innerHTML = `<p>Выбрано: ${picks.size}</p>
+      ${conflicts.length ? '<p class="imp-warning">Не совпадает: ' + escape(conflicts.map(([key]) => listingLabels[key]).join(', ')) + '</p>' : ''}
+      ${conflicts.slice(0, 5).map(([key, item]) => `<section class="imp-group-conflict">
+        <strong>${escape(listingLabels[key])}</strong>
+        <div class="imp-variants">${[item, ...(item.alternatives || [])].map(part => `<div class="imp-variant">
+          <small>${escape(part.proof?.source || part.source)}</small>
+          <strong>${escape(part.value ?? 'Нет значения')}</strong>
+          <q>${escape(part.fragment)}</q></div>`).join('')}</div>
+      </section>`).join('')}`;
+  }
+  form.onchange = event => {
+    if (!list.contains(event.target) || !event.target.matches('input[type=checkbox]')) return;
+    if (event.target.checked) picks.add(event.target.value);
+    else picks.delete(event.target.value);
+    showConflicts();
+  };
+  form.oninput = event => { if (event.target.name === 'search') { page = 0; paint(); } };
+  pager.onclick = event => {
+    const key = event.target.closest('button')?.dataset.impAction;
+    if (key === 'group-next') page++;
+    if (key === 'group-prev') page--;
+    paint();
   };
   form.onsubmit = async event => {
     event.preventDefault();
@@ -187,14 +229,18 @@ export async function groupMaterials(rows) {
       imageHashes: [...new Set(group.flatMap(row => row.intake.imageHashes || []))],
       images: [...new Set(group.flatMap(row => row.intake.images || []))],
       excerpt: group.map(row => row.intake.excerpt).join('\n\n').slice(0, 12000) };
+    const submit = form.querySelector('[type=submit]');
+    if (submit.disabled) return;
+    submit.disabled = true;
     try {
       result = await candidates.updateMany([
         { row: parent, patch: candidatePatch(intake) },
         ...other.map(row => ({ row, patch: { intake: { ...row.intake, groupParent: parent.id } } }))
       ]);
       dismiss();
-    } catch (error) { fail(error); }
+    } catch (error) { fail(error); submit.disabled = false; }
   };
+  paint(); showConflicts();
   return waitFor(dialog, () => result);
 }
 export async function splitMaterials(parent, rows) {
