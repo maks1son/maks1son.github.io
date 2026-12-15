@@ -1,3 +1,4 @@
+import { bindAdjustmentModes, describeAdjustmentChange } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
@@ -9,7 +10,7 @@ import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
 import { evaluateCaseQuality, an } from "./quality.js";
 import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions, Cd, Z4, gc } from "./market.js";
 import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
-import { qf, R5, ml } from "./listings.js";
+import { qf, R5 } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
 import { ib, Jo } from "./queue.js";
 import { gO, rN } from "./notes.js";
@@ -62,7 +63,7 @@ function mountWorkspace({
         tab: C,
         mapMode: Le,
         caseId: f,
-        listingCaseId: v === "listings" ? M : null,
+        listingCaseId: v === "listings" || v === "import" ? M : null,
         reportSubView: $,
         filterStatus: Yt
       });
@@ -78,7 +79,7 @@ function mountWorkspace({
     b = null,
     v = m?.view && c.has(m.view) ? m.view : "dashboard";
   v === "case" && !Pe(h, f) && (v = "dashboard");
-  let M = v === "listings" && Pe(h, m?.listingCaseId) ? m.listingCaseId : null,
+  let M = ["listings","import"].includes(v) && Pe(h, m?.listingCaseId) ? m.listingCaseId : null,
     k = null,
     I = null,
     C = m?.tab && l.has(m.tab) ? m.tab : "object",
@@ -261,7 +262,7 @@ function mountWorkspace({
     employees: () => Se,
     cases: () => h,
     settings: () => G,
-    caseId: () => f,
+    caseId: () => v === "import" ? M : f,
     icons: () => Sa({ icons: cn }),
     notify: toast,
     ready: () => e() && !a?.isOpen() && !!ea(),
@@ -292,7 +293,10 @@ function mountWorkspace({
     },
     openListings: id => Da(id),
     openMap: () => { v = "map"; Jt(); },
-    navigate(view) { Lt(); v = view; Jt(); },
+    navigate(view) {
+      if (view === "import") M = v === "case" ? f : v === "listings" ? M : null;
+      Lt(); v = view; Jt();
+    },
     commit(plan, employeeId) {
       const saved = sa(plan.cases, h);
       if (!saved.ok) throw new Error(saved.error);
@@ -4216,6 +4220,19 @@ ${N}
           </button>
         </div>
 
+        ${w.rows.length ? `<section class="panel pilot-calc-list" aria-label="Состав расчёта">
+          <h3>В расчёте · ${w.rows.length}</h3>
+          <p>Номера из общей таблицы. Цена за 1 м² после поправок и вес в расчёте.</p>
+          <ol>${w.rows.map(row => {
+            const number = y.analogs.findIndex(item => item.id === row.id) + 1;
+            return `<li data-calc-number="${number}">
+              <button type="button" class="pilot-calc-source" data-calculation-analog="${L(row.id)}" title="Открыть карточку аналога">
+                <strong>№ ${number}</strong><span>${L(bn(row.address) || "Без адреса")}</span>
+              </button>
+              <span class="pilot-calc-facts"><b>${Ae(row.finalAdjustedPrice)}</b><span>${Ls(row.weight)}</span></span>
+            </li>`;
+          }).join("")}</ol>
+        </section>` : ""}
         <!-- Shares Distribution -->
         <div class="panel">
           <div class="panel-header">
@@ -4718,7 +4735,7 @@ ${N}
     </div>
   ` : St ? `<p class="attachments-empty">${St}</p>` : "",
       N = A.length ? `<div style="margin-top:12px;"><div class="attachments-subhead">Карты раздела 8.2 (заменяют Рисунки 8.3–8.6 в Word)</div>${W(A, "", ut => `Рис. 8.${ut + 3}`)}</div>` : "",
-      Q = H.length ? `<div style="margin-top:12px;"><div class="attachments-subhead">Скриншоты аналогов (Приложение № 3)</div>${W(H, "", ut => `Аналог №${ut + 1}`)}</div>` : "",
+      Q = H.length ? `<div style="margin-top:12px;"><div class="attachments-subhead">Скриншоты аналогов (Приложение № 3)</div>${W(H, "", ut => Number.isSafeInteger(H[ut].analogNumber) && H[ut].analogNumber > 0 ? `Аналог №${H[ut].analogNumber}` : `Снимок №${ut + 1}`)}</div>` : "",
       ct = _.length ? `
     <div class="attachment-doc-list">
       ${_.map(ut => {
@@ -6084,6 +6101,8 @@ ${wt}
       }), S.addEventListener("keydown", j => {
         j.target === S && (j.key === "Enter" || Le === "split" && j.key === " ") && (j.preventDefault(), wi(S.dataset.analogRow));
       });
+    }), document.querySelectorAll("[data-calculation-analog]").forEach(S => {
+      S.addEventListener("click", () => ld(S.dataset.calculationAnalog));
     }), document.querySelectorAll("[data-analog-toggle]").forEach(S => {
       S.addEventListener("change", () => bd(S.dataset.analogToggle, S.checked, S));
     }), document.querySelectorAll("[data-map-open-analog]").forEach(S => {
@@ -6096,9 +6115,12 @@ ${wt}
       S.addEventListener("click", () => {
         const j = S.dataset.id,
           U = Wt();
-        U && (U.analogs = U.analogs.filter(Y => Y.id !== j), h = Je(h, U), Jt(), toast("Аналог удалён из таблицы"));
+        if (!U) return;
+        const saved = Er(U, U.analogs.filter(row => row.id !== j));
+        if (!saved.ok) return toast(saved.error);
+        Jt(); toast("Аналог удалён из таблицы");
       });
-    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => x4()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
+    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
       xa?.instance?.inspectionChanged?.();
     }), document.getElementById("btn-camera-photos")?.addEventListener("click", () => {
       document.getElementById("input-camera-photos")?.click();
@@ -6524,7 +6546,7 @@ ${wt}
       <div class="form-row">
         <div class="form-group">
           <label>Цена, ₽</label>
-          <input type="number" name="price" placeholder="3600000" required>
+          <input type="number" name="price" min="0.01" step="0.01" placeholder="3600000" required>
         </div>
         <div class="form-group">
           <label>Площадь, м²</label>
@@ -6535,13 +6557,14 @@ ${wt}
         <div class="form-group">
           <label>Этаж / Всего</label>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0;">
-            <input type="number" name="floor" placeholder="Этаж" value="3" required>
-            <input type="number" name="totalFloors" placeholder="Всего" value="5" required>
+            <input type="number" name="floor" min="1" placeholder="Этаж" required>
+            <input type="number" name="totalFloors" min="1" placeholder="Всего" required>
           </div>
         </div>
         <div class="form-group">
           <label>Отделка</label>
           <select name="finish">
+            <option value="" selected>Не указано</option>
             <option value="улучшенная">Улучшенная</option>
             <option value="простая">Простая</option>
             <option value="дизайнерская">Дизайнерская</option>
@@ -6553,14 +6576,15 @@ ${wt}
         <div class="form-group">
           <label>Стены</label>
           <select name="wallMaterial">
-            <option value="панель" ${(w.objectData?.wallMaterial || "панель") === "панель" ? "selected" : ""}>Панель</option>
-            <option value="кирпич" ${w.objectData?.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
-            <option value="монолит" ${w.objectData?.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
+            <option value="" selected>Не указано</option>
+            <option value="панель">Панель</option>
+            <option value="кирпич">Кирпич</option>
+            <option value="монолит">Монолит</option>
           </select>
         </div>
         <div class="form-group">
           <label>Дата</label>
-          <input type="text" name="published" value="текущий месяц" placeholder="декабрь 2026г.">
+          <input type="text" name="published" value="" placeholder="декабрь 2026г.">
         </div>
       </div>
       <div id="add-analog-comp-box" class="add-analog-comp-box" style="display: none;"></div>
@@ -6755,10 +6779,9 @@ ${wt}
         Pt = parseFloat(vt.get("area")),
         Ut = parseInt(vt.get("floor"), 10),
         ne = parseInt(vt.get("totalFloors"), 10),
-        ie = w.objectData,
-        he = vt.get("finish"),
-        Be = vt.get("wallMaterial") || ie.wallMaterial || "панель",
-        ua = String(vt.get("published") || "текущий месяц").trim(),
+        he = vt.get("finish") || "",
+        Be = vt.get("wallMaterial") || "",
+        ua = String(vt.get("published") || "").trim(),
         S = vt.get("includeInLeifer") === "on",
         j = {
           id: "a_" + Date.now(),
@@ -6771,18 +6794,16 @@ ${wt}
           totalFloors: ne,
           wallMaterial: Be,
           finish: he,
-          condition: "хорошее",
-          balcony: "да",
-          furniture: "да",
+          condition: "",
+          balcony: "",
+          furniture: "",
           source: Tt,
           url: $t,
           published: ua,
-          floorAdj: kn(ie.floor, ie.totalFloors, Ut, ne),
-          finishAdj: An(ie.finish, he),
-          wallAdj: Cn(ie.wallMaterial, Be),
-          areaAdj: En(ie.area, Pt)
-        },
-        U = Er(w, [...w.analogs, j]);
+          floorAdj: null, finishAdj: null, wallAdj: null, areaAdj: null
+        };
+      if (!Vt($t) || !(J > 0 && Pt > 0 && Ut > 0 && Ut <= ne)) return toast("Проверьте ссылку, цену, площадь, этаж и этажность.");
+      const U = Er(w, [...w.analogs, j]);
       if (!U.ok) return toast(U.error);
       _e({
         employeeId: ot.employeeId,
@@ -6792,268 +6813,6 @@ ${wt}
         label: `Добавлен аналог (${Tt})`,
         details: `${j.address}, ${pe(j.price)}`
       }), y.close(), Jt(), toast(S ? "Аналог добавлен в расчёт Лейфера" : "Предложение добавлено в первичную выборку");
-    };
-  }
-  function x4() {
-    const y = document.getElementById("modal-dialog"),
-      w = Wt();
-    if (!w) return;
-    y.classList.add("modal-add-analog"), y.addEventListener("close", () => y.classList.remove("modal-add-analog"), {
-      once: !0
-    }), y.innerHTML = `
-    <div class="modal-header">
-      <h3>Импорт аналогов</h3>
-      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
-    </div>
-    <form id="form-import-analogs" class="modal-form">
-      <div class="form-group highlighted">
-        <label>Загрузите файлы или вставьте объявления</label>
-        <div class="add-analog-quick-import" style="margin-top: 4px;">
-          <button type="button" class="btn btn-secondary" id="btn-import-analogs-files" title="Можно выбрать сразу несколько скриншотов, HTML-страниц, PDF, DOCX или TXT/CSV">
-            ${V("upload")} Выбрать файлы (можно несколько)
-          </button>
-          <button type="button" class="btn btn-secondary" id="btn-import-analogs-clipboard" title="Вставить скопированный список объявлений или скриншот">
-            ${V("clipboard")} Из буфера
-          </button>
-          <input type="file" id="import-analogs-files" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,.csv,image/*" multiple hidden>
-        </div>
-        <div id="import-analogs-progress" class="add-analog-ocr-progress" role="status" style="display: none;"></div>
-      </div>
-      <div class="form-group">
-        <label>Текст объявлений, ссылки или строки из Excel</label>
-        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="Карточки объявлений (через пустую строку), ссылки или строки Excel:&#10;г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://..."></textarea>
-      </div>
-      <label class="add-analog-check">
-        <input type="checkbox" name="includeInLeifer">
-        <span>Сразу включить в расчёт</span>
-      </label>
-      <div id="import-preview-box" class="bulk-import-preview">
-        Загрузите файлы выше или вставьте объявления — программа проверит дубли и рассчитает схожесть…
-      </div>
-      <div class="modal-actions" style="margin-top: 8px;">
-        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-        <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать выбранные</button>
-      </div>
-    </form>
-  `, s(y);
-    const A = y.querySelector("#import-raw-list"),
-      H = y.querySelector("#import-preview-box"),
-      _ = y.querySelector("#import-analogs-progress");
-    let W = null;
-    const N = new Set(),
-      Q = dt => {
-        if (_) {
-          if (!dt) {
-            _.style.display = "none", _.innerHTML = "";
-            return;
-          }
-          _.style.display = "block", _.innerHTML = `
-      <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
-        <span>${L(dt.stage || "Обработка файлов…")}</span>
-        <span>${Number(dt.pct) || 0}%</span>
-      </div>
-      <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
-        <div style="height:100%;width:${Number(dt.pct) || 0}%;background:#2563eb;transition:width .2s ease;"></div>
-      </div>
-    `;
-        }
-      },
-      ct = dt => {
-        const lt = [],
-          At = [];
-        dt.rooms && At.push(`${dt.rooms}-к. квартира`), dt.area && At.push(`${dt.area} м²`), dt.floor && dt.totalFloors && At.push(`${dt.floor}/${dt.totalFloors} эт.`), At.length && lt.push(At.join(", ")), dt.price && lt.push(`${dt.price} ₽`), dt.address && lt.push(`Адрес: ${dt.address}`);
-        const R = [];
-        return dt.wallMaterial && R.push(`Тип дома: ${dt.wallMaterial}`), dt.finish && R.push(`Ремонт: ${dt.finish}`), dt.balcony && R.push(dt.balcony === "да" ? "есть балкон" : "без балкона"), R.length && lt.push(R.join(", ")), dt.url && lt.push(dt.url), lt.length >= 2 ? lt.join(`
-`) : dt.rawText || lt.join(`
-`);
-      },
-      ut = Md(y, A.form, w, Q),
-      St = async dt => {
-        const lt = await ut.read(dt, async (At, R, vt, $t) => {
-          if ($t === "text") return (await At.text()).trim();
-          const Tt = await uu(At, yc, {
-            onProgress: R,
-            signal: vt,
-            kind: $t
-          });
-          return Tt && ct(Tt).trim();
-        });
-        !lt || !ut.active() || (lt.results.length && (A.value = [A.value.trim(), ...lt.results].filter(Boolean).join(`
-
-`), zt()), _.textContent = fu(lt), _.style.display = "block");
-      };
-    y.querySelector("#btn-import-analogs-files")?.addEventListener("click", () => {
-      y.querySelector("#import-analogs-files")?.click();
-    }), y.querySelector("#import-analogs-files")?.addEventListener("change", dt => {
-      dt.target.files?.length && St(dt.target.files), dt.target.value = "";
-    }), y.querySelector("#btn-import-analogs-clipboard")?.addEventListener("click", async () => {
-      try {
-        if (navigator.clipboard?.read) {
-          try {
-            const dt = await navigator.clipboard.read();
-            if (!ut.active()) return;
-            const lt = [];
-            for (const At of dt) {
-              const R = At.types.find(vt => vt.startsWith("image/"));
-              if (R) {
-                const vt = await At.getType(R);
-                if (!ut.active()) return;
-                lt.push(new File([vt], "clipboard.png", {
-                  type: R
-                }));
-              }
-            }
-            if (lt.length) {
-              await St(lt);
-              return;
-            }
-          } catch {}
-          if (!ut.active()) return;
-        }
-        if (navigator.clipboard?.readText) {
-          const dt = (await navigator.clipboard.readText()).trim();
-          if (!ut.active()) return;
-          if (dt) {
-            const lt = A.value.trim();
-            A.value = lt ? `${lt}
-
-${dt}` : dt, zt();
-            return;
-          }
-        }
-        A.focus(), toast("Нажмите Ctrl+V, чтобы вставить объявления или скриншот");
-      } catch {
-        if (!ut.active()) return;
-        A.focus(), toast("Нажмите Ctrl+V прямо в поле ниже");
-      }
-    });
-    const gt = dt => {
-      const lt = [...(dt.clipboardData?.items || [])].filter(At => At.type.startsWith("image/")).map(At => At.getAsFile()).filter(Boolean);
-      lt.length && (dt.preventDefault(), St(lt));
-    };
-    y.addEventListener("paste", gt), y.addEventListener("close", () => y.removeEventListener("paste", gt), {
-      once: !0
-    });
-    const zt = () => {
-      const dt = ml(A.value, w.objectData, w.analogs);
-      if (W = dt, N.clear(), dt.items.forEach(At => {
-        At.valid && At.recommended && N.add(At.index);
-      }), !dt.items.length) {
-        H.innerHTML = "Вставьте объявления или таблицу выше — программа сразу проверит дубли и рассчитает схожесть…";
-        return;
-      }
-      const lt = {
-        tabular: "Таблица Excel/CSV",
-        urls: "Список ссылок",
-        cards: "Карточки объявлений"
-      };
-      H.innerHTML = `
-      <div class="bulk-import-stats">
-        <span>Режим: <b>${lt[dt.mode] || "Авто"}</b></span>
-        <span>Найдено: <b>${dt.stats.total}</b></span>
-        <span style="color: var(--success, #16a34a);">Подходят: <b>${dt.stats.recommended}</b></span>
-        ${dt.stats.duplicates ? `<span style="color: #d97706;">Дублей: <b>${dt.stats.duplicates}</b></span>` : ""}
-        ${dt.stats.outliers ? `<span style="color: #dc2626;">Проблемных: <b>${dt.stats.outliers}</b></span>` : ""}
-      </div>
-      <table class="bulk-import-table">
-        <thead>
-          <tr>
-            <th style="width: 28px; text-align: center;">✓</th>
-            <th>Объект</th>
-            <th>Пл. / Эт.</th>
-            <th>Цена</th>
-            <th style="width: 66px;">Схож.</th>
-            <th>Статус</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${dt.items.map(At => {
-        if (!At.valid) return `
-                <tr class="bulk-row-invalid">
-                  <td style="text-align: center;">—</td>
-                  <td colspan="4">${L(At.raw || "Пустой блок")}</td>
-                  <td><span class="bulk-status-bad">${L(At.reason)}</span></td>
-                </tr>
-              `;
-        const R = At.scoring,
-          vt = N.has(At.index);
-        let $t = '<span class="bulk-status-ok">Подходит</span>';
-        return At.duplicateOf === "case" ? $t = '<span class="bulk-status-dup">Дубль (уже в деле)</span>' : At.duplicateOf === "batch" ? $t = '<span class="bulk-status-dup">Дубль в списке</span>' : R && !R.isEligible ? $t = `<span class="bulk-status-bad" title="${L(R.blockers.join("; "))}">⚠ ${L(R.blockers[0])}</span>` : R && R.score < 55 && ($t = '<span class="bulk-status-warn">Низкая схожесть</span>'), `
-              <tr class="${At.duplicateOf || R && !R.isEligible ? "bulk-row-muted" : ""}">
-                <td style="text-align: center;">
-                  <input type="checkbox" class="bulk-item-check" data-bulk-idx="${At.index}" ${vt ? "checked" : ""}>
-                </td>
-                <td>
-                  <div class="bulk-addr">${L(At.address || "Без адреса")}</div>
-                  ${At.source ? `<small style="color: var(--text-muted);">${L(At.source)}</small>` : ""}
-                </td>
-                <td>${At.area} м² · ${At.floor}/${At.totalFloors}</td>
-                <td>${pe(At.price)}</td>
-                <td>
-                  ${R ? `<span class="score-pill score-${R.grade}" title="${L(R.tooltipText)}">${R.score}%</span>` : "—"}
-                </td>
-                <td>${$t}</td>
-              </tr>
-            `;
-      }).join("")}
-        </tbody>
-      </table>
-    `, H.querySelectorAll(".bulk-item-check").forEach(At => {
-        At.addEventListener("change", () => {
-          const R = Number(At.dataset.bulkIdx);
-          At.checked ? N.add(R) : N.delete(R);
-        });
-      });
-    };
-    A.addEventListener("input", zt), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#form-import-analogs").onsubmit = dt => {
-      if (dt.preventDefault(), !ut.active()) return toast("Дело изменилось в другой вкладке. Откройте форму заново.");
-      if (ut.reading) return toast("Дождитесь окончания распознавания.");
-      const At = (W || ml(A.value, w.objectData, w.analogs)).items.filter(Ut => Ut.valid && N.has(Ut.index));
-      if (!At.length) {
-        toast("Нет выбранных корректных объявлений для импорта");
-        return;
-      }
-      const vt = new FormData(dt.target).get("includeInLeifer") === "on",
-        $t = w.objectData,
-        Tt = Date.now(),
-        J = At.map((Ut, ne) => {
-          const ie = Ut.wallMaterial || $t.wallMaterial || "панель",
-            he = Ut.finish || $t.finish || "улучшенная";
-          return {
-            id: `a_${Tt}_${ne}`,
-            number: w.analogs.length + ne + 1,
-            selected: vt,
-            address: Ut.address,
-            price: Ut.price,
-            area: Ut.area,
-            rooms: Ut.rooms || $t.rooms || null,
-            floor: Ut.floor,
-            totalFloors: Ut.totalFloors,
-            wallMaterial: ie,
-            finish: he,
-            condition: "хорошее",
-            balcony: Ut.balcony || "да",
-            furniture: "да",
-            source: Ut.source,
-            url: Ut.url,
-            published: "текущий месяц",
-            floorAdj: kn($t.floor, $t.totalFloors, Ut.floor, Ut.totalFloors),
-            finishAdj: An($t.finish, he),
-            wallAdj: Cn($t.wallMaterial, ie),
-            areaAdj: En($t.area, Ut.area),
-            note: `Импортировано списком (схожесть ${Ut.scoring ? Ut.scoring.score + "%" : "—"}).`
-          };
-        }),
-        Pt = Er(w, [...w.analogs, ...J]);
-      if (!Pt.ok) return toast(Pt.error);
-      _e({
-        employeeId: ot.employeeId,
-        caseId: w.id,
-        caseNumber: w.number,
-        actionType: "import_analogs",
-        label: `Импортировано ${At.length} предл. в выборку`,
-        details: vt ? "Включены в расчёт Лейфера" : "Добавлены в первичную выборку"
-      }), y.close(), Jt(), toast(`Импортировано предложений: ${At.length}`);
     };
   }
   function $4() {
@@ -7295,7 +7054,7 @@ ${dt}` : dt, zt();
       <div class="form-row">
         <div class="form-group">
           <label>Цена предложения (руб.)</label>
-          <input type="number" name="price" value="${L(_.price)}" required>
+          <input type="number" name="price" step="0.01" min="0.01" value="${L(_.price)}" required>
         </div>
         <div class="form-group">
           <label>Площадь (м²)</label>
@@ -7371,13 +7130,14 @@ ${dt}` : dt, zt();
       </div>
       <div class="form-group highlighted review-adjustments">
         <div class="adj-reset-row">
-          <strong>Ручные поправки, %</strong>
+          <strong>Поправки, %</strong>
           <button type="button" class="btn-link-reset" id="btn-reset-leifer-adj">Сбросить на авторасчёт по Лейферу</button>
         </div>
         <div class="review-adjustment-grid">
           ${[["finishAdj", "Отделка", St], ["wallAdj", "Стены", gt], ["floorAdj", "Этаж", zt], ["areaAdj", "Площадь", dt]].map(([lt, At, R]) => `<div>
             <label for="edit-${lt}"${lt === "areaAdj" ? ' title="Степенная поправка Лейфера на площадь объекта"' : ""}>${At}</label>
             <input id="edit-${lt}" type="number" step="0.01" name="${lt}" value="${L(R)}" required>
+            <small class="pilot-adj-mode" id="mode-${lt}"></small>
           </div>`).join("")}
         </div>
       </div>
@@ -7396,15 +7156,12 @@ ${dt}` : dt, zt();
         lt.focus(), lt.select?.();
       }, 40);
     }
-    A.querySelector("#modal-close").onclick = () => A.close(), A.querySelector("#modal-cancel").onclick = () => A.close(), Kz(A.querySelector("#form-edit-analog")), A.querySelector("#btn-reset-leifer-adj").onclick = () => {
-      const lt = A.querySelector("#form-edit-analog"),
-        At = parseFloat(lt.querySelector('[name="area"]').value) || _.area,
-        R = parseInt(lt.querySelector('[name="floor"]').value, 10) || _.floor,
-        vt = parseInt(lt.querySelector('[name="totalFloors"]').value, 10) || _.totalFloors,
-        $t = lt.querySelector('[name="finish"]').value || _.finish,
-        Tt = lt.querySelector('[name="wallMaterial"]').value || _.wallMaterial;
-      lt.querySelector('[name="finishAdj"]').value = An(W.finish, $t), lt.querySelector('[name="wallAdj"]').value = Cn(W.wallMaterial, Tt), lt.querySelector('[name="floorAdj"]').value = kn(W.floor, W.totalFloors, R, vt), lt.querySelector('[name="areaAdj"]').value = En(W.area, At), toast("Поправки сброшены на расчёт по Лейферу");
-    }, A.querySelector("#form-edit-analog").onsubmit = lt => {
+    const form = A.querySelector("#form-edit-analog");
+    const readOverrides = bindAdjustmentModes(form, W, _);
+    Kz(form);
+    A.querySelector("#modal-close").onclick = () => A.close();
+    A.querySelector("#modal-cancel").onclick = () => A.close();
+    form.onsubmit = lt => {
       if (lt.preventDefault(), !sn.isCurrent(H)) {
         toast("Дело изменилось в другой вкладке. Откройте актуальный аналог заново.");
         return;
@@ -7413,33 +7170,39 @@ ${dt}` : dt, zt();
         R = String(At.get("url") || "").trim();
       let vt = _.source || "Открытый рынок";
       R.includes("avito") ? vt = "Авито" : R.includes("cian") ? vt = "Циан" : R.includes("volga") ? vt = "Волга-Инфо" : R.includes("domclick") && (vt = "ДомКлик");
-      const $t = _.price;
-      _.address = String(At.get("address") || "").trim(), _.price = parseFloat(At.get("price")), _.area = parseFloat(At.get("area")), _.floor = parseInt(At.get("floor"), 10), _.totalFloors = parseInt(At.get("totalFloors"), 10), _.finish = At.get("finish"), _.wallMaterial = At.get("wallMaterial"), _.condition = At.get("condition"), _.balcony = At.get("balcony"), _.furniture = At.get("furniture"), _.url = R, _.source = R ? vt : _.source, _.published = String(At.get("published") || "").trim();
-      const Tt = {
-          finishAdj: St,
-          wallAdj: gt,
-          floorAdj: zt,
-          areaAdj: dt
-        },
-        J = parseFloat(At.get("finishAdj")),
-        Pt = parseFloat(At.get("wallAdj")),
-        Ut = parseFloat(At.get("floorAdj")),
-        ne = parseFloat(At.get("areaAdj"));
-      _.finishAdj = Number.isFinite(J) ? J : An(W.finish, _.finish), _.wallAdj = Number.isFinite(Pt) ? Pt : Cn(W.wallMaterial, _.wallMaterial), _.floorAdj = Number.isFinite(Ut) ? Ut : kn(W.floor, W.totalFloors, _.floor, _.totalFloors), _.areaAdj = Number.isFinite(ne) ? ne : En(W.area, _.area);
-      const ie = Object.entries({
-        finishAdj: "Отделка",
-        wallAdj: "Стены",
-        floorAdj: "Этаж",
-        areaAdj: "Площадь"
-      }).filter(([he]) => Tt[he] !== _[he]).map(([he, Be]) => `${Be} · ${Tt[he] == null ? "авто" : Tt[he] + "%"} → ${_[he]}%`);
-      _.price !== $t && ie.unshift("Цена · " + pe($t) + " → " + pe(_.price)), dd(H, bn(_.address || "") || "Аналог", ie, At.get("reason") || ""), h = Je(h, H), _e({
-        employeeId: ot.employeeId,
-        caseId: H.id,
-        caseNumber: H.number,
-        actionType: "edit_analog",
-        label: `Изменён аналог №${_.number || ""}`,
-        details: [_.address, pe(_.price), ...ie].join(" · ")
-      }), A.close(), ye?.instance && ye.key === "case:" + H.id && (Le === "case" || Le === "split") ? (mn = xe(H.objectData, H.analogs, H.objectData.tradeAdjustment), ye.instance.update(Wn())) : Jt(), toast("Аналог и поправки обновлены");
+      const edit = {
+        ..._, address:String(At.get("address") || "").trim(), price:Number(At.get("price")),
+        area:Number(At.get("area")), floor:Number(At.get("floor")), totalFloors:Number(At.get("totalFloors")),
+        finish:At.get("finish"), wallMaterial:At.get("wallMaterial"), condition:At.get("condition"),
+        balcony:At.get("balcony"), furniture:At.get("furniture"), url:R, source:R ? vt : _.source,
+        published:String(At.get("published") || "").trim(),
+      };
+      if (!edit.address || !(edit.price > 0 && edit.area > 0 && edit.floor > 0 && edit.floor <= edit.totalFloors) || (R && !Vt(R)))
+        return toast("Проверьте адрес, цену, площадь, этаж, этажность и ссылку.");
+      try { Object.assign(edit, readOverrides(At)); }
+      catch (error) { return toast(error.message); }
+      const changes = describeAdjustmentChange(_, edit, W);
+      if (edit.price !== _.price) changes.unshift("Цена · " + pe(_.price) + " → " + pe(edit.price));
+      const saved = structuredClone(H), index = H.analogs.indexOf(_);
+      saved.analogs[index] = edit;
+      saved.revision = (saved.revision || 0) + 1;
+      saved.updatedAt = new Date().toISOString();
+      dd(saved, bn(edit.address) || "Аналог", changes, At.get("reason") || "");
+      const next = h.map(row => row.id === H.id ? saved : row);
+      const result = sa(next, h);
+      if (!result.ok) return toast(result.error);
+      h = next;
+      _e({
+        employeeId: ot.employeeId, caseId: saved.id, caseNumber: saved.number, actionType: "edit_analog",
+        label: `Изменён аналог №${index + 1}`,
+        details: [edit.address, pe(edit.price), ...changes].join(" · ")
+      });
+      A.close();
+      if (ye?.instance && ye.key === "case:" + saved.id && (Le === "case" || Le === "split")) {
+        mn = xe(saved.objectData, saved.analogs, saved.objectData.tradeAdjustment);
+        ye.instance.update(Wn());
+      } else Jt();
+      toast("Аналог и поправки обновлены");
     };
   }
   function S4() {

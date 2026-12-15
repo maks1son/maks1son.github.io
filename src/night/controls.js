@@ -330,14 +330,16 @@ function Kz(t) {
     for (const c of a) {
       const l = Number(c.defaultValue),
         d = c.valueAsNumber,
-        p = d !== l;
+        p = d !== l || c.dataset.initialMode !== c.dataset.mode;
       if (c.classList.toggle("changed-value", p), !p) continue;
       const u = document.createElement("div");
       u.className = "adj-reset-row";
       const m = document.createElement("span");
-      m.textContent = Yc[c.name] + ": " + Vu(c, l) + " → " + Vu(c, d);
+      const mode = value => value ? value === "manual" ? " вручную" : " расчёт" : "";
+      m.textContent = Yc[c.name] + ": " + Vu(c, l) + mode(c.dataset.initialMode) + " → " + Vu(c, d) + mode(c.dataset.mode);
       const h = document.createElement("button");
       h.type = "button", h.className = "btn-link-reset", h.textContent = "Вернуть", h.setAttribute("aria-label", "Вернуть исходное значение: " + Yc[c.name]), h.addEventListener("click", () => {
+        if (c.dataset.initialMode) c.dataset.undoAdjustment = "true";
         c.value = c.defaultValue, c.dispatchEvent(new Event("input", {
           bubbles: !0
         })), c.focus();
@@ -346,8 +348,8 @@ function Kz(t) {
     n.replaceChildren(...i), e.hidden = n.hidden = i.length === 0;
   }
   t.addEventListener("input", i => {
-    a.includes(i.target) && s();
-  }), t.addEventListener("click", i => {
+    s();
+  }), t.addEventListener("change", s), t.addEventListener("adjustment-preview", s), t.addEventListener("click", i => {
     i.target.closest("#btn-reset-leifer-adj") && s();
   }), s();
 }

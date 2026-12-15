@@ -41,3 +41,21 @@
     #app .app-sidebar.is-mobile-open .sidebar-nav { overflow-y: auto; overscroll-behavior: contain; }
   }
 }
+
+@media screen {
+  .pilot-adj-mode { display:block; margin-top:5px; color:var(--text-muted); overflow-wrap:anywhere; }
+  .pilot-adj-mode[data-manual="true"] { color:var(--primary); }
+  #app .pilot-calc-list h3 { margin:0 0 6px; }
+  #app .pilot-calc-list p { color:var(--text-muted); margin:0; font-size:.9rem; }
+  #app .pilot-calc-list ol { list-style:none; margin:12px 0 0; padding:0; }
+  #app .pilot-calc-list li, #app .pilot-calc-source, #app .pilot-calc-facts {
+    display:flex; align-items:baseline; gap:10px; min-width:0;
+  }
+  #app .pilot-calc-list li { padding-block:8px; border-top:1px solid var(--border); flex-wrap:wrap; }
+  #app .pilot-calc-source { flex:1 1 200px; text-align:left; color:var(--text-body); font:inherit; }
+  #app .pilot-calc-source strong { flex:none; color:var(--primary); }
+  #app .pilot-calc-source span { overflow-wrap:anywhere; }
+  #app .pilot-calc-source:hover span { text-decoration:underline; }
+  #app .pilot-calc-facts { font-variant-numeric:tabular-nums; margin-inline-start:auto; }
+  #app .pilot-calc-facts span { text-align:right; min-width:55px; }
+}
