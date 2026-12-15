@@ -156,7 +156,7 @@ async function displayOrder(id) {
       <p class="muted">${esc(order.employeeName||'Без исполнителя')} · Версия ${order.revision}</p>
       <form data-form="order" data-id="${esc(id)}" data-rev="${order.revision}">
         <div class="pair">${field('number','Номер',order.number)}${field('address','Адрес объекта',order.address)}</div>
-        ${notes('details','Описание',order.details)}
+        ${notes('details','Описание',order.details?.note)}
         ${choices('status','Статус',states,order.status)}
         <div>${submit('Сохранить заказ')}</div>
       </form>
@@ -169,6 +169,7 @@ async function displayOrder(id) {
         </form>
       </details>
     </section>`:''}`,'orders');
+  $('[data-form=order]').savedDetails=order.details || {};
 }
 async function displayCases() {
   const {cases}=await request('cases');
@@ -209,7 +210,7 @@ async function displayCase(id) {
           <h2>Вложения · ${attachments.length}</h2>
           <div>${attachments.map(a=>row(`<strong>${esc(a.name)}</strong><small>${esc(a.size)} Б</small>`,`<a class="download" href="/api/pilot/attachments/${part(a.id)}" download>Скачать</a>`)).join('')||blank('Файлов нет.')}</div>
           ${edit?`<form data-form="attachment" data-id="${esc(id)}">
-            ${field('file','Файл','','required type="file"')}
+            ${field('file','Фото JPG/PNG или документ Word/PDF','','required type="file" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx"')}
             ${choices('kind','Тип',{document:'Документ',photo:'Фото'})}
             <div>${submit('Прикрепить')}</div></form>`:''}
         </section>
@@ -345,7 +346,7 @@ async function action(item) {
       case 'create-case': {
         const {order}=await request('orders/'+part(id));
         if(order.caseId) return displayCase(order.caseId);
-        const result=await request('cases','POST',{orderId:id,title:[order.number,order.address].join(' · '),data:{note:order.details||''}},key);
+        const result=await request('cases','POST',{orderId:id,title:[order.number,order.address].join(' · '),data:{note:order.details?.note||''}},key);
         await displayCase(result.case.id);report('Создано личное дело.');return;
       }
       case 'unshare':
@@ -390,6 +391,7 @@ async function formAction(form) {
         await request('orders/'+part(id)+'/release','POST',{revision,reason:data.reason},key);
         await displayOrders();report('Заказ снова свободен.');return;
       case 'order':
+        data.details={...form.savedDetails,note:data.details};
         await request('orders'+(id?'/'+part(id):''),id?'PATCH':'POST',id?{...data,revision}:data,key);
         await displayOrders();report(id?'Заказ сохранён.':'Заказ добавлен в очередь.');return;
       case 'case-create': {
@@ -406,7 +408,7 @@ async function formAction(form) {
         await request('cases/'+part(id)+'/attachments','POST',values,key);
         await displayCase(id);report('Файл сохранён.');return;
       case 'company':
-        await request('admin/requisites','PUT',{data:{...form.savedInfo,...data},revision});
+        await request('admin/requisites','PUT',{data:{...form.savedInfo,...data},revision},key);
         await displayRequisites();report('Реквизиты сохранены.');return;
       case 'preview': {
         const cases=await parseLocalExport(data.file);

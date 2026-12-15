@@ -32,8 +32,12 @@ const tab=async account=>{
   account.page=page;
   return page;
 };
-const act=(page,action,id)=>page.locator('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'')).first().click();
-const nav=(page,key)=>page.locator('nav [data-id="'+key+'"]').click();
+const idle=page=>page.locator('#view[aria-busy=false]').waitFor();
+const act=async(page,action,id)=>{
+  await page.locator('[data-action="'+action+'"]'+(id?'[data-id="'+id+'"]':'')).first().click();
+  await idle(page);
+};
+const nav=async(page,key)=>{await page.locator('nav [data-id="'+key+'"]').click();await idle(page)};
 const form=(page,name)=>page.locator('[data-form="'+name+'"]');
 const fill=async(page,kind,obj)=>{
   for (const [k,v] of Object.entries(obj)) {
@@ -42,7 +46,11 @@ const fill=async(page,kind,obj)=>{
     else await field.fill(v);
   }
 };
-const submit=async(page,kind)=>form(page,kind).locator('[type=submit]').click();
+const submit=async(page,kind)=>{
+  assert.ok(await form(page,kind).evaluate(el=>el.checkValidity()),'Проверьте форму '+kind);
+  await form(page,kind).locator('[type=submit]').click();
+  await idle(page);
+};
 const say=(page,message)=>page.locator('#notice').filter({hasText:message}).waitFor();
 const shot=(page,name)=>page.screenshot({path:join(out,'pilot-'+name+'.jpg'),quality:82,animations:'disabled'});
 const signIn=async account=>{
@@ -132,8 +140,11 @@ try {
   await manager.getByText('Нет личных дел или предоставленного доступа.').waitFor();
   assert.equal(await other.locator('[data-action=case]').count(),0);
   assert.equal(await c.locator('[data-action=case]').count(),0);
-  const attachment=Buffer.from('Контрольный синтетический файл для двух сотрудников.');
-  await form(owner,'attachment').locator('input[type=file]').setInputFiles({name:'training.txt',mimeType:'text/plain',buffer:attachment});
+  const scratch=await browser.newPage();
+  await scratch.setContent('<!doctype html><meta charset="utf-8"><h1>Учебная справка</h1><p>Контрольный синтетический файл для двух сотрудников.</p>');
+  const attachment=await scratch.pdf();
+  await scratch.close();
+  await form(owner,'attachment').locator('input[type=file]').setInputFiles({name:'training.pdf',mimeType:'application/pdf',buffer:attachment});
   await submit(owner,'attachment');await say(owner,'Файл сохранён');
   await chooseAccess(owner,'read');
   await nav(c,'cases');await act(c,'case');await oneCase(c).waitFor();
