@@ -29,6 +29,7 @@ const seed = {
 const browser = await chromium.launch({headless:true});
 try {
   const ctx=await browser.newContext({viewport:{width:1366,height:880},timezoneId:'America/New_York'});
+  await ctx.route('**/*',r=>new URL(r.request().url()).origin===url.origin ? r.continue() : r.abort());
   const errors=[];
   ctx.on('page',p=>{
     p.setDefaultTimeout(7500);
@@ -138,7 +139,14 @@ try {
     assert.equal(await a.evaluate(()=>window.testOrderWrites),1);
     assert.equal(await b.evaluate(()=>window.testOrderWrites),1);
     await a.screenshot({path:join(dir,'b-notice-clock-date-only.png')});
-    console.log('FIX: неподвижная вкладка, порог предупреждения + срок + полночь Самары, переход при пробуждении, одно прочтение для трёх стадий, перенос/обновление обеих вкладок и отсутствие фоновых записей.');
+    await b.bringToFront();
+    await b.locator('#app-sidebar [data-nav=orders] .nav-icon').hover();
+    await b.locator('[data-role-switch=appraiser]').click();
+    await b.waitForFunction(()=>!document.querySelector('#app-sidebar [data-nav=control]'));
+    assert.equal(await badge(b),'');
+    assert.equal(await badge(a),'2');
+    assert.equal(await b.evaluate(()=>window.testOrderWrites),1);
+    console.log('FIX: неподвижная вкладка, порог предупреждения + срок + полночь Самары, переход при пробуждении, одно прочтение для трёх стадий, перенос/обновление обеих вкладок, выход из профиля и отсутствие фоновых записей.');
   }
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); }
