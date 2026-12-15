@@ -120,7 +120,17 @@ try {
   ok(await rows()===2 && proof.expansion.includes('ещё 1'),'До расширения известен дополнительный результат');
   await click('expand-radius');
   ok(await rows()===3 && await page.locator(selector(far)).count()===1,'Расширение радиуса показывает ожидаемое предложение');
-  await page.locator(selector(far)+' input').check();
+  await page.locator(selector(far)+' [data-ls-action=detail]').click();
+  await click('show-on-map');
+  const pick=page.locator('.pm-details input[data-map-toggle="'+far+'"]');
+  await pick.waitFor();
+  ok((await text('.pm-details')).includes('Сходство'),'Карточка карты показывает причины и сходство');
+  await pick.check();
+  ok(await pick.isChecked(),'Отметка расчётной подборки с карты');
+  await saved('library-map');
+  await click('list');
+  ok(await page.locator(selector(far)+' input').isChecked() && await page.locator(selector(far)).getAttribute('aria-current')==='true',
+    'С карты возвращаемся к выбранной строке; отметка сохранена');
   await click('transfer'); await click('confirm-transfer');
   await page.waitForFunction(()=>demo.cases[0].analogs.length===1);
   ok(await page.evaluate(()=>!demo.cases[0].analogs[0].selected && demo.cases[0].analogs[0].price===4850000),'В дело перенесено без включения в расчёт');

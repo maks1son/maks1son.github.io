@@ -1390,7 +1390,7 @@ function Fr(e, t) {
     Te = v("map"),
     ot = v("insights");
   let it = "",
-    ct;
+    ct, mapFocus=null, focusOnLoad=null;
   function Dt() {
     if (h !== "map" || c.aborted) return;
     const n = Te.getBoundingClientRect().top + window.scrollY,
@@ -1577,6 +1577,7 @@ function Fr(e, t) {
       asOf: Je(),
       onBack: () => hs("list"),
       onToggle: n => ft(n),
+      onFocusListing(id) { mapFocus=id; },
       onScope(n) {
         c.aborted || h !== "map" || JSON.stringify(C?.area || null) !== JSON.stringify(n?.area || null) && (le.checkpoint(), C = n, O = 0, Ue(), Et());
       },
@@ -1599,6 +1600,7 @@ function Fr(e, t) {
         return;
       }
       T = i, T?.update(qt());
+      if (focusOnLoad) { T?.selectListing?.(focusOnLoad); focusOnLoad=null; }
     }).catch(() => {
       c.aborted || (n.innerHTML = '<div class="ls-empty"><h2>Карта не открылась</h2><p>Объявления доступны в списке.</p>' + q("map", "Повторить", "", "ls-secondary") + "</div>");
     }).finally(() => {
@@ -1608,6 +1610,9 @@ function Fr(e, t) {
   function hs(n) {
     v("status").hasAttribute("data-ls-confirmation") && Y(""), h === "list" && (Ge = window.scrollY);
     const i = M;
+    const restore=n==="list" && h==="map" && mapFocus;
+    const index=restore ? H.findIndex(row=>row.id===restore) : -1;
+    if(index>=0) O=Math.floor(index/zt);
     M = n === "analytics", h = M ? "map" : n, v("map").hidden = h !== "map", v("list").hidden = h !== "list", Ue(), i !== M && Et(), h === "map" ? (window.scrollTo({
       top: 0,
       behavior: "instant"
@@ -1615,6 +1620,15 @@ function Fr(e, t) {
       top: Ge,
       behavior: "instant"
     }));
+    if(restore) {
+      mapFocus=null;
+      const target=L('[data-ls-row="'+CSS.escape(restore)+'"]');
+      if (target) {
+        target.setAttribute("aria-current","true");
+        ms(restore);
+        target.scrollIntoView({block:"nearest",behavior:"instant"});
+      }
+    }
   }
   let Ge = w ? Ie.scroll : 0;
   function Fe(n = !1) {
@@ -1777,7 +1791,8 @@ function Fr(e, t) {
       k = g.has(n);
     const sources = [...new Map(sr(l).filter(item=>item.hasScreenshot || item.imageHashes?.length || item.descriptionSignature).map(item=>[item.sourceListingId,item])).values()];
     const materials = t.openImportSource && sources.length ? '<div class="ls-stack">'+ sources.map(item=>q("open-material","Исходный материал · "+item.source,"attach","ls-link",kt(item.sourceListingId))).join("")+"</div>" : "";
-    const caption = original ? U("Открыто из дела. Фильтры и выбор сохранены. Цена в деле не меняется.") : "";
+    const caption = original ? U("Открыто из дела. Фильтры и выбор сохранены. Цена в деле не меняется.") :
+      m.coordinates && re.has(n) ? q("show-on-map","Показать на карте","city","ls-link",kt(n)) : "";
     const primary = original ? ue("open-analog","Вернуться в дело","back",kt(a.analogId)) : ue("select-detail", k ? "Снять выбор" : "Выбрать", k ? "close" : "check");
     G("detail", original ? "Исходное объявление" : "Объявление", caption + Nn(m, l, sr(l), k, y, S, Je()) + materials, q("close", "Закрыть", "", "ls-secondary") + primary, {
       controls: m.observationId ? fe("correct", "Исправить поля объявления", "edit", 'data-ls-id="' + D(m.observationId) + '"') : ""
@@ -2202,6 +2217,12 @@ function Fr(e, t) {
         return bs();
       case "remove-filter":
         return bs(y);
+      case "show-on-map":
+        I.close();
+        if (!T) focusOnLoad=l;
+        hs("map");
+        if (T) T.selectListing?.(l);
+        return;
       case "expand-radius":
         if (_.radiusPreview?.target) {u.radius=String(_.radiusPreview.target); Ue(); Fe(true)}
         return;
@@ -2494,6 +2515,7 @@ function Nr(e, t, {
     f = 0,
     p = t.scope || null,
     w = Rt(p?.area),
+    pendingFocus=null,
     u,
     g,
     h;
@@ -2552,8 +2574,10 @@ function Nr(e, t, {
       d = S(e, M(), {
         selectListings: O,
         toggleListing: K => a.onToggle?.(K),
+        focusListing: K => a.onFocusListing?.(K),
         back: () => a.onBack?.()
       });
+      if (pendingFocus) {d.selectListing(pendingFocus);pendingFocus=null;}
     } catch {
       if (c || f !== x) return;
       e.textContent = "Не удалось открыть карту. Список доступен. ";
@@ -2571,6 +2595,11 @@ function Nr(e, t, {
       }, S ? (u = void 0, d?.destroy(), d = null, C()) : d?.update(M());
     },
     getScope: () => p,
+    selectListing(id) {
+      if(c) return;
+      if(d) d.selectListing(id);
+      else pendingFocus=id;
+    },
     dispose() {
       c = !0, d?.destroy(), d = null;
     }

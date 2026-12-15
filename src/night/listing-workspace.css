@@ -347,3 +347,7 @@
   max-height: max(45dvh, calc(100dvh - 360px));
 }
 .ls-library .ls-sheet:has(.ls-pair-preview) .ls-preview li { min-width: 0; }
+.ls-library .ls-row[aria-current="true"] {
+  box-shadow: inset 3px 0 0 var(--primary);
+  background: color-mix(in srgb, var(--primary-light) 65%, transparent);
+}
