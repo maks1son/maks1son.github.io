@@ -1,4 +1,4 @@
-import { Ia as F, br as N, Qq as R, tU as S } from "./listings.js";
+import { Ia as F, br as N, Qq as R, tU as S, Qf as companyDay } from "./listings.js";
 const W = () => ({
   added: 0,
   updated: 0,
@@ -69,7 +69,7 @@ function Y(e, {
     f = o.observedAt ? "recorded" : d ? r ? "version" : "case" : "indexed";
   if (!o.observedAt) {
     const b = new Date(n);
-    o.observedAt = d || new Date(+b - b.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    o.observedAt = d || companyDay(b);
   }
   const c = e.libraryListingId || e.listingId,
     I = e.libraryObservationId || e.observationId;

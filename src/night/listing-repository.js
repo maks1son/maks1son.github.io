@@ -242,7 +242,7 @@ async function E(e) {
 }
 function Ae(e) {
   for (const n of e) {
-    for (const s of n.observations) s.mapLocation && (Object.freeze(s.mapLocation.coordinates), Object.freeze(s.mapLocation)), s.superseded && Object.freeze(s.superseded), Object.freeze(s);
+    for (const s of n.observations) s.mapLocation && (Object.freeze(s.mapLocation.coordinates), Object.freeze(s.mapLocation)), s.superseded && Object.freeze(s.superseded), s.imageHashes && Object.freeze(s.imageHashes), Object.freeze(s);
     for (const s of n.usages) Object.freeze(s);
     Object.freeze(n.observations), Object.freeze(n.usages), Object.freeze(n.linkedIds), Object.freeze(n.mergedIds), Object.freeze(n.quality.missing), Object.freeze(n.quality), Object.freeze(n);
   }
@@ -261,7 +261,52 @@ async function U({
     removed: a[2]
   };
 }
-async function Y(e, n, s, a, u) {
+// Import undo stores a private, lightweight journal in this workspace's existing
+// meta store. Callers hold opaque receipts, never records to write back.
+const journalPrefix = "import:";
+const usageState = async (usages, id) => JSON.stringify(await O(usages.index("byListing").getAll(id)));
+const recordState = row => M(JSON.stringify(row));
+const journalId = key => journalPrefix + key;
+async function undoImported(stores, receipts) {
+  const { listings, usages, meta } = stores;
+  const summary = { removed: 0, restored: 0, kept: 0, reasons: [] };
+  const skipped = (id, reason) => {
+    summary.kept++;
+    summary.reasons.push({id, reason});
+  };
+  const unique = new Set();
+  for (const receipt of [...receipts].reverse()) {
+    if (!receipt || !/^[0-9a-f-]{36}$/i.test(receipt.token) || unique.has(receipt.token)) continue;
+    unique.add(receipt.token);
+    const key = journalId(receipt.token);
+    const journal = await O(meta.get(key));
+    if (!journal || journal.undone || journal.token !== receipt.token || journal.id !== receipt.id) {
+      skipped(receipt.id, "Запись уже отменена или недоступна в этом рабочем месте.");
+      continue;
+    }
+    const checks = await Promise.all(journal.changes.map(async change => {
+      const current = await O(listings.get(change.id));
+      if (!current || recordState(current) !== change.after) return "После импорта объявление изменено или удалено.";
+      if (await usageState(usages, change.id) !== change.usages) return "После импорта изменились связи с делами или версиями.";
+      return "";
+    }));
+    if (checks.some(Boolean)) {
+      skipped(journal.id, checks.find(Boolean));
+      continue;
+    }
+    for (const {id, before} of journal.changes) {
+      if (before) listings.put(before);
+      else listings.delete(id);
+    }
+    if (journal.changes.some(change => !change.before)) summary.removed++;
+    else summary.restored++;
+    meta.delete(key);
+    if (journal.operationKey) meta.delete(journal.operationKey);
+  }
+  if (summary.removed || summary.restored) x(meta);
+  return summary;
+}
+async function Y(e, n, s, a, u, capture = false, operation = null) {
   const {
       listings: g,
       usages: v,
@@ -273,10 +318,30 @@ async function Y(e, n, s, a, u) {
     I = C(n.flatMap(i => [i?.targetId, i?.ref, a?.get(i?.targetBatchIndex)])),
     [j, c, t, o, d] = await Promise.all([W(g, I), K(g.index("byKey"), l), K(g.index("byParent"), I), s ? O(r.getAllKeys()) : [], s ? O(m.get("active")) : null]);
   if (s && d !== s.token) throw new DOMException("Запущена более новая индексация.", "AbortError");
+  if (operation) {
+    const previous = await O(m.get(operation.key));
+    if (previous) {
+      if (previous.signature !== operation.signature) throw new Error("Идентификатор импорта занят другим набором полей. Проверьте карточку.");
+      return { ...previous.summary, added: 0, updated: 0, duplicates: previous.summary.ids.length };
+    }
+  }
   const p = N([...j.filter(Boolean), ...c.flat(), ...t.flat()]),
     f = new Set(o),
     y = [];
+  const before = capture ? structuredClone(p.byId) : null;
   he(p, n, f, h, y, a, u);
+  if (capture) {
+    h.receipts = [];
+    if (p.touched.size && !y.length) {
+      const id = h.ids[0], token = crypto.randomUUID();
+      const changes = await Promise.all([...p.touched].map(async id => ({
+        id, before: before.get(id) || null, after: recordState(p.byId.get(id)), usages: await usageState(v, id)
+      })));
+      m.put({token, id, changes, operationKey: operation?.key || null}, journalId(token));
+      h.receipts.push({id, token});
+    }
+    if (operation && h.ids.length) m.put({signature: operation.signature, summary:h}, operation.key);
+  }
   for (const i of p.touched) g.put(p.byId.get(i));
   for (const i of y) v.put(i);
   return (p.touched.size || y.length) && x(m), s?.checkpoint && m.put(s.digest, s.checkpoint), h;
@@ -317,13 +382,19 @@ function Oe({
     signal: o,
     onProgress: d,
     batchSize: p,
-    migration: f
+    migration: f,
+    captureReceipts = false,
+    operationId = ""
   } = {}) {
     if (!Array.isArray(t)) throw new TypeError("Ожидается список объявлений.");
+    if (captureReceipts && (f || t.some(row => row?.caseId || row?.analogId))) throw new Error("Отменяемый импорт не должен менять связи с делами.");
+    if (operationId && (!captureReceipts || t.length !== 1 || typeof operationId !== "string" || operationId.length > 160)) throw new Error("Для повтора передайте одну запись с идентификатором операции.");
+    const operation = operationId ? {key: journalId("op:" + M(operationId)), signature: M(JSON.stringify(t[0]))} : null;
     const y = q(),
-      i = ve(p),
+      i = captureReceipts ? 1 : ve(p),
       k = !f && t.some(w => w?.targetBatchIndex != null) ? new Map() : null,
       b = new Date().toISOString();
+    if (captureReceipts) y.receipts = [];
     if (f && !t.length) return z(o), s.write(w => Y(w, [], f));
     try {
       for (let w = 0; w < t.length; w += i) {
@@ -337,7 +408,8 @@ function Oe({
             ...f,
             checkpoint: A === t.length && f.checkpoint
           },
-          re = await s.write(J => Y(J, S, V, k, w));
+          re = await s.write(J => Y(J, S, V, k, w, captureReceipts, operation));
+        if (captureReceipts) y.receipts.push(...re.receipts);
         pe(y, re), d?.({
           processed: A,
           total: t.length
@@ -421,6 +493,12 @@ function Oe({
     list: h,
     getMany: l,
     save: r,
+    async rollbackImport(receipts) {
+      if (!Array.isArray(receipts)) throw new TypeError("Ожидается список операций импорта.");
+      const result = await s.write(stores => undoImported(stores, receipts));
+      if (result.removed || result.restored) m();
+      return result;
+    },
     previewBackup: j,
     restoreBackup: c,
     exportBackup: async () => me(await s.read(F, U)),
@@ -442,7 +520,8 @@ function Oe({
           meta: d
         }) => {
           d.put(t, "active");
-          const [p, f] = await Promise.all([O(d.getAllKeys()), O(d.getAll())]);
+          const p = (await O(d.getAllKeys())).filter(key => !String(key).startsWith(journalPrefix));
+          const f = await W(d,p);
           return new Map(p.map((y, i) => [y, f[i]]));
         });
       return {
@@ -464,7 +543,7 @@ function Oe({
         if ((await O(i.get("active"))) !== t) throw new DOMException("Индексация заменена.", "AbortError");
         let b = 0;
         const [w, S] = await Promise.all([O(i.getAllKeys()), O(k.getAll())]);
-        for (const A of w) A === "active" || A === "revision" || o.has(A) || !p && A.startsWith("v:") || i.delete(A);
+        for (const A of w) A === "active" || A === "revision" || String(A).startsWith(journalPrefix) || o.has(A) || !p && A.startsWith("v:") || i.delete(A);
         for (const A of S) (A.versionId ? p && !p.has(A.versionId) : !d.has(A.id)) && (k.delete(A.id), b++);
         return b && x(i), b;
       });
