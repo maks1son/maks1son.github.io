@@ -114,10 +114,8 @@ try {
   await page.locator('.ls-board[aria-busy=false]').waitFor();
   const rows=page.locator('[data-ls-row]');
   const count=n=>page.waitForFunction(num=>document.querySelectorAll('[data-ls-row]').length===num,n);
-  await ls('filters');
-  await page.locator('#ls-filters [name=from]').fill(item.objectData.valuationDate);
-  await ls('apply-filters');
   await count(4);
+  assert.equal(await page.locator('.ls-example-tag').count(),0);
   await ls('filters'); await page.locator('#ls-filters [name=radius]').fill('8500');
   await ls('apply-filters');await count(3);
   assert.match(await page.locator('.ls-radius-preview').innerText(),/ещё 1/);

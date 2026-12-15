@@ -56,6 +56,9 @@ try {
   }
   console.log("Sidebar: 96 frames OK");
   await nav("База аналогов");
+  await p.waitForSelector('[data-ls-action="examples"]');
+  assert.equal(await p.locator("[data-ls-row]").count(), 0, "учебные цены не смешаны с рабочими");
+  await p.locator('[data-ls-action="examples"]').click();
   await p.waitForSelector("[data-ls-toggle]");
   const first = p.locator("[data-ls-toggle]").first();
   await first.check();
@@ -66,6 +69,8 @@ try {
   assert.match(await p.locator(".ls-list").innerText(), /Победы/);
   await p.locator("[data-ls-query]").fill("");
   await wait();
+  await p.locator('[data-ls-action="examples"]').click();
+  assert.equal(await p.locator("[data-ls-row]").count(), 0, "вернулись в рабочую базу");
   await nav("Карта");
   await p.waitForSelector("canvas", { state: "visible" });
   await nav("Готовый документ");
@@ -140,11 +145,15 @@ try {
               r(e.target.result)),
         ),
         tx = d.transaction("listings", "readwrite");
-      for (let i = 0; i < 9973; i++) {
+      // The 27 built-in examples are now an isolated set. Preserve exactly
+      // 10,000 searchable working rows, including a real-address query.
+      for (let i = 0; i < 10000; i++) {
         let id = "l_load_" + i,
-          address = "Тольятти, Тестовая, " + i;
+          address = i === 0 ? sample.address : "Тольятти, Тестовая, " + i;
         tx.objectStore("listings").put({
           ...sample,
+          demo: false,
+          manual: true,
           id,
           address,
           observations: sample.observations.map((o) => ({
@@ -165,6 +174,7 @@ try {
     let start = Date.now();
     await nav("База аналогов");
     await p.waitForSelector(".ls-row", { timeout: 12000 });
+    assert.match((await p.locator(".ls-summary").innerText()).replace(/\s/g,""), /Предложений:10000/);
     console.log(
       "load",
       Date.now() - start,
