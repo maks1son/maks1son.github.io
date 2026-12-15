@@ -29,11 +29,34 @@ export function addBusinessDays(day, offset, calendar = {}) {
 export const completed = order => ['Готов', 'Передан заказчику'].includes(order.status);
 export const activeOrder = order => !order.archived && !completed(order) && order.status !== 'Отменён';
 export const reminds = order => activeOrder(order) && order.status !== 'Приостановлен';
-export const dueLabel = (order, today = samaraDay()) => {
+// Без указания времени день включителен. Точный момент хранится независимо в UTC.
+// Для импорта обязателен явный пояс: часы устройства не участвуют даже косвенно.
+export function exactDeadline(day, value) {
+  if (!value) return null;
+  const raw = String(value).trim();
+  const validTime = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+  if (!validTime.test(raw) || !validDay(raw.slice(0,10)) || !Number.isFinite(Date.parse(raw))) {
+    throw new Error('Проверьте точное время срока и его часовой пояс.');
+  }
+  if (!validDay(day) || samaraDay(raw) !== day) throw new Error('Дата и время срока должны совпадать по Самаре.');
+  return new Date(raw).toISOString();
+}
+
+export function deadlineInput(day, time, original) {
+  if (!time) return null;
+  if (!validDay(day) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Для точного срока нужны дата и время.');
+  // Если секунды импортированы, не теряем их при правке другого поля карточки.
+  if (original && samaraDay(original) === day && samaraTime(original) === time) return original;
+  return exactDeadline(day,day + 'T' + time + ':00+04:00');
+}
+export const printDeadline = order => printDay(order.dueDate) + (order.dueAt ? ' · ' + samaraTime(order.dueAt) : '');
+export const pastDue = (order, today, now) => !!order.dueDate && reminds(order) &&
+  (order.dueDate < today || (order.dueDate === today && !!order.dueAt && +new Date(now) > Date.parse(order.dueAt)));
+export const dueLabel = (order, today = samaraDay(), now = Date.now()) => {
   const day = order.dueDate;
-  if (!day || !reminds(order)) return printDay(day);
-  const label = day < today ? 'Просрочен' : day === today ? 'Сегодня' : day === shiftDay(today, 1) ? 'Завтра' : '';
-  return (label ? label + ' · ' : '') + printDay(day);
+  if (!day || !reminds(order)) return printDeadline(order);
+  const label = pastDue(order,today,now) ? 'Просрочен' : day === today ? 'Сегодня' : day === shiftDay(today, 1) ? 'Завтра' : '';
+  return (label ? label + ' · ' : '') + printDeadline(order);
 };
 
 export function splitWorkInterval(fromMs, seconds) {

@@ -44,12 +44,12 @@ try {
         openCase(id){result.textContent='Дело: '+id;},
         notify(message){result.textContent=message;}
       };
-      window.addEventListener('storage',e=>{
-        if(e.key!=='rusocenka_orders_v1') return;
-        for(const row of JSON.parse(e.newValue).orders) {
+      function refreshCases() {
+        for(const row of JSON.parse(localStorage.getItem('rusocenka_orders_v1')||'{"orders":[]}').orders) {
           if(row.caseId && !ctx.cases.some(c=>c.id===row.caseId)) ctx.cases.push({id:row.caseId,number:row.number,orderId:row.id,assignedTo:row.employeeId});
         }
-      });
+      }
+      window.addEventListener('storage',refreshCases); refreshCases();
       let cleanup;
       function mount(fn,opts) {cleanup?.(); cleanup=fn(root,ctx,opts);}
       document.querySelector('#orders').onclick=()=>mount(mountOrders);
@@ -81,6 +81,7 @@ try {
   const form = a.locator('[data-order-form=save]');
   await form.locator('[name=address]').fill('Тольятти, улица Синтетическая, дом 5');
   await form.locator('[name=dueDate]').fill('2026-12-31');
+  await form.locator('[name=dueTime]').fill('09:30');
   await a.locator('[data-or-search]').fill('Синтетическая');
   await a.locator('button[data-id=board]').click();
   assert.match(await form.locator('[name=address]').inputValue(),/Синтетическая/);
@@ -88,6 +89,7 @@ try {
   await post(a,'save');
   await a.locator('[data-order-action=take]').waitFor();
   assert.equal((await read(a)).length,1);
+  assert.equal((await read(a))[0].dueAt,'2026-12-31T05:30:00.000Z');
   const b = await tab('two');
   await action(b,'view');
   await action(a,'take');
@@ -126,6 +128,27 @@ try {
   await b.getByText('Срок сегодня · Новое',{exact:true}).waitFor();
   await action(b,'read-all');
   await b.getByText('Входящие · 0',{exact:true}).waitFor();
+  await b.locator('#orders').click(); await action(b,'view');
+  await action(b,'edit');
+  await b.locator('[name=dueDate]').fill('2027-01-03');
+  await b.locator('[data-order-form=save] [name=reason]').fill('Запрос заказчика');
+  await a.locator('[data-or-section=discussion] > summary').click();
+  await a.locator('[data-order-form=comment] [name=text]').fill('Нужны материалы');
+  await post(a,'comment');
+  await b.getByText(/В другой вкладке есть изменения/).waitFor();
+  assert.equal(await b.locator('[name=dueDate]').inputValue(),'2027-01-03');
+  await post(b,'save');
+  await b.getByText(/Заказ уже изменён/).waitFor();
+  assert.equal((await read(a))[0].dueDate,'2026-12-31');
+  await b.locator('#orders').click(); await action(b,'view'); await action(b,'edit');
+  await b.locator('[name=dueDate]').fill('2027-01-03');
+  await b.locator('[data-order-form=save] [name=reason]').fill('Запрос заказчика');
+  await post(b,'save');
+  await b.locator('.or-panel .or-due').filter({ hasText:'03.01.2027 · 09:30' }).waitFor();
+  await b.reload();
+  await b.locator('#notifications').click();
+  await b.getByText('Срок перенесён · Новое',{exact:true}).waitFor();
+  assert.equal(await b.getByText(/^Срок сегодня/).count(),0);
   await b.locator('#my').click();
   await b.locator('[data-or-tasks] > summary').click();
   await b.locator('[data-order-form=task] [name=title]').fill('Собрать пакет');
@@ -155,8 +178,30 @@ try {
   await post(b,'save');
   await b.locator('[data-order-action=take]').waitFor();
   assert.equal((await read(a)).length,2);
+  // Два независимых контекста страницы с одним origin и одной ревизией.
+  const contested = (await read(a)).find(row=>row.externalId==='1234');
+  const compete = page => page.evaluate(async ({ id, revision }) => {
+    const { workspaceStorage } = await import('/src/night/storage.js');
+    const { takeOrder } = await import('/src/night/orders.js');
+    const employeeId = new URLSearchParams(location.search).get('actor');
+    const ctx = { storage:workspaceStorage(),profile:{employeeId},
+      employees:[{id:'one',name:'Ольга'},{id:'two',name:'Ирина'}] };
+    try { return { winner:(await takeOrder(id,revision,ctx)).employeeId }; }
+    catch (e) { return { refusal:e.message }; }
+  }, contested);
+  const contenders = await Promise.all([compete(a),compete(b)]);
+  const winner = contenders.find(r=>r.winner)?.winner;
+  assert.ok(winner);
+  assert.equal(contenders.filter(r=>r.winner).length,1);
+  assert.match(contenders.find(r=>r.refusal).refusal,/уже взял другой сотрудник: (Ольга|Ирина)/);
+  await b.reload(); await b.locator('[data-order-action=create]').waitFor();
+  const taken = (await read(b)).find(row=>row.id===contested.id);
+  assert.equal(taken.employeeId,winner);
+  assert.equal(taken.events.filter(e=>e.type==='taken').length,1);
+  await b.locator('[data-order-action=view][data-id="'+taken.id+'"]').click();
+  await b.getByText(winner==='one'?'В работе · Ольга':'В работе · Ирина',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь и повтор сделки — OK.');
+  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь, повтор сделки, защита ввода от устаревшей вкладки, точный срок по Самаре и один победитель Web Locks — OK.');
 } finally {
   await browser?.close();
   await server.close();

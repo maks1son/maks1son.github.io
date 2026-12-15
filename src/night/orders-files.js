@@ -8,7 +8,8 @@ export async function addOrderFile(orderId, revision, file, ctx) {
   if (!file || !file.size || file.size > Wa.maxFileBytes || !/\.(?:pdf|docx?|png|jpe?g)$/i.test(file.name)) {
     throw new Error('Выберите непустой PDF, DOC/DOCX, JPG или PNG размером до ' + Math.floor(Wa.maxFileBytes / 1048576) + ' МБ.');
   }
-  await checkMapQuota(file.size);
+  try { await checkMapQuota(file.size); }
+  catch { throw new Error('Недостаточно места для вложения. Сделайте резервную копию и освободите место.'); }
   const sha256 = await j1(await file.arrayBuffer());
   return writeOrders(ctx, async (data, employeeId, at) => {
     const row = findOrder(data, orderId);

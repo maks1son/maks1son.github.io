@@ -131,6 +131,8 @@
 .or-hub .or-table .or-main { display: block; padding: 0; border-top: 0; box-shadow: none; min-height: 40px; }
 .or-hub .or-table tr:is(:hover,.or-selected) td { background: var(--or-soft); }
 .or-hub .or-table .or-cell-label { display: none; }
+.or-hub .or-hint { display: block; min-height:32px; font-size:var(--pilot-small,15px); color:var(--primary); text-align:left; }
+.or-hub .or-hint:hover { text-decoration: underline; }
 .or-hub .or-panel { position: sticky; top: 82px; max-height: calc(100dvh - 106px); overflow-y: auto; scroll-padding-block: 12px; }
 .or-hub .or-board { display: grid; align-items: start; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(208px,100%),1fr)); }
 .or-hub .or-board section { display: grid; align-content: start; gap: 10px; background: var(--bg-page); padding: 10px; border-radius: 12px; }
@@ -171,7 +173,8 @@
 }
 @container rows (max-width: 700px) {
   .or-hub .or-table :is(tbody,td), .or-hub .or-table { display: block; }
-  .or-hub .or-table thead { display: block; }
+  .or-hub .or-table :is(thead,thead tr) { display: block; }
+  .or-hub .or-hint { min-height: 40px; }
   .or-hub .or-table thead th:not(.or-select-col) { display: none; }
   .or-hub .or-table thead .or-select-col { display: flex; align-items: center; gap: 8px; width: 100%; }
   .or-hub .or-table thead .or-select-col::after { content: 'Выбрать видимые строки'; }

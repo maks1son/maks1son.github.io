@@ -1,4 +1,4 @@
-import { ORDER_KEY, employeeName } from './orders.js';
+import { ORDER_KEY } from './orders.js';
 import { dueLabel, reminds } from './orders-time.js';
 
 export const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -19,15 +19,8 @@ export const select = (name, label, values, current) =>
   `<label>${label}<select name="${name}">${options(values,current)}</select></label>`;
 export const check = (name, value, label, checked) => `<label class="or-check">
   <input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${esc(label)}</label>`;
-export const statusDate = (row, today) =>
-  `<span class="or-due ${row.dueDate && row.dueDate <= today && reminds(row) ? 'or-alert' : ''}">${dueLabel(row, today)}</span>`;
-export function rowButton(row, ctx, today, selected) {
-  return `<button type="button" class="or-row" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === selected}">
-    <span><strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.source)}</small></span>
-    ${statusDate(row, today)}
-    <span>${esc(row.status)}<small>${esc(employeeName(row.employeeId, ctx))}</small></span>
-    ${icon('chevron-right')}</button>`;
-}
+export const statusDate = (row, today, now) =>
+  `<span class="or-due ${row.dueDate && row.dueDate <= today && reminds(row) ? 'or-alert' : ''}">${dueLabel(row, today, now)}</span>`;
 export const submit = (label, style = '') =>
   `<button type="submit" class="or-btn ${style}">${label}</button>`;
 export const feedback = '<p class="or-warning" data-or-error role="alert" hidden></p>';
