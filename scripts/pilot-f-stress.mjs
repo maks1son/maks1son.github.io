@@ -235,16 +235,19 @@ await browserCheck(async (browser,meta) => {
       const samples = [];
       report.map = [];
       for(let i=0; i<repeated; i++) {
-        if(i) await nav(p,'Мои дела','#search-cases-input');
+        if(i) await p.locator('[data-ls-action="list"]').first().click();
         await measured(samples, async () => {
-          await nav(p,'Карта','[data-map-root] canvas');
-          await p.waitForFunction(()=>/[1-9]/.test(document.querySelector('[data-map-root] .pm-summary')?.innerText || ''));
+          await p.locator('[data-ls-action="map"]').first().click();
+          await p.locator('.ls-map canvas').first().waitFor();
+          await p.waitForFunction(()=>/[1-9]/.test(document.querySelector('.ls-map .pm-summary')?.innerText || ''));
           await settle(p);
         });
-        report.map.push(await p.locator('[data-map-root] .pm-summary').innerText());
+        report.map.push(await p.locator('.ls-map .pm-summary').innerText());
         if (!i) await p.screenshot({path:join(output,'load-map.jpg'),quality:83,type:'jpeg'});
       }
       report.ms.map = stats(samples);
+      await p.locator('[data-ls-action="list"]').first().click();
+      await p.locator('.ls-row').first().waitFor();
     });
     await step('import',async () => {
       await nav(p,'База аналогов','[data-ls-action="detail"]');
