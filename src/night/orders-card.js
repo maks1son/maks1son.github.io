@@ -1,5 +1,6 @@
 import { cr } from './activity.js';
 import { employeeName, matchesOrder, priorities } from './orders.js';
+import { hasOrderValue, orderSourceLabel, orderSourceLabels } from './orders-source.js';
 import { discussionSource, discussionTargets, eventLabels, managerOf, readThread, transitions } from './orders-flow.js';
 import { activeOrder, printDay, samaraTime, when } from './orders-time.js';
 import { button, esc, field, icon, options, select, statusDate, submit, title } from './orders-controls.js';
@@ -27,13 +28,14 @@ function nextStep(row, ctx) {
 export function newForm(draft, matches, ctx) {
   const edit = !!draft.id;
   const heading = edit ? 'Изменить заказ' : 'Новый заказ';
-  const exact = draft.imported && matches.find(row => matchesOrder(row, draft) || row.id === draft.updateOrderId);
-  const action = edit ? 'Сохранить изменения' : draft.updateOrderId ? 'Обновить заказ' :
-    exact ? 'Открыть существующий заказ' : matches.length ? 'Всё равно создать' : 'Создать заказ';
+  const exact = draft.imported && matches.find(row => matchesOrder(row, draft));
+  const action = edit ? 'Сохранить изменения' : exact ? 'Открыть существующий заказ' : matches.length ? 'Всё равно создать' : 'Создать заказ';
+  const imported = draft.imported && sourceSummary(draft,ctx,true);
   return `<section class="or-panel" aria-label="${heading}">
     <div class="or-between"><h2 tabindex="-1" data-or-title>${heading}</h2>${button('back', 'Закрыть')}</div>
     <form class="or-stack" data-order-form="save" ${draft.imported ? 'data-or-dirty' : ''}>
       ${ctx.pasteDeal && !edit ? button('paste', icon('clipboard-paste') + 'Вставить из Битрикс24') : ''}
+      ${imported || ''}
       ${field('address', 'Адрес', draft.address)}
       ${field('number', 'Номер заказа', draft.number)}
       <div class="or-pair">${field('dueDate', 'Срок · Самара', draft.dueDate, 'date')}
@@ -126,6 +128,19 @@ function discussion(row, ctx) {
     </div></details>`;
 }
 
+function sourceSummary(row,ctx,preview=false) {
+  const sources = Object.entries(orderSourceLabels).flatMap(([key,label]) => {
+    const source = row.fieldSources?.[key];
+    return source && hasOrderValue(row[key]) ? [{ label,source }] : [];
+  });
+  if (!sources.length) return '';
+  const count = sources.filter(item=>item.source.kind === 'bitrix').length;
+  return `<details data-or-section="provenance"><summary>${preview ? 'Из карточки: '+ count + ' · Уточнено: ' + (sources.length-count) : 'Источники полей · ' + sources.length}</summary>
+    <dl>${sources.map(({label,source})=>`<div><dt>${esc(label)}</dt><dd>${esc(orderSourceLabel(source))}
+      ${source.at && !preview ? `<small>${when(source.at)} · ${esc(employeeName(source.employeeId,ctx))}</small>` : ''}
+      </dd></div>`).join('')}</dl></details>`;
+}
+
 function eventDetails(event, ctx) {
   const p = event.payload || {};
   const sequence = [];
@@ -133,7 +148,9 @@ function eventDetails(event, ctx) {
     for (const [k,v] of Object.entries(p.after)) {
       if (!Object.hasOwn(labels,k)) continue;
       const formatted = value => k === 'dueAt' ? when(value) : value || '—';
-      sequence.push(labels[k] + ': ' + formatted(p.before[k]) + ' → ' + formatted(v));
+      const source = p.sources?.after?.[k];
+      const provenance = source ? ' · ' + orderSourceLabel(source) : '';
+      sequence.push(labels[k] + ': ' + formatted(p.before[k]) + ' → ' + formatted(v) + provenance);
     }
   }
   if (['offered','accepted','declined','withdrawn'].includes(event.type)) {
@@ -173,6 +190,7 @@ export function orderDetails(row, ctx, orders, today, now) {
       ${['rooms','area','floor','totalFloors','cadastralNumber','valuationDate','wallMaterial','suggestedEmployee','comment'].map(k => entry(labels[k],row[k])).join('')}</dl>
       ${href(row.url)}
     </details>
+    ${sourceSummary(row,ctx)}
     <details data-or-section="history"><summary>История · ${row.events.length}</summary><ol class="or-history">${[...row.events].reverse().map(e =>
       `<li><strong>${esc(eventLabels[e.type] || e.type)}</strong>${eventDetails(e,ctx)}<small>${when(e.at)} · ${esc(employeeName(e.employeeId, ctx))}</small></li>`).join('')}</ol></details>
     </div></section>`;

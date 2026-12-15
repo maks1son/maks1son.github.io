@@ -2,6 +2,7 @@ import {
   createOrder, duplicateOrders, importOrder, instant, listOrders, makeOrderCase, orderData, takeOrder,
 } from './orders.js';
 import { bulkChange, changeOrder, changePreferences, discussionSource, saveCalendar } from './orders-flow.js';
+import { formOrderSources, hasOrderValue, normalizeOrderSources, readableSourceKeys } from './orders-source.js';
 import { deadlineInput, samaraDay, shiftDay } from './orders-time.js';
 import { addOrderFile, downloadOrderFile, orderFiles } from './orders-files.js';
 import { button, checks, esc, feedback, fields, listen, showIssue } from './orders-controls.js';
@@ -23,13 +24,15 @@ const sortedMatches = rows => rows.map(row => row.id + ':' + row.revision).sort(
 export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   const today = samaraDay(instant(ctx));
   const actor = ctx.profile.employeeId;
+  const importConfirmed = input => ctx.importOrder ? ctx.importOrder(input) : importOrder(input,ctx);
+  const defaults = () => ({ receivedDate:state.today, priority:'Обычный' });
   const bookmark = orderView(ctx);
   const saved = bookmark.restore();
   const day = saved.day || today;
   let anchor = saved.anchor;
   const state = {
     today, month:day.slice(0,7), day, filters:saved.filters || defaultFilters(), limit:saved.limit || 75,
-    selected:orderId || null, draft:newOrder ? { receivedDate: today } : null,
+    selected:orderId || null, draft:newOrder ? { receivedDate:today,priority:'Обычный' } : null,
     operation:crypto.randomUUID(), matches:[], checked:new Map(), shown:[], data:null, report:null,
   };
   let disposed = false, previousScroll = null;
@@ -93,10 +96,10 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   async function save(form) {
     const input = { ...state.draft, ...fields(form), operationId: state.operation };
     input.dueAt = deadlineInput(input.dueDate, input.dueTime, input.dueAt);
+    if (!input.id) input.fieldSources = formOrderSources(state.draft,input);
     const matches = duplicateOrders(listOrders(ctx.storage), input);
     const signature = JSON.stringify([input,sortedMatches(matches)]);
-    const update = input.updateOrderId && matches.some(m => m.id === input.updateOrderId);
-    if (matches.length && !update && lastConfirmation !== signature) {
+    if (matches.length && lastConfirmation !== signature) {
       state.draft = input; state.matches = matches; lastConfirmation = signature;
       draw('panel');
       el('.or-panel .or-warning')?.scrollIntoView({block:'nearest'});
@@ -105,16 +108,12 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     let saved;
     if (input.id) {
       saved = await changeOrder(input.id, input.revision, { type:'edit', fields:input, reason:input.reason, operationId:state.operation },ctx);
-    } else if (input.imported) {
-      // В форму добавляются даты и приоритет по умолчанию. При обновлении сделки они
-      // не должны незаметно заменить прежние значения, которые C не предлагал менять.
-      if (input.updateOrderId) {
-        for (const key of ['receivedDate','priority']) {
-          if (!input.importedKeys?.includes(key) && input[key] === input.defaults?.[key]) delete input[key];
-        }
+    } else {
+      for (const [key,value] of Object.entries(defaults())) {
+        if (!Object.hasOwn(input.fieldSources,key) && input[key] === value) delete input[key];
       }
-      saved = await importOrder(input, ctx);
-    } else saved = await createOrder(input,ctx,state.operation);
+      saved = input.imported ? await importConfirmed(input) : await createOrder(input,ctx,state.operation);
+    }
     clearDraft();
     state.selected = saved.id;
     draw('panel');
@@ -157,7 +156,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
       previousScroll ??= window.scrollY;
       clearDraft();
       state.operation = crypto.randomUUID();
-      if (type === 'create') { state.draft = { receivedDate:state.today }; state.selected = null; }
+      if (type === 'create') { state.draft = defaults(); state.selected = null; }
       else state.draft = { ...current };
       draw('start'); return;
     }
@@ -190,13 +189,29 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (type === 'paste') {
       const initial = { ...state.draft, ...fields(node.form) };
       initial.dueAt = deadlineInput(initial.dueDate,initial.dueTime,initial.dueAt);
+      initial.fieldSources = formOrderSources(state.draft,initial);
       const result = await ctx.pasteDeal(initial);
-      if (result && !disposed) {
-        state.draft = { ...initial, ...result, imported:true, importedKeys:Object.keys(result),
-          defaults:{ receivedDate:initial.receivedDate, priority:initial.priority } };
-        if (result.dueDate && result.dueDate !== initial.dueDate && !result.dueAt) state.draft.dueAt = null;
-        state.matches = []; lastConfirmation = ''; draw('panel');
+      if (!result || disposed) return;
+      if (result.updateOrderId) {
+        // Диалог уже сравнил существующую сделку и вернул только одобренные
+        // отличия. Несвязанный новый черновик никогда не затрагивает старый заказ.
+        const unfinished = node.form.hasAttribute('data-or-dirty') && readableSourceKeys.some(key=>
+          hasOrderValue(initial[key]) && !Object.hasOwn(defaults(),key));
+        if (unfinished && !confirm('Текущий ввод для нового заказа не будет перенесён. Перейти к найденному заказу?')) return;
+        const saved = await importConfirmed(result);
+        if (disposed) return;
+        clearDraft();
+        state.selected = saved.id;
+        if (saved.archived) state.filters.quick = 'archive';
+        draw('panel'); return;
       }
+      state.draft = { ...initial, ...result, imported:true,
+        fieldSources:{...initial.fieldSources,...normalizeOrderSources(result.fieldSources)} };
+      if (result.dueDate && result.dueDate !== initial.dueDate && !result.dueAt) {
+        state.draft.dueAt = null;
+        delete state.draft.fieldSources.dueAt;
+      }
+      state.matches = []; lastConfirmation = ''; draw('panel');
       return;
     }
     if (type === 'save') return save(node);
