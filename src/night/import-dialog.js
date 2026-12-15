@@ -1,4 +1,4 @@
-import { cleanDealValue, dealLabels, matchOrder, parseBitrix, readTemplate, TEMPLATE_KEY } from './import-deal.js';
+import { cleanDealValue, dealLabels, dealFieldSource, findDealMatches, parseBitrix, readTemplate, TEMPLATE_KEY } from './import-deal.js';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, ch =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -37,23 +37,25 @@ export function modal(title, content, parent = document.body) {
 const samaraTime = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Samara', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
-function fieldRow(key, choices, previous) {
+const hasValue = value => value !== '' && value != null;
+function fieldRow(key, choices, previous, priorSource, existing) {
   const value = choices[0].value;
   const clock = key === 'dueDate' && choices.some(item => /\d{1,2}:\d{2}/.test(item.raw));
   const conflict = choices.length > 1 || value === '' || clock;
-  const changed = previous != null && previous !== '' && String(previous) !== String(value);
+  const changed = hasValue(previous) && String(previous) !== String(value);
   const title = dealLabels[key];
-  const options = choices.map(item => {
+  const options = choices.map((item, index) => {
     const local = item.dueAt ? ' → ' + samaraTime.format(new Date(item.dueAt)) + ' (Самара)' : '';
-    return `<option value="${escape(item.value)}" data-time="${escape(item.dueAt)}">${escape(item.raw + local)}</option>`;
+    return `<option value="${index}">${escape(item.raw + local + ' · ' + item.label)}</option>`;
   }).join('');
   return `<div class="imp-deal-field" data-field="${key}">
-    <label class="imp-check"><input type="checkbox" value="${key}" ${!conflict && !changed ? 'checked' : ''}>
+    <label class="imp-check"><input type="checkbox" value="${key}" ${!existing && !conflict && !changed ? 'checked' : ''}>
       <span>${title}</span></label>
-    <div>${changed ? `<small class="imp-warning">Сейчас: ${escape(previous)}</small>` : ''}
+    <div>${changed ? `<small class="imp-warning">Сейчас: ${escape(previous)}${priorSource?.kind === 'manual' ? ' (исправлено вручную)' : ''}</small>` : ''}
       ${conflict ? `<label>Проверьте значение<select data-pick="${key}"><option value="">Не переносить</option>${options}</select></label>` : ''}
       ${key === 'comment' ? `<textarea aria-label="${title}" rows="3" name="${key}">${escape(conflict ? '' : value)}</textarea>` :
         `<input aria-label="${title}" name="${key}" value="${escape(conflict ? '' : value)}" type="${key === 'dueDate' || key === 'valuationDate' ? 'date' : 'text'}">`}
+      <small class="imp-deal-source" data-origin></small>
       ${clock ? '<small>Выберите срок с часами в списке. Время без часового пояса считаем самарским. Если изменить день вручную, время не перенесётся.</small>' : ''}
       ${key === 'suggestedEmployee' ? '<small>Имя не меняет исполнителя.</small>' : ''}
     </div></div>`;
@@ -66,83 +68,168 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
       template = readTemplate(ctx.storage);
       orders = ctx.listOrders?.() || [];
     } catch (error) { reject(error); return; }
-    let previous, result = null, templateDirty = false;
+    let previous, result = null, templateDirty = false, importKey = '', parsed, generation = 0, multi = false;
     const { dialog, form, dismiss, fail } = modal('Вставить из Битрикс24', `
       <label class="imp-label">Текст карточки
         <textarea name="dealText" rows="5" autofocus placeholder="ID сделки, адрес, срок и другие поля" maxlength="200000"></textarea>
       </label>
+      <p data-deal-match role="status" aria-live="polite"></p>
       <section data-preview></section>
       <footer class="pilot-actions"><button class="pilot-btn is-primary" type="submit" disabled>Перенести поля</button></footer>`);
     const input = form.elements.dealText;
     const preview = form.querySelector('[data-preview]');
+    const message = form.querySelector('[data-deal-match]');
     const submit = form.querySelector('[type=submit]');
-    const refresh = () => {
-      const parsed = parseBitrix(input.value, template);
-      previous = matchOrder(orders, parsed.values);
-      const current = { ...previous, ...initial };
-      const keys = Object.keys(parsed.options).sort((a, b) => Number(parsed.rejected.includes(b)) - Number(parsed.rejected.includes(a)));
+    const choiceOf = key => {
+      const picker = preview.querySelector('[data-pick="' + key + '"]');
+      return (!picker ? parsed.options[key]?.[0] : picker.value === '' ? undefined : parsed.options[key]?.[Number(picker.value)]);
+    };
+    const sourceHint = key => {
+      const element = preview.querySelector('[data-field="' + key + '"] [data-origin]');
+      const value = cleanDealValue(key, form.elements.namedItem(key).value);
+      const choice = choiceOf(key);
+      element.textContent = !hasValue(value) ? '' : choice?.value === value ?
+        'Битрикс24 · ' + choice.label : 'Исправлено вручную' + (choice?.label ? ' · ' + choice.label : '');
+    };
+    const updateSubmit = () => {
+      const selected = !!preview.querySelector('[data-field] [type=checkbox]:checked');
+      submit.disabled = !importKey || multi || (!previous && !selected);
+      submit.textContent = previous ? selected ? 'Обновить выбранные поля' : 'Открыть найденный заказ' : 'Перенести поля';
+    };
+    function paint(drafts = new Map(), remember = false) {
+      // An existing order takes precedence over an untouched/empty draft.
+      const current = previous || initial;
+      const keys = Object.keys(parsed.options).sort((a, b) => {
+        const rank = key => Number(parsed.rejected.includes(key)) * 2 +
+          Number(hasValue(current[key]) && String(current[key]) !== String(parsed.values[key]));
+        return rank(b) - rank(a);
+      });
       const unknown = parsed.unknown.map(({ label, raw }) =>
         `<label class="imp-mapping"><span>${escape(label)}: ${escape(raw)}</span><select data-alias="${escape(label)}">
           <option value="">Не переносить</option>
           ${Object.entries(dealLabels).map(([key, title]) => `<option value="${key}">${title}</option>`).join('')}</select></label>`).join('');
-      preview.innerHTML = `${previous ? `<p class="imp-warning">Сделка уже есть: ${escape(previous.number || previous.address)}.
-        Выберите только изменения, которые хотите перенести.</p>` : ''}
-        ${keys.length ? keys.map(key => fieldRow(key, parsed.options[key], current[key])).join('') :
+      message.className = previous || multi ? 'imp-warning' : '';
+      message.textContent = multi ? 'Найдено несколько заказов с этими реквизитами. Уточните исходную карточку.' :
+        previous ? 'Сделка уже есть: ' + (previous.number || previous.address || 'без номера') +
+          '. Различающиеся значения не отмечены. Проверьте и отметьте только нужные изменения.' : '';
+      preview.innerHTML = `${keys.length ? keys.map(key => fieldRow(key, parsed.options[key], current[key], current.fieldSources?.[key], !!previous)).join('') :
           input.value.trim() ? '<p>Не нашли знакомых полей. Проверьте подписи и значения.</p>' : ''}
         ${unknown ? `<details open><summary>Сопоставить другие поля</summary>${unknown}</details>` : ''}
         ${templateDirty ? '<label class="imp-check"><input type="checkbox" name="remember">Сохранить сопоставление на этом устройстве</label>' : ''}`;
-      submit.textContent = previous ? 'Обновить выбранные поля' : 'Перенести поля';
-      submit.disabled = !keys.length;
+      for (const key of keys) {
+        const draft = drafts.get(key);
+        if (draft && draft.signature === JSON.stringify(parsed.options[key])) {
+          const field = preview.querySelector('[data-field="' + key + '"]');
+          field.querySelector('[type=checkbox]').checked = draft.checked;
+          form.elements.namedItem(key).value = draft.value;
+          const picker = field.querySelector('[data-pick]');
+          if (picker) picker.value = draft.pick;
+        }
+        sourceHint(key);
+      }
+      if (form.elements.remember) form.elements.remember.checked = remember;
+      updateSubmit();
+    }
+    function draftFields() {
+      return new Map([...preview.querySelectorAll('[data-field]')].map(field => {
+        const key = field.dataset.field;
+        return [key, { signature: JSON.stringify(parsed.options[key]), checked: field.querySelector('[type=checkbox]').checked,
+          pick: field.querySelector('[data-pick]')?.value || '', value: form.elements.namedItem(key).value }];
+      }));
+    }
+    async function refresh(preserve = false) {
+      const current = ++generation;
+      const raw = input.value.trim().replace(/\r\n?/g, '\n');
+      const drafts = preserve ? draftFields() : new Map();
+      const remember = preserve && form.elements.remember?.checked;
+      importKey = '';
+      submit.disabled = true;
       form.querySelector('[role=alert]').hidden = true;
+      try {
+        const fingerprint = raw ? await checksum(raw) : '';
+        if (current !== generation || !dialog.open) return;
+        importKey = fingerprint;
+        parsed = parseBitrix(raw, template);
+        const matches = findDealMatches(orders, { ...parsed.values, importKey });
+        multi = matches.length > 1;
+        previous = matches.length === 1 ? matches[0] : null;
+        paint(drafts, remember);
+      } catch (error) { if (current === generation && dialog.open) fail(error); }
+    }
+    input.oninput = () => refresh();
+    preview.oninput = event => {
+      const key = event.target.name;
+      if (!Object.hasOwn(dealLabels, key)) return;
+      const container = event.target.closest('[data-field]');
+      const picker = preview.querySelector('[data-pick="' + key + '"]');
+      // Editing a deadline after choosing its original day must not carry hidden
+      // hours. Source selection can be made again in the list.
+      if (picker && key === 'dueDate') picker.value = '';
+      container.querySelector('[type=checkbox]').checked = !!event.target.value.trim();
+      sourceHint(key); updateSubmit();
     };
-    input.oninput = refresh;
     preview.onchange = event => {
       const { alias, pick } = event.target.dataset;
       if (alias && event.target.value) {
         template = { ...template, [alias]: event.target.value };
-        templateDirty = true; refresh(); return;
+        templateDirty = true; refresh(true); return;
       }
-      if (pick) form.elements.namedItem(pick).value = event.target.value;
-      if (!event.target.matches('[type=checkbox]')) {
-        const container = event.target.closest('[data-field]');
-        if (container) container.querySelector('input[type=checkbox]').checked = !!event.target.value.trim();
+      if (pick) {
+        const selected = choiceOf(pick);
+        form.elements.namedItem(pick).value = selected?.value ?? '';
+        event.target.closest('[data-field]').querySelector('[type=checkbox]').checked = hasValue(selected?.value);
+        sourceHint(pick);
       }
+      updateSubmit();
     };
-    form.onsubmit = async event => {
+    form.onsubmit = event => {
       event.preventDefault();
       if (submit.disabled) return;
       submit.disabled = true;
       try {
-        const accepted = {};
+        const accepted = {}, fieldSources = {}, at = new Date().toISOString();
         for (const check of preview.querySelectorAll('[data-field] [type=checkbox]:checked')) {
           const key = check.value, edited = form.elements.namedItem(key).value;
-          const value = cleanDealValue(key, edited);
-          if (value === '') throw new Error('Проверьте поле «' + dealLabels[key] + '».');
+          const value = cleanDealValue(key, edited), choice = choiceOf(key);
+          if (!hasValue(value)) throw new Error('Проверьте поле «' + dealLabels[key] + '».');
           accepted[key] = value;
-          if (key === 'dueDate') {
-            const selected = preview.querySelector('[data-pick=dueDate]')?.selectedOptions[0];
-            if (selected?.dataset.time && selected.value === value) accepted.dueAt = selected.dataset.time;
+          fieldSources[key] = dealFieldSource(key, choice, value, at);
+          if (key === 'dueDate' && choice?.dueAt && choice.value === value) {
+            accepted.dueAt = choice.dueAt;
+            fieldSources.dueAt = { ...fieldSources.dueDate };
           }
         }
-        if (!Object.keys(accepted).length) throw new Error('Выберите поля для переноса.');
+        if (!previous && !Object.keys(accepted).length) throw new Error('Выберите поля для переноса.');
         if (accepted.floor > accepted.totalFloors) throw new Error('Этаж выше этажности дома.');
-        const importKey = await checksum(input.value.trim().replace(/\r\n?/g, '\n'));
-        if (!dialog.open) return;
-        const matching = matchOrder(orders, { ...accepted, importKey });
-        if (matching && matching.id !== previous?.id) {
-          if (accepted.externalId || accepted.url || accepted.number) throw new Error('Уточните реквизиты: они соответствуют другому заказу.');
+        const matches = findDealMatches(orders, { ...accepted, importKey });
+        if (matches.length > 1 || (previous && matches.some(row => row.id !== previous.id)))
+          throw new Error('Уточните реквизиты: они соответствуют разным заказам.');
+        if (!previous && matches.length === 1) {
+          // A manually selected ID first opens the existing-order comparison;
+          // it does not skip comparison and update on the same click.
+          previous = matches[0];
+          const drafts = draftFields();
+          for (const [key, draft] of drafts) {
+            if (hasValue(previous[key]) && String(previous[key]) !== draft.value) draft.checked = false;
+          }
+          paint(drafts, form.elements.remember?.checked); return;
         }
-        if (previous && ((accepted.externalId && accepted.externalId !== String(previous.externalId)) ||
+        if (previous && ((accepted.externalId && previous.externalId && accepted.externalId !== String(previous.externalId)) ||
             (accepted.url && previous.url && accepted.url !== previous.url && !accepted.externalId)))
           throw new Error('Нельзя изменить идентификатор найденной сделки. Проверьте исходную карточку.');
+        if (previous) for (const [key, value] of Object.entries(accepted)) {
+          if (String(previous[key] ?? '') !== String(value) || key === 'dueDate' && accepted.dueAt && accepted.dueAt !== previous.dueAt) continue;
+          delete accepted[key]; delete fieldSources[key];
+        }
         if (form.elements.remember?.checked) ctx.storage.setItem(TEMPLATE_KEY, JSON.stringify(template));
-        result = { ...accepted, source: 'Битрикс24', importKey,
+        result = { ...accepted, source: 'Битрикс24', importKey, fieldSources,
           ...(previous ? { updateOrderId: previous.id, expectedRevision: previous.revision } : {}) };
         dismiss();
-      } catch (error) { fail(error); submit.disabled = false; }
+      } catch (error) { fail(error); updateSubmit(); }
     };
     dialog.addEventListener('close', () => resolve(result), { once: true });
     input.value = pastedText;
-    refresh(); dialog.showModal();
+    dialog.showModal();
+    refresh();
   });
 }

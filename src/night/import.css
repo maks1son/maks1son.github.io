@@ -109,6 +109,7 @@
   border-bottom: 1px solid var(--border);
   padding: 10px 0;
 }
+.imp-dialog .imp-deal-source:not(:empty) { display: block; margin-top: 5px; }
 .imp-dialog .imp-attribute { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 .imp-dialog .imp-evidence { display: grid; gap: 4px; min-width: 0; }
 .imp-dialog .imp-evidence q { font-size: .9em; }
