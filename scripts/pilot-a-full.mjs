@@ -93,6 +93,7 @@ try {
   for (const [k,v] of Object.entries({rooms:'2',cadastralNumber:'63:09:0102030:9000'})) await form.locator('[name='+k+']').fill(v);
   for (const [k,v] of Object.entries({wallMaterial:'кирпич',finish:'простая',condition:'хорошее'})) await form.locator('[name='+k+']').selectOption(v,{force:true});
   await click('#btn-save-obj');
+  await page.locator('#btn-save-obj[aria-busy=true]').waitFor({state:'detached'});
   await click('#btn-add-share');
   const owner=page.locator('[data-share-holder]').first();
   await owner.fill('Учебный собственник');await owner.blur();

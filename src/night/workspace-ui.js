@@ -1,6 +1,7 @@
 import { bindAdjustmentModes, describeAdjustmentChange } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
+import { caseDraftKey, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
@@ -251,7 +252,11 @@ function mountWorkspace({
   function Ma(y) {
     f = y, ka(y), v = "case", C = "object", Jt();
   }
-  let leaveForm = () => true;
+  let leaveForm = () => true, objectDraft = null;
+  const draftFallback = new Map();
+  function objectDraftStorage() {
+    try { return window.sessionStorage; } catch { return null; }
+  }
   let previousWork = null;
   const pilot = createPilotHost({
     storage: t,
@@ -5189,11 +5194,24 @@ ${N}
         if (!["reportNumber", "valuationDate", "reportDate"].includes(field.name)) field.required = false;
       }
     }
-    const leaveObject = () => {
+    let savingObject = false;
+    objectDraft = w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
+    const draft = objectDraft;
+    if (draft?.current().rows.length) {
+      y = true;
+      w.dataset.dirty = "true";
+      for (const field of draft.current().rows) A.add(field.name);
+    }
+    const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
       if (!y) return true;
-      if (!w.reportValidity() || !confirm("Сохранить изменения объекта перед переходом?")) return false;
-      document.getElementById("btn-save-obj").click();
-      return !b;
+      if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
+      if (draft?.blocked() || b) {
+        if (!draft?.stash() || !confirm("Сохранить ввод в черновике этой вкладки и выйти из формы?")) return false;
+        b = null;
+        return true;
+      }
+      if (!w.reportValidity() || !confirm(prompt)) return false;
+      return saveObject();
     };
     leaveForm = leaveObject;
     document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
@@ -5201,10 +5219,14 @@ ${N}
       if (leaveObject()) pilot.openOrders(Wt()?.orderId);
     });
     function H(S) {
-      y = !0, w.dataset.dirty = "true", S.target.name && A.add(S.target.name);
+      if (!S.target.name || !draft?.accepts(S.target.name)) return;
+      A.add(S.target.name);
+      draft.capture();
+      y = draft.current().rows.length > 0;
+      w.dataset.dirty = String(y);
     }
     w?.addEventListener("input", H), w?.addEventListener("change", H), document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-listing-candidates")?.addEventListener("click", () => Da(f, null, "candidates")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
-      y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть карту?") || (document.getElementById("btn-save-obj").click(), b)) || gn("case", !0);
+      if (leaveObject("Сохранить изменения объекта и открыть карту?")) gn("case", !0);
     }), document.getElementById("btn-return-scenarios")?.addEventListener("click", bi), document.querySelectorAll("[data-map-mode]").forEach(S => S.addEventListener("click", () => {
       Le !== S.dataset.mapMode && gn(S.dataset.mapMode);
     })), document.querySelector("[data-version-source]")?.addEventListener("click", S => {
@@ -5474,7 +5496,7 @@ ${N}
             return;
           }
           if (j !== "listings" && !leaveObject()) return;
-          if (j === "listings") return y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть базу?") || (document.getElementById("btn-save-obj").click(), b)) ? void 0 : Da(null);
+          if (j === "listings") return leaveObject("Сохранить изменения объекта и открыть базу?") ? Da(null) : void 0;
           $e(() => {
             j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
           });
@@ -6206,10 +6228,14 @@ ${wt}
           C = j;
         });
       });
-    }), document.getElementById("btn-save-obj")?.addEventListener("click", () => {
+    });
+    function saveObject() {
       const S = document.getElementById("form-case-object");
-      if (!S || !S.reportValidity()) return;
-      if (!da(h, t.getItem(Re.CASES))) return warnStaleCase(S);
+      if (!S || S !== w || !S.reportValidity()) return false;
+      if (draft?.blocked() || !refreshObjectSaveBase(S)) {
+        warnStaleCase(S);
+        return false;
+      }
       const j = new FormData(S),
         U = structuredClone(Wt());
       if (U) {
@@ -6235,8 +6261,13 @@ ${wt}
         U.updatedAt = new Date().toISOString();
         U.revision = (U.revision || 0) + 1;
         const next = h.map(item => item.id === U.id ? U : item);
-        if (!sa(next, h).ok) return;
+        if (!sa(next, h).ok) {
+          draft?.stash();
+          return false;
+        }
         h = next;
+        draft?.committed();
+        y = false;
         _e({
           employeeId: ot.employeeId,
           caseId: U.id,
@@ -6245,8 +6276,33 @@ ${wt}
           label: "Сохранены параметры объекта",
           details: [U.objectData.address, U.objectData.area && U.objectData.area + " м²"].filter(Boolean).join(", ")
         });
-        if (b || qn.saved()) return;
-        sn.repairing() ? sn.back() : Jt(), toast("Параметры объекта успешно сохранены");
+        if (!b && !qn.saved()) {
+          sn.repairing() ? sn.back() : Jt();
+          toast("Параметры объекта успешно сохранены");
+        }
+        return !b;
+      }
+      return false;
+    }
+    document.getElementById("btn-save-obj")?.addEventListener("click", async event => {
+      const button = event.currentTarget;
+      if (savingObject) return;
+      savingObject = true;
+      button.setAttribute("aria-busy","true");
+      try {
+        const locks = globalThis.navigator?.locks;
+        if (locks?.request) {
+          // All tabs that save this form serialize their read/compare/write.
+          await locks.request(Fn("rusocenka:object-save:v1"), () => {
+            if (w.isConnected && objectDraft === draft) return saveObject();
+          });
+        } else saveObject();
+      } catch {
+        draft?.stash();
+        toast("Не удалось получить доступ к записи. Ввод не заменён.");
+      } finally {
+        savingObject = false;
+        button.removeAttribute("aria-busy");
       }
     });
 
@@ -7677,59 +7733,179 @@ ${wt}
       }
     }, 5e3);
   }
+  function refreshObjectSaveBase(form) {
+    const raw = t.getItem(Re.CASES);
+    if (da(h,raw)) return true;
+    const expected = Wt();
+    let row;
+    try { row=JSON.parse(raw)?.find(item => item.id === f); } catch { return false; }
+    if (!expected || !row || JSON.stringify(expected) !== JSON.stringify(row)) return false;
+    // The change was about a different case. Rebase the untouched registry
+    // around it, still retaining the exact CAS protection in sa().
+    const fresh = xn();
+    if (JSON.stringify(Pe(fresh,f)) !== JSON.stringify(expected) || !da(fresh,t.getItem(Re.CASES))) return false;
+    h = fresh;
+    return form.isConnected;
+  }
+  function bindObjectDraft(form, caseId, employeeId) {
+    const key = Fn(caseDraftKey(caseId,employeeId));
+    const storage = objectDraftStorage();
+    const original = editableFormFields(form);
+    for (const [name,{label}] of original) {
+      const field=form.elements.namedItem(name);
+      if (label!==name && !field.labels?.length && !field.hasAttribute("aria-label") && !field.hasAttribute("aria-labelledby"))
+        field.setAttribute("aria-label",label);
+    }
+    const observed = new Map(original);
+    let record = draftFallback.get(key) || readCaseDraft(storage,key,caseId);
+    let pending = compareCaseDraft(record.rows,original);
+    let conflict = pending.some(row=>row.conflict);
+    for(const row of pending) {
+      const value=observed.get(row.name);
+      if (value) observed.set(row.name,{...value,value:row.before});
+    }
+    applyCaseDraft(form,pending);
+    const note = document.createElement("section");
+    note.className = "pilot-case-link";
+    note.dataset.objectDraft = "";
+    note.hidden = true;
+    note.innerHTML = '<span data-object-draft-message role="status"></span><button type="button" class="btn btn-secondary btn-sm" data-object-parked hidden>Отложенный ввод</button><button type="button" class="btn btn-secondary btn-sm" data-object-leave>К делам с черновиком</button><button type="button" class="btn btn-secondary btn-sm" data-object-discard>Удалить черновик</button>';
+    form.before(note);
+    let persisted = !draftFallback.has(key), restored = Boolean(pending.length), missing = record.rows.filter(row=>!original.has(row.name));
+    const paint = () => {
+      note.hidden = conflict && !record.parked.length || !record.rows.length && !record.parked.length;
+      const msg = note.querySelector("[data-object-draft-message]");
+      const text = !persisted ? "Не удалось записать черновик. Ввод доступен только пока открыто приложение."
+        : record.rows.length
+          ? restored ? "Черновик восстановлен в этой вкладке. Для изменения дела сохраните форму."
+            : "Ввод записан в черновик этой вкладки. Дело пока не изменено."
+          : "Отложенные поля не изменили сохранённое дело.";
+      if (msg.textContent !== text) msg.textContent = text;
+      note.querySelector("[data-object-parked]").hidden = !record.parked.length;
+      note.dataset.draftStatus = persisted ? "stored" : "memory";
+    };
+    const persist = next => {
+      record = next;
+      persisted = writeCaseDraft(storage,key,next);
+      if (persisted || !next.rows.length && !next.parked.length) draftFallback.delete(key);
+      else draftFallback.set(key,next);
+      paint();
+      return persisted;
+    };
+    const capture = () => {
+      const rows = [...editedCaseFields(observed,editableFormFields(form)), ...missing];
+      if (JSON.stringify(rows) !== JSON.stringify(record.rows)) {
+        restored = false;
+        persist({...record,rows});
+      } else paint();
+      return record;
+    };
+    const ctx = {
+      form, caseId, original, current:()=>record, capture,
+      accepts:name=>observed.has(name),
+      blocked:()=>conflict,
+      block() { conflict=true; capture(); },
+      stash() { capture(); return persist(record); },
+      committed() { conflict=false; missing=[]; persist({...record,rows:[]}); },
+      replace(rows,parked) {
+        conflict=false;
+        missing=[];
+        return persist({...record, rows, parked});
+      }
+    };
+    note.querySelector("[data-object-parked]").onclick = () => reviewCaseDraft(ctx,true);
+    note.querySelector("[data-object-leave]").onclick = () => {
+      if (!ctx.stash()) { toast("Не удалось записать черновик. Не закрывайте форму."); return; }
+      b = null;
+      h = xn();
+      v = "cabinet";
+      Jt({animate:false});
+      toast("Черновик остался в этой вкладке.");
+    };
+    note.querySelector("[data-object-discard]").onclick = () => {
+      if (!confirm("Удалить несохранённый ввод только в этой вкладке? Сохранённое дело не изменится.")) return;
+      ctx.replace([],[]);
+      h = xn();
+      b = null;
+      Jt({animate:false});
+    };
+    if (pending.length !== record.rows.length) persist({...record,rows:record.rows.filter(row=>pending.some(p=>p.name===row.name))});
+    else paint();
+    if (conflict) queueMicrotask(() => { if (form.isConnected && objectDraft === ctx) warnStaleCase(form); });
+    return ctx;
+  }
   function warnStaleCase(form) {
+    const draft = objectDraft;
+    if (!draft || draft.form !== form) return;
+    draft.block();
     b = "Дело изменено в другой вкладке. Запись остановлена.";
-    if (document.querySelector("[data-stale-case]")) return toast(b);
+    if (form.parentElement.querySelector("[data-stale-case]")) return;
     const warning = document.createElement("section");
     warning.className = "pilot-case-link";
     warning.setAttribute("role", "alert");
     warning.setAttribute("data-stale-case", "");
-    warning.innerHTML = '<span>Дела изменены в другой вкладке. Ваш ввод остался на экране. Можно сверить его с сохранёнными данными перед перезагрузкой.</span><button type="button" class="btn btn-secondary btn-sm">Сверить изменения</button>';
-    warning.querySelector("button").onclick = () => {
-      const raw = t.getItem(Re.CASES);
-      let fresh;
-      try { fresh = JSON.parse(raw)?.find(item => item.id === f); } catch {}
-      const changes = [];
-      for (const field of form.elements) {
-        if (!field.name || !field.matches("input,textarea,select") || field.type === "file") continue;
-        const check = field.type === "checkbox";
-        const value = check ? field.checked : field.value;
-        const saved = data => field.name.startsWith("infra_") ? !!data?.infra?.[field.name.slice(6)] : String(data?.[field.name] ?? "");
-        const was = saved(Wt()?.objectData), now = saved(fresh?.objectData);
-        if (value !== was && value !== now) changes.push({
-          name:field.name, label:field.getAttribute("aria-label") || field.name,
-          was, value, now, check
-        });
-      }
-      const dlg = historyDialog("Сверка с другой вкладкой", (fresh ? "<p>Отметьте свой ввод, чтобы перенести его в свежую форму. Сохраните после проверки.</p>" : "<p>Дело больше недоступно. Скопируйте нужные значения перед обновлением.</p>") +
-        changes.map(({label, value, was, now}, index) => `<article>
-          <label><input type="checkbox" data-merge="${index}" ${!fresh ? "disabled" : was === now ? "checked" : ""}> ${L(label)}</label>
-          <p>Ваш ввод: ${L(value)} · Сохранено: ${L(now)}</p>
-        </article>`).join("") +
-        '<button type="button" class="btn btn-primary" data-merge-apply>Открыть свежую форму</button>');
-      dlg.querySelector("[data-merge-apply]").onclick = () => {
-        if (t.getItem(Re.CASES) !== raw) { dlg.close(); return toast("Данные изменились ещё раз. Повторите сверку."); }
-        const keep = [...dlg.querySelectorAll("[data-merge]:checked")].map(el => changes[Number(el.dataset.merge)]);
-        if (changes.length > keep.length && !confirm("Неотмеченные изменения не перенесутся. Продолжить?")) return;
-        dlg.close(); h = xn(); ot = getCurrentProfile(); b = null;
-        if (!Pe(h,f)) { v = "cabinet"; f = h[0]?.id || null; }
-        Jt({ animate:false });
-        const updated = document.getElementById("form-case-object");
-        if (!updated) return;
-        for (const entry of keep) {
-          const field = updated.elements.namedItem(entry.name);
-          if (!field) continue;
-          if (entry.check) field.checked = entry.value;
-          else field.value = entry.value;
-          field.dispatchEvent(new Event("input", { bubbles:true }));
-          if (field.dataset.rcEnhanced) field.dispatchEvent(new Event("change", { bubbles:true }));
-        }
-        if (keep.length) toast("Ввод перенесён. Проверьте и сохраните изменения.");
-      };
-    };
+    warning.innerHTML = '<span>Дела изменены в другой вкладке. Ваш ввод не заменил сохранённые данные. Сравните варианты по полям.</span><button type="button" class="btn btn-secondary btn-sm">Сверить изменения</button>';
+    warning.querySelector("button").onclick = () => reviewCaseDraft(draft);
     form.before(warning);
-    toast(b);
+    const save=document.getElementById("btn-save-obj");
+    save?.classList.remove("btn-primary");
+    save?.classList.add("btn-secondary");
+    if (save) {
+      warning.id="case-draft-conflict";
+      save.setAttribute("aria-describedby",warning.id);
+    }
   }
+  function reviewCaseDraft(draft, parkedOnly=false) {
+    if (draft.caseId !== f || !draft.form.isConnected) return;
+    const raw = t.getItem(Re.CASES);
+    let fresh;
+    try { fresh = JSON.parse(raw)?.find(item => item.id === f); } catch {}
+    const record = draft.capture();
+    const current = new Map([...draft.original].map(([key,row]) => {
+      const data=fresh?.objectData;
+      let value = key.startsWith("infra_") ? Boolean(data?.infra?.[key.slice(6)]) :
+        row.type==="check" ? Boolean(data?.[key]) : String(data?.[key] ?? "");
+      if (data && !key.startsWith("infra_") && !Object.hasOwn(data,key)) value=row.value;
+      return [key,{ ...row, value }];
+    }));
+    const rows = parkedOnly ? record.parked : record.rows;
+    const changes = compareCaseDraft(rows,current);
+    const display = value => value === true ? "Да" : value === false ? "Нет" : value === "" || value == null ? "Не заполнено" : value;
+    const dlg = historyDialog("Сверка с другой вкладкой", (fresh
+      ? "<p>Отметьте свой ввод, чтобы перенести его в свежую форму. Неотмеченные поля останутся отложенными. Затем проверьте и сохраните дело.</p>"
+      : "<p>Дело больше недоступно. Ваш черновик не заменён; скопируйте нужные значения здесь.</p>") +
+      (changes.length ? changes.map(({label, value, before, now, available, conflict}, index) => `<article>
+        <label><input type="checkbox" data-merge="${index}" ${!fresh || !available ? "disabled" : !conflict && !parkedOnly ? "checked" : ""}> ${L(label)}</label>
+        <p>Ваш ввод: ${L(display(value))} · Сохранено: ${L(display(now))}</p><small>На момент начала правки: ${L(display(before))}</small>
+      </article>`).join("") : "<p>Различий в полях черновика нет. Обновите форму, чтобы продолжить.</p>") +
+      '<button type="button" class="btn btn-primary" data-merge-apply '+(!fresh?'disabled':'')+'>Открыть свежую форму</button>');
+    dlg.querySelector("[data-merge-apply]").onclick = () => {
+      if (!fresh || t.getItem(Re.CASES) !== raw) { dlg.close(); return toast("Данные изменились ещё раз. Повторите сверку."); }
+      const keep = new Set([...dlg.querySelectorAll("[data-merge]:checked")].map(el=>Number(el.dataset.merge)));
+      // Retain every unselected value separately; never collapse divergent
+      // choices into the final case until the user actually saves.
+      const currentRows = new Map((parkedOnly?record.rows:[]).map(row=>[row.name,row]));
+      const parked = new Map((parkedOnly?[]:record.parked).map(row=>[row.name,row]));
+      for (const [index,row] of changes.entries()) {
+        const item={name:row.name, type:row.type, value:row.value, before:row.before};
+        if (keep.has(index) && row.available) currentRows.set(row.name,{...item,before:row.now});
+        else parked.set(row.name,item);
+      }
+      draft.replace([...currentRows.values()],[...parked.values()]);
+      dlg.close();
+      h = xn();
+      b = null;
+      Jt({animate:false});
+      if (keep.size) toast("Ввод перенесён. Проверьте и сохраните изменения.");
+    };
+  }
+  window.addEventListener("beforeunload", event => {
+    const draft=objectDraft;
+    if (draft?.form.isConnected && draft.current().rows.length && !draft.stash()) {
+      event.preventDefault();
+      event.returnValue="";
+    }
+  });
   window.addEventListener("rusocenka:cases-saved", y => {
     if (na.isWriting()) return;
     b = null, g = y.detail?.at || new Date().toISOString();
@@ -7751,7 +7927,10 @@ ${wt}
     }
     const draft = document.querySelector('#form-case-object[data-dirty="true"]');
     if (draft && e()) {
-      if (y.key === Fn(Re.CASES)) return warnStaleCase(draft);
+      if (y.key === Fn(Re.CASES)) {
+        if (!refreshObjectSaveBase(draft)) warnStaleCase(draft);
+        return;
+      }
       if ([Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key))
         return toast("Реквизиты или справочник изменены в другой вкладке. Ваш ввод сохранён на экране.");
     }

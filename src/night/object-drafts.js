@@ -1,0 +1,95 @@
+// Unsaved case input is a private, per-tab draft. Only confirmed cases and
+// issued documents are exported. No volatile input goes into the registry.
+const allowed = /^[A-Za-z][A-Za-z0-9_]{0,80}$/;
+const maxFields = 160;
+const maxValue = 16000;
+const maxRecord = 180000;
+const inputType = field => field.type === 'checkbox' ? 'check' : 'text';
+const fieldValue = (field,type) => type === 'check' ? Boolean(field.checked) : String(field.value ?? '');
+const isValue = (value,type) => type === 'check' ? typeof value === 'boolean' : typeof value === 'string' && value.length <= maxValue;
+function validateRows(input) {
+  const seen=new Set(), rows=[];
+  for (const row of Array.isArray(input) ? input.slice(0,maxFields) : []) {
+    if (!row || typeof row.name!=='string' || !allowed.test(row.name) || seen.has(row.name) ||
+        !['check','text'].includes(row.type) || !isValue(row.before,row.type) || !isValue(row.value,row.type) ||
+        row.value===row.before) continue;
+    seen.add(row.name);
+    rows.push({ name:row.name, type:row.type, before:row.before, value:row.value });
+  }
+  return rows;
+}
+export function normalizeCaseDraft(input, caseId) {
+  if (!input || input.schema!==1 || input.caseId!==caseId) return { schema:1,caseId,rows:[],parked:[] };
+  return { schema:1,caseId,rows:validateRows(input.rows),parked:validateRows(input.parked) };
+}
+export function caseDraftKey(caseId, employeeId) {
+  return 'rusocenka_case_input_v1:' + encodeURIComponent(employeeId) + ':' + encodeURIComponent(caseId);
+}
+export function readCaseDraft(storage,key,caseId) {
+  try {
+    const raw=storage?.getItem(key);
+    if (!raw || raw.length>maxRecord) return normalizeCaseDraft(null,caseId);
+    return normalizeCaseDraft(JSON.parse(raw),caseId);
+  } catch { return normalizeCaseDraft(null,caseId); }
+}
+export function writeCaseDraft(storage,key,draft) {
+  try {
+    if (!storage) return false;
+    if (!draft.rows.length && !draft.parked.length) storage.removeItem(key);
+    else {
+      const safe=normalizeCaseDraft(draft,draft.caseId);
+      const raw=JSON.stringify(safe);
+      if (safe.rows.length!==draft.rows.length || safe.parked.length!==draft.parked.length || raw.length>maxRecord) return false;
+      storage.setItem(key,raw);
+    }
+    return true;
+  } catch { return false; }
+}
+export function editableFormFields(form) {
+  const values=new Map();
+  for (const field of form?.elements ?? []) {
+    if (!allowed.test(field.name ?? '') || !field.matches('input,textarea,select') ||
+        field.disabled || field.readOnly || ['file','hidden','button','reset','submit','radio'].includes(field.type) ||
+        values.has(field.name)) continue;
+    const type=inputType(field);
+    const label=[
+      field.getAttribute('aria-label'),
+      field.labels?.[0]?.querySelector('span')?.textContent,
+      field.labels?.[0]?.firstChild?.textContent,
+      field.closest('.form-field,.form-group')?.querySelector(':scope > label')?.textContent,
+      field.name,
+    ].find(value=>value?.trim()).trim();
+    values.set(field.name,{ type,value:fieldValue(field,type),label });
+  }
+  return values;
+}
+export function editedCaseFields(baseline,values) {
+  const rows=[];
+  for (const [name,now] of values) {
+    const old=baseline.get(name);
+    if (old?.type===now.type && old.value!==now.value) rows.push({name,type:now.type,before:old.value,value:now.value});
+  }
+  return rows;
+}
+export function compareCaseDraft(rows, current) {
+  return rows.map(row=>{
+    const target=current.get(row.name);
+    const comparable=target?.type===row.type;
+    const now=comparable ? target.value : null;
+    return { ...row, label:target?.label ?? row.name, now, available:comparable,
+      conflict:!comparable || now!==row.before && now!==row.value, same:comparable && now===row.value };
+  }).filter(row=>!row.same);
+}
+export function applyCaseDraft(form, rows, { notify = false } = {}) {
+  for(const row of rows) {
+    if (row.available===false) continue;
+    const field=form.elements.namedItem(row.name);
+    if (!field?.matches?.('input,textarea,select') || inputType(field)!==row.type) continue;
+    if (row.type==='check') field.checked=row.value;
+    else field.value=row.value;
+    if (notify) {
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      if (field.dataset.rcEnhanced) field.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
+}

@@ -24,7 +24,7 @@ try {
   const post = (p,name) => p.locator('form[data-order-form="'+name+'"] [type=submit]').first().click();
   const wait = (p,name) => p.locator('[data-order-action="'+name+'"]').first().waitFor();
   const nav = (p,target) => p.locator('#app-sidebar [data-nav='+target+'] .nav-icon').click();
-  const shot = (p,name) => p.screenshot({path:join(out,name+'.jpg'),quality:83});
+  const shot = (p,name) => p.screenshot({path:join(out,name+'.jpg'),quality:83,animations:'disabled'});
   const read = () => a.evaluate(()=>JSON.parse(localStorage.getItem('rusocenka_orders_v1')).orders[0]);
   const bell = async p => {
     await p.locator('#pilot-notifications .nav-icon').click();
@@ -119,8 +119,11 @@ try {
   await click(b,'create-case'); await b.waitForSelector('#form-case-object');
   const id = (await read()).caseId;
   const persisted = () => b.evaluate(id=>JSON.parse(localStorage.getItem('rosocenka_cases_v4')).find(item=>item.id===id),id);
+  const waitArea = value => b.waitForFunction(([id,value])=>
+    JSON.parse(localStorage.getItem('rosocenka_cases_v4')).find(item=>item.id===id)?.objectData.area === value, [id,value]);
   await b.locator('#form-case-object [name=area]').fill('56');
   await b.locator('#btn-save-obj').click();
+  await waitArea(56);
   assert.equal((await persisted()).objectData.area,56);
 
   // The same local profile has two unprivileged tabs, not two server users.
@@ -148,6 +151,7 @@ try {
   assert.equal((await persisted()).objectData.area,57);
   await b.locator('#form-case-object [name=area]').fill('56');
   await b.locator('#btn-save-obj').click();
+  await waitArea(56);
   assert.equal((await persisted()).objectData.area,56);
   console.log('PASS №2 конфликт: сохранённое 57, независимый ввод 63, явный выбор после сравнения без автоматической перезаписи.');
   await b.evaluate(()=>{
@@ -170,8 +174,9 @@ try {
   assert.equal(await b.evaluate(()=>JSON.parse(localStorage.getItem('rusocenka_orders_v1')).alerts.length),1);
   assert.equal((await persisted()).objectData.area,56);
   await b.reload(); await b.waitForSelector('#form-case-object');
-  assert.equal(await b.locator('#form-case-object [name=area]').inputValue(),'56');
-  console.log('PASS №14 отказ записи: актуальное 56 осталось на диске, 64 видно до перезапуска, одно событие ошибки без дубля, после перезапуска 56');
+  assert.equal((await persisted()).objectData.area,56);
+  assert.equal(await b.locator('#form-case-object [name=area]').inputValue(),'64');
+  console.log('PASS №14 отказ записи: подтверждённое 56 не изменилось, черновик 64 восстановлен после reload, одно событие ошибки без дубля');
   assert.deepEqual(errors,[]);
 } catch (error) {
   for (const [p,name] of [[a,'a'],[b,'b']]) if (p) {

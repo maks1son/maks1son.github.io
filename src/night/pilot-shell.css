@@ -29,6 +29,10 @@
   #app .pilot-case-link span { flex: 1 1 200px; min-width: 0; }
   #app .pilot-case-link .btn { flex: 0 0 auto; }
   #app [data-stale-case] { border-inline-start: 4px solid var(--amber); }
+  #app [data-object-draft][hidden],
+  #app [data-object-draft] [hidden] { display: none; }
+  #app [data-object-draft] button { white-space: normal; max-width: 100%; }
+  #app [data-object-draft][data-draft-status="memory"] { border-inline-start: 4px solid var(--amber); }
   #app :is(.pilot-bell, .pilot-case-link button):focus-visible {
     outline: 2px solid var(--primary); outline-offset: 3px;
   }

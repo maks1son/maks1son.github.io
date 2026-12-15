@@ -53,6 +53,7 @@ try {
   assert.equal(await form.locator('[name=wallMaterial]').inputValue(),'');
   await form.locator('[name=area]').fill('51.25');
   await page.locator('#btn-save-obj').click();
+  await page.locator('#btn-save-obj[aria-busy=true]').waitFor({state:'detached'});
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rosocenka_cases_v4'))[0]?.objectData.area === 51.25);
   await page.reload();
   await form.waitFor();
@@ -72,13 +73,13 @@ try {
   await second.locator('#form-case-object [name=area]').fill('99');
   await form.locator('[name=area]').fill('52');
   await page.locator('#btn-save-obj').click();
+  await page.locator('#btn-save-obj[aria-busy=true]').waitFor({state:'detached'});
   await second.locator('[data-stale-case]').waitFor();
   await second.locator('#btn-save-obj').click();
   assert.equal((await state(page)).cases.find(c=>c.id===id).objectData.area,52);
   await second.locator('[data-stale-case] button').click();
   assert.match(await second.locator('dialog[open]').innerText(),/99.*52/);
   assert.equal(await second.locator('[data-merge]:checked').count(),0);
-  second.once('dialog', d=>d.accept());
   await second.locator('[data-merge-apply]').click();
   assert.equal(await second.locator('#form-case-object [name=area]').inputValue(),'52');
   await second.close();
@@ -88,12 +89,14 @@ try {
   assert.equal(await form.locator('[name=area]').inputValue(),'53.25');
   assert.equal((await state(page)).cases.find(c=>c.id===id).objectData.area,52);
   await page.locator('#btn-save-obj').click();
+  await page.locator('#btn-save-obj[aria-busy=true]').waitFor({state:'detached'});
   const amended=(await state(page)).cases.find(c=>c.id===id);
   assert.equal(amended.objectData.area,53.25);
   assert.equal(amended.objectData.appraiserId,nextId);
   assert.equal(amended.assignedTo,nextId);
   await form.locator('#case-appraiser-select').selectOption(order.employeeId,{force:true});
   await page.locator('#btn-save-obj').click();
+  await page.locator('#btn-save-obj[aria-busy=true]').waitFor({state:'detached'});
   assert.equal((await state(page)).cases.find(c=>c.id===id).assignedTo,order.employeeId);
   console.log('PASS оценщик изменён и возвращён: данные объекта записываются вместе с исполнителем, без потери ввода');
   console.log('PASS две вкладки: черновой ввод сохранён на экране, запись поверх актуальных данных отклонена');
