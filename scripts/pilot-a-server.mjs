@@ -93,6 +93,15 @@ try {
   await submit(manager,'company'); await say(manager,'Реквизиты сохранены');
   await nav(manager,'company');
   assert.equal(await form(manager,'company').locator('[name=name]').inputValue(),'Учебный офис');
+  await nav(manager,'staff');
+  await fill(manager,'invite',{name:'Отзываемое приглашение',login:'expired@example.test',role:'colleague'});
+  await submit(manager,'invite');
+  await manager.locator('[data-token]').waitFor();
+  await act(manager,'hide-invite');
+  await manager.locator('[data-token]').waitFor({state:'detached'});
+  await act(manager,'cancel-invite');
+  await say(manager,'Приглашение отозвано');
+  assert.match(await manager.locator('section').last().innerText(),/Отозвано/);
   for(const account of [first,second,buddy]) await invite(account);
   const a=first.page,b=second.page,c=buddy.page;
   await act(a,'exit');await form(a,'sign-in').waitFor();await signIn(first);
@@ -118,6 +127,9 @@ try {
   await oneCase(owner).waitFor();
   assert.equal(await oneCase(owner).locator('[name=note]').inputValue(),'Синтетический заказ');
   await nav(other,'cases');
+  await other.getByText('Нет личных дел или предоставленного доступа.').waitFor();
+  await nav(manager,'cases');
+  await manager.getByText('Нет личных дел или предоставленного доступа.').waitFor();
   assert.equal(await other.locator('[data-action=case]').count(),0);
   assert.equal(await c.locator('[data-action=case]').count(),0);
   const attachment=Buffer.from('Контрольный синтетический файл для двух сотрудников.');
@@ -186,7 +198,7 @@ try {
   await owner.locator('[data-action=commit]').waitFor();
   await shot(owner,'preview');
   await act(owner,'commit');await say(owner,'Перенос завершён');
-  await owner.getByText('Перенесено',{exact:true}).waitFor();
+  await owner.locator('[data-preview] .row').filter({hasText:'Перенесено'}).waitFor();
   await exportCases(input);
   await owner.getByText(/Уже перенесено/).waitFor();
   assert.equal(await owner.locator('[data-action=commit]').count(),0);

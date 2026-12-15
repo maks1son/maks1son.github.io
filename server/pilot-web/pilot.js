@@ -22,11 +22,11 @@ const title = (text,actions='') => `<div class="title"><h1 tabindex="-1">${esc(t
 const blank = text => `<p class="muted">${esc(text)}</p>`;
 const row = (a,b='') => `<div class="row"><div>${a}</div>${b?`<div class="actions">${b}</div>`:''}</div>`;
 const empty = text => !String(text||'').trim();
-const stored = () => {
+function resetSession() {
   session.user = null;
   session.transfer = session.invitation = session.retry = null;
   session.changed = false;
-};
+}
 const clearNotice = () => {notice.replaceChildren(); session.retry=null};
 function report(text,kind='',extra='') {
   notice.className=kind;
@@ -34,7 +34,7 @@ function report(text,kind='',extra='') {
   notice.scrollIntoView({block:'nearest'});
 }
 function allowed() {
-  if (role('admin')) return ['orders','staff','company','audit'];
+  if (role('admin')) return ['orders','cases','move','staff','company','audit'];
   if (role('appraiser')) return ['orders','cases','move','audit'];
   return ['cases','audit'];
 }
@@ -53,7 +53,7 @@ function okToLeave() {
   return !session.changed || confirm('Изменения не сохранены. Покинуть форму?');
 }
 function login(accept=false) {
-  stored();
+  resetSession();
   paint(`<section class="login">
     ${title(accept?'Принять приглашение':'Вход для сотрудников')}
     <p class="muted">Отдельное тестовое рабочее место. Доступ только по приглашению администратора.</p>
@@ -97,7 +97,8 @@ async function run(task) {
     } else if (e instanceof ServiceError && e.status===409 && e.body.order) {
       const current=e.body.order;
       if (session.active==='orders' && !session.changed) await displayOrders().catch(()=>{});
-      report(`Заказ ${current.number}: ${current.employeeName?'уже взял '+current.employeeName:'карточка изменилась'}. ${states[current.status] || ''}. Версия ${current.revision}.`,'error');
+      const owner=current.employeeName && !own(current) ? 'уже взял '+current.employeeName : 'карточка изменилась';
+      report(`Заказ ${current.number}: ${owner}. ${states[current.status] || ''}. Версия ${current.revision}.`,'error',session.changed?button('order','Открыть актуальную',current.id):'');
     } else if (e instanceof ServiceError && e.status===409 && e.body.case) {
       const latest=e.body.case;
       report(`Карточка уже изменена. На сервере: «${latest.title}», версия ${latest.revision}. Ваш текст остался в форме.`,'error',button('case','Открыть актуальную',latest.id));
@@ -159,12 +160,20 @@ async function displayOrder(id) {
         ${choices('status','Статус',states,order.status)}
         <div>${submit('Сохранить заказ')}</div>
       </form>
-    </section>`,'orders');
+    </section>
+    ${own(order) && !order.caseId && ['in_progress','waiting','paused'].includes(order.status) ? `<section>
+      <details><summary>Вернуть в свободную очередь</summary>
+        <form data-form="release" data-id="${esc(id)}" data-rev="${order.revision}">
+          ${notes('reason','Причина','','required')}
+          <div>${submit('Вернуть заказ')}</div>
+        </form>
+      </details>
+    </section>`:''}`,'orders');
 }
 async function displayCases() {
   const {cases}=await request('cases');
   paint(`${title(role('colleague')?'Доступные дела':'Мои дела',button('navigate','Обновить','cases'))}
-    ${role('appraiser')?`<section><details><summary>Новое личное дело</summary>
+    ${!role('colleague')?`<section><details><summary>Новое личное дело</summary>
       <form data-form="case-create">${field('title','Название')+notes('note','Заметка')}<div>${submit('Создать дело')}</div></form></details></section>`:''}
     <section class="stack"><h2>Доступно: ${cases.length}</h2><div>
       ${cases.map(item=>row(`<strong>${esc(item.title)}</strong><small>${esc(permissions[item.access])} · Обновлено ${esc(date(item.updatedAt))} · версия ${item.revision}</small>`,
@@ -219,7 +228,7 @@ async function displayCase(id) {
 }
 
 async function displayStaff() {
-  const {users}=await request('directory');
+  const [{users},{invitations}]=await Promise.all([request('directory'),request('admin/invitations')]);
   const current=session.invitation;
   paint(`${title('Сотрудники')}
     <div class="columns">
@@ -240,7 +249,14 @@ async function displayStaff() {
           ${blank('Письмо не отправляется. Показываем только одноразовый код.')}
         </form>`}
       </section>
-    </div>`,'staff');
+    </div>
+    <section class="stack space"><h2>Приглашения</h2><div>
+      ${invitations.map(i=>{
+        const state=i.acceptedAt?'Использовано':i.revokedAt?'Отозвано':Date.parse(i.expiresAt)<=Date.now()?'Истекло':'';
+        return row(`<strong>${esc(i.name)}</strong><small>${esc(i.login)} · ${esc(roles[i.role])} · ${state||'До '+esc(date(i.expiresAt))}</small>`,
+          state||current?.id===i.id?'':button('cancel-invite','Отозвать код',i.id,'danger'));
+      }).join('') || blank('Приглашений ещё нет.')}
+    </div></section>`,'staff');
 }
 async function displayRequisites() {
   const {requisites}=await request('admin/requisites');
@@ -311,7 +327,7 @@ async function action(item) {
     if(task) return run(task);
     return;
   }
-  if(['navigate','exit','case','unshare','order','revoke'].includes(action) && !okToLeave()) return;
+  if(['navigate','exit','case','unshare','order','revoke','claim','create-case'].includes(action) && !okToLeave()) return;
   if(['unshare','revoke','cancel-invite'].includes(action) && !confirm('Отозвать доступ? Данные не удаляются.')) return;
   const key=crypto.randomUUID();
   await run(async()=>{
@@ -355,7 +371,7 @@ async function formAction(form) {
   const {form:kind,id,rev}=form.dataset;
   const values=new FormData(form), data=Object.fromEntries(values);
   const revision=Number(rev), key=crypto.randomUUID();
-  if (['attachment','share'].includes(kind) && session.changed && !confirm('При продолжении несохранённый текст карточки будет сброшен. Продолжить?')) return;
+  if (['attachment','share','release'].includes(kind) && session.changed && !confirm('При продолжении несохранённый текст карточки будет сброшен. Продолжить?')) return;
   if (['case','case-create'].includes(kind) && empty(data.title)) return report('Укажите название дела.','error');
   await run(async()=>{
     switch(kind) {
@@ -370,6 +386,9 @@ async function formAction(form) {
         session.invitation={id:invitation.id,login:data.login,token};
         await displayStaff();return;
       }
+      case 'release':
+        await request('orders/'+part(id)+'/release','POST',{revision,reason:data.reason},key);
+        await displayOrders();report('Заказ снова свободен.');return;
       case 'order':
         await request('orders'+(id?'/'+part(id):''),id?'PATCH':'POST',id?{...data,revision}:data,key);
         await displayOrders();report(id?'Заказ сохранён.':'Заказ добавлен в очередь.');return;
