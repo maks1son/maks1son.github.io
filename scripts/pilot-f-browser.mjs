@@ -81,3 +81,13 @@ export async function nav(page, title, ready) {
   if (ready) await page.locator(ready).first().waitFor();
   await settle(page);
 }
+export async function openExampleListings(page, ready = '[data-ls-action="detail"]') {
+  await nav(page, 'База аналогов', '[data-ls-query]');
+  await page.locator('.ls-board[aria-busy=false]').waitFor();
+  const button = page.locator('[data-ls-action="examples"]').first();
+  if (await button.isVisible() && !await page.locator('[data-ls-examples="true"]').count()) {
+    await button.click();
+  }
+  await page.locator(ready).first().waitFor();
+  await settle(page);
+}

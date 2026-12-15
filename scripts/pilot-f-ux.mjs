@@ -2,7 +2,7 @@
 // Браузерная доступность: мышь, Tab, Escape, положение фокуса и доступность активных кнопок.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { browserCheck, newProfile, nav, enter, settle, output, save, windows } from './pilot-f-browser.mjs';
+import { browserCheck, newProfile, nav, enter, settle, output, save, windows, openExampleListings } from './pilot-f-browser.mjs';
 import { workload } from './pilot-f-fixture.mjs';
 
 const at = new Date('2026-12-15T10:00:00Z');
@@ -77,7 +77,7 @@ await browserCheck(async (browser,meta) => {
       if (!localStorage.getItem('rusocenka_orders_v1')) localStorage.setItem('rusocenka_orders_v1',input);
     },JSON.stringify(data));
     await enter(p);
-    for(const theme of ['light','dark']){
+    if (process.env.PILOT_MOBILE_POLISH !== '1') for(const theme of ['light','dark']){
       if(await p.locator('html').getAttribute('data-theme')!==theme){
         await p.locator('#btn-sidebar-theme-toggle').evaluate(node=>node.click());
         await p.locator('html[data-theme="'+theme+'"]').waitFor();
@@ -150,7 +150,7 @@ await browserCheck(async (browser,meta) => {
           return bounds;
         });
         await step(key+'-compare',async () => {
-          await nav(p,'База аналогов','.ls-row input[data-ls-toggle]');
+          await openExampleListings(p, '.ls-row input[data-ls-toggle]');
           if(w>900) await p.locator('.ls-heading h1').click();
           await settle(p);
           await p.locator('.ls-row input[data-ls-toggle]').nth(0).check();
@@ -182,6 +182,7 @@ await browserCheck(async (browser,meta) => {
       }
     }
     await p.setViewportSize({width:390,height:844});
+    const polish = process.env.PILOT_MOBILE_POLISH === '1';
     await step('mobile-import-queue', async () => {
       await imports();
       const input=p.locator('.imp-page [name=incoming]');
@@ -192,17 +193,90 @@ await browserCheck(async (browser,meta) => {
       await p.locator('.imp-row').nth(1).waitFor();
       assert.equal(await p.locator('.imp-row input[data-imp-select]:checked').count(),1);
       await p.locator('[data-imp-files]').setInputFiles([
-        {name:'Документ не читается.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.6\\nне PDF')},
+        {name:'Документ не читается.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.6\nне PDF')},
       ]);
-      await p.locator('.imp-row').filter({hasText:'Документ не читается.pdf'}).getByText('Ошибка',{exact:true}).waitFor();
+      const failed=p.locator('.imp-row').filter({hasText:'Документ не читается.pdf'});
+      await failed.getByText('Ошибка',{exact:true}).waitFor();
       assert.equal(await p.locator('.imp-row input[data-imp-select]:checked').count(),1);
       const bounds=await width(p,'.imp-page');
-      const retry=action('retry');
-      await retry.click();
-      await p.locator('.imp-row').filter({hasText:'Документ не читается.pdf'}).getByText('Ошибка',{exact:true}).waitFor();
+      const id=await failed.getAttribute('data-imp-id');
+      const readError=(id)=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open('rusocenka_candidates');
+        req.onerror=()=>reject(req.error);
+        req.onsuccess=()=>{
+          const db=req.result;
+          const row=db.transaction('queue').objectStore('queue').get(id);
+          row.onerror=()=>reject(row.error);
+          row.onsuccess=()=>resolve([row.result.revision,row.result.state]);
+          db.close();
+        };
+      });
+      const [old]=await p.evaluate(readError,id);
+      await failed.locator('[data-imp-action=retry]').click();
+      await p.waitForFunction(({id,old})=>new Promise((ok,fail)=>{
+        const req=indexedDB.open('rusocenka_candidates');
+        req.onerror=()=>fail(req.error);
+        req.onsuccess=()=>{
+          const db=req.result;
+          const row=db.transaction('queue').objectStore('queue').get(id);
+          row.onerror=()=>fail(row.error);
+          row.onsuccess=()=>ok(row.result.revision>old && row.result.state==='error');
+          db.close();
+        };
+      }),{id,old},{polling:100});
+      await failed.getByText('Ошибка',{exact:true}).waitFor();
+      await p.locator('.imp-toolbar').evaluate(el=>el.scrollIntoView({block:'center'}));
       await shot('mobile-import-queue');
-      return bounds;
+      return {...bounds,retry:await p.evaluate(readError,id)};
     });
+    if (polish) for (const theme of ['light','dark']) {
+      if(await p.locator('html').getAttribute('data-theme')!==theme){
+        await p.locator('#btn-sidebar-theme-toggle').evaluate(node=>node.click());
+        await p.locator('html[data-theme="'+theme+'"]').waitFor();
+      }
+      for (const [w,h] of windows.filter(([w])=>w<=390)) {
+        await p.setViewportSize({width:w,height:h});
+        await step(theme+'-'+w+'-import-actions',async ()=>{
+          await imports();
+          await p.locator('.imp-row').nth(2).waitFor();
+          await p.locator('.imp-toolbar').evaluate(el=>el.scrollIntoView({block:'center'}));
+          const labels=await p.locator('.imp-toolbar .pilot-actions button:visible').evaluateAll(buttons=>
+            buttons.map(e=>{
+              const split=[];
+              const iter=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+              while(iter.nextNode()){
+                const n=iter.currentNode;
+                for(const m of n.data.matchAll(/[\p{L}\p{N}]+/gu)){
+                  const range=document.createRange();
+                  range.setStart(n,m.index); range.setEnd(n,m.index+m[0].length);
+                  const occupied=[...range.getClientRects()].filter(r=>r.width>0);
+                  if(new Set(occupied.map(r=>Math.round(r.top))).size>1) split.push(m[0]);
+                }
+              }
+              return {label:e.innerText,split};
+            }));
+          assert.ok(labels.length>=4);
+          assert.deepEqual(labels.flatMap(e=>e.split),[]);
+          await shot(theme+'-'+w+'-import-actions');
+          return labels;
+        });
+        await step(theme+'-'+w+'-sort',async ()=>{
+          await orders();
+          await p.locator('.or-row').first().waitFor();
+          const measured=await p.locator('[data-or-sort]').evaluate(e=>{
+            const s=getComputedStyle(e);
+            const c=document.createElement('canvas').getContext('2d');
+            c.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+            const label=e.selectedOptions[0].text;
+            return {label,expected:c.measureText(label).width,
+              available:e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-18};
+          });
+          assert.ok(measured.available>=measured.expected,JSON.stringify(measured));
+          await shot(theme+'-'+w+'-sort');
+          return measured;
+        });
+      }
+    }
   } catch(e) { errors.push({label:'setup',error:e.message.slice(0,500)}); }
   finally { await save('ux.json',report); await ctx.close(); }
   console.log(JSON.stringify({checks:report.checks.length,shots:report.screenshots.length,errors}));
