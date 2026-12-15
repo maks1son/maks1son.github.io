@@ -108,7 +108,7 @@ export function compactRelease(record, hashes, previous) {
   }
   const sources = new Set();
   const unique = new Map();
-  let bytes = (record.word?.size || 0) + (record.excel?.size || 0);
+  let bytes = (record.word?.size || 0) + (record.excel?.size || 0) + (record.package?.size || 0);
   for (const group of groups) {
     const files = record.attachments?.[group];
     if (!Array.isArray(files)) continue;

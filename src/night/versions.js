@@ -1,5 +1,5 @@
 import { Xu, da, ni, pe } from "./common.js";
-import { is, inspectSnapshot } from "./storage.js";
+import { is, inspectReleaseFile, inspectSnapshot } from "./storage.js";
 import { gm, Go, cb, bm, Mt, He, Rn, li } from "./queue.js";
 import { Sr, tn, Qo, Ng, PN } from "./attachments.js";
 
@@ -735,8 +735,9 @@ function Qs(t, e = !1) {
 }
 const Ha = (t, e, a = "ls-link", n = "", r = "") => `<button type="button" class="ls-btn ${a}" data-v-action="${t}" ${n}>${He(r)}<span>${Mt(e)}</span></button>`,
   Ja = t => `<p class="ls-muted ls-small">${Mt(t)}</p>`,
-  Qr = (t, e) => t === "draft" ? "Черновик" : "Версия " + (e - Number(t));
-function Nc(t, e) {
+  Qr = (t, e) => t === "source" ? "Исходный выпуск" : t === "draft" ? "Черновик" : "Версия " + (e - Number(t));
+function Nc(t, e, source) {
+  if (e === "source") return hi(["Исходный выпуск",F1(source?.sourceNumber),Qs(source?.sourceCreatedAt)]);
   if (e === "draft") return "Текущий черновик";
   const a = t[e];
   return hi([Qr(e, t.length), F1(a.number), Qs(a.createdAt)]);
@@ -753,8 +754,11 @@ function uB(t, e, a) {
     s = Number.isFinite(t.total) ? pe(t.total) : "Сумма неизвестна",
     i = Bl([["Адрес", t.address], ["Оценщик", t.appraiser], ["Организация", t.company?.name], ["Полис", t.company?.policy], ["Обзор рынка", t.period],
       ["Шаблон Word · SHA-256", t.templateSha256], ["Word · SHA-256", t.wordSha256],
-      ["Excel · SHA-256", t.excelSha256]]),
+      ["Excel · SHA-256", t.excelSha256], ["Исходный ZIP · SHA-256",t.packageSha256]]),
     c = (l, d) => Ha("download", d, "ls-link", `data-version="${e}" ${l ? "data-" + l : ""} aria-label="Скачать ${d}, версия ${n}"`, "download");
+  if (t.unavailable) return `<article data-v-card="${e}" data-v-damaged aria-label="${r}">
+    <div class="v-caption"><h3>${r}</h3><span>${Mt(Qs(t.createdAt))}</span></div>
+    ${Ja("Эту запись выпуска не удалось проверить. Остальные версии доступны.")}</article>`;
   return `<article data-v-card="${e}" aria-label="${r}">
     <div class="v-caption"><h3>${r}</h3><span>${Mt(Qs(t.createdAt))}</span></div>
     <div class="v-amount"><strong>${Mt(s)}</strong> <span>${Mt(F1(t.number))}</span></div>
@@ -767,8 +771,9 @@ function uB(t, e, a) {
       ${t.snapshotOnly ? "" : Ha("reissue", "Создать исправленную версию", "ls-secondary", `aria-label="Создать исправленную версию по версии ${n}"`, "edit")}
     </div>
     ${t.snapshotOnly ? Ha("snapshot", "Скачать снимок дела (JSON)", "ls-link", "", "download") :
-      `<div class="v-files"><span class="ls-muted ls-small">Скачать выпущенный файл</span>
-      ${c("", "Word")}${t.excelSha256 ? c("excel","Excel") : ""}${c("zip", "ZIP с исходниками")}</div>`}
+      `<div class="v-files"><span class="ls-muted ls-small">Файлы выпуска</span>
+      ${c("", "Word")}${t.excelSha256 ? c("excel","Excel") : ""}
+      ${t.packageSha256 ? c("zip","исходный ZIP") : Ha("download","Собрать ZIP из сохранённых файлов","ls-link","data-zip","download")}</div>`}
     <details><summary>Данные выпуска</summary>${i}
       ${t.snapshotOnly ? "" : Ha("snapshot", "Скачать снимок дела (JSON)", "ls-link", "", "download")}
     </details>
@@ -779,7 +784,8 @@ function fB(t, e) {
     n = e.reissue,
     r = n ? `<aside class="v-predecessor"><strong>Повторный выпуск</strong>
     ${Ja("Основание: " + hi([F1(n.sourceNumber), Qs(n.sourceCreatedAt)]))}
-    <details><summary>Причина и источник</summary>${Bl([["Причина", n.reason], ["Создал", n.author], ["Дата", Qs(n.at)], ["Исходное дело", n.sourceCaseId], ["Запись архива", n.sourceVersionId]])}</details></aside>` : "",
+    <details><summary>Причина и источник</summary>${Bl([["Причина", n.reason], ["Создал", n.author], ["Дата", Qs(n.at)], ["Исходное дело", n.sourceCaseId], ["Запись архива", n.sourceVersionId]])}</details>
+    ${Ha("compare-source","Сравнить с исходным выпуском","ls-secondary","","compare")}</aside>` : "",
     s = t.length ? t.map(uB).join("") : '<p class="v-empty">Здесь появятся чистовые отчёты после выгрузки Word или пакета дела.</p>';
   return `${r}<div id="version-list">${s}</div>
     <section class="v-refs">
@@ -788,14 +794,15 @@ function fB(t, e) {
       ${a ? `<details><summary>Данные текущего дела</summary>
         ${Bl([["Полис", a.companyPolicy], ["Обзор рынка", a.macroPeriod], ["Источник", a.statrieltUrl]])}</details>` : Ja("При первой чистовой выгрузке в деле сохранится копия из настроек.")}
     </section>
-    ${Ja("Сохранённые Word и Excel скачиваются без пересборки. ZIP собирается заново. Для переноса всех версий создайте полный архив в настройках.")}`;
+    ${Ja("Сохранённые Word, Excel и исходный ZIP скачиваются без пересборки. Для прежних выпусков, где ZIP не сохранялся, доступна сборка нового пакета из файлов версии. Для переноса всех выпусков создайте полный архив в настройках.")}`;
 }
-function mB(t, e) {
-  const a = t.map((s, i) => [String(i), hi([Qr(i, t.length), Qs(s.createdAt, !0)])]),
+function mB(t, e, source) {
+  const a = t.flatMap((s, i) => s.unavailable ? [] : [[String(i), hi([Qr(i, t.length), Qs(s.createdAt, !0)])]]),
+    left = source ? [["source",Nc(t,"source",source)],...a] : a,
     n = String(e),
-    r = e > 0 ? String(e - 1) : "draft";
+    r = (e === "source" ? a[0]?.[0] : a.filter(([i])=>Number(i)<Number(e)).at(-1)?.[0]) ?? "draft";
   return `<div class="v-pair v-pickers">
-    <label class="ls-field">Было${Rn("v-left", a, n, "Исходная версия", "data-v-left")}</label>
+    <label class="ls-field">Было${Rn("v-left", left, n, "Исходная версия", "data-v-left")}</label>
     <label class="ls-field">Стало${Rn("v-right", [["draft", "Текущий черновик"], ...a], r, "С чем сравнить", "data-v-right")}</label>
   </div>
   <div class="v-info" role="status" data-v-progress></div>
@@ -915,7 +922,7 @@ function MB(t, e) {
   function P() {
     if (!(!s.open || k)) {
       b = !0, C(), s.error(yB);
-      for (const st of c("[data-v-action=create],[data-v-action=replace],[data-v-action=summary],[data-v-action=refs],[data-v-action=reissue],[data-v-action=compare],[data-v-left],[data-v-right]")) st.disabled = !0;
+      for (const st of c("[data-v-action=create],[data-v-action=replace],[data-v-action=summary],[data-v-action=refs],[data-v-action=reissue],[data-v-action=compare],[data-v-action=compare-source],[data-v-left],[data-v-right]")) st.disabled = !0;
       i("[data-v-progress]") && (i("[data-v-progress]").textContent = ""), i("[data-v-right]")?.value === "draft" && i("[data-v-diff]")?.replaceChildren();
     }
   }
@@ -953,7 +960,7 @@ function MB(t, e) {
       c("details").forEach((pt, xt) => {
         pt.open = !!h.expanded[xt];
       });
-      const qt = h.action === "refs" ? r : Ft[v];
+      const qt = h.action === "refs" || h.action === "compare-source" ? r : Ft[v];
       Xn(qt?.querySelector('[data-v-action="' + h.action + '"]')), l().scrollTop = h.top;
     }
   }
@@ -969,9 +976,15 @@ function MB(t, e) {
       const records = qt.filter(pt => p(pt.caseId)).reverse();
       for (const entry of records) {
         if (entry.integritySchema) continue;
-        const old = await Go(entry.id);
-        if (!Ft.current()) return;
-        entry.snapshotOnly = !old?.word && !!old?.snapshot;
+        try {
+          const old = await Go(entry.id);
+          if (!Ft.current()) return;
+          if (!old?.snapshot) throw new Error("Снимок версии отсутствует.");
+          entry.snapshotOnly = !old.word;
+        } catch {
+          if (!Ft.current()) return;
+          entry.unavailable = true;
+        }
       }
       u = records, D();
     } catch {
@@ -998,12 +1011,10 @@ function MB(t, e) {
       const options = {signal:pt.signal};
       let Dt;
       if (snapshot) Dt = new Blob([JSON.stringify(await inspectSnapshot(xt,options),null,2)],{type:"application/json"});
-      else if (qt) Dt = await cb(xt,options);
-      else {
-        Dt = excel ? xt.excel : xt.word;
-        if (!Dt) throw new Error("Выпущенный файл отсутствует. Откройте «Данные выпуска», чтобы скачать снимок дела.");
-        await is(xt,options);
-      }
+      else if (qt) Dt = xt.integrity?.packageSha256 || xt.package
+        ? await inspectReleaseFile(xt,"package",options)
+        : await cb(xt,options);
+      else Dt = await inspectReleaseFile(xt,excel ? "excel" : "word",options);
       if (!pt.current()) return;
       pu(Dt, pB(u[Ft], u.length - Ft, qt ? "zip" : snapshot ? "json" : excel ? "xlsx" : "docx"));
     } catch (xt) {
@@ -1013,6 +1024,18 @@ function MB(t, e) {
     }
   }
   async function nt(st, Ft) {
+    if (st === "source") {
+      const link = e.getCase()?.reissue;
+      if (!link || !Number.isSafeInteger(link.sourceVersionId) || link.sourceVersionId < 1 ||
+          !/^[a-f0-9]{64}$/.test(link.sourceWordSha256 || "")) throw new Error(Ni);
+      const record = await Go(link.sourceVersionId);
+      Ft.signal.throwIfAborted();
+      if (record?.snapshot?.caseItem?.id !== link.sourceCaseId || record?.snapshot?.createdAt !== link.sourceCreatedAt ||
+          !record?.word) throw new Error(Ni);
+      const source = await is(record,{signal:Ft.signal});
+      if (source.wordSha256 !== link.sourceWordSha256) throw new Error(Ni);
+      return source;
+    }
     const qt = st === "draft" ? await e.readDraft({
       signal: Ft.signal
     }) : await $(st, Ft);
@@ -1049,8 +1072,8 @@ function MB(t, e) {
       }), g = {
         diff: Yt,
         labels: {
-          beforeLabel: Nc(u, st),
-          afterLabel: Nc(u, Ft)
+          beforeLabel: Nc(u, st, e.getCase()?.reissue),
+          afterLabel: Nc(u, Ft, e.getCase()?.reissue)
         }
       }, pt.textContent = "", xt.disabled = !1;
     } catch (Rt) {
@@ -1059,7 +1082,7 @@ function MB(t, e) {
     }
   }
   function mt(st, Ft) {
-    return rt(st), v = Ft, E("v-compare", "Сравнение", mB(u, Ft), Bc + Ha("summary", "Внутренняя сводка", "ls-primary", 'disabled aria-label="Скачать внутреннюю сводку изменений TXT"', "download")), et();
+    return rt(st), v = Ft, E("v-compare", "Сравнение", mB(u, Ft, e.getCase()?.reissue), Bc + Ha("summary", "Внутренняя сводка", "ls-primary", 'disabled aria-label="Скачать внутреннюю сводку изменений TXT"', "download")), et();
   }
   function ht() {
     if (!g || b) return;
@@ -1114,6 +1137,8 @@ function MB(t, e) {
         return Z(st, qt);
       case "compare":
         return mt(st, qt);
+      case "compare-source":
+        return mt(st,"source");
       case "summary":
         return ht();
       case "reissue":

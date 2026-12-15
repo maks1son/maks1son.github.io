@@ -1,5 +1,6 @@
 import { releaseContext, materializeRelease, compactRelease } from "./release-snapshot.js";
 import { PILOT_KEYS } from "./workspace-pilot.js";
+import { MAX_WORKSPACE_PART_BYTES } from "./workspace-zip.js";
 import { default as um } from "jszip";
 
 function _mergeNamespaces(t, e) {
@@ -325,7 +326,7 @@ async function $o(t, e) {
 function Xd(t, e) {
   return Object.fromEntries(e.filter(a => Object.hasOwn(t, a)).map(a => [a, t[a]]));
 }
-async function hm(t, e) {
+async function hm(t, e, packageBytes) {
   if (e?.throwIfAborted(), !t?.snapshot?.caseItem) throw new Error("Снимок версии недоступен. Проверьте архив.");
   const a = {};
   for (const n of Object.keys(lm)) {
@@ -346,26 +347,46 @@ async function hm(t, e) {
     snapshot: structuredClone(t.snapshot),
     attachments: a,
     wordSha256: t.word == null ? "" : await $o(t.word, e),
-    excelSha256: t.excel == null ? "" : await $o(t.excel, e)
+    excelSha256: t.excel == null ? "" : await $o(t.excel, e),
+    ...(t.package != null ? {packageSha256:await $o(packageBytes ?? t.package,e)} : {})
   };
 }
 async function pm({
   snapshot: t,
   attachments: e,
   wordSha256: a,
-  excelSha256
+  excelSha256,
+  packageSha256
 }, n) {
+  if (packageSha256 && !excelSha256) throw new Error("Не найден исходный Excel из пакета выпуска.");
   if (!a || Object.values(e).some(r => r?.some(s => !s.sha256))) throw new Error("Отсутствует файл выпуска. Проверьте сохранность Word и исходных вложений.");
   return {
     schema: t.releaseSchema === 2 || excelSha256 ? 2 : 1,
     ...(t.releaseSchema === 2 || excelSha256 ? {excelSha256} : {}),
+    ...(packageSha256 ? {packageSha256} : {}),
     wordSha256: a,
     snapshotSha256: await $o(JSON.stringify(t, null, 2), n),
     attachmentsSha256: await $o(JSON.stringify(e), n)
   };
 }
 export async function sealRelease(payload, signal) {
-  const full = await hm(payload,signal);
+  signal?.throwIfAborted();
+  const packageBytes = payload.package == null ? null : await Sl(payload.package);
+  const full = await hm(payload,signal,packageBytes);
+  if (packageBytes) {
+    // Do not label a package as this issue if the two embedded office files
+    // are not the exact bytes that are about to be sealed.
+    try {
+      const zip = await um.loadAsync(packageBytes);
+      const word = zip.file(/^[^/]+[.]docx$/i), excel = zip.file(/^[^/]+[.]xlsx$/i);
+      if (word.length !== 1 || excel.length !== 1 ||
+          await $o(await word[0].async("uint8array"),signal) !== full.wordSha256 ||
+          await $o(await excel[0].async("uint8array"),signal) !== full.excelSha256) throw new Error(dm);
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new Error("Сохранённый ZIP не соответствует файлам выпуска.",{cause:error});
+    }
+  }
   return {integrity:await pm(full,signal),full};
 }
 // A broken or lost binary must not prevent recovery of a separately
@@ -378,18 +399,33 @@ export async function inspectSnapshot(record,{signal} = {}) {
   } else if (snapshot.releaseSchema === 2) throw new Error(dm);
   return structuredClone(snapshot);
 }
+export async function inspectReleaseFile(record,key,{signal} = {}) {
+  const format = {
+    word:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    excel:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    package:"application/zip"
+  };
+  if (!Object.hasOwn(format,key)) throw new TypeError("Неизвестный формат файла выпуска.");
+  const body = record?.[key];
+  if (body == null) throw new Error("Исходный файл выпуска отсутствует. Доступен отдельно проверяемый снимок дела.");
+  await inspectSnapshot(record,{signal});
+  if (record.integrity) {
+    if (await $o(body,signal) !== record.integrity[key+"Sha256"]) throw new Error(dm);
+  } else if (key !== "word") throw new Error(dm);
+  return body instanceof Blob ? body : new Blob([await Sl(body)],{type:format[key]});
+}
 async function is(t, {
   signal: e
 } = {}) {
   const a = await hm(t, e),
     n = t.integrity;
-  if (n == null && (a.snapshot.releaseSchema === 2 && t.word || t.excel)) throw new Error(dm);
+  if (n == null && (a.snapshot.releaseSchema === 2 && t.word || t.excel || t.package)) throw new Error(dm);
   if (n == null) return {
     ...a,
     verified: !1
   };
   const r = await pm(a, e);
-  if (Object.keys(r).some(s => r[s] !== n[s])) throw new Error(dm);
+  if (Object.keys(r).some(s => r[s] !== n[s]) || r.packageSha256 !== n.packageSha256) throw new Error(dm);
   return {
     ...a,
     verified: !0
@@ -451,7 +487,11 @@ function nb(t, e, a, n, r, {
     })
   };
 }
-function rb(t, e, a, {excel} = {}) {
+function rb(t, e, a, {excel,package:pack} = {}) {
+  if (pack != null && (!(pack instanceof Blob) || !pack.size)) throw new Error("Нет исходных байтов ZIP.");
+  if (pack?.size > MAX_WORKSPACE_PART_BYTES) {
+    throw new Error("Размер исходного ZIP превышает границу безопасного хранения одного файла (96 МиБ).");
+  }
   if (excel != null && !excel.size) throw new Error("Пустой файл Excel");
   if (!e?.size) throw new Error("Пустой файл Word");
   const {
@@ -462,13 +502,15 @@ function rb(t, e, a, {excel} = {}) {
     snapshot: t,
     word: e,
     ...(excel && {excel}),
+    ...(pack && {package:pack}),
     attachments: r
   }));
 }
 export function checkReleaseIndex(index,record) {
   if (!index || !record || index.caseId !== record.snapshot?.caseItem?.id ||
       index.createdAt !== record.snapshot?.createdAt ||
-      (index.integritySchema && index.integritySchema !== record.integrity?.schema)) throw new Error(dm);
+      (index.integritySchema && index.integritySchema !== record.integrity?.schema) ||
+      index.packageSha256 !== record.integrity?.packageSha256) throw new Error(dm);
   const {snapshot} = record;
   const item = snapshot?.caseItem;
   if (snapshot?.releaseSchema === 2 &&
@@ -544,6 +586,7 @@ async function sb(t) {
   b.integritySchema = t.integrity.schema;
   b.wordSha256 = full.wordSha256;
   b.excelSha256 = full.excelSha256;
+  if (full.packageSha256) b.packageSha256 = full.packageSha256;
   const hasBodies = Object.values(full.attachments).some(group => group?.length);
   // A damaged old release must not make a new self-contained release impossible.
   const prior = hasBodies ? await previousRelease(r.id).catch(() => null) : null;

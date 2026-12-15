@@ -68,13 +68,14 @@ async function release(page,item,{url,output,build}) {
   assert.ok(text.includes("Итоговаярыночнаястоимость:"+values.total));
   assert.ok(text.includes("Ценаза1кв.м:"+values.pricePerSqm));
   const options = {checkCRC32:true};
-  const zip = await JSZip.loadAsync(await output(page,"#btn-export-zip-sidebar"),options);
+  const packageBytes = await output(page,"#btn-export-zip-sidebar");
+  const zip = await JSZip.loadAsync(packageBytes,options);
   const word = await zip.file(/\.docx$/)[0].async("nodebuffer");
   const excel = await zip.file(/\.xlsx$/)[0].async("nodebuffer");
   assert.equal(zip.file(/ПРОЕКТ/).length,0);
   const summary = await assertDocumentPair(item,word,excel);
   await page.locator("#toast").filter({hasText:/Пакет дела .*сформирован и загружен/}).waitFor({state:"attached"});
-  return {word,excel,summary};
+  return {word,excel,summary,packageBytes};
 }
 async function open(page) {
   await page.locator("#case-versions").click();
@@ -97,11 +98,19 @@ async function checkHistory(page,oldWord,first,second,{sha,output}) {
     assert.ok(diff.toLowerCase().includes(expected.toLowerCase()),"В сравнении не найдено: "+expected+"; "+diff.slice(0,480));
   }
   await page.locator("[data-v-action=back]").click();
-  const reassembled = await JSZip.loadAsync(await output(page,issueButton(0,"zip")),{checkCRC32:true});
-  assert.equal(sha(await reassembled.file("Отчёт.docx").async("nodebuffer")),sha(second.word));
-  assert.equal(sha(await reassembled.file("Расчёт.xlsx").async("nodebuffer")),sha(second.excel));
-  assert.ok(reassembled.file(/^Карты\/.+/).length && reassembled.file(/^Фотографии\/.+/).length);
-  assert.equal((JSON.parse(await reassembled.file("Данные дела.json").async("text"))).caseItem.analogs[0].price,4750000);
+  const savedZip = await output(page,issueButton(0,"zip"));
+  const packageFiles = await JSZip.loadAsync(savedZip,{checkCRC32:true});
+  const original = packageFiles.file(/^01_.*\.docx$/).length > 0;
+  assert.equal(sha(await packageFiles.file(/^[^/]+\.docx$/)[0].async("nodebuffer")),sha(second.word));
+  assert.equal(sha(await packageFiles.file(/^[^/]+\.xlsx$/)[0].async("nodebuffer")),sha(second.excel));
+  if (original) {
+    assert.equal(sha(savedZip),sha(second.packageBytes));
+    assert.ok(packageFiles.file(/^04_Карты_и_скриншоты_аналогов\/.+/).length &&
+      packageFiles.file(/^03_Фотографии_объекта\/.+/).length);
+  } else {
+    assert.ok(packageFiles.file(/^Карты\/.+/).length && packageFiles.file(/^Фотографии\/.+/).length);
+    assert.equal((JSON.parse(await packageFiles.file("Данные дела.json").async("text"))).caseItem.analogs[0].price,4750000);
+  }
 }
 async function legacySnapshot(page,output) {
   // Inject a historical unsigned, snapshot-only record into the throwaway copy.
@@ -120,19 +129,27 @@ async function legacySnapshot(page,output) {
         const files = tx.objectStore("files"), index = tx.objectStore("index");
         const old = files.get(1);
         old.onsuccess = ()=>{
-          const {snapshot} = old.result;
-          const generated = index.add({caseId:snapshot.caseItem.id,createdAt:snapshot.createdAt});
+          const {snapshot:modern} = old.result;
+          const {releaseSchema,build,template,method,reason,...snapshot} = modern;
+          const metadata = {caseId:snapshot.caseItem.id,createdAt:snapshot.createdAt};
+          const generated = index.add(metadata);
           generated.onsuccess = ()=>files.add({snapshot},generated.result);
+          // An unsigned modern snapshot is not the historical format. A broken
+          // neighbouring row must not hide the valid old snapshot and releases.
+          const broken = index.add(metadata);
+          broken.onsuccess = ()=>files.add({snapshot:{...snapshot,releaseSchema:2}},broken.result);
         };
       });
     } finally {db.close();}
   });
   await page.reload();
   await open(page);
-  assert.match(await page.locator(card(0)).innerText(),/Исходный Word не сохранён/);
-  assert.equal(await page.locator(card(0)+" [data-v-action=download]").count(),0);
-  assert.equal(await page.locator(card(0)+" [data-v-action=reissue]").count(),0);
-  const bytes = await output(page,card(0)+" [data-v-action=snapshot]");
+  assert.match(await page.locator(card(0)+"[data-v-damaged]").innerText(),/не удалось проверить/);
+  assert.equal(await page.locator(card(0)+" button").count(),0);
+  assert.match(await page.locator(card(1)).innerText(),/Исходный Word не сохранён/);
+  assert.equal(await page.locator(card(1)+" [data-v-action=download]").count(),0);
+  assert.equal(await page.locator(card(1)+" [data-v-action=reissue]").count(),0);
+  const bytes = await output(page,card(1)+" [data-v-action=snapshot]");
   assert.equal(JSON.parse(bytes.toString()).caseItem.analogs[0].price,4100000);
 }
 export async function verifyReleases({page,oldWord,url,build,sha,output,archive,restore,activate,settings,fresh}) {
