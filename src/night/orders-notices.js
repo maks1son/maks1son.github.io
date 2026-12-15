@@ -1,5 +1,5 @@
 import { orderData, employeeName, instant, writeOrders } from './orders.js';
-import { addBusinessDays, printDay, reminds, samaraDay, samaraTime, shiftDay } from './orders-time.js';
+import { addBusinessDays, pastDue, printDeadline, reminds, samaraDay, samaraTime, shiftDay } from './orders-time.js';
 
 export const noticeNames = Object.freeze({
   created: 'Новые заказы', transfer: 'Передачи', soon: 'Срок приближается', today: 'Срок сегодня',
@@ -30,16 +30,16 @@ export function allNotices(data, ctx, now = instant(ctx)) {
     const owner = row.employeeId === actor;
     const target = owner || !row.employeeId && row.events[0]?.employeeId === actor;
     if (owner && row.dueDate && reminds(row)) {
-      const kind = row.dueDate < today ? 'late' : row.dueDate === today ? 'today' : row.dueDate <= ahead ? 'soon' : '';
+      const kind = pastDue(row,today,now) ? 'late' : row.dueDate === today ? 'today' : row.dueDate <= ahead ? 'soon' : '';
       if (kind) {
         const start = kind === 'soon' ? addBusinessDays(row.dueDate, -(pref.warnDays ?? 1), data.calendar)
           : kind === 'late' ? shiftDay(row.dueDate, 1) : row.dueDate;
-        const time = new Date(start + 'T00:00:00+04:00').toISOString();
+        const time = kind === 'late' && row.dueAt || new Date(start + 'T00:00:00+04:00').toISOString();
         const epoch = row.events.findLast(e => ['taken', 'accepted', 'reopened', 'restored', 'moved'].includes(e.type)
           || e.type === 'imported' && 'dueDate' in e.payload.after
           || e.type === 'status' && e.payload.from === 'Приостановлен')?.at ?? row.createdAt;
         push(kind, row.id, row.dueRevision, time > epoch ? time : epoch,
-          { late: 'Срок истёк', today: 'Срок сегодня', soon: 'Срок приближается' }[kind], printDay(row.dueDate), row);
+          { late: 'Срок истёк', today: 'Срок сегодня', soon: 'Срок приближается' }[kind], printDeadline(row), row);
       }
     }
     for (const event of row.events) {
@@ -53,7 +53,7 @@ export function allNotices(data, ctx, now = instant(ctx)) {
           { accepted:'Передача принята', declined:'В передаче отказано', withdrawn:'Передача отозвана' }[type],
           [employeeName(employeeId, ctx), p.reason].filter(Boolean).join(' · '), row);
       } else if ((type === 'moved' || type === 'imported' && p.after?.dueDate) && target) {
-        push('moved', row.id, id, at, 'Срок перенесён', printDay(p.before.dueDate) + ' → ' + printDay(p.after.dueDate), row);
+        push('moved', row.id, id, at, 'Срок перенесён', printDeadline(p.before) + ' → ' + printDeadline(p.after), row);
       } else if (type === 'materials' && target) {
         push('materials', row.id, id, at, 'Новые материалы', p.name, row);
       } else if (['question','reply','comment','solved','unsolved'].includes(type) && (p.to === actor || !p.to && target)) {

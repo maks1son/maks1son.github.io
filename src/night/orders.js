@@ -1,4 +1,4 @@
-import { samaraDay, validDay, activeOrder } from './orders-time.js';
+import { samaraDay, validDay, activeOrder, exactDeadline } from './orders-time.js';
 
 export const ORDER_KEY = 'rusocenka_orders_v1';
 export const priorities = ['Обычный', 'Повышенный', 'Срочный'];
@@ -16,8 +16,10 @@ export function orderData(storage) {
   try {
     const data = JSON.parse(raw);
     if (data.version === 1 && Array.isArray(data.orders) && Array.isArray(data.tasks)
-      && data.preferences && Array.isArray(data.alerts)
-      && data.orders.every(o => o.id && Number.isSafeInteger(o.revision) && Array.isArray(o.events))) return data;
+      && data.preferences && typeof data.preferences === 'object' && !Array.isArray(data.preferences) && Array.isArray(data.alerts)
+      && data.orders.every(o => typeof o.id === 'string' && o.id && Number.isSafeInteger(o.revision) && o.revision > 0
+        && Array.isArray(o.events) && (!o.dueDate || validDay(o.dueDate)) && (!o.dueAt || exactDeadline(o.dueDate,o.dueAt)))
+      && new Set(data.orders.map(o => o.id)).size === data.orders.length) return data;
   } catch { /* Не заменять повреждённый или более новый реестр пустым. */ }
   throw new Error('Не удалось прочитать реестр заказов. Восстановите проверенную копию. Данные не перезаписаны.');
 }
@@ -37,11 +39,11 @@ export async function writeOrders(ctx, change) {
     const result = await change(data, actor(ctx), instant(ctx));
     try {
       storage.setItem(ORDER_KEY, JSON.stringify(data));
-      globalThis.window?.dispatchEvent?.(new CustomEvent("rusocenka:orders-changed"));
     } catch (error) {
       if (error?.name === 'QuotaExceededError') fail('Не хватает места для записи заказов. Сделайте копию и освободите место. Реестр не заменён.');
       throw error;
     }
+    if (typeof CustomEvent !== 'undefined') globalThis.window?.dispatchEvent?.(new CustomEvent('rusocenka:orders-changed'));
     return result;
   };
   const locks = ctx.locks ?? globalThis.navigator?.locks;
@@ -61,6 +63,7 @@ export function fieldsOf(fields) {
   for (const key of ['receivedDate','dueDate','valuationDate']) {
     if (result[key] && !validDay(result[key])) fail('Проверьте календарную дату.');
   }
+  if (Object.hasOwn(fields,'dueAt')) result.dueAt = exactDeadline(result.dueDate,fields.dueAt);
   if (result.priority && !priorities.includes(result.priority)) fail('Проверьте приоритет.');
   if (result.url) {
     let source;
@@ -103,12 +106,18 @@ function add(data, employeeId, at, fields, opId) {
   const existing = opId && data.orders.find(item => item.operationId === opId);
   if (existing) return existing;
   if (!(fields.address || fields.number || fields.customer || fields.externalId)) fail('Укажите адрес, номер заказа, заказчика или номер сделки.');
+  let number = fields.number;
+  if (!number) {
+    const used = new Set(data.orders.map(o => o.number));
+    let sequence = data.orders.length;
+    do { number = String(++sequence).padStart(4,'0'); } while (used.has(number));
+  }
   const order = {
-    ...fields,
+    ...Object.fromEntries(Object.entries(fields).filter(([,v]) => v !== '')),
     id: uuid(), operationId: opId || uuid(), revision: 0, events: [],
-    number: fields.number || String(data.orders.length + 1).padStart(4, '0'),
+    number,
     source: fields.source || 'Вручную', address: fields.address || '',
-    receivedDate: fields.receivedDate || samaraDay(at), dueDate: fields.dueDate || null, dueRevision: 1,
+    receivedDate: fields.receivedDate || samaraDay(at), dueDate: fields.dueDate || null, dueAt: fields.dueAt || null, dueRevision: 1,
     priority: fields.priority || priorities[0], status: 'Новый', employeeId: null, caseId: null,
     acceptedAt: null, completedAt: null, createdAt: at, updatedAt: at,
   };
@@ -126,13 +135,18 @@ export function importOrder(fields, ctx) {
     if (fields.updateOrderId) {
       const row = findOrder(data, fields.updateOrderId);
       if (match && match.id !== row.id) fail('Это другая сделка. Проверьте номер и источник.');
-      const changes = Object.entries(incoming).filter(([key, value]) => value && value !== row[key]);
-      if (!changes.length) return row;
+      const after = Object.fromEntries(Object.entries(incoming).filter(([key, value]) => value && value !== row[key]));
+      // Дата без времени того же дня не затирает подтверждённое ранее точное время.
+      if (after.dueDate && !incoming.dueAt && row.dueAt) after.dueAt = null;
+      if (!Object.keys(after).length) return row;
       revisionCheck(row, fields.expectedRevision);
-      const before = Object.fromEntries(changes.map(([key]) => [key, row[key] ?? null]));
-      if (changes.some(([key]) => key === 'dueDate')) row.dueRevision += 1;
-      Object.assign(row, Object.fromEntries(changes));
-      return record(row, 'imported', employeeId, at, { before, after: Object.fromEntries(changes), reason: 'Подтверждённое обновление сделки' });
+      if (row.archived) fail('Перед обновлением верните заказ из архива.');
+      if ('dueAt' in after) after.dueDate = incoming.dueDate;
+      const before = Object.fromEntries(Object.keys(after).map(key => [key, row[key] ?? null]));
+      if ('dueDate' in after) row.dueRevision += 1;
+      if ('address' in after) delete row.mapLocation;
+      Object.assign(row, after);
+      return record(row, 'imported', employeeId, at, { before, after, reason: 'Подтверждённое обновление сделки' });
     }
     return match || add(data, employeeId, at, incoming, fields.operationId);
   });

@@ -2,7 +2,7 @@ import {
   createOrder, duplicateOrders, importOrder, instant, listOrders, makeOrderCase, orderData, takeOrder,
 } from './orders.js';
 import { bulkChange, changeOrder, changePreferences, saveCalendar } from './orders-flow.js';
-import { samaraDay, shiftDay } from './orders-time.js';
+import { deadlineInput, samaraDay, shiftDay } from './orders-time.js';
 import { addOrderFile, downloadOrderFile, orderFiles } from './orders-files.js';
 import { button, checks, esc, feedback, fields, listen, showIssue } from './orders-controls.js';
 import { bulkBar, defaultFilters, filterOrders, listHtml, renderRows, visibleOrders } from './orders-register.js';
@@ -36,19 +36,20 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   const clearDraft = () => { state.draft = null; state.matches = []; lastConfirmation = ''; };
 
   function populate() {
-    state.today = samaraDay(instant(ctx));
+    state.now = instant(ctx);
+    state.today = samaraDay(state.now);
     state.data = orderData(ctx.storage);
-    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today, state.now);
   }
   function drawList() {
     if (disposed) return;
-    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today, state.now);
     el('.or-list').innerHTML = listHtml(state, ctx);
     ctx.icons?.();
   }
   function redrawRows() {
     if (disposed) return;
-    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today, state.now);
     el('[data-or-count]').textContent = String(state.shown.length);
     el('.or-rows').innerHTML = renderRows(state,ctx);
     el('[data-or-bulk]').innerHTML = bulkBar(state);
@@ -59,7 +60,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     populate();
     const current = row();
     const details = state.draft ? newForm(state.draft, state.matches, ctx) : current
-      ? orderDetails(current,ctx,state.data.orders,state.today) : '';
+      ? orderDetails(current,ctx,state.data.orders,state.today,state.now) : '';
     root.innerHTML = `<div class="or-hub pilot-page">
       ${feedback}<div class="or-layout ${details ? 'or-split' : ''}">
         <section class="or-list" aria-label="Заказы">${listHtml(state,ctx)}</section>${details}
@@ -86,6 +87,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
 
   async function save(form) {
     const input = { ...state.draft, ...fields(form), operationId: state.operation };
+    input.dueAt = deadlineInput(input.dueDate, input.dueTime, input.dueAt);
     const matches = duplicateOrders(listOrders(ctx.storage), input);
     const signature = JSON.stringify([input,sortedMatches(matches)]);
     const update = input.updateOrderId && matches.some(m => m.id === input.updateOrderId);
@@ -136,6 +138,13 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   async function action(type, id, node) {
     if (disposed) return;
     const current = row();
+    if (type === 'inspect') type = 'view';
+    const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form => form !== node && form !== node?.form);
+    if (dirty.length && type === 'bulk') throw new Error('Сначала сохраните или закройте изменения в карточке.');
+    if (dirty.length && ['back','create','edit','open','view','create-case','link','take','file','status','offer','return','archive',
+      'restore','accept','decline','withdraw','comment','question','reply','solve','reopen-question'].includes(type)
+      && !(type === 'create' && state.draft) && !node?.closest('.or-warning')
+      && !confirm('Закрыть несохранённые изменения в карточке?')) return;
     if (type === 'back') { goBack(); return; }
     if (type === 'create' || type === 'edit') {
       if (type === 'create' && state.draft) { el('[name="address"]')?.focus(); return; }
@@ -148,7 +157,6 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     }
     if (type === 'view') {
       previousScroll ??= window.scrollY;
-      if (state.draft && el('[data-or-dirty]') && !node.closest('.or-warning') && !confirm('Закрыть несохранённую карточку и открыть заказ?')) return;
       state.selected = id;
       clearDraft();
       draw('panel'); return;
@@ -167,10 +175,12 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     }
     if (type === 'paste') {
       const initial = { ...state.draft, ...fields(node.form) };
+      initial.dueAt = deadlineInput(initial.dueDate,initial.dueTime,initial.dueAt);
       const result = await ctx.pasteDeal(initial);
       if (result && !disposed) {
         state.draft = { ...initial, ...result, imported:true, importedKeys:Object.keys(result),
           defaults:{ receivedDate:initial.receivedDate, priority:initial.priority } };
+        if (result.dueDate && result.dueDate !== initial.dueDate && !result.dueAt) state.draft.dueAt = null;
         state.matches = []; lastConfirmation = ''; draw('panel');
       }
       return;
@@ -237,6 +247,12 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
 
   const dispose = listen(root, ctx, draw, action);
   const listener = { signal:dispose.signal };
+  // Возврат после полуночи/истечения точного срока без периодического опроса.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || el('[data-or-dirty]') || root.hasAttribute('aria-busy')) return;
+    const now = instant(ctx);
+    if (samaraDay(now) !== state.today || state.data.orders.some(o => o.dueAt && state.now <= o.dueAt && o.dueAt < now)) draw();
+  }, listener);
   root.addEventListener('input', event => {
     if (!event.target.matches('[data-or-search]')) return;
     state.filters.query = event.target.value;

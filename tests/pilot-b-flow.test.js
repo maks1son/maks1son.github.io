@@ -6,7 +6,7 @@ import {
 import {
   bulkChange, changeOrder, changePreferences, orderMetrics, readThread, saveCalendar, updateTask,
 } from '../src/night/orders-flow.js';
-import { addBusinessDays, isBusinessDay, samaraDay, shiftDay, weekStart } from '../src/night/orders-time.js';
+import { addBusinessDays, deadlineInput, dueLabel, exactDeadline, isBusinessDay, samaraDay, shiftDay, weekStart } from '../src/night/orders-time.js';
 import { allNotices, isQuiet, markNotices, orderUnread } from '../src/night/orders-notices.js';
 import { defaultFilters, filterOrders } from '../src/night/orders-register.js';
 import { accountWork } from '../src/night/activity.js';
@@ -212,4 +212,57 @@ test('Сделка переносит только подтверждённые 
   assert.equal(order.floor,'3');
   assert.equal(order.area,'52,3');
   assert.equal(order.valuationDate,'2026-12-29');
+});
+
+test('Точный момент по Самаре отделён от календарного срока, включая импорт с другим смещением', async () => {
+  const {a,own,clock,notices,metrics,storage} = setup();
+  clock('2026-12-30T19:58:00Z');
+  const dueAt = exactDeadline('2026-12-31','2026-12-30T23:30:45+03:00');
+  assert.equal(dueAt,'2026-12-30T20:30:45.000Z');
+  assert.equal(deadlineInput('2026-12-31','00:30',dueAt),dueAt);
+  assert.throws(() => exactDeadline('2026-12-30',dueAt),/по Самаре/);
+  assert.throws(() => exactDeadline('2026-12-31','2026-12-31T12:15:00'),/пояс/);
+  assert.throws(() => deadlineInput('','10:00'),/дата/);
+  let row = await own({dueDate:'2026-12-31',dueAt});
+  assert.equal(due(notices(a))[0].kind,'soon');
+  clock(dueAt);
+  assert.equal(due(notices(a))[0].kind,'today');
+  clock('2026-12-30T20:30:45.001Z');
+  assert.equal(due(notices(a))[0].kind,'late');
+  assert.match(dueLabel(row,'2026-12-31',a.now()), /Просрочен.*00:30/);
+  const overdue = () => filterOrders(listOrders(storage),{...defaultFilters(),quick:'late'},'a','2026-12-31',a.now());
+  assert.equal(overdue().length,1);
+  assert.equal(metrics().late,1);
+  row = await status(row,'Готов',a);
+  assert.equal(metrics().onTimePercent,0);
+  row = await status(row,'В работе',a,'Задание изменено');
+  row = await change(row,{type:'edit',reason:'До конца дня',fields:{dueDate:row.dueDate,dueAt:null}},a);
+  assert.equal(row.events.at(-1).payload.before.dueAt,dueAt);
+  assert.equal(overdue().length,0);
+  assert.equal(due(notices(a))[0].kind,'today');
+  await status(row,'Готов',a);
+  assert.equal(metrics().onTimePercent,100);
+});
+
+test('Исправление времени сделки оставляет историю и не возвращает отменённое уведомление', async () => {
+  const {a,own,notices} = setup();
+  const base = { source:'Битрикс24', externalId:'44' };
+  let order = await own({...base,dueDate:'2026-12-30',dueAt:'2026-12-30T20:00:00+04:00'});
+  const patch = fields => importOrder({...base,updateOrderId:order.id,expectedRevision:order.revision,...fields},a);
+  assert.equal(due(notices(a))[0].kind,'late');
+  order = await patch({dueDate:'2026-12-30',dueAt:'2026-12-30T23:00:00+04:00'});
+  assert.equal(order.dueRevision,2);
+  assert.equal(due(notices(a))[0].kind,'today');
+  assert.match(notices(a).find(n=>n.kind==='moved').detail,/20:00.*23:00/);
+  assert.equal((await patch({dueDate:'2026-12-30'})).dueAt,order.dueAt);
+  order = await patch({dueDate:'2027-01-02'});
+  assert.equal(order.dueAt,null);
+  assert.equal(due(notices(a)).length,0);
+});
+
+test('Автонумерация не пересекается с номером, заданным вручную', async () => {
+  const {a} = setup();
+  await createOrder({number:'0002'},a);
+  const order = await createOrder({address:'Липовая, 6'},a);
+  assert.equal(order.number,'0003');
 });

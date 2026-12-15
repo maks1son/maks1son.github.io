@@ -51,7 +51,7 @@ export function mountMyWork(root, ctx) {
       <div>${esc(item.title)} ${item.caseId ? button('case','К делу','or-link',item.caseId) : ''}</div>
       <small class="${!item.completedAt && item.dueDate && item.dueDate <= today ? 'or-alert' : ''}">${item.completedAt ? 'Завершено' : printDay(item.dueDate)}</small></div>`;
     const compact = row => `<button type="button" class="or-assignment" data-order-action="view" data-id="${esc(row.id)}">
-        <span><strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.status)}</small></span>${statusDate(row,today)}
+        <span><strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.status)}</small></span>${statusDate(row,today,instant(ctx))}
         <span>${activityQueue(row)} ${icon('arrow-up-right')}</span></button>`;
     const group = (name, rows, expanded) => rows.length ? `<details ${expanded ? 'open' : ''}>
       <summary>${name} · ${rows.length}</summary>${rows.slice(0,5).map(compact).join('')}

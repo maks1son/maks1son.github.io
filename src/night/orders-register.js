@@ -1,6 +1,6 @@
 import { employeeName, priorities } from './orders.js';
 import { lifecycle } from './orders-flow.js';
-import { activeOrder, completed, isBusinessDay, printDay, reminds, shiftDay, weekStart } from './orders-time.js';
+import { activeOrder, completed, isBusinessDay, pastDue, printDay, reminds, shiftDay, weekStart } from './orders-time.js';
 import { button, check, chip, esc, field, icon, options, select, statusDate, submit, title } from './orders-controls.js';
 
 const quick = { all: 'Все', mine: 'Мои', free: 'Свободные', today: 'Сегодня', week: 'На неделе',
@@ -15,7 +15,7 @@ export const defaultFilters = () => ({
   query:'', quick:'all', mode:'list', status:'', employees:[], source:'', from:'', to:'', priority:'',
   sort:'latest', columns:['status','employee'],
 });
-export function filterOrders(rows, f, actor, today) {
+export function filterOrders(rows, f, actor, today, now = Date.now()) {
   const start = weekStart(today), end = shiftDay(start,6);
   const query = normalized(f.query);
   return rows.filter(row => {
@@ -29,7 +29,7 @@ export function filterOrders(rows, f, actor, today) {
       case 'free': return !row.employeeId && activeOrder(row);
       case 'today': return row.dueDate === today && reminds(row);
       case 'week': return row.dueDate >= start && row.dueDate <= end && reminds(row);
-      case 'late': return !!row.dueDate && row.dueDate < today && reminds(row);
+      case 'late': return pastDue(row,today,now);
       case 'waiting': return row.status === 'Ожидание документов';
       case 'none': return !row.dueDate && activeOrder(row);
       case 'finished': return completed(row);
@@ -37,7 +37,8 @@ export function filterOrders(rows, f, actor, today) {
     }
   }).sort((a,b) => {
     switch (f.sort) {
-      case 'due': return compare(a.dueDate || '9999', b.dueDate || '9999') || priorities.indexOf(b.priority) - priorities.indexOf(a.priority);
+      case 'due': return compare(a.dueDate || '9999', b.dueDate || '9999')
+        || compare(a.dueAt || '9999', b.dueAt || '9999') || priorities.indexOf(b.priority) - priorities.indexOf(a.priority);
       case 'address': return compare(a.address,b.address);
       case 'number': return compare(a.number,b.number);
       case 'received': return compare(b.receivedDate,a.receivedDate);
@@ -78,6 +79,15 @@ function toolbar(state, ctx, prefs) {
       ${button('load-filter',esc(set.name),'',index)}<button type="button" class="or-btn" data-order-action="remove-filter" data-id="${index}" aria-label="Удалить набор ${esc(set.name)}">${icon('x')}</button></div>`).join('')}</div>` : ''}`;
 }
 
+function nextAction(row, actor) {
+  if (row.archived || !activeOrder(row)) return 'История';
+  if (row.offer?.to === actor) return 'Ответить на передачу';
+  if (!row.employeeId) return 'Взять заказ';
+  if (row.status === 'Ожидание документов') return 'Проверить материалы';
+  if (row.status === 'Приостановлен') return 'Проверить паузу';
+  if (row.caseId) return 'К делу';
+  return row.employeeId === actor ? 'Создать дело по заказу' : 'К карточке';
+}
 function table(items, state, ctx) {
   const extra = Object.entries(columns).filter(([key]) => state.filters.columns.includes(key));
   const cell = {
@@ -93,11 +103,11 @@ function table(items, state, ctx) {
       <td><button type="button" class="or-row or-main" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">
         <strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.source)}${row.priority === 'Срочный' ? ' · Срочный' : ''}</small>
       </button></td>
-      <td>${statusDate(row,state.today)}</td>${extra.map(([key,label])=>`<td><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
+      <td>${statusDate(row,state.today,state.now)}<button type="button" class="or-hint" data-order-action="inspect" data-id="${esc(row.id)}" aria-label="Открыть заказ № ${esc(row.number)}: ${nextAction(row,ctx.profile.employeeId)}">${nextAction(row,ctx.profile.employeeId)} →</button></td>${extra.map(([key,label])=>`<td><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
     </tr>`).join('')}</tbody></table></div>`;
 }
 const card = (row, state) => `<button type="button" class="or-card" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">
-  <strong>${title(row)}</strong>${statusDate(row,state.today)}<small>№ ${esc(row.number)}</small></button>`;
+  <strong>${title(row)}</strong>${statusDate(row,state.today,state.now)}<small>№ ${esc(row.number)}</small></button>`;
 function board(items,state) {
   const buckets = new Map(lifecycle.map(k => [k,[]]));
   for (const row of items) buckets.get(row.status)?.push(row);

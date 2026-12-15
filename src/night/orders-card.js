@@ -1,12 +1,12 @@
 import { cr } from './activity.js';
 import { employeeName, matchesOrder, priorities } from './orders.js';
 import { eventLabels, managerOf, readThread, transitions } from './orders-flow.js';
-import { activeOrder, printDay, when } from './orders-time.js';
+import { activeOrder, printDay, samaraTime, when } from './orders-time.js';
 import { button, esc, field, icon, options, select, statusDate, submit, title } from './orders-controls.js';
 
 const labels = {
   source:'Источник', number:'Номер', externalId:'Сделка', url:'Ссылка', address:'Адрес', customer:'Заказчик',
-  receivedDate:'Поступил', dueDate:'Срок', priority:'Приоритет', propertyType:'Объект', purpose:'Цель оценки',
+  receivedDate:'Поступил', dueDate:'Срок', dueAt:'Точный срок · Самара', priority:'Приоритет', propertyType:'Объект', purpose:'Цель оценки',
   phone:'Телефон', email:'Почта', comment:'Комментарий', suggestedEmployee:'Сотрудник из сделки', rooms:'Комнаты',
   floor:'Этаж', totalFloors:'Этажность', area:'Площадь, м²', cadastralNumber:'Кадастровый номер',
   valuationDate:'Дата оценки', wallMaterial:'Материал стен',
@@ -35,7 +35,9 @@ export function newForm(draft, matches, ctx) {
     <form class="or-stack" data-order-form="save" ${draft.imported ? 'data-or-dirty' : ''}>
       ${ctx.pasteDeal && !edit ? button('paste', icon('clipboard-paste') + 'Вставить из Битрикс24') : ''}
       ${field('address', 'Адрес', draft.address)}
-      <div class="or-pair">${field('number', 'Номер заказа', draft.number)}${field('dueDate', 'Срок · Самара', draft.dueDate, 'date')}</div>
+      ${field('number', 'Номер заказа', draft.number)}
+      <div class="or-pair">${field('dueDate', 'Срок · Самара', draft.dueDate, 'date')}
+      ${field('dueTime', 'Время · по желанию', draft.dueAt ? samaraTime(draft.dueAt) : '', 'time')}</div>
       ${edit ? field('reason','Причина изменения срока',draft.reason) : ''}
       ${field('customer', 'Заказчик', draft.customer)}
       <details ${draft.externalId ? 'open' : ''}>
@@ -124,7 +126,9 @@ function eventDetails(event, ctx) {
   const sequence = [];
   if (p.before && p.after) {
     for (const [k,v] of Object.entries(p.after)) {
-      if (Object.hasOwn(labels,k)) sequence.push(labels[k] + ': ' + (p.before[k] || '—') + ' → ' + (v || '—'));
+      if (!Object.hasOwn(labels,k)) continue;
+      const formatted = value => k === 'dueAt' ? when(value) : value || '—';
+      sequence.push(labels[k] + ': ' + formatted(p.before[k]) + ' → ' + formatted(v));
     }
   }
   if (['offered','accepted','declined','withdrawn'].includes(event.type)) {
@@ -134,7 +138,7 @@ function eventDetails(event, ctx) {
   if (p.name) sequence.push(p.name);
   return sequence.map(item => `<div>${esc(item)}</div>`).join('');
 }
-export function orderDetails(row, ctx, orders, today) {
+export function orderDetails(row, ctx, orders, today, now) {
   const linked = new Set(orders.map(o => o.caseId));
   const candidates = (ctx.cases || []).filter(c => !linked.has(c.id) && !c.orderId && !cr(c.id) && !c.objectData?.templateExample);
   const linkedCase = ctx.cases?.find(c => c.id === row.caseId);
@@ -143,7 +147,7 @@ export function orderDetails(row, ctx, orders, today) {
   return `<section class="or-panel" aria-label="Карточка заказа">
     <div class="or-between"><small>Заказ № ${esc(row.number)}</small>${button('back', icon('arrow-left') + 'К списку', 'or-link')}</div>
     <h2 tabindex="-1" data-or-title>${title(row)}</h2>
-    <div class="or-between">${statusDate(row, today)}<span>${esc(row.priority)}</span></div>
+    <div class="or-between">${statusDate(row, today, now)}<span>${esc(row.priority)}</span></div>
     <div class="or-stack"><div>${esc(row.status)} · ${esc(employeeName(row.employeeId, ctx))}</div>
     ${row.caseId ? `<small>${linkedCase ? 'Дело № ' + esc(linkedCase.number) : 'Связанное дело отсутствует в текущем рабочем месте.'}</small>` : ''}
     <div class="or-actions">${nextStep(row, ctx)}${editable ? button('edit','Изменить') : ''}</div>

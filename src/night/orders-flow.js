@@ -1,7 +1,7 @@
 import {
   findOrder, revisionCheck, record, writeOrders, fieldsOf,
 } from './orders.js';
-import { activeOrder, completed, samaraDay, validDay } from './orders-time.js';
+import { activeOrder, completed, pastDue, samaraDay, validDay } from './orders-time.js';
 
 export const transitions = Object.freeze({
   'Новый': ['Отменён'],
@@ -56,7 +56,10 @@ function edit(row, fields, reason) {
   if ('source' in update) ensure(update.source, 'Проверьте источник.');
   if ('receivedDate' in update) ensure(update.receivedDate, 'Проверьте дату поступления.');
   if ('priority' in update) ensure(update.priority, 'Проверьте приоритет.');
-  if ('dueDate' in update) update.dueDate ||= null;
+  if ('dueDate' in update) {
+    update.dueDate ||= null;
+    if (update.dueDate !== row.dueDate && row.dueAt && !update.dueAt) update.dueAt = null;
+  }
   const before = {}, after = {};
   for (const [key, value] of Object.entries(update)) {
     if ((row[key] ?? '') === (value ?? '')) continue;
@@ -64,6 +67,10 @@ function edit(row, fields, reason) {
     after[key] = value;
   }
   if (!Object.keys(after).length) return null;
+  if ('dueAt' in after) {
+    before.dueDate = row.dueDate;
+    after.dueDate = update.dueDate ?? null;
+  }
   const moved = 'dueDate' in after;
   if (moved) {
     ensure(reason, 'Укажите причину переноса срока.');
@@ -137,7 +144,7 @@ function applyChange(row, actor, at, command, ctx) {
       if (next === 'Передан заказчику') row.deliveredAt = at;
       else delete row.deliveredAt;
       if (reopened || next === 'Приостановлен' || old === 'Приостановлен') row.dueRevision++;
-      return [reopened ? 'reopened' : 'status', { from: old, to: next, reason, dueDate: row.dueDate }];
+      return [reopened ? 'reopened' : 'status', { from: old, to: next, reason, dueDate: row.dueDate, dueAt: row.dueAt || null }];
     }
     case 'archive':
       requireOwner(row, actor);
@@ -271,7 +278,7 @@ export function orderMetrics(rows, { from, to, employeeIds = [], now = Date.now(
       if (inRange(row.receivedDate)) stats.incoming++;
       if (activeOrder(row)) {
         if (row.employeeId) stats.active++; else stats.free++;
-        if (row.status !== 'Приостановлен' && row.dueDate && row.dueDate < today) stats.late++;
+        if (pastDue(row,today,now)) stats.late++;
       }
     }
     let accepted = false, reopened = false, closed = null, waitingAt = null;
@@ -296,7 +303,7 @@ export function orderMetrics(rows, { from, to, employeeIds = [], now = Date.now(
       const due = closed.payload.dueDate;
       if (due) {
         stats.withDue++;
-        if (finishedDay <= due) stats.onTime++;
+        if (closed.payload.dueAt ? Date.parse(closed.at) <= Date.parse(closed.payload.dueAt) : finishedDay <= due) stats.onTime++;
       }
       if (validDay(row.receivedDate) && row.receivedDate <= finishedDay) stats.durationDays.push(daysDiff(row.receivedDate, finishedDay));
     }
