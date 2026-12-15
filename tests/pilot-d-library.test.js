@@ -95,3 +95,68 @@ test('Д · перенос в дело без автоматических по�
   assert.equal(result.kept,1);
   assert.equal(result.analogs[0].price,5400000);
 });
+
+const { filterListings, listingHistory, observationAt } = await import('../src/night/listing-workspace.js');
+const subject = {address:'Тольятти, ул. Победы, 43',area:51,rooms:2,floor:3,totalFloors:14,wallMaterial:'кирпич',
+  finish:'простая',buildYear:'1983',series:'121',coordinates:[49.402,53.51],valuationDate:'2026-03-26'};
+const rich = {...sample,id:'one',wallMaterial:'кирпич',finish:'простая',yearBuilt:1984,series:'121',
+  coordinates:[49.4,53.51],hasScreenshot:true};
+test('Д · история различает дату наблюдения и изменения цены, публикации не смешиваются',()=>{
+  const state=populate([rich,{...rich,observedAt:'2026-03-24',priceChangedAt:'2026-03-19',price:4750000},
+    {...other,observedAt:'2026-03-20',price:5200000}]);
+  const [parent,child]=[...state.idx.byId.values()];
+  link(state.idx,parent,child,true);
+  const [row]=state.rows(), history=listingHistory(row);
+  assert.deepEqual(history.map(x=>x.previousPrice),[null,null,5000000]);
+  assert.deepEqual(history.map(x=>x.delta),[null,null,-250000]);
+  assert.equal(history.at(-1).deltaPct,-5);
+  assert.equal(history.at(-1).priceChangedAt,'2026-03-19');
+  assert.equal(observationAt(row,'2026-03-27',child.id).price,5200000);
+  assert.equal(observationAt(row,'2026-03-27',parent.id).price,4750000);
+  assert.equal(observationAt(row,'2026-03-18',parent.id).price,5000000);
+  assert.equal(observationAt(row,'2026-03-18',child.id),null);
+  const [childOffer]=filterListings([row],{source:'Авито'}).rows;
+  assert.equal(childOffer.price,5200000);
+  assert.equal(childOffer.sourceListingId,child.id);
+});
+test('Д · жёсткие фильтры считают исключения; расширение радиуса учитывает пропуски и границы зоны',()=>{
+  const far={...rich,id:'two',url:other.url,coordinates:[49.397,53.51]};
+  const unknown={...rich,id:'three',url:'',coordinates:undefined};
+  const query=filterListings([rich,far,unknown],{radius:200},subject);
+  assert.deepEqual(query.rows.map(r=>r.id),['one']);
+  assert.deepEqual(query.radiusPreview,{target:400,additional:1,unknown:1});
+  assert.equal(query.excluded.radius,2);
+  assert.equal(filterListings([rich,far,unknown],{radius:200},subject,null,item=>item.id==='one').radiusPreview.additional,0);
+  assert.deepEqual(filterListings([rich,far,unknown],{radius:400},subject).rows.map(r=>r.id),['one','two']);
+  const missing=filterListings([unknown],{},subject).rows[0];
+  assert.equal(missing.distance,null);
+  assert.ok(missing.warnings.includes('расстояние неизвестно'));
+  assert.equal(missing.recommended,false);
+  const cases=[
+    [{source:'Авито'},'source'],[{screenshot:'no'},'screenshot'],[{completeness:'partial'},'completeness'],
+    [{maxAge:9},'maxAge'],[{yearTolerance:1},'yearTolerance',{yearBuilt:1993}],
+    [{areaTolerance:1},'areaTolerance',{area:52}],[{rooms:'studio'},'rooms']
+  ];
+  for (const [filters,excluded,patch] of cases) {
+    const actual=filterListings([{...rich,...patch}],filters,subject);
+    assert.deepEqual(actual.rows,[],excluded);
+    assert.equal(actual.excluded[excluded],1,excluded);
+  }
+  assert.equal(filterListings([rich],{source:'Циан',screenshot:'yes',completeness:'full',yearTolerance:1,areaTolerance:1,maxAge:10},subject).rows.length,1);
+});
+test('Д · при равных условиях порядок стабилен и не зависит от желаемой цены, пропуски не повышают сходство',()=>{
+  const input=Array.from({length:7},(_,i)=>({...rich,id:'flat'+(7-i),url:'https://tolyatti.cian.ru/sale/flat/765432'+i+'/',price:4500000+i*100000}));
+  const order=input=>filterListings(input,{},subject).rows;
+  const rows=order(input);
+  assert.deepEqual(rows.map(row=>row.id),['flat1','flat2','flat3','flat4','flat5','flat6','flat7']);
+  assert.deepEqual(order([...input].reverse().map(r=>({...r,price:10000000-r.price}))).map(r=>r.id),rows.map(r=>r.id));
+  assert.equal(rows.filter(row=>row.recommended).length,5);
+  assert.ok(rows.every(r=>r.similarity<=100 && r.similarity>=65));
+  assert.ok(rows.every(r=>r.selected===undefined && r.areaAdj===undefined));
+  const [partial]=order([{...rich,yearBuilt:null,totalFloors:null,finish:'',wallMaterial:'',series:''}]);
+  assert.ok(partial.similarity<rows[0].similarity);
+  assert.ok(partial.warnings.includes('год постройки неизвестен'));
+  assert.ok(!partial.recommended);
+  const dup=order([rich,{...rich,id:'two'}]);
+  assert.ok(dup.every(r=>!r.recommended && r.warnings.some(w=>w.includes('ID источника'))));
+});

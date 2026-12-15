@@ -933,8 +933,10 @@ function fingerprint(text) {
   return [a,b].map(n=>(n>>>0).toString(16).padStart(8,"0")).join("");
 }
 const evidenceDigest = v => typeof v === "string" && /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/i.test(v);
-const extraFields = ["yearBuilt","livingArea","kitchenArea","studio","city","district","microdistrict","bathroom","elevator","priceChangedAt","hasScreenshot","imageHashes","descriptionSignature"];
+const extraFields = ["series","yearBuilt","livingArea","kitchenArea","studio","city","district","microdistrict","bathroom","elevator","priceChangedAt","hasScreenshot","imageHashes","descriptionSignature"];
 function listingEvidence(input, out) {
+  const series = pn(input.series);
+  if (series.length <= 30 && /\d/u.test(series) && /^[а-яёa-z0-9 .\/-]+$/iu.test(series) && !/\d{7}/u.test(series) && !Gd.test(series)) out.series = series;
   const built = Number(input.yearBuilt ?? input.buildYear);
   if (Number.isSafeInteger(built) && built >= 1600 && built <= 2200) out.yearBuilt = built;
   for (const key of ["livingArea","kitchenArea"]) {

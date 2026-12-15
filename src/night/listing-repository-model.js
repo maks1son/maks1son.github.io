@@ -282,11 +282,11 @@ function ee(e, s) {
   for (const t of e) {
     if (t.mergedInto) continue;
     const r = n.get(t.id) || [],
-      l = r.length ? [t, ...r].flatMap(d => d.observations).sort($) : t.observations,
+      l = r.length ? [t, ...r].flatMap(d => d.observations.map(row=>({...row, sourceListingId:d.id}))).sort($) : t.observations,
       u = o.get(t.id) || [];
     for (const d of r) u.push(...(o.get(d.id) || []));
     const a = l.at(-1),
-      p = ["address", "price", "area", "rooms", "floor", "totalFloors", "wallMaterial"].filter(d => !a[d]);
+      p = ["address", "price", "area", "rooms", "floor", "totalFloors", "wallMaterial"].filter(d => !a[d] && !(d==="rooms" && a.studio));
     i.push({
       ...a,
       id: t.id,
@@ -308,4 +308,9 @@ function ee(e, s) {
   }
   return i;
 }
-export { X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };
+// Do not include inferred map coordinates or district: these can differ after enrichment.
+function relationToken(row) {
+  return row && y(JSON.stringify([row.id,row.updatedAt,row.linkedIds,row.mergedIds,
+    row.observations.map(o=>[o.id,o.correctedAt,o.sourceKey,o.address,o.observedAt,o.price,o.area,o.floor])]));
+}
+export { relationToken, X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };

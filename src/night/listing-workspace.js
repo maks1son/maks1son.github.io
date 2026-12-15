@@ -1,7 +1,7 @@
 import "./listing-workspace.css";
 import { listingRepository as Ms } from "./listing-repository.js";
 import { indexCaseListings as In } from "./listing-migration.js";
-import { br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, qf as Mn, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
+import { br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
 import { ya as ze, p1 as Us } from "./documents.js";
 import { Nn as Vs, readLocation as Lt, Me as Jt, j4 as Un, en as ns } from "./common.js";
 import { Ie as q, Fe as j, Mt as D, Ka as Gt, gs as $t, os as xt, M1 as es, ko as ts, va as Ke, Ua as se, Ec as Se, He as ss, Rn as Dn, Zs as fe, Gs as kt, dU as Sn, li as On, ag as Cs, lU as mt, QV as En, uU as qn, bU as Tn, pU as Bn, wU as Rn, MU as jn, yU as Nn, hU as Kn, fU as Hn, gU as zn, vU as _n, mU as Vn } from "./queue.js";
@@ -9,7 +9,8 @@ import { _B as Fn, IB as Pn } from "./transfer.js";
 import { createListingTransfers as Gn, listingSeed as Jn } from "./listing-transfer.js";
 import { l as Ze, r as Yn, R as Qn } from "./listing-regions.js";
 import { loadGeography as Js } from "./gis.js";
-import "./listing-repository-model.js";
+import { relationToken } from "./listing-repository-model.js";
+import { byId, hardTolerance, coreSimilarity, rate, recommend, compareRank, priceHistory } from "./listing-match.js";
 const Xn = 864e5,
   Ss = new Intl.NumberFormat("ru-RU", {
     maximumFractionDigits: 2
@@ -47,7 +48,7 @@ function Qs(e, t, s) {
   } : null;
 }
 const Os = new WeakMap(),
-  Xs = ["address", "price", "priceKind", "kind", "area", "rooms", "floor", "totalFloors", "finish", "condition", "wallMaterial", "balcony", "furniture", "url", "source", "publishedAt", "published", "observedAt", "observedDate", "capturedAt", "mapLocation", "coordinates", "district", "id"];
+  Xs = [...listingEvidenceFields, "externalId", "observedVia", "address", "price", "priceKind", "kind", "area", "rooms", "floor", "totalFloors", "finish", "condition", "wallMaterial", "balcony", "furniture", "url", "source", "publishedAt", "published", "observedAt", "observedDate", "capturedAt", "mapLocation", "coordinates", "district", "id"];
 function Zn(e) {
   const t = e.mapLocation,
     s = t?.coordinates || e.coordinates;
@@ -77,7 +78,7 @@ function Ct(e) {
       row: s,
       house: r,
       input: Zn(e),
-      search: Yt([s.address, s.sourceKey, s.url, s.source].join(" ")).replace(/[,.;]/g, " "),
+      search: Yt([s.address, s.sourceKey, s.url, s.source, s.city, s.district, s.microdistrict, s.series].join(" ")).replace(/[,.;]/g, " "),
       pricePerSqm: Ws(s),
       district: r.district ? r.district[0].toUpperCase() + r.district.slice(1) : ""
     };
@@ -88,6 +89,9 @@ function as(e, t, s, r) {
     ...r.row,
     id: Ne(e.id),
     observationId: Ne(t.observationId || t.id),
+    sourceListingId: Ne(t.sourceListingId || e.id),
+    observedVia: t.observedVia,
+    approximateLocation: !!t.approximateLocation || t.mapLocation?.precision === "street" || t.mapLocation?.precision === "manual" && !t.mapLocation.confirmed,
     date: s,
     pricePerSqm: r.pricePerSqm,
     linkedIds: Array.isArray(e.linkedIds) ? e.linkedIds.filter(Ne) : [],
@@ -98,26 +102,20 @@ function as(e, t, s, r) {
     coordinates: [...o.mapLocation.coordinates]
   }), o;
 }
-function tr(e, t = "") {
+function tr(e, t = "", offerId = "") {
   if (!e || typeof e != "object") return null;
   const s = ne(t);
   if (t && !s) return null;
+  if (offerId && (e.mergedIds?.length || offerId !== e.id)) {
+    const observations=rs(e).filter(row=>(row.sourceListingId || e.id)===offerId);
+    if (!observations.length) return null;
+    e={...e,observations};
+  }
   const r = Qs(e, s, be());
   return r && !r.future ? as(e, r.event, r.day, Ct(r.event)) : null;
 }
 function sr(e) {
-  if (!e) return [];
-  let t;
-  return rs(e).filter(Boolean).map((s, r) => as(e, s, Ys(s, r === 0), Ct(s))).sort((s, r) => s.date === r.date ? 0 : s.date < r.date ? -1 : 1).map(s => {
-    const r = s.date && t?.date && He(t.price) && He(s.price),
-      o = r ? Math.round((s.price - t.price) * 100) / 100 : null,
-      a = r ? o / t.price * 100 : null;
-    return t = s, {
-      ...s,
-      delta: o,
-      deltaPct: a
-    };
-  });
+  return e ? priceHistory(rs(e).filter(Boolean).map((s, r) => as(e, s, Ys(s, r === 0), Ct(s)))) : [];
 }
 const nr = e => e % 10 === 1 && e % 100 !== 11 ? "день" : [2, 3, 4].includes(e % 10) && ![12, 13, 14].includes(e % 100) ? "дня" : "дней";
 function Zs(e, t, s) {
@@ -155,7 +153,7 @@ function or(e, t, s, r, o) {
     const p = e.area - t.area;
     a.push(p === 0 ? "та же площадь" : "на " + Ss.format(Math.abs(p)) + " м² " + (p > 0 ? "больше" : "меньше"));
   } else e.area || d.push("площадь неизвестна");
-  if (e.price || d.push("цена неизвестна"), e.rooms ? He(t.rooms) && a.push(e.rooms === t.rooms ? "столько же комнат" : "комнаты: " + e.rooms + " вместо " + t.rooms) : d.push("число комнат неизвестно"), e.floor ? e.totalFloors || d.push("этажность неизвестна") : d.push("этаж неизвестен"), e.wallMaterial && t.wallMaterial === e.wallMaterial && a.push("тот же тип дома"), e.wallMaterial || d.push("тип дома неизвестен"), r.foreign && !s.foreign && d.unshift("другой населённый пункт"), e.observedAt && o) {
+  if (e.price || d.push("цена неизвестна"), e.studio ? a.push("студия") : e.rooms ? He(t.rooms) && a.push(e.rooms === t.rooms ? "столько же комнат" : "комнаты: " + e.rooms + " вместо " + t.rooms) : d.push("число комнат неизвестно"), e.floor ? e.totalFloors || d.push("этажность неизвестна") : d.push("этаж неизвестен"), e.wallMaterial && t.wallMaterial === e.wallMaterial && a.push("тот же материал стен"), e.wallMaterial || d.push("материал стен неизвестен"), e.wallMaterial && t.wallMaterial && e.wallMaterial !== t.wallMaterial && d.push("другой материал стен"), r.foreign && !s.foreign && d.unshift("другой населённый пункт"), e.observedAt && e.observedVia !== "indexed" && o) {
     if (e.ageDays = Math.round((Date.parse(o) - Date.parse(e.observedAt)) / Xn), e.ageDays === 0 && a.push("цена зафиксирована на дату оценки"), e.ageDays > 0) {
       const p = "цена зафиксирована " + e.ageDays + " " + nr(e.ageDays) + " назад";
       e.ageDays > 90 ? d.unshift(p + ", проверьте актуальность") : a.push(p);
@@ -163,35 +161,23 @@ function or(e, t, s, r, o) {
   } else e.observedAt || d.unshift(e.publishedAt ? "известна только дата публикации" : "дата фиксации неизвестна");
   return e.reasons = a, e.warnings = d, c ? 2 : f ? 1 : 0;
 }
-function en(e, t, s) {
-  let r = 0;
-  for (const {
-    key: o,
-    points: a
-  } of e.breakdown) o === "rooms" && (!t.rooms || !s.rooms) || o === "wall" && (!t.wallMaterial || !s.wallMaterial) || ["finishFloor", "grossAdj"].includes(o) && (!t.floor || !t.totalFloors || !t.finish || !s.floor || !s.totalFloors || !s.finish) || o === "location" && (!t.address || !s.address) || (r += a);
-  return r;
-}
 function tn(e) {
-  return JSON.stringify([e.address, e.area, e.rooms, e.floor, e.totalFloors, e.finish, e.wallMaterial, e.tradeAdjustment]);
+  return JSON.stringify([e.address, e.area, e.rooms, e.studio, e.floor, e.totalFloors, e.finish, e.wallMaterial, e.tradeAdjustment]);
 }
-function ir(e, t, s, r) {
-  const o = tn(t),
-    a = e.length <= 80 ? Mn(t, e) : null,
-    d = new Map();
-  for (const c of e) {
-    const f = r.get(c);
-    let p;
-    if (!a && f.match?.key === o) p = f.match;else {
-      const w = a?.get(c.id) || Us(t, c);
-      p = {
-        key: o,
-        ok: w.isEligible,
-        points: en(w, t, c)
-      }, a || (f.match = p);
-    }
-    d.set(c, p);
+function ir(rows, subject, cache) {
+  const key = tn(subject), seen = new Set(), duplicates = new Set();
+  for (const row of rows) {
+    if (!row.sourceKey) continue;
+    if (seen.has(row.sourceKey)) duplicates.add(row.sourceKey);
+    seen.add(row.sourceKey);
   }
-  e.sort((c, f) => d.get(f).ok - d.get(c).ok || s.get(f) - s.get(c) || d.get(f).points - d.get(c).points || (c.distance ?? 1 / 0) - (f.distance ?? 1 / 0) || (f.date > c.date ? 1 : f.date < c.date ? -1 : 0));
+  for (const row of rows) {
+    const entry = cache.get(row);
+    if (entry.match?.key !== key) entry.match = {key, ...coreSimilarity(Us(subject,row),subject,row)};
+    rate(row, subject, entry.match, duplicates.has(row.sourceKey));
+  }
+  rows.sort(compareRank);
+  recommend(rows);
 }
 function jt(e, t, s) {
   return t == null && s == null ? !0 : He(e) && (t == null || e >= t) && (s == null || e <= s);
@@ -264,7 +250,7 @@ function nn(e, t = !1) {
   }
   return o => s.has(o) ? r(o) : "";
 }
-function It(e = [], t = {}, s = {}, r = null) {
+function It(e = [], t = {}, s = {}, r = null, inScope = null) {
   const o = s?.objectData || s || {},
     a = !!(o.address || o.area || o.valuationDate),
     {
@@ -280,6 +266,12 @@ function It(e = [], t = {}, s = {}, r = null) {
       asOf: 0,
       query: 0,
       district: 0,
+      source: 0,
+      completeness: 0,
+      screenshot: 0,
+      maxAge: 0,
+      yearTolerance: 0,
+      areaTolerance: 0,
       area: 0,
       rooms: 0,
       wallMaterial: 0,
@@ -307,13 +299,20 @@ function It(e = [], t = {}, s = {}, r = null) {
     T = Ce(t.floorMax),
     we = Ce(t.rooms),
     pe = Ce(t.radius),
-
+    atDate = c || w || S,
+    tolerance=hardTolerance(t,o,atDate),
+    radiusPreview={target:pe!=null ? pe*2 : null, additional:0, unknown:0},
     ie = [],
-    P = new Map(),
     me = new Map();
   let relationLookup;
   for (const N of e) {
-    const J = Qs(N, w, S);
+    let candidate = N;
+    if (t.source) {
+      const offers = rs(N).filter(item=>item && Ct(item).row.source===t.source);
+      if (!offers.length) {h.source++;continue}
+      candidate={...N, observations:offers};
+    }
+    const J = Qs(candidate, w, S);
     if (!J) {
       p && w === p ? ++h.period : ++h.asOf;
       continue;
@@ -332,7 +331,7 @@ function It(e = [], t = {}, s = {}, r = null) {
       ++h.period;
       continue;
     }
-    if (we !== null && Z.rooms !== we) {
+    if (t.rooms==="studio" ? !Z.studio : we !== null && (Z.rooms !== we || Z.studio)) {
       ++h.rooms;
       continue;
     }
@@ -352,6 +351,10 @@ function It(e = [], t = {}, s = {}, r = null) {
       ++h.price;
       continue;
     }
+    const screenshotInHistory = !Z.hasScreenshot && !!N.observations?.some(item=>item?.hasScreenshot &&
+      (item.sourceListingId || N.id)===(ye.sourceListingId || N.id) && (!w || item.observedAt && item.observedAt<=w));
+    const reason = tolerance(Z,ye.observedVia,!!Z.hasScreenshot || screenshotInHistory);
+    if (reason) {h[reason]++; continue}
     const te = rr(ye, ce, r);
     if (K && K !== Ls(te.district)) {
       ++h.district;
@@ -360,17 +363,24 @@ function It(e = [], t = {}, s = {}, r = null) {
     const ee = An(C, te.coordinates);
     if (pe != null && (ee == null || !(ee <= pe))) {
       ++h.radius;
+      if (ee==null) radiusPreview.unknown++;
+      else if (ee<=radiusPreview.target && (!inScope || inScope(N,te.coordinates))) radiusPreview.additional++;
       continue;
     }
     const R = as(N, ye, ve, ce),
       b = (relationLookup ??= nn(e))(R.id);
+    if (screenshotInHistory) R.hasHistoricalScreenshot=true;
     if (b && (R.relationId = b), R.distance = ee, R.ageDays = null, R.coordinates = te.coordinates ? [...te.coordinates] : null, R.district = te.district, a) {
-      const A = or(R, o, O, ce.house, c || d);
-      P.set(R, A), me.set(R, ce);
+      or(R, o, O, ce.house, atDate);
+      me.set(R, ce);
     } else R.reasons = [], R.warnings = [];
     J.future ? (R.future = !0, R.warnings.unshift("дата в будущем, цена исключена из статистики")) : J.hasFuture && R.warnings.unshift("в истории есть дата в будущем"), ie.push(R);
   }
-  return M === "match" && a ? ir(ie, o, P, me) : ["price", "pricePerSqm", "area", "distance"].includes(M) ? ie.sort((N, J) => (N[M] ?? 1 / 0) - (J[M] ?? 1 / 0)) : ie.sort((N, J) => !!N.future - !!J.future || (N.date === J.date ? 0 : N.date < J.date ? 1 : -1)), {
+  if (a) ir(ie,o,me);
+  if (["price", "pricePerSqm", "area", "distance"].includes(M)) ie.sort((N,J)=>(N[M]??Infinity)-(J[M]??Infinity)||byId(N,J));
+  else if (M!=="match" || !a) ie.sort((N,J)=>!!N.future-!!J.future || (N.date===J.date ? byId(N,J) : N.date<J.date ? 1 : -1));
+  return {
+    radiusPreview,
     rows: ie,
     excluded: h,
     total: e.length
@@ -461,8 +471,7 @@ async function lr(e, {
         const u = Us(o, w.row);
         w.match = {
           key: a,
-          ok: u.isEligible,
-          points: en(u, o, w.row)
+          ...coreSimilarity(u,o,w.row)
         };
       }
     }
@@ -650,10 +659,13 @@ function wr(e, t) {
     ${se("address", "Город, улица и дом", e.address, 'maxlength="250" placeholder="Тольятти, б-р Орджоникидзе, 13"')}
     ${Re(se("price", "Цена, ₽", Fs(e.price), Bs), se("area", "Площадь, м²", Fs(e.area), Bs))}
     ${Re(se("observedAt", "Дата фиксации", e.observedAt, Ts), se("publishedAt", "Дата публикации", e.publishedAt, Ts))}
+    ${se("priceChangedAt","Когда цена изменилась (если известно)",e.priceChangedAt,Ts)}
     ${!e.publishedAt && e.published ? '<p class="ls-muted">В источнике: ' + D(e.published) + "</p>" : ""}
     ${se("url", "Ссылка на объявление", e.url, 'inputmode="url" maxlength="2048" placeholder="https://"')}
     ${Re(Se("source", "Источник", Pe(["Авито", "Циан", "ДомКлик", "Яндекс Недвижимость", "Волга-Инфо", "Открытый рынок"], e.source), e.source), se("rooms", "Комнат", e.rooms, Nt))}
     ${Re(se("floor", "Этаж", e.floor, Nt), se("totalFloors", "Этажность", e.totalFloors, Nt))}
+    ${Re(se("yearBuilt","Год постройки",e.yearBuilt,Nt+' maxlength="4"'),se("series","Серия дома",e.series,'maxlength="30" placeholder="Например, 121"'))}
+    ${Re(se("livingArea","Жилая площадь, м²",Fs(e.livingArea),Bs),se("kitchenArea","Кухня, м²",Fs(e.kitchenArea),Bs))}
     ${Re(Se("wallMaterial", "Материал стен", Pe(["панель", "кирпич", "монолит"], e.wallMaterial), e.wallMaterial), Se("finish", "Отделка", Pe(["черновая", "простая", "улучшенная", "дизайнерская"], e.finish), e.finish))}
     ${Re(Se("condition", "Состояние", Pe(["отличное", "хорошее", "требует ремонта"], e.condition), e.condition), Se("balcony", "Балкон", Pe(["да", "нет"], e.balcony), e.balcony))}
     ${Se("furniture", "Мебель", Pe(["да", "нет"], e.furniture), e.furniture)}
@@ -673,6 +685,11 @@ function yr(e, t, s) {
     rooms: "число комнат"
   })) if (e[o]?.trim() && r[o] == null) throw new Error("Проверьте " + a + ". Нужное число должно быть больше нуля.");
   if (r.floor && r.totalFloors && r.floor > r.totalFloors) throw new Error("Этаж не может быть выше этажности дома.");
+  if (e.priceChangedAt && !r.priceChangedAt) throw new Error("Дата изменения цены должна быть не позже даты фиксации.");
+  if (e.priceChangedAt && r.publishedAt && e.priceChangedAt<r.publishedAt) throw new Error("Дата изменения цены не может быть раньше публикации.");
+  if (e.yearBuilt && !r.yearBuilt) throw new Error("Укажите год постройки четырьмя цифрами.");
+  if (e.series && !r.series) throw new Error("Проверьте серию дома, например 121.");
+  if (e.livingArea && !r.livingArea || e.kitchenArea && !r.kitchenArea || r.area && (r.livingArea||0)+(r.kitchenArea||0)>r.area+1e-8) throw new Error("Проверьте площадь кухни и жилых комнат. Их сумма не может превышать общую площадь.");
   if (e.address && !r.address) throw new Error("Укажите улицу и дом, без контактов или номера квартиры.");
   if (e.url && !r.url) throw new Error("Ссылка не распознана. Укажите прямой адрес объявления или очистите поле.");
   if (r.observedAt && r.publishedAt && r.observedAt < r.publishedAt) throw new Error("Фиксация цены не может быть раньше публикации.");
@@ -681,10 +698,12 @@ function yr(e, t, s) {
 }
 function Qt(e) {
   const t = {};
-  for (const [s, r] of Object.entries(e)) if (r.trim()) if (["asOf", "district", "wallMaterial", "rooms", "from", "to"].includes(s)) t[s] = r;else {
-    const o = !/^(?:floor|radius)/.test(s),
+  for (const [s, r] of Object.entries(e)) if (r.trim()) if (["asOf", "district", "wallMaterial", "rooms", "from", "to", "source", "completeness", "screenshot"].includes(s)) t[s] = r;else {
+    const o = !/^(?:floor|radius|maxAge|yearTolerance)/.test(s),
       a = r.trim().replace(/\s+/gu, "").replace(",", ".");
     if (!/^\d+(?:\.\d+)?$/.test(a) || !Number.isFinite(Number(a)) || Number(a) <= 0 || !o && !Number.isSafeInteger(Number(a))) throw new Error("Проверьте числовые поля: значение должно быть положительным, этаж и радиус — целыми.");
+    if (s==="maxAge" && Number(a)>36500) throw new Error("Проверьте давность: не более 36 500 дней.");
+    if (s==="radius" && Number(a)>40000000) throw new Error("Проверьте радиус: указывайте расстояние в метрах.");
     t[s] = a;
   }
   for (const [s, r, o] of [["areaMin", "areaMax", "Площадь"], ["priceMin", "priceMax", "Цена"], ["floorMin", "floorMax", "Этаж"]]) if (t[s] && t[r] && Number(t[s]) > Number(t[r])) throw new Error(o + ": нижняя граница больше верхней.");
@@ -748,6 +767,7 @@ function Ir(e, t, s, r = !1) {
        ${c ? "<p>" + D(c) + "</p>" : ""}
        ${a.kind === "same" && t.has(a.existingId) && !a.decision && e.length === 1 ? q("open-existing", "Открыть в базе", "open", "ls-link", 'data-ls-id="' + D(a.existingId) + '"') : ""}
        ${kr(a, d, t.get(a.existingId) || e[cs(a.existingId)])}
+       ${a.kind==="ambiguous" && (t.get(a.existingId)||e[cs(a.existingId)]) ? '<details class="ls-pair-preview"><summary>Сравнить рядом</summary>'+jn(null,[t.get(a.existingId)||e[cs(a.existingId)],a],true)+"</details>" : ""}
        ${a.kind === "update" && t.has(a.existingId) && !a.decision ? '<p class="ls-muted">Цена в базе: ' + xt(t.get(a.existingId).price) + ". Новое наблюдение не меняет цены в делах.</p>" : ""}
        </li>`;
   }).join("")}</ol></div>`;
@@ -1307,7 +1327,7 @@ function Fr(e, t) {
   let f = t.caseId || null;
   const p = () => f ? o(f) : null;
   p() || (f = null);
-  const w = Ie?.caseId === f && !a && Ie?.valuationDate === p()?.objectData?.valuationDate;
+  const w = Ie?.caseId === f && (!a || t.initialAction==="source") && Ie?.valuationDate === p()?.objectData?.valuationDate;
   let u = w ? Ie.filters : Vt(p()),
     g = w ? Ie.selected : new Set(),
     h = w ? Ie.view : "list",
@@ -1329,6 +1349,8 @@ function Fr(e, t) {
     we,
     pe,
     X,
+    currentOffer,
+    comparing,
     ie,
     P = [],
     me = [],
@@ -1467,6 +1489,11 @@ function Fr(e, t) {
       v("summary").replaceChildren();
       return;
     }
+    const expansion = _.radiusPreview;
+    if (expansion?.target && !M) {
+      const text = "При радиусе " + j(expansion.target) + " м: ещё " + j(expansion.additional) + (expansion.unknown ? " · без точной привязки: " + j(expansion.unknown) : "");
+      v("shortage").insertAdjacentHTML("beforeend",'<div class="ls-radius-preview"><span>'+D(text)+'</span>'+ (expansion.additional ? q("expand-radius","Расширить радиус","","ls-link") : "") + "</div>");
+    }
     const n = ke,
       {
         from: i,
@@ -1591,7 +1618,10 @@ function Fr(e, t) {
   }
   let Ge = w ? Ie.scroll : 0;
   function Fe(n = !1) {
-    n && (O = 0), oe = void 0, _ = It(x, u, K), Et(), Be();
+    const contains = C?.area && Gs(C.area);
+    const ids = !contains && C?.ids ? new Set(C.ids):null;
+    const inScope = contains ? (_,coordinates)=>contains(coordinates) : ids ? row=>ids.has(row.id):null;
+    n && (O = 0), oe = void 0, _ = It(x, u, K, null, inScope), Et(), Be();
   }
   function ft(n) {
     if (!S.has(n)) return;
@@ -1604,8 +1634,10 @@ function Fr(e, t) {
     const i = [...g].map(y => S.get(y)).filter(Boolean),
       l = new Map(It(i, {
         asOf: Je()
-      }, K).rows.map(y => [y.id, y])),
-      m = [...g].map(y => l.get(y) || n && {
+      }, K).rows.map(y => [y.id, y]));
+    // If a merged card is filtered by source, preserve the displayed offer.
+    for (const row of _.rows) if (g.has(row.id)) l.set(row.id,row);
+    const m = [...g].map(y => l.get(y) || n && {
         id: y,
         address: S.get(y)?.address
       }).filter(Boolean);
@@ -1633,7 +1665,7 @@ function Fr(e, t) {
     if (f && (!n || $ !== i) && le.reset(), f && !n) {
       f = null, t.setContext(null), ee = null, u.sort = "date";
       const m = u.radius;
-      delete u.radius, l = "Дело удалено в другой вкладке. Выберите новое дело." + (m ? " Радиус от прежнего дома снят." : "");
+      delete u.areaTolerance; delete u.yearTolerance; delete u.radius, l = "Дело удалено в другой вкладке. Выберите новое дело." + (m ? " Радиус от прежнего дома снят." : "");
     } else f && $ !== i && (u.asOf = [u.asOf, i].filter(Boolean).sort()[0] || "", l = "Дата оценки в деле изменилась. Проверьте срез и подборку.");
     $ = i, E = f && t.lastTransfer?.(f) || null, us() && (Z = !0), I.name === "transfer" || I.name === "preparing" ? (ye = null, G("changed", "Дело изменилось", "<p>" + D(l || "Перед переносом сверьте подборку заново.") + "</p>", ge() + ue("transfer", f ? "Проверить снова" : "Выбрать дело"))) : I.open && I.error(l || "Данные дел изменились в другой вкладке. Проверьте значения."), dt(), await $e(!0), !c.aborted && l && Y(l);
   }
@@ -1689,7 +1721,7 @@ function Fr(e, t) {
       Fe(i), ce && (ce = !1, v("case").disabled = W("candidates").disabled = W("add").disabled = W("backup").disabled = !1, h === "list" && Ge > 0 && window.scrollTo({
         top: Ge,
         behavior: "instant"
-      }), a ? (ee = {
+      }), t.initialAction==="source" ? openOriginal() : a ? (ee = {
         caseId: a.caseId,
         analogId: a.analogId
       }, Pt([ht(a)])) : ["market", "candidates"].includes(t.initialAction) && !I.open && ks(t.initialAction).catch(Oe));
@@ -1717,20 +1749,37 @@ function Fr(e, t) {
   function bs(n) {
     (!n && (C?.area || u.from || u.to || u.asOf) || ["scope", "period", "asOf"].includes(n)) && le.checkpoint(), n ? n === "scope" ? C = null : Kn(u, n) : (C = null, u = Vt(p())), I.open && I.close(), dt(), Fe(!0);
   }
-  function Bt(n, i = !1) {
-    const l = S.get(n),
-      m = _.rows.find(B => B.id === n) || i && l && It([l], {
-        asOf: Je()
-      }, K).rows[0];
+  function openOriginal() {
+    const byId = t.initialListingId && (S.get(t.initialListingId) || x.find(row=>row.mergedIds?.includes(t.initialListingId)));
+    const byUsage = x.find(row=>row.usages?.some(use=>use.caseId===f && use.analogId===a?.analogId && !use.versionId));
+    const matches = !byId && !byUsage && a?.sourceKey ? x.filter(row=>row.observations?.some(item=>item.sourceKey===a.sourceKey)) : [];
+    const row = byId || byUsage || (matches.length===1 && matches[0]);
+    if (!row) {
+      Y(matches.length>1 ? "Есть несколько объявлений с этим ID источника. Уточните запись в базе." : "Исходное объявление не найдено. Снимок в деле сохранён.");
+      return;
+    }
+    Bt(row.id,true,true);
+  }
+  function Bt(n, i = !1, original = false) {
+    const l = S.get(n);
+    const usage = original && l?.usages?.find(use=>use.caseId===f && use.analogId===a?.analogId && !use.versionId);
+    const exact = original && l?.observations?.find(item=>item.id===(t.initialObservationId || usage?.observationId));
+    const m = original ? (exact ? as(l,exact,Ys(exact,true),Ct(exact)) : tr(l,"",t.initialListingId) || tr(l)) :
+      _.rows.find(B => B.id === n) || i && l && It([l], {asOf: Je()}, K).rows[0];
     if (i && !m) throw new Error("В базе есть запись, но на выбранную дату её значения не подтверждены. Проверьте её без привязки к делу.");
     if (!l || !m) throw new Error("Запись больше не видна в выборке. Обновите список.");
     X = n;
+    currentOffer = m;
     const y = f && t.getTransferDiff?.(f, {
         ...m,
         usages: l.usages
       }),
       k = g.has(n);
-    G("detail", "Объявление", Nn(m, l, sr(l), k, y, S, Je()), q("close", "Закрыть", "", "ls-secondary") + ue("select-detail", k ? "Снять выбор" : "Выбрать", k ? "close" : "check"), {
+    const sources = [...new Map(sr(l).filter(item=>item.hasScreenshot || item.imageHashes?.length || item.descriptionSignature).map(item=>[item.sourceListingId,item])).values()];
+    const materials = t.openImportSource && sources.length ? '<div class="ls-stack">'+ sources.map(item=>q("open-material","Исходный материал · "+item.source,"attach","ls-link",kt(item.sourceListingId))).join("")+"</div>" : "";
+    const caption = original ? U("Открыто из дела. Фильтры и выбор сохранены. Цена в деле не меняется.") : "";
+    const primary = original ? ue("open-analog","Вернуться в дело","back",kt(a.analogId)) : ue("select-detail", k ? "Снять выбор" : "Выбрать", k ? "close" : "check");
+    G("detail", original ? "Исходное объявление" : "Объявление", caption + Nn(m, l, sr(l), k, y, S, Je()) + materials, q("close", "Закрыть", "", "ls-secondary") + primary, {
       controls: m.observationId ? fe("correct", "Исправить поля объявления", "edit", 'data-ls-id="' + D(m.observationId) + '"') : ""
     });
   }
@@ -1759,12 +1808,36 @@ function Fr(e, t) {
         top: n.scrollTop,
         behavior: "instant"
       };
-    G("compare", "Сравнение", jn(l, i), q("close", "К подборке", "back", "ls-secondary") + ue("transfer", l ? "Добавить в дело" : "Выбрать дело", "plus"), {
+    comparing = i.length===2 ? { ids:i.map(row=>row.id), expected:i.map(row=>relationToken(S.get(row.id))) } : null;
+    G("compare", "Сравнение", (comparing ? duplicateActions(i) : "") + jn(l, i), q("close", "К подборке", "back", "ls-secondary") + ue("transfer", l ? "Добавить в дело" : "Выбрать дело", "plus"), {
       wide: !0,
       controls: m
     });
     const k = L(".ls-comparison");
     y && k.scrollTo(y), k.onscroll = Ft, lt.observe(k), Ft();
+  }
+  function duplicateActions([first,second]) {
+    const comparison=compareOffers(second,first);
+    const linked=first.linkedIds?.includes(second.id);
+    const title=linked ? "Уже связаны" : comparison.kind==="same" ? "Совпадает идентификатор предложения" : comparison.kind==="ambiguous" ? "Возможно, одна квартира" : "Проверьте, относятся ли предложения к одной квартире";
+    const details = [comparison.matches.length && "Совпадают: "+comparison.matches.join(" · "), comparison.differences.length && "Различия: "+comparison.differences.join(" · ")].filter(Boolean);
+    return '<section class="ls-duplicates"><strong>'+D(title)+'</strong>'+details.map(line=>U(line)).join("")+'<div class="ls-actions">'+
+      (linked ? q("unlink-pair","Убрать связь","undo","ls-link") : q("close","Оставить раздельно","","ls-link")+q("link-pair","Связать","","ls-secondary"))+
+      q("merge-pair","Объединить","","ls-secondary")+"</div></section>";
+  }
+  function confirmRelation(merge) {
+    if(!comparing) throw new Error("Сравните ровно два объявления.");
+    const labels=comparing.ids.map((id,index)=>"<p>№ "+(index+1)+": "+D($t(S.get(id)?.address))+" · "+D(S.get(id)?.source)+"</p>").join("");
+    const description=merge ? "Одна карточка вместо двух. Сохранятся обе ссылки, снимки, истории цен и связи с делами. В карточке можно разъединить объявления." : "Обе карточки останутся в списке. В статистике квартиры учтётся одна цена. Связь можно убрать.";
+    G("confirm-relation",merge?"Объединить объявления?":"Связать объявления?",'<div class="ls-stack">'+labels+U(description)+"</div>",q("compare","Назад","back","ls-secondary")+ue(merge?"confirm-merge-pair":"confirm-link-pair",merge?"Объединить":"Связать"));
+  }
+  async function saveRelation(merge) {
+    if(!comparing) throw new Error("Сначала сравните объявления.");
+    const {ids:[first,second],expected}=comparing;
+    await pt(async()=>{
+      await s.link(first,second,{merge,expected});
+      if (merge) g.delete(second);
+    },merge?"Объявления объединены. Чтобы отменить, откройте карточку и выберите «Разъединить».":"Карточки связаны. В статистике они учитываются один раз.");
   }
   async function vs() {
     if (!f) {
@@ -1860,7 +1933,7 @@ function Fr(e, t) {
     }
   }
   function fn() {
-    R = null, N = [], me = [], P = [], ee = null, G("add", "Добавить объявления", br(), q("manual", "Ввести вручную", "edit", "ls-secondary") + ue("parse", "Разобрать", "next"), {
+    R = null, N = [], me = [], P = [], ee = null, G("add", "Добавить объявления", (t.openImport ? '<div class="ls-import-entry">'+q("unified-import","Импорт с сохранением оригиналов","inbox","ls-secondary")+"</div>" : "") + br(), q("manual", "Ввести вручную", "edit", "ls-secondary") + ue("parse", "Разобрать", "next"), {
       focus: "[data-ls-raw]"
     });
   }
@@ -1917,8 +1990,12 @@ function Fr(e, t) {
       observedAt: be()
     };
     if (n === "edit" && (y = P[i]), n === "correct" && (y = m?.observations?.find(B => B.id === l)), n === "record" && (y = {
-      ...m,
+      ...(currentOffer || m),
       observedAt: be(),
+      priceChangedAt: "",
+      hasScreenshot:false,
+      imageHashes:[],
+      descriptionSignature:"",
       price: ""
     }), !y) throw new Error("Это наблюдение уже не найдено.");
     ie = {
@@ -2125,6 +2202,21 @@ function Fr(e, t) {
         return bs();
       case "remove-filter":
         return bs(y);
+      case "expand-radius":
+        if (_.radiusPreview?.target) {u.radius=String(_.radiusPreview.target); Ue(); Fe(true)}
+        return;
+      case "unified-import":
+        return I.close(), t.openImport?.();
+      case "open-material":
+        if (!S.get(X)?.observations?.some(item=>(item.sourceListingId||X)===l)) return;
+        return t.openImportSource?.(l);
+      case "link-pair": return confirmRelation(false);
+      case "merge-pair": return confirmRelation(true);
+      case "confirm-link-pair": return saveRelation(false);
+      case "confirm-merge-pair": return saveRelation(true);
+      case "unlink-pair":
+        if (comparing) return pt(()=>s.unlink(...comparing.ids),"Связь между объявлениями отменена.");
+        return;
       case "coverage":
         return G("coverage", "Как читать выборку", '<div class="ls-stack"><p>Здесь только ваши сохранённые предложения, а не весь рынок. Медиана рассчитана по ценам за м² с известной общей ценой и площадью.</p><p>По связанным объявлениям учитывается одна последняя известная цена на выбранную дату. Если координаты неизвестны, объявление видно только в списке.</p><p>Период показывает даты наблюдений. Во время подбора неподтверждённые на дату оценки цены исключены. Обычная прокрутка карты не меняет выборку.</p></div>', q("close", "Понятно", "", "ls-secondary"));
       case "next":
@@ -2204,7 +2296,7 @@ function Fr(e, t) {
         return b?.act(i, n);
     }
   }
-  const vn = new Set(["restore-area", "confirm-area", "confirm-delete-area", "enqueue", "review-fields", "confirm-clear", "confirm-drop", "confirm-transfer", "undo", "save-batch", "confirm-delete", "unlink", "restore", "confirm-demo"]);
+  const vn = new Set(["unlink-pair","confirm-link-pair","confirm-merge-pair","restore-area", "confirm-area", "confirm-delete-area", "enqueue", "review-fields", "confirm-clear", "confirm-drop", "confirm-transfer", "undo", "save-batch", "confirm-delete", "unlink", "restore", "confirm-demo"]);
   async function $s(n) {
     const i = n.dataset.lsAction;
     if (ve || n.disabled) return;
@@ -2339,7 +2431,8 @@ function vt(e, t) {
     district: t.districtAt(r.coordinates)
   } : e.mapLocation ? {
     ...e,
-    mapLocation: void 0
+    mapLocation: void 0,
+    approximateLocation: true
   } : e;
 }
 async function Rr(e, t, {
@@ -2483,7 +2576,7 @@ function Nr(e, t, {
     }
   };
 }
-const Kr = ["valuationDate", "rooms", "area", "floor", "totalFloors", "wallMaterial", "finish", "condition", "balcony", "furniture", "district", "propertyType"];
+const Kr = ["valuationDate", "buildYear", "yearBuilt", "series", "studio", "rooms", "area", "floor", "totalFloors", "wallMaterial", "finish", "condition", "balcony", "furniture", "district", "propertyType"];
 function Ut(e) {
   if (!e) return null;
   const t = e.objectData || {},
@@ -2532,6 +2625,10 @@ function Jr(e, t) {
       isActive: a,
       initialAnalog: Jn(f, o),
       initialAction: t.initialAction,
+      initialListingId: f?.libraryListingId || f?.listingId,
+      initialObservationId: f?.libraryObservationId || f?.observationId,
+      openImport: t.openImport,
+      openImportSource: t.openImportSource,
       openCase: t.openCase,
       onBack: t.onBack,
       notify: t.notify,
@@ -2575,4 +2672,4 @@ function Jr(e, t) {
     }
   };
 }
-export { Jr as mountListingWorkspace };
+export { Jr as mountListingWorkspace, It as filterListings, sr as listingHistory, tr as observationAt };

@@ -66,6 +66,9 @@ try {
       await repo.save([{...update,caseId:'case1',analogId:'analog1'}]);
       ok((await repo.rollbackImport(again.receipts)).kept===1,'Отмена после использования в деле запрещена');
       ok((await repo.list()).length===2,'Похожие на одном этаже хранятся отдельно');
+      let stale=false;
+      try{await repo.link(parent,child,{merge:true,expected:["stale","stale"]})}catch{stale=true}
+      ok(stale && (await repo.list()).length===2,"Устаревшее сравнение отклонено до объединения");
       await repo.link(parent,child);
       ok((await repo.list()).every(r=>r.linkedIds.length===1),'Связь без объединения');
       await repo.link(parent,child,{merge:true});

@@ -299,3 +299,51 @@
     margin-left: auto;
   }
 }
+
+/* Information density: show the judgement separately from the price.
+   Keep the same native controls as the rest of the library, including keyboard focus. */
+.ls-library .ls-recommend {
+  color: var(--primary);
+  font-size: var(--ls-small);
+  font-weight: 610;
+}
+.ls-library .ls-score,
+.ls-library .ls-pair-preview {
+  min-width: 0;
+  max-width: 100%;
+}
+.ls-library :is(.ls-score,.ls-pair-preview) summary {
+  padding-block: 8px;
+  color: var(--primary);
+  cursor: pointer;
+  font-weight: 570;
+}
+.ls-library .ls-duplicates {
+  display: grid;
+  padding: 14px var(--ls-pad);
+  gap: 6px;
+  border-bottom: var(--ls-stroke);
+  background: color-mix(in srgb, var(--primary-light) 35%, transparent);
+}
+.ls-library .ls-duplicates p { margin: 0; overflow-wrap: anywhere; }
+.ls-library .ls-duplicates .ls-actions { flex-wrap: wrap; justify-content: flex-start; }
+.ls-library .ls-import-entry { margin-block-end: 14px; }
+.ls-library .ls-import-entry .ls-btn { white-space: normal; }
+.ls-library .ls-price-delta { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ls-library .ls-radius-preview {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--ls-small);
+  padding: 8px var(--ls-pad);
+  border-bottom: var(--ls-stroke);
+}
+.ls-library .ls-history li > div { min-width: 0; overflow-wrap: anywhere; }
+.ls-library .ls-history li > div > * { white-space: normal; }
+.ls-library .ls-comparison td { overflow-wrap: anywhere; }
+.ls-library .ls-sheet.ls-wide .ls-sheet-body:has(.ls-duplicates) .ls-comparison {
+  max-height: max(45dvh, calc(100dvh - 360px));
+}
+.ls-library .ls-sheet:has(.ls-pair-preview) .ls-preview li { min-width: 0; }
