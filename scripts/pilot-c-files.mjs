@@ -107,7 +107,10 @@ export async function testFiles({ page, browser, target, inspect, action, text }
   await action('group').click();
   await dialog.locator('label').filter({ hasText: 'Длинный снимок.png' }).locator('input').check();
   await dialog.locator('label').filter({ hasText: '62 м²' }).locator('input').first().check();
-  assert.match(await dialog.locator('[data-conflicts]').innerText(), /площадь/);
+  const conflict = await dialog.locator('[data-conflicts]').innerText();
+  assert.match(conflict, /площадь/);
+  assert.match(conflict, /59 м/);
+  assert.match(conflict, /62 м/);
   await dialog.locator('[type=submit]').click();
   await action('split').waitFor();
   await action('split').click();
@@ -135,6 +138,7 @@ export async function testFiles({ page, browser, target, inspect, action, text }
     await dialog.locator('[type=submit]').click();
     const grouped = page.locator('.imp-row').filter({ has: page.locator('[data-imp-action=split]') });
     await grouped.locator('[data-imp-action=edit]').click();
+    if (!await dialog.locator('[data-original] img').isVisible()) await dialog.locator('.imp-source summary').click();
     await dialog.locator('[data-original] img').waitFor();
     await dialog.locator('[data-key=area] input').fill('61');
     await dialog.locator('[data-key=area] [data-imp-action=accept]').click();

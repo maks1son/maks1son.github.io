@@ -2,7 +2,7 @@ import { candidateRepository as candidates } from './candidate-repository.js';
 import { listingRepository as listings } from './listing-repository.js';
 import { aU as previewListings, Ia as normalizeListing } from './listings.js';
 import { CB as messages } from './transfer.js';
-import { parseOffer, reviewIssues, recalculate } from './import-listing.js';
+import { parseOffer, reviewIssues, recalculate, isManualEvidence, preserveManualEvidence } from './import-listing.js';
 import { checksum } from './import-dialog.js';
 import { en as addressKey } from './common.js';
 
@@ -42,19 +42,26 @@ export async function makeIntake(raw, options, meta, previous = []) {
   const parsed = parseOffer(raw, options);
   const fingerprint = await checksum(raw.trim() + '\n' + JSON.stringify(options.meta || {}) + '\n' + (meta.imageHashes || []).join(';'));
   const result = { ...parsed, ...meta, fingerprint };
+  if (meta.region || meta.pageNumber != null) {
+    for (const item of Object.values(result.evidence)) {
+      if (item.state === 'computed' || item.state === 'missing') continue;
+      const place = { ...(meta.region ? { region: meta.region } : {}),
+        ...(meta.pageNumber != null ? { page: meta.pageNumber } : {}) };
+      Object.assign(item, place);
+      item.alternatives?.forEach(alternative => Object.assign(alternative, place));
+    }
+  }
   const index = previous instanceof Map ? previous : decisionIndex(previous);
   const sourceKey = index.size && normalizeListing(parsed.fields).sourceKey;
   const keys = [fingerprint, ...(meta.imageHashes || []), sourceKey && 'source:' + sourceKey];
   const prior = keys.map(key => index.get(key)).filter(Boolean)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.intake;
   if (prior) {
+    const sameMaterial = fingerprint === prior.fingerprint || meta.imageHashes?.some(hash => prior.imageHashes?.includes(hash));
     for (const [key, decision] of Object.entries(prior.evidence)) {
-      if (!['confirmed', 'rejected'].includes(decision.state)) continue;
+      if (!isManualEvidence(decision)) continue;
       const incoming = result.evidence[key];
-      result.evidence[key] = structuredClone(decision);
-      if (incoming && incoming.value !== decision.value && !['missing', 'computed'].includes(incoming.state)) {
-        result.evidence[key].alternatives = [...(decision.alternatives || []), incoming];
-      }
+      result.evidence[key] = preserveManualEvidence(decision, incoming, { differentMaterial: !sameMaterial });
       if (decision.state === 'confirmed') result.fields[key] = decision.value;
       else delete result.fields[key];
     }
@@ -88,7 +95,7 @@ export function previewQueue(rows, saved) {
     if (comparison.kind === 'update' && !intake.acceptUpdate) issues.push('Подтвердите обновление существующего предложения.');
     if (comparison.existingId.startsWith('batch:') && ['ambiguous', 'update'].includes(comparison.kind))
       issues.push('Сначала подтвердите первую запись из этой партии.');
-    const duplicate = comparison.kind === 'same' && !intake.commit;
+    const duplicate = comparison.kind === 'same' && !intake.commit && !issues.length;
     results.set(row.id, { ...comparison, issues, duplicate, selectable: !!intake.commit || (!issues.length && !duplicate) });
   });
   return results;

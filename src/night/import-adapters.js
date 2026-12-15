@@ -1,20 +1,23 @@
+import { money, dateFragment } from './import-notation.js';
+
 // Словари различают подписи конкретных источников. Значения и доказательства
 // проходят единую нормализацию; неизвестную разметку читает общий разбор текста.
 const shared = {
-  area: ['общая площадь', 'площадь квартиры', 'площадь объекта'],
-  livingArea: ['жилая площадь', 'площадь жилая'],
+  area: ['общая площадь', 'площадь', 'площадь квартиры', 'площадь объекта', 'общая пл.'],
+  livingArea: ['жилая площадь', 'площадь жилая', 'жилая'],
   kitchenArea: ['площадь кухни', 'кухня'],
   floor: ['этаж', 'этаж/этажность'],
   totalFloors: ['этажность дома', 'этажность', 'этажей в доме', 'всего этажей'],
   rooms: ['количество комнат', 'комнат', 'комнаты'],
   yearBuilt: ['год постройки', 'год строительства'],
-  price: ['цена', 'стоимость', 'стоимость квартиры', 'цена квартиры'],
-  quotedPerSqm: ['цена за м²', 'цена за м2', 'цена за метр', 'цена за 1 м²', 'цена м²', 'руб/м²'],
+  price: ['цена', 'стоимость', 'стоимость квартиры', 'цена квартиры', 'новая цена', 'текущая цена'],
+  quotedPerSqm: ['цена за м²', 'цена за м2', 'цена за метр', 'цена за 1 м²', 'цена м²', 'руб/м²',
+    'стоимость за 1 м²', 'стоимость за м²', 'цена за кв. м', 'цена, ₽/м²'],
   wallMaterial: ['материал стен', 'материал дома', 'тип дома'],
   address: ['адрес', 'адрес объекта', 'местоположение', 'расположение'],
   district: ['район'], microdistrict: ['микрорайон'], city: ['город'],
-  publishedAt: ['дата публикации', 'опубликовано'], updatedDate: ['дата обновления', 'обновлено'],
-  observedAt: ['дата фиксации'], priceChangedAt: ['цена изменена'],
+  publishedAt: ['дата публикации', 'опубликовано', 'дата размещения', 'размещено'], updatedDate: ['дата обновления', 'обновлено'],
+  observedAt: ['дата фиксации'], priceChangedAt: ['цена изменена', 'дата изменения цены', 'изменение цены'],
   description: ['описание'], bathroom: ['санузел'], elevator: ['лифт'], balcony: ['балкон', 'лоджия']
 };
 const byAdapter = {
@@ -32,7 +35,7 @@ const byAdapter = {
   },
   volgainfo: {
     areas: ['площади', 'общ/жил/кух', 'общ./жил./кух.', 'пл. общ./жил./кух.'],
-    rooms: ['кол-во комнат'], floor: ['эт/эт', 'эт./эт.', 'эт/эт-сть'], thousands: ['цена, тыс. руб.', 'тыс. руб.']
+    rooms: ['кол-во комнат'], floor: ['эт/эт', 'эт./эт.', 'эт/эт-сть'], thousands: ['цена, тыс. руб.', 'цена (тыс. руб.)', 'тыс. руб.', 'цена, тыс руб']
   },
   yandex: {
     area: ['площадь, м²'], rooms: ['комнатность'], wallMaterial: ['конструкция дома'],
@@ -41,12 +44,14 @@ const byAdapter = {
   other: {}
 };
 
-const norm = label => label.toLowerCase().replace(/ё/g, 'е').replace(/[\s:*]+$/, '').replace(/\s+/g, ' ').trim();
+const norm = label => label.toLowerCase().replace(/ё/g, 'е').replace(/[\s:*]+$/, '')
+  .replace(/\s*,\s*(?:м[²2]|кв\.?\s*м\.?|₽|руб\.?)$/iu, '').replace(/\s+/g, ' ').trim();
 const dictionaries = Object.fromEntries(Object.entries(byAdapter).map(([id, entries]) => [id, new Map(
   [...Object.entries(shared), ...Object.entries(entries)].flatMap(([key, labels]) => labels.map(label => [norm(label), key]))
 )]));
-const quantity = /^\d{1,5}(?:[.,]\d+)?\s*(?:м[²2]|кв\.?\s*м\.?)?$/iu;
-const amount = /^[\d .,]+(?:\s*(?:тыс\.?|млн\.?|миллион(?:а|ов)?))?\s*(?:₽|р\.?|руб(?:лей|ля|ль|\.)?)?(?:\s*(?:\/|за)\s*(?:м[²2]|кв\.?\s*м\.?))?$/iu;
+const quantity = /^\d{1,5}(?:[.,]\d+)?\s*(?:м\s*[²2]|кв\.?\s*м\.?)?$/iu;
+const perSqm = /\s*(?:\/|за)\s*(?:1\s*)?(?:м\s*[²2]|кв\.?\s*м\.?)$/iu;
+const explicitDate = new RegExp('^(' + dateFragment + ')(?:\\s*г(?:\\.|ода)?)?(?:[, T\\s]+(?:в\\s+)?\\d\\d?:\\d\\d)?$', 'iu');
 const params = new Set(['area', 'livingArea', 'kitchenArea']);
 const counts = new Set(['rooms', 'totalFloors', 'yearBuilt']);
 function store(key, value, fragment, put) {
@@ -59,7 +64,7 @@ function store(key, value, fragment, put) {
     return true;
   }
   if (key === 'floor') {
-    const pair = match(/^(\d{1,3})(?:\s*(?:\/|из)\s*(\d{1,3}))?(?:\s*эт(?:аж)?\.?)?$/iu);
+    const pair = match(/^(\d{1,3})(?:[-‑–]?(?:й|м))?(?:\s*эт(?:аж)?\.?)?(?:\s*(?:\/|из)\s*(\d{1,3}))?(?:\s*эт(?:аж)?\.?)?$/iu);
     if (!pair) return false;
     put('floor', pair[1], fragment);
     if (pair[2]) put('totalFloors', pair[2], fragment);
@@ -76,12 +81,12 @@ function store(key, value, fragment, put) {
     put('price', value + ' тыс.', fragment);
     return true;
   }
-  if (key === 'price' && /(?:\/|за)\s*(?:м[²2]|кв\.)/iu.test(value)) key = 'quotedPerSqm';
-  if ((key === 'price' || key === 'quotedPerSqm') && !amount.test(value)) return false;
+  if (key === 'price' && perSqm.test(value)) key = 'quotedPerSqm';
+  if ((key === 'price' || key === 'quotedPerSqm') && !money(value.replace(perSqm, ''))) return false;
   if (key === 'address' && /(?:₽|руб\.|м[²2]|комн[.а]|млн)/iu.test(value)) return false;
   if (['wallMaterial', 'balcony', 'elevator', 'bathroom'].includes(key) && value.length > 55) return false;
   if (key.endsWith('At') || key === 'updatedDate') {
-    const date = match(/^(\d{1,2}[./]\d{1,2}[./]\d{4}|\d{4}-\d\d-\d\d)(?:,\s*\d\d?:\d\d)?$/u);
+    const date = match(explicitDate);
     if (!date) return false;
     value = date[1];
   }
@@ -93,7 +98,7 @@ export function readLabelledLines(lines, adapter, put) {
   const rest = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const pair = line.match(/^([^:=\t]{1,60}?)(?:\s*[:=]\s*|\t+|\s*[—–]\s*|\s{2,})(.+)$/u);
+    const pair = line.match(/^([^:=\t]{1,60}?)(?:\s*[:=]\s*|\t+|\s*[—–]\s*|\s+-\s+|\s{2,})(.+)$/u);
     if (pair) {
       const field = headings.get(norm(pair[1]));
       if (field && store(field, pair[2].trim(), line, put)) continue;

@@ -8,6 +8,7 @@ import { build, preview } from 'vite';
 import { testFiles } from './pilot-c-files.mjs';
 import { testImages } from './pilot-c-images.mjs';
 import { testRecovery } from './pilot-c-recovery.mjs';
+import { testOfferFlow } from './next-c-flows.mjs';
 import { serveOcr } from './offline-build.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -164,6 +165,7 @@ try {
   console.log('360×800: открытие проверки и Escape — OK');
   await page.setViewportSize({ width: 1366, height: 768 });
   await testRecovery({ browser, url: page.url() });
+  await testOfferFlow({ browser, url: page.url(), target });
   await testFiles({ page, browser, target, inspect, action, text });
   await testImages({ page, browser, target, inspect, action });
   console.log('Итог:', await status.innerText());
