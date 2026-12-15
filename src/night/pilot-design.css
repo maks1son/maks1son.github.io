@@ -1,0 +1,187 @@
+/*
+ * Общий слой экранов пилота. Сохраняет темы, настройки шрифта и контраст
+ * действующего рабочего места. Внешний вид отчёта и печать не затрагивает.
+ */
+@media screen {
+  :where(.pilot-page, .pilot-sheet, .pilot-head, .pilot-actions, .pilot-btn, .pilot-chip, .pilot-field) {
+    --pilot-pad: clamp(14px, 1.5vw, 24px);
+    --pilot-gap: clamp(12px, 1.1vw, 18px);
+    --pilot-body: max(16px, calc(17px * var(--text-scale, 1)));
+    --pilot-small: max(14px, calc(15px * var(--text-scale, 1)));
+    --pilot-control: 46px;
+    --pilot-line: var(--hairline, 1px solid var(--border));
+    --pilot-ring: 2px solid var(--primary);
+    --pilot-accent: color-mix(in srgb, var(--primary) 8%, var(--bg-card));
+  }
+
+  :where(.pilot-page, .pilot-sheet) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    font: 440 var(--pilot-body)/1.44 var(--font-sans);
+    color: var(--text-dark);
+    letter-spacing: -.012em;
+    overflow-wrap: anywhere;
+  }
+  :where(.pilot-page, .pilot-sheet) [hidden] { display: none !important; }
+  :where(.pilot-page, .pilot-sheet) :where(input, textarea, select, button, fieldset) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  :where(.pilot-page, .pilot-sheet) :where(button, summary, label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :where(.pilot-page, .pilot-sheet) :where(button, summary, input, select, textarea, a, [tabindex]):focus-visible,
+  :is(.pilot-btn, .pilot-chip, .pilot-field):focus-visible {
+    outline: var(--pilot-ring);
+    outline-offset: 2px;
+  }
+  :where(.pilot-page, .pilot-sheet) :where(button, summary, input, select, textarea, a, [tabindex]) {
+    scroll-margin-block: 12px;
+  }
+  .pilot-head, .pilot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .pilot-head {
+    justify-content: space-between;
+    margin-block-end: var(--pilot-gap);
+    gap: var(--pilot-gap);
+  }
+  .pilot-title {
+    min-inline-size: 0;
+    margin: 0;
+    font: 755 clamp(30px, var(--air-title, 2.3em), 3em)/1.16 var(--font-sans);
+    color: var(--text-dark);
+    letter-spacing: -.043em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .pilot-title small {
+    color: var(--text-muted);
+    font-size: .56em;
+    font-weight: 550;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.015em;
+  }
+  .pilot-btn, .pilot-chip {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    min-block-size: var(--pilot-control);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    gap: 9px;
+    padding: 9px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text-body);
+    background-color: var(--bg-card);
+    font: 590 var(--pilot-body)/1.34 var(--font-sans);
+    text-align: center;
+    letter-spacing: -.012em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pilot-btn.is-primary {
+    background-color: var(--action);
+    border-color: var(--action);
+    color: #fff;
+  }
+  :is(.pilot-btn, .pilot-chip) svg {
+    block-size: 20px;
+    inline-size: 20px;
+    stroke-width: 1.8;
+    flex: none;
+    pointer-events: none;
+  }
+  .pilot-chip {
+    min-block-size: 42px;
+    gap: 6px;
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: var(--pilot-small);
+  }
+  .pilot-chip[aria-pressed=true] {
+    color: var(--primary);
+    background-color: var(--primary-light);
+    border-color: var(--primary-border);
+    font-weight: 660;
+  }
+  :is(.pilot-btn, .pilot-chip):disabled { opacity: .57; cursor: not-allowed; }
+  .pilot-field {
+    inline-size: 100%;
+    padding: 10px 13px;
+    min-block-size: var(--pilot-control);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    color: var(--text-dark);
+    background-color: var(--bg-card);
+    font: 440 var(--pilot-body)/1.4 var(--font-sans);
+    letter-spacing: -.012em;
+  }
+  .pilot-field[aria-invalid=true] { border-color: var(--negative); }
+  .pilot-field::placeholder { opacity: 1; color: var(--text-muted); }
+  textarea.pilot-field { resize: vertical; }
+  .pilot-hint {
+    color: var(--text-muted);
+    font-size: var(--pilot-small, var(--fine));
+    line-height: 1.44;
+    overflow-wrap: anywhere;
+  }
+  :is(.pilot-page, .pilot-sheet) :is(time, .pilot-amount, [data-numeric]) {
+    font-variant-numeric: tabular-nums;
+  }
+  .pilot-amount {
+    text-align: end;
+    letter-spacing: -.015em;
+    white-space: nowrap;
+  }
+  .pilot-sheet {
+    border: var(--pilot-line);
+    border-radius: 16px;
+    padding: var(--pilot-pad);
+    background: var(--bg-card);
+  }
+  dialog.pilot-sheet {
+    margin: auto;
+    inline-size: min(660px, calc(100vw - 24px));
+    max-block-size: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--float);
+  }
+  dialog.pilot-sheet::backdrop { background: rgb(10 22 43 / 38%); }
+}
+@media screen and (hover: hover) {
+  :is(.pilot-btn, .pilot-chip):not(:disabled, [aria-pressed=true], .is-primary):hover {
+    background-color: var(--pilot-accent);
+  }
+  .pilot-btn.is-primary:not(:disabled):hover {
+    background-color: var(--action-hover);
+    border-color: var(--action-hover);
+  }
+}
+@media screen and (max-width: 900px) {
+  :where(.pilot-page, .pilot-sheet) :where(button, summary, input, select, textarea, a, [tabindex]) {
+    scroll-margin-block: 80px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .pilot-chip { min-block-size: 44px; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .pilot-btn, .pilot-chip, .pilot-field {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+  }
+}
+/* 390 мс движется видимый край, а не содержимое. Подписи раскрываем
+   целиком после прохождения их правой границы. Сворачивание мгновенно
+   скрывает текст согласно finish.css; при reduced motion задержки нет. */
+@media screen and (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  #app #app-sidebar:is(.is-expanded,.is-pinned)
+    :is(.nav-label,.nav-badge,.brand-title,.profile-info,.theme-pill-label,.sidebar-role-box .rc-select,.role-toggle-pills) {
+    transition: visibility 0s linear 300ms, opacity 90ms ease-out 300ms, transform 110ms ease-out 280ms;
+  }
+}
