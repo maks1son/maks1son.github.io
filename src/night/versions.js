@@ -1,5 +1,5 @@
 import { Xu, da, ni, pe } from "./common.js";
-import { is } from "./storage.js";
+import { is, inspectSnapshot } from "./storage.js";
 import { gm, Go, cb, bm, Mt, He, Rn, li } from "./queue.js";
 import { Sr, tn, Qo, Ng, PN } from "./attachments.js";
 
@@ -405,6 +405,10 @@ function GN({
 }
 function KN(t, e, a) {
   UN(t, e, a), WN(t, e, a), ZN(t, e, a);
+  t.put("references", "template:sha256", "Шаблон Word · SHA-256",
+    e.snapshot.template?.sha256, a.snapshot.template?.sha256);
+  t.put("references", "method:rounding", "Последовательность округления",
+    e.snapshot.method?.rounding, a.snapshot.method?.rounding);
   for (const [n, [r, s]] of Object.entries(RN)) t.put("cost", n, r, ha(e.calculation, n), ha(a.calculation, n), {
     unit: s,
     origin: "Расчёт этой версии"
@@ -737,8 +741,8 @@ function Nc(t, e) {
   const a = t[e];
   return hi([Qr(e, t.length), F1(a.number), Qs(a.createdAt)]);
 }
-function pB(t, e, a) {
-  return "Отчёт_" + (yr(t.number).replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/gu, "_").slice(0, 100) || "без_номера") + "_версия_" + e + (a ? ".zip" : ".docx");
+function pB(t, e, extension) {
+  return "Отчёт_" + (yr(t.number).replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/gu, "_").slice(0, 100) || "без_номера") + "_версия_" + e + "." + extension;
 }
 function Bl(t) {
   return "<dl>" + t.filter(([, e]) => yr(e)).map(([e, a]) => `<div><dt>${Mt(e)}</dt><dd>${Mt(a)}</dd></div>`).join("") + "</dl>";
@@ -747,18 +751,27 @@ function uB(t, e, a) {
   const n = a.length - e,
     r = Qr(e, a.length),
     s = Number.isFinite(t.total) ? pe(t.total) : "Сумма неизвестна",
-    i = Bl([["Адрес", t.address], ["Оценщик", t.appraiser], ["Организация", t.company?.name], ["Полис", t.company?.policy], ["Обзор рынка", t.period]]),
-    c = (l, d) => Ha("download", d, "ls-link", `data-version="${e}" ${l ? "data-zip" : ""} aria-label="Скачать ${d}, версия ${n}"`, "download");
+    i = Bl([["Адрес", t.address], ["Оценщик", t.appraiser], ["Организация", t.company?.name], ["Полис", t.company?.policy], ["Обзор рынка", t.period],
+      ["Шаблон Word · SHA-256", t.templateSha256], ["Word · SHA-256", t.wordSha256],
+      ["Excel · SHA-256", t.excelSha256]]),
+    c = (l, d) => Ha("download", d, "ls-link", `data-version="${e}" ${l ? "data-" + l : ""} aria-label="Скачать ${d}, версия ${n}"`, "download");
   return `<article data-v-card="${e}" aria-label="${r}">
     <div class="v-caption"><h3>${r}</h3><span>${Mt(Qs(t.createdAt))}</span></div>
     <div class="v-amount"><strong>${Mt(s)}</strong> <span>${Mt(F1(t.number))}</span></div>
     ${Ja(hi([yr(t.author), Number.isFinite(t.count) && "Аналогов: " + t.count]))}
+    ${Ja(t.reason || "Причина выпуска не записана")}
+    ${t.snapshotOnly ? Ja("Исходный Word не сохранён. Доступен снимок дела без исходных контрольных сумм.") :
+      (!t.integritySchema ? Ja("Исходная контрольная сумма не записана.") : "")}
     <div class="v-actions">
       ${Ha("compare", "Сравнить", "ls-secondary", `aria-label="Сравнить, версия ${n}"`, "compare")}
-      ${Ha("reissue", "Новый черновик", "ls-secondary", `aria-label="Создать черновик исправлений, версия ${n}"`, "edit")}
-      <div class="v-files">${c(!1, "Word")}${c(!0, "ZIP с исходниками")}</div>
+      ${t.snapshotOnly ? "" : Ha("reissue", "Создать исправленную версию", "ls-secondary", `aria-label="Создать исправленную версию по версии ${n}"`, "edit")}
     </div>
-    ${i === "<dl></dl>" ? "" : `<details><summary>Данные выпуска</summary>${i}</details>`}
+    ${t.snapshotOnly ? Ha("snapshot", "Скачать снимок дела (JSON)", "ls-link", "", "download") :
+      `<div class="v-files"><span class="ls-muted ls-small">Скачать выпущенный файл</span>
+      ${c("", "Word")}${t.excelSha256 ? c("excel","Excel") : ""}${c("zip", "ZIP с исходниками")}</div>`}
+    <details><summary>Данные выпуска</summary>${i}
+      ${t.snapshotOnly ? "" : Ha("snapshot", "Скачать снимок дела (JSON)", "ls-link", "", "download")}
+    </details>
   </article>`;
 }
 function fB(t, e) {
@@ -775,7 +788,7 @@ function fB(t, e) {
       ${a ? `<details><summary>Данные текущего дела</summary>
         ${Bl([["Полис", a.companyPolicy], ["Обзор рынка", a.macroPeriod], ["Источник", a.statrieltUrl]])}</details>` : Ja("При первой чистовой выгрузке в деле сохранится копия из настроек.")}
     </section>
-    ${Ja("Версии хранятся в этом браузере. Для отдельной копии выпуска скачайте ZIP с исходниками.")}`;
+    ${Ja("Сохранённые Word и Excel скачиваются без пересборки. ZIP собирается заново. Для переноса всех версий создайте полный архив в настройках.")}`;
 }
 function mB(t, e) {
   const a = t.map((s, i) => [String(i), hi([Qr(i, t.length), Qs(s.createdAt, !0)])]),
@@ -953,7 +966,14 @@ function MB(t, e) {
     try {
       const qt = await gm(e.caseId);
       if (!Ft.current()) return;
-      u = qt.filter(pt => p(pt.caseId)).reverse(), D();
+      const records = qt.filter(pt => p(pt.caseId)).reverse();
+      for (const entry of records) {
+        if (entry.integritySchema) continue;
+        const old = await Go(entry.id);
+        if (!Ft.current()) return;
+        entry.snapshotOnly = !old?.word && !!old?.snapshot;
+      }
+      u = records, D();
     } catch {
       if (!Ft.current()) return;
       E("v-loading", "Версии отчёта", Ja("Не удалось открыть архив в этом браузере. Закройте окно и попробуйте снова."));
@@ -968,19 +988,24 @@ function MB(t, e) {
   }
   async function Z(st, Ft) {
     const qt = st.hasAttribute("data-zip");
+    const excel = st.hasAttribute("data-excel");
+    const snapshot = st.dataset.vAction === "snapshot";
     b || s.error("");
     const pt = B();
     st.disabled = !0, st.setAttribute("aria-busy", "true");
     try {
       const xt = await $(Ft, pt);
-      qt || (await is(xt, {
-        signal: pt.signal
-      }));
-      const Dt = qt ? await cb(xt, {
-        signal: pt.signal
-      }) : xt.word;
+      const options = {signal:pt.signal};
+      let Dt;
+      if (snapshot) Dt = new Blob([JSON.stringify(await inspectSnapshot(xt,options),null,2)],{type:"application/json"});
+      else if (qt) Dt = await cb(xt,options);
+      else {
+        Dt = excel ? xt.excel : xt.word;
+        if (!Dt) throw new Error("Выпущенный файл отсутствует. Откройте «Данные выпуска», чтобы скачать снимок дела.");
+        await is(xt,options);
+      }
       if (!pt.current()) return;
-      pu(Dt, pB(u[Ft], u.length - Ft, qt));
+      pu(Dt, pB(u[Ft], u.length - Ft, qt ? "zip" : snapshot ? "json" : excel ? "xlsx" : "docx"));
     } catch (xt) {
       pt.current() && s.error(xt?.message || "Не удалось прочитать файл версии.");
     } finally {
@@ -1084,6 +1109,7 @@ function MB(t, e) {
         return K();
       case "open-case":
         return z(k);
+      case "snapshot":
       case "download":
         return Z(st, qt);
       case "compare":

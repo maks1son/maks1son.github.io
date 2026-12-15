@@ -1,5 +1,6 @@
 import { PILOT_KEYS, PILOT_SECTIONS, readPilotSections, diagnoseWorkspaceLinks } from "./workspace-pilot.js";
-import { rU as P, sU as T, is as ie } from "./storage.js";
+import { materializeRelease } from "./release-snapshot.js";
+import { rU as P, sU as T, is as ie, checkReleaseIndex } from "./storage.js";
 import { BB as oe, H1 as ce } from "./transfer.js";
 import { m as K, r as d, M as W, w as fe, a as v, f as H, j as de } from "./workspace-zip.js";
 const A = "$rusocenkaType",
@@ -352,7 +353,9 @@ async function se({
     const h = c.get(a),
       u = h?.snapshot;
     d(I(r.caseId) && r.caseId === u?.caseItem?.id && I(r.createdAt) && r.createdAt === u.createdAt && (!r.integritySchema || r.integritySchema === h?.integrity?.schema), f);
-    const l = await ie(h, {
+    checkReleaseIndex(r,h);
+    const resolved = await materializeRelease(h,a,id=>c.get(id));
+    const l = await ie(resolved, {
       signal: s
     });
     // An old, unsigned snapshot can survive after the original Word was lost.

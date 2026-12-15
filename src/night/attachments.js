@@ -917,6 +917,8 @@ function jN(t, e, {
     l = c?.caseItem;
   if (!so(l?.id) || !io(l.objectData) || !Array.isArray(l.analogs) || !Bg(e) || !so(a) || l.id === a || !Tl(c.createdAt) || !Tl(r) || !so(n) || typeof i != "string" || !/^[0-9a-f]{64}$/u.test(i)) throw new Error("Нет надёжной связи с исходным выпуском. Проверьте версию.");
   const d = structuredClone(l);
+  delete d.orderId;
+  if (d.revision != null) d.revision = 1;
   return Object.assign(d, {
     id: a,
     number: "",
@@ -935,6 +937,7 @@ function jN(t, e, {
     },
     reissue: {
       sourceCaseId: l.id,
+      ...(l.orderId && {sourceOrderId:l.orderId}),
       sourceVersionId: e,
       sourceCreatedAt: c.createdAt,
       sourceNumber: String(l.objectData.reportNumber || l.number || ""),
