@@ -225,6 +225,8 @@ try {
   await owner.setViewportSize({width:360,height:800});
   await nav(owner,'audit');await owner.locator('h1',{hasText:'Журнал'}).waitFor();
   assert.ok(await owner.locator('.row').count()>0);
+  assert.match(await owner.locator('main').innerText(),/Дело перенесено с этого компьютера/);
+  assert.doesNotMatch(await owner.locator('main').innerText(),/case_imported|order_claimed|case_edited/);
   assert.ok(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await shot(owner,'audit-phone');
   assert.deepEqual(errors,[]);

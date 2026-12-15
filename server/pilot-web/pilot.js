@@ -274,12 +274,24 @@ async function displayRequisites() {
     </section>`,'company');
   $('[data-form=company]').savedInfo=info;
 }
+const eventTitles = {
+  admin_bootstrapped:'Создана учётная запись администратора',
+  signed_in:'Вход в систему', signed_out:'Выход из системы',
+  invitation_created:'Создано приглашение', invitation_accepted:'Приглашение принято',
+  invitation_revoked:'Приглашение отозвано', user_revoked:'Доступ сотрудника отозван',
+  order_created:'Создан заказ', order_edited:'Изменён заказ',
+  order_claimed:'Заказ взят в работу', order_released:'Заказ возвращён в очередь',
+  case_created:'Создано дело', case_imported:'Дело перенесено с этого компьютера',
+  case_edited:'Изменена карточка дела', case_access_granted:'Открыт доступ к делу',
+  case_access_revoked:'Доступ к делу отозван', requisites_edited:'Изменены реквизиты',
+  attachment_added:'Добавлено вложение', attachment_removed:'Вложение удалено',
+};
 async function displayAudit() {
   const {events}=await request('audit');
   paint(`${title('Журнал',button('navigate','Обновить','audit'))}
     <section class="stack">
       ${blank('События, доступные вашей роли. Время Самары.')}
-      <div>${events.map(e=>row(`<strong>${esc(e.employeeName || 'Система')}</strong><small>${esc(e.type)}</small>`,`<time>${esc(date(e.at))}</time>`)).join('') || blank('Событий ещё нет.')}</div>
+      <div>${events.map(e=>row(`<strong>${esc(e.employeeName || 'Система')}</strong><small>${esc(eventTitles[e.type] || e.type)}</small>`,`<time>${esc(date(e.at))}</time>`)).join('') || blank('Событий ещё нет.')}</div>
     </section>`,'audit');
 }
 
