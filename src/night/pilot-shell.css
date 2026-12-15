@@ -69,3 +69,12 @@
   #app .pilot-calc-facts { font-variant-numeric:tabular-nums; margin-inline-start:auto; }
   #app .pilot-calc-facts span { text-align:right; min-width:55px; }
 }
+
+@media screen {
+  /* Offscreen cards keep the exact same DOM and content. Chromium can defer
+     their layout when switching filters; the visible range is laid out normally. */
+  #app .cases-grid > .case-card {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 125px;
+  }
+}

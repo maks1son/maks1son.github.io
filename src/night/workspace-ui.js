@@ -1,6 +1,7 @@
 import { bindAdjustmentModes, describeAdjustmentChange } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
+import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
 import { caseDraftKey, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
@@ -18,7 +19,7 @@ import { gO, rN } from "./notes.js";
 import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
-import { Re, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
+import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
 import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
@@ -1286,6 +1287,7 @@ function mountWorkspace({
   }
   function Jt(y = {}) {
     if (!e() || a?.isOpen()) return;
+    if (v !== "cabinet") cabinetRender = null;
     Si(), ba(), pilot.dispose();
     const w = document.getElementById("app");
     let A = document.getElementById("app-sidebar"),
@@ -1380,8 +1382,8 @@ function mountWorkspace({
       A = w.findIndex(H => /^(?:ул\.|улица |пр-т |проспект |б-р |бульвар |пер\.|шоссе |проезд |наб\.)| (?:б-р|пр-т|шоссе|проезд|проспект|бульвар)$/i.test(H.trim()));
     return A > 0 ? w.slice(A).join(", ") : y.replace(/^(Самарская область|Самарская обл\.),?\s*/i, "");
   }
-  function Kv(y) {
-    const w = xe(y.objectData, y.analogs, y.objectData.tradeAdjustment),
+  function Kv(y, result) {
+    const w = result || xe(y.objectData, y.analogs, y.objectData.tradeAdjustment),
       A = y.status === "Готов" ? "ready" : y.status === "В работе" ? "in-progress" : "draft",
       H = w.total ? pe(w.total) : "Нет расчёта",
       _ = w.pricePerSqm ? Ae(w.pricePerSqm) : "—",
@@ -1817,16 +1819,22 @@ function mountWorkspace({
     </table>
   `;
   }
+  let cabinetRender;
   function t4() {
-    const y = h.filter(A => {
-        const H = Yt === "all" || A.status === Yt,
-          _ = !x.trim() || A.number.toLowerCase().includes(x.toLowerCase()) || A.objectData.address.toLowerCase().includes(x.toLowerCase()) || A.objectData.client.toLowerCase().includes(x.toLowerCase());
-        return H && _;
-      }),
-      w = h.reduce((A, H) => {
-        const _ = xe(H.objectData, H.analogs, H.objectData.tradeAdjustment);
-        return A + (_.total || 0);
-      }, 0);
+    // Portfolio and visible cards share exactly the same unchanged formula.
+    // Normalize search inputs once per mount, not on every keystroke.
+    const calculations=new Map();
+    const counts=new Map();
+    let w=0;
+    for (const row of h) {
+      const result=xe(row.objectData,row.analogs,row.objectData.tradeAdjustment);
+      calculations.set(row.id,{total:result.total,pricePerSqm:result.pricePerSqm});
+      counts.set(row.status,(counts.get(row.status)||0)+1);
+      w+=result.total||0;
+    }
+    const match=createCabinetIndex(h);
+    cabinetRender={match,calculations,source:h};
+    const y=match(Yt,x);
     return `
     <div class="dashboard-heading">
       <div>
@@ -1882,11 +1890,11 @@ function mountWorkspace({
       </div>
       <div class="stat-card">
         <span class="stat-card-title">В работе</span>
-        <div class="stat-card-value" style="color: var(--amber);">${h.filter(A => A.status === "В работе").length}</div>
+        <div class="stat-card-value" style="color: var(--amber);">${counts.get("В работе") || 0}</div>
       </div>
       <div class="stat-card">
         <span class="stat-card-title">Готовые отчёты</span>
-        <div class="stat-card-value" style="color: var(--green);">${h.filter(A => A.status === "Готов").length}</div>
+        <div class="stat-card-value" style="color: var(--green);">${counts.get("Готов") || 0}</div>
       </div>
       <div class="stat-card">
         <span class="stat-card-title">Портфель</span>
@@ -1898,28 +1906,31 @@ function mountWorkspace({
     <div class="toolbar-card">
       <div class="search-field">
         ${V("search")}
-        <input type="text" id="search-cases-input" aria-label="Поиск по адресу, номеру или клиенту" placeholder="Адрес, номер или клиент" value="${x}">
+        <input type="text" id="search-cases-input" aria-label="Поиск по адресу, номеру или клиенту" placeholder="Адрес, номер или клиент" value="${L(x)}">
       </div>
 
       <div class="filter-pills">
         <button class="filter-pill ${Yt === "all" ? "active" : ""}" data-filter="all">Все <span class="quiet-count">${h.length}</span></button>
-        <button class="filter-pill ${Yt === "В работе" ? "active" : ""}" data-filter="В работе">В работе <span class="quiet-count">${h.filter(A => A.status === "В работе").length}</span></button>
-        <button class="filter-pill ${Yt === "Готов" ? "active" : ""}" data-filter="Готов">Готовы <span class="quiet-count">${h.filter(A => A.status === "Готов").length}</span></button>
-        <button class="filter-pill ${Yt === "Черновик" ? "active" : ""}" data-filter="Черновик">Черновики <span class="quiet-count">${h.filter(A => A.status === "Черновик").length}</span></button>
+        <button class="filter-pill ${Yt === "В работе" ? "active" : ""}" data-filter="В работе">В работе <span class="quiet-count">${counts.get("В работе") || 0}</span></button>
+        <button class="filter-pill ${Yt === "Готов" ? "active" : ""}" data-filter="Готов">Готовы <span class="quiet-count">${counts.get("Готов") || 0}</span></button>
+        <button class="filter-pill ${Yt === "Черновик" ? "active" : ""}" data-filter="Черновик">Черновики <span class="quiet-count">${counts.get("Черновик") || 0}</span></button>
       </div>
     </div>
 
     <!-- Cases List Grid -->
     <div class="cases-grid">
-      ${y.length ? y.map(A => Kv(A)).join("") : `
+      ${y.length ? y.map(A => Kv(A,calculations.get(A.id))).join("") : cabinetEmpty()}
+    </div>
+  `;
+  }
+  function cabinetEmpty() {
+    return `
         <div style="background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
           <div style="font-size: 18px; font-weight: 600; margin-bottom: 6px;">Дел не найдено</div>
           <p style="font-size: 15px; margin-bottom: 16px;">Попробуйте изменить параметры поиска или создайте новое дело.</p>
           <button class="btn btn-primary" id="btn-empty-create">${V("plus")} Новый объект оценки</button>
         </div>
-      `}
-    </div>
-  `;
+    `;
   }
   async function X1() {
     const y = aR();
@@ -5655,15 +5666,56 @@ function mountWorkspace({
       });
     }), document.getElementById("btn-export-backup")?.addEventListener("click", X1), document.getElementById("btn-import-backup")?.addEventListener("click", ad), document.getElementById("btn-empty-create")?.addEventListener("click", lt), document.getElementById("btn-hero-new")?.addEventListener("click", lt), document.getElementById("btn-top-new-case")?.addEventListener("click", lt);
     const At = document.getElementById("search-cases-input");
-    At && At.addEventListener("input", S => {
-      x = S.target.value, Jt();
-      const j = document.getElementById("search-cases-input");
-      j && (j.focus(), j.setSelectionRange(j.value.length, j.value.length));
-    }), document.querySelectorAll("[data-filter]").forEach(S => {
+    const cabinet = v === "cabinet" ? document.querySelector(".cases-grid") : null;
+    const visibleCards = new Map([...cabinet?.querySelectorAll("[data-card-open-case]") || []]
+      .map(node=>[node.dataset.cardOpenCase,node]));
+    let emptyCard=cabinet?.querySelector("#btn-empty-create")?.parentElement || null;
+    function updateCabinet() {
+      if (!cabinet?.isConnected || cabinetRender?.source !== h) return Jt({animate:false});
+      const terms=cabinetRender.match(Yt,x);
+      const desired=[];
+      let newCards=false;
+      for(const row of terms) {
+        let node=visibleCards.get(row.id);
+        if (!node) {
+          const template=document.createElement("template");
+          template.innerHTML=Kv(row,cabinetRender.calculations.get(row.id)).trim();
+          node=template.content.firstElementChild;
+          visibleCards.set(row.id,node);
+          bindCaseCard(node);
+          node.querySelectorAll("[data-action]").forEach(bindCaseAction);
+          newCards=true;
+        }
+        desired.push(node);
+      }
+      if (!desired.length) {
+        if (!emptyCard) {
+          const template=document.createElement("template");
+          template.innerHTML=cabinetEmpty().trim();
+          emptyCard=template.content.firstElementChild;
+          emptyCard.querySelector("#btn-empty-create").addEventListener("click",lt);
+          newCards=true;
+        }
+        desired.push(emptyCard);
+      }
+      reconcileCabinet(cabinet,desired);
+      if (newCards) Sa({icons:cn});
+      for (const button of cabinet.parentElement.querySelectorAll("[data-filter]")) {
+        const selected=button.dataset.filter===Yt;
+        button.classList.toggle("active",selected);
+        button.setAttribute("aria-pressed",String(selected));
+      }
+    }
+    At?.addEventListener("input",S=>{ x=S.target.value; updateCabinet(); });
+    document.querySelectorAll("[data-filter]").forEach(S => {
+      S.setAttribute("aria-pressed",String(S.dataset.filter===Yt));
       S.addEventListener("click", () => {
-        Yt = S.dataset.filter, Jt();
+        Yt = S.dataset.filter;
+        u(); // only an explicit persistent filter choice, not every keystroke
+        updateCabinet();
       });
-    }), document.querySelectorAll("[data-card-open-case]").forEach(S => {
+    });
+    function bindCaseCard(S) {
       S.addEventListener("keydown", j => {
         j.target === S && j.key === "Enter" && S.click();
       }), S.addEventListener("click", j => {
@@ -5671,7 +5723,9 @@ function mountWorkspace({
         const U = S.dataset.cardOpenCase;
         U && Ma(U);
       });
-    }), document.querySelectorAll("[data-action]").forEach(S => {
+    }
+    document.querySelectorAll("[data-card-open-case]").forEach(bindCaseCard);
+    function bindCaseAction(S) {
       S.addEventListener("click", async j => {
         const U = S.dataset.action,
           Y = S.dataset.id;
@@ -5696,7 +5750,9 @@ function mountWorkspace({
           wt && (await vt(wt));
         }
       });
-    }), document.getElementById("btn-show-quality-gate")?.addEventListener("click", () => {
+    }
+    document.querySelectorAll("[data-action]").forEach(bindCaseAction);
+    document.getElementById("btn-show-quality-gate")?.addEventListener("click", () => {
       const S = Wt();
       if (S) {
         const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment),
@@ -6196,7 +6252,7 @@ ${wt}
         U.updatedAt = new Date().toISOString();
         U.revision = (U.revision || 0) + 1;
         const next = h.map(item => item.id === U.id ? U : item);
-        if (!sa(next, h).ok) {
+        if (!saveObjectCaseRow(next, h, U.id).ok) {
           draft?.stash();
           return false;
         }
@@ -6212,7 +6268,11 @@ ${wt}
           details: [U.objectData.address, U.objectData.area && U.objectData.area + " м²"].filter(Boolean).join(", ")
         });
         if (!b && !qn.saved()) {
-          sn.repairing() ? sn.back() : Jt();
+          const canKeepForm = v === "case" && C === "object" && !sn.repairing() &&
+            sameObjectChromeAfterEdit(Y,U);
+          if (sn.repairing()) sn.back();
+          else if (!canKeepForm) Jt();
+          else A.clear();
           toast("Параметры объекта успешно сохранены");
         }
         return !b;
@@ -7669,9 +7729,23 @@ ${wt}
       }
     }, 5e3);
   }
+  function sameObjectChromeAfterEdit(previous, item) {
+    // At the object tab, these values appear only in the native fields and
+    // evidence dialog (which reads the updated case on open). Never skip a
+    // remount for address, measurements, appraiser, dates, map or file logic.
+    const safe=new Set(["client","clientAddress","clientPassport","purpose","fieldSources","importHistory","sourceVersions"]);
+    const next=item.objectData;
+    for (const key of new Set([...Object.keys(previous),...Object.keys(next)])) {
+      if (!safe.has(key) && JSON.stringify(previous[key])!==JSON.stringify(next[key])) return false;
+    }
+    const before={...item,objectData:previous};
+    const complete=value=>evaluateCaseQuality(value,xe(value.objectData,value.analogs,value.objectData.tradeAdjustment))
+      .checks.find(check=>check.key==="objectComplete")?.passed;
+    return !item.fromOrder || complete(before)===complete(item);
+  }
   function refreshObjectSaveBase(form) {
     const raw = t.getItem(Re.CASES);
-    if (da(h,raw)) return true;
+    if (hasCaseWireBasis(h,f,raw) || da(h,raw)) return true;
     const expected = Wt();
     let row;
     try { row=JSON.parse(raw)?.find(item => item.id === f); } catch { return false; }
@@ -7742,7 +7816,18 @@ ${wt}
       blocked:()=>conflict,
       block() { conflict=true; capture(); },
       stash() { capture(); return persist(record); },
-      committed() { conflict=false; missing=[]; persist({...record,rows:[]}); },
+      committed() {
+        conflict=false;
+        missing=[];
+        original.clear();
+        observed.clear();
+        for(const [name,value] of editableFormFields(form)) {
+          original.set(name,value);
+          observed.set(name,value);
+        }
+        form.dataset.dirty="false";
+        persist({...record,rows:[]});
+      },
       replace(rows,parked) {
         conflict=false;
         missing=[];
@@ -7841,6 +7926,9 @@ ${wt}
       event.preventDefault();
       event.returnValue="";
     }
+  });
+  window.addEventListener("rusocenka:activity-save-error", () => {
+    toast("Не удалось записать действие в журнал. Предыдущие записи сохранены.");
   });
   window.addEventListener("rusocenka:cases-saved", y => {
     if (na.isWriting()) return;

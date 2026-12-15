@@ -2,6 +2,7 @@ import { Ku, Se } from "./common.js";
 import { normalizeObjectData, defaultCases } from "./cases.js";
 import { workspaceStorage, Fn } from "./storage.js";
 import { countReport } from "../workMetrics.js";
+import { caseRowRanges, spliceCaseRow } from "./case-wire.js";
 import { samaraDay, splitWorkInterval } from "./orders-time.js";
 
 const O1 = "rosocenka_cases_v4",
@@ -48,8 +49,26 @@ function Te(t = new Date()) {
 }
 // Remember the exact persisted revision for each array, even if a later read
 // for export or a second window observes a more recent registry.
-const caseBases = new WeakMap();
+const caseBases = new WeakMap(), caseOffsets = new WeakMap();
+function caseWireBasis(cases,id,raw) {
+  if (!Array.isArray(cases) || typeof raw!=="string" || caseBases.get(cases)!==raw) return null;
+  const index=cases.findIndex(item=>item.id===id);
+  if (index<0) return null;
+  let ranges=caseOffsets.get(cases);
+  if (!ranges) {
+    ranges=caseRowRanges(raw);
+    if(!ranges||ranges.length!==cases.length) return null;
+    caseOffsets.set(cases,ranges);
+  }
+  const [a,b]=ranges[index], saved=raw.slice(a,b);
+  if (saved!==JSON.stringify(cases[index])) return null;
+  return {ranges,index};
+}
+export function hasCaseWireBasis(cases,id,raw) {
+  return Boolean(caseWireBasis(cases,id,raw));
+}
 function markCases(cases, raw) {
+  if (caseBases.get(cases)!==raw) caseOffsets.delete(cases);
   caseBases.set(cases, raw);
   return cases;
 }
@@ -143,6 +162,36 @@ function sa(t, from = t) {
       ok: !1,
       error: a
     };
+  }
+}
+// Only the object form opts into this path. All generic operations still
+// use the same whole-registry validation in sa() and the original format.
+export function saveObjectCaseRow(next,from,id) {
+  try {
+    const io=workspaceStorage();
+    const before=io.getItem(O1);
+    const old=caseWireBasis(from,id,before);
+    if (!old || next.length!==from.length || next.some((row,i)=>i===old.index ? row.id!==id : row!==from[i]))
+      return sa(next,from);
+    Ku([next[old.index]]);
+    const result=spliceCaseRow(before,old.ranges,old.index,JSON.stringify(next[old.index]));
+    if (!result || io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+    if (io.getItem(Us)!=="1") io.setItem(Us,"1");
+    if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+    io.setItem(O1,result.raw);
+    markCases(next,result.raw);
+    caseOffsets.set(next,result.ranges);
+    const at=new Date().toISOString();
+    if (typeof window!=="undefined" && typeof window.dispatchEvent==="function" && typeof CustomEvent==="function")
+      window.dispatchEvent(new CustomEvent("rusocenka:cases-saved",{detail:{at}}));
+    return {ok:true,at};
+  } catch (error) {
+    console.error("Ошибка сохранения одного дела:",error);
+    const message = error?.name==="QuotaExceededError" ? "Недостаточно места в хранилище браузера — сделайте резервную копию и удалите лишние дела"
+      : error?.message || "Не удалось сохранить данные в браузере";
+    if (typeof window!=="undefined" && typeof window.dispatchEvent==="function" && typeof CustomEvent==="function")
+      window.dispatchEvent(new CustomEvent("rusocenka:cases-save-error",{detail:{message}}));
+    return {ok:false,error:message};
   }
 }
 function ZB(t, e) {
@@ -481,31 +530,56 @@ function XB() {
   for (const e of t.events) countReport(rc(t, Te(e.timestamp), e.employeeId), e);
   return t;
 }
-function getActivityStore() {
-  try {
-    if (Ke()) {
-      const e = workspaceStorage().getItem(B1);
-      if (e) {
-        const a = JSON.parse(e);
-        if (a && typeof a == "object" && Array.isArray(a.events)) return JB(a);
-      }
-    }
-  } catch (e) {
-    console.error("Error loading activity store:", e);
-  }
-  const t = {
-    metricsVersion: 1,
-    events: [],
-    timeByDayEmp: {}
-  };
-  return saveActivityStore(t), t;
+function emptyActivity() {
+  return { metricsVersion:1,events:[],timeByDayEmp:{} };
 }
-function saveActivityStore(t) {
+// The persisted JSON remains the same schema/generation. Re-use the exact
+// already serialized event array until another origin tab actually changes it.
+let activityCache = null;
+function activitySnapshot() {
   try {
-    Ke() && workspaceStorage().setItem(B1, JSON.stringify(t));
-  } catch (e) {
-    console.error("Error saving activity store:", e);
+    if (!Ke()) return {value:emptyActivity()};
+    const storage=workspaceStorage(), key=Fn(B1), raw=storage.getItem(B1);
+    if (activityCache?.raw===raw && activityCache.key===key) return activityCache;
+    const value=raw===null ? emptyActivity() : JSON.parse(raw);
+    if (!value || typeof value!=="object" || !Array.isArray(value.events)) throw Error("Журнал имеет неподдерживаемый формат.");
+    JB(value);
+    return activityCache={key,raw,value,storage,eventsJson:JSON.stringify(value.events)};
+  } catch (error) {
+    // Don't erase a damaged or temporarily inaccessible registry on a read.
+    console.error("Не удалось прочитать журнал работы:",error);
+    return {value:emptyActivity()};
   }
+}
+function getActivityStore() {
+  return activitySnapshot().value;
+}
+function persistActivity(snapshot,value,eventsJson) {
+  try {
+    const {events,...metadata}=value;
+    if (!snapshot.storage || snapshot.key!==Fn(B1)) return false;
+    const header=JSON.stringify(metadata);
+    const raw=header.slice(0,-1)+(header.length>2?',':'')+'"events":'+eventsJson+'}';
+    if (snapshot.storage.getItem(B1)!==snapshot.raw) return false;
+    snapshot.storage.setItem(B1,raw);
+    activityCache={...snapshot,raw,value,eventsJson};
+    return true;
+  } catch (error) {
+    console.error("Не удалось сохранить журнал, исходные записи не удалены:",error);
+    return false;
+  }
+}
+function saveActivityStore(value) {
+  if (!value || !Array.isArray(value.events)) return false;
+  return persistActivity(activitySnapshot(),value,JSON.stringify(value.events));
+}
+function workingActivity(snapshot) {
+  const value=snapshot.value;
+  return {
+    ...value,
+    timeByDayEmp:structuredClone(value.timeByDayEmp||{}),
+    ...(value.measuredWindows ? {measuredWindows:structuredClone(value.measuredWindows)} : {}),
+  };
 }
 function _e({
   employeeId: t,
@@ -517,25 +591,27 @@ function _e({
   isWarning: i = !1,
   draft: c
 }) {
-  const l = getActivityStore();
-  l.events.unshift({
-    id: "ev_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-    timestamp: new Date().toISOString(),
-    employeeId: t || "emp_anna",
-    caseId: e || "",
-    caseNumber: a || "—",
-    actionType: n,
-    label: r,
-    details: s,
-    draft: c,
-    isWarning: !!i
-  });
-  const d = l.events[0];
-  if (!cr(e)) countReport(rc(l, samaraDay(d.timestamp), d.employeeId), d);
-  // Ограничиваем ленту, но не удаляем уже накопленные итоги за дни.
-  if (l.events.length > 10000) l.events.length = 10000;
-  saveActivityStore(l);
-  return l;
+  const event={
+    id:"ev_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),
+    timestamp:new Date().toISOString(),
+    employeeId:t||"emp_anna",caseId:e||"",caseNumber:a||"—",
+    actionType:n,label:r,details:s,draft:c,isWarning:!!i,
+  };
+  const snapshot=activitySnapshot();
+  if (!snapshot.storage) return snapshot.value;
+  const value=workingActivity(snapshot);
+  value.events=[event,...value.events];
+  if (!cr(e)) countReport(rc(value,samaraDay(event.timestamp),event.employeeId),event);
+  const old=snapshot.eventsJson;
+  const eventsJson='['+JSON.stringify(event)+(old.length>2?','+old.slice(1):']');
+  // No cap that silently replaces older entries. On quota failure the
+  // previous whole snapshot remains readable and the UI reports the failure.
+  if (!persistActivity(snapshot,value,eventsJson)) {
+    if (typeof window!=="undefined" && typeof CustomEvent==="function")
+      window.dispatchEvent(new CustomEvent("rusocenka:activity-save-error"));
+    return snapshot.value;
+  }
+  return value;
 }
 
 // При быстрой смене вкладок интервалы одного сотрудника могут накладываться.
@@ -579,8 +655,10 @@ export function accountWork(store, employee, active, seconds, caseId, fromMs) {
 }
 function yu(employee, active, seconds = 5, caseId = null, fromMs = Date.now() - seconds*1000) {
   if (!employee || cr(caseId) || !(seconds > 0)) return;
-  const store = getActivityStore();
-  if (accountWork(store, employee, active, seconds, caseId, fromMs)) saveActivityStore(store);
+  const snapshot=activitySnapshot();
+  if (!snapshot.storage) return;
+  const store=workingActivity(snapshot);
+  if (accountWork(store,employee,active,seconds,caseId,fromMs)) persistActivity(snapshot,store,snapshot.eventsJson);
 }
 
 export { pi, nc, Re, bu, Ke, Te, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, demoActivity, cr, XB, getActivityStore, saveActivityStore, _e, yu };
