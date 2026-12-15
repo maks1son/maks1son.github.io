@@ -1,6 +1,7 @@
+import { Fn } from './storage.js';
 import { employeeName, priorities } from './orders.js';
 import { lifecycle } from './orders-flow.js';
-import { activeOrder, completed, isBusinessDay, pastDue, printDay, reminds, shiftDay, weekStart } from './orders-time.js';
+import { activeOrder, completed, isBusinessDay, pastDue, printDay, reminds, shiftDay, validDay, weekStart } from './orders-time.js';
 import { button, check, chip, esc, field, icon, options, select, statusDate, submit, title } from './orders-controls.js';
 
 const quick = { all: 'Все', mine: 'Мои', free: 'Свободные', today: 'Сегодня', week: 'На неделе',
@@ -15,6 +16,50 @@ export const defaultFilters = () => ({
   query:'', quick:'all', mode:'list', status:'', employees:[], source:'', from:'', to:'', priority:'',
   sort:'latest', columns:['status','employee'],
 });
+// Только параметры представления. В sessionStorage нет текста запросов, имён,
+// источника, адресов или карточек. Отпечаток — не механизм защиты доступа.
+function fingerprint(text) {
+  let hash = 2166136261;
+  for (const c of String(text)) hash = Math.imul(hash ^ c.codePointAt(0),16777619);
+  return (hash >>> 0).toString(36);
+}
+let ephemeral;
+const uuid = value => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+export function orderView(ctx) {
+  const scope = Fn('rusocenka:order-view:' + fingerprint(ctx.profile.employeeId));
+  if (ephemeral?.scope !== scope) ephemeral = { scope,query:'',source:'' };
+  const enabled = ctx.employees || [];
+  const restore = () => {
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(scope));
+      if (!raw || typeof raw !== 'object' || raw.version !== 1) return {};
+      const f = defaultFilters();
+      for (const [k,allowed] of [['quick',quick],['mode',modes],['sort',sortOptions]]) {
+        if (typeof raw[k] === 'string' && Object.hasOwn(allowed,raw[k])) f[k] = raw[k];
+      }
+      if (lifecycle.includes(raw.status)) f.status = raw.status;
+      if (priorities.includes(raw.priority)) f.priority = raw.priority;
+      if (Array.isArray(raw.columns)) f.columns = Object.keys(columns).filter(k=>raw.columns.includes(k));
+      if (Array.isArray(raw.employees)) f.employees = enabled.filter(e=>raw.employees.includes(fingerprint(e.id))).map(e=>e.id);
+      if (validDay(raw.from)) f.from = raw.from;
+      if (validDay(raw.to)) f.to = raw.to;
+      const limit = Number.isSafeInteger(raw.limit) && raw.limit > 0 && raw.limit < 100000 ? raw.limit : 75;
+      if (ephemeral?.scope === scope) Object.assign(f,{query:ephemeral.query,source:ephemeral.source});
+      return { filters:f, limit, day:validDay(raw.day) ? raw.day : null, anchor:uuid(raw.anchor) ? raw.anchor : null };
+    } catch { return {}; }
+  };
+  const save = (state,anchor) => {
+    const {quick,mode,sort,status,priority,employees,columns,from,to,query,source} = state.filters;
+    ephemeral = {scope,query,source};
+    try {
+      sessionStorage.setItem(scope,JSON.stringify({
+        version:1,quick,mode,sort,status,priority,columns,from,to,employees:employees.map(fingerprint),
+        day:state.day,limit:state.limit,anchor:uuid(anchor) ? anchor : null,
+      }));
+    } catch { /* Приватный режим без sessionStorage: команда записи данных не зависит от навигации. */ }
+  };
+  return {restore,save};
+}
 export function filterOrders(rows, f, actor, today, now = Date.now()) {
   const start = weekStart(today), end = shiftDay(start,6);
   const query = normalized(f.query);

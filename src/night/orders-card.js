@@ -1,12 +1,12 @@
 import { cr } from './activity.js';
 import { employeeName, matchesOrder, priorities } from './orders.js';
-import { eventLabels, managerOf, readThread, transitions } from './orders-flow.js';
+import { discussionSource, discussionTargets, eventLabels, managerOf, readThread, transitions } from './orders-flow.js';
 import { activeOrder, printDay, samaraTime, when } from './orders-time.js';
 import { button, esc, field, icon, options, select, statusDate, submit, title } from './orders-controls.js';
 
 const labels = {
   source:'Источник', number:'Номер', externalId:'Сделка', url:'Ссылка', address:'Адрес', customer:'Заказчик',
-  receivedDate:'Поступил', dueDate:'Срок', dueAt:'Точный срок · Самара', priority:'Приоритет', propertyType:'Объект', purpose:'Цель оценки',
+  receivedDate:'Поступил', dueDate:'Срок', dueAt:'Точный срок · Самара', priority:'Приоритет', propertyType:'Объект', valuationType:'Вид оценки', purpose:'Цель оценки',
   phone:'Телефон', email:'Почта', comment:'Комментарий', suggestedEmployee:'Сотрудник из сделки', rooms:'Комнаты',
   floor:'Этаж', totalFloors:'Этажность', area:'Площадь, м²', cadastralNumber:'Кадастровый номер',
   valuationDate:'Дата оценки', wallMaterial:'Материал стен',
@@ -47,6 +47,7 @@ export function newForm(draft, matches, ctx) {
           ${field('url', 'Ссылка на сделку', draft.url, 'url')}
           <div class="or-pair">${field('receivedDate', 'Поступил', draft.receivedDate, 'date')}${select('priority','Приоритет',priorities,draft.priority)}</div>
           ${field('propertyType', 'Объект', draft.propertyType)}
+          ${field('valuationType', 'Вид оценки', draft.valuationType)}
           ${field('purpose', 'Цель оценки', draft.purpose)}
           <div class="or-pair">${field('phone', 'Телефон', draft.phone, 'tel')}${field('email', 'Почта', draft.email, 'email')}</div>
           ${draft.suggestedEmployee ? `<small>Сотрудник из сделки: ${esc(draft.suggestedEmployee)}. Не назначен автоматически.</small>` : ''}
@@ -101,8 +102,11 @@ function discussion(row, ctx) {
     if (post.type === 'comment') return `<li>${author(post)}<div class="or-text">${esc(post.payload.text)}</div></li>`;
     const { solved, replies } = readThread(row,post);
     const mayReply = !row.archived && [post.employeeId,post.payload.to].includes(actor);
+    const source = post.payload.reference && post.payload.reference.kind !== 'order' ?
+      discussionSource(row,post,ctx) ? button('reference','Перейти к источнику','or-link',post.id)
+        : '<small>Исходное дело или аналог больше недоступны.</small>' : '';
     return `<li class="or-stack">
-      <strong>${esc(post.payload.target)} · ${solved ? 'Решён' : 'Открыт'}</strong>
+      <strong>${esc(post.payload.target)} · ${solved ? 'Решён' : 'Открыт'}</strong>${source}
       <div>${author(post)} → ${esc(employeeName(post.payload.to,ctx))}
         <div class="or-text">${esc(post.payload.text)}</div></div>
       ${replies.map(e => `<div class="or-reply">${author(e)}<div class="or-text">${esc(e.payload.text || eventLabels[e.type])}</div></div>`).join('')}
@@ -115,6 +119,7 @@ function discussion(row, ctx) {
       ${!row.archived ? form('comment', questionInput('Комментарий к заказу') + submit('Добавить комментарий')) : ''}
       ${!row.archived ? `<details><summary>Спросить коллегу</summary>
         ${form('question', select('to','Получатель',[['','Выберите коллегу'],...colleagues(ctx)]) +
+          select('reference','Привязка',[['','Своя тема'],...discussionTargets(row,ctx).map(t=>[t.id,t.label])]) +
           field('target','Поле, аналог или поправка','') + questionInput('Вопрос') + submit('Оставить вопрос'))}
       </details>` : ''}
       <ol class="or-history">${messages}</ol>
@@ -161,7 +166,7 @@ export function orderDetails(row, ctx, orders, today, now) {
       ${!row.archived ? form('file','<label>PDF, Word, JPG или PNG<input type="file" name="file" accept=".doc,.docx,.pdf,.jpg,.jpeg,.png" required></label>' + submit('Добавить вложение')) : ''}
       </div></details>
     <details data-or-section="about"><summary>Сведения о заказе</summary>
-      <dl>${entry('Заказчик', row.customer)}${entry('Объект', row.propertyType)}${entry('Цель', row.purpose)}
+      <dl>${entry('Заказчик', row.customer)}${entry('Объект', row.propertyType)}${entry('Вид оценки',row.valuationType)}${entry('Цель', row.purpose)}
       ${entry('Поступил', printDay(row.receivedDate))}${entry('Принят', row.acceptedAt && when(row.acceptedAt))}
       ${entry('Готов',row.completedAt && when(row.completedAt))}${entry('Передан',row.deliveredAt && when(row.deliveredAt))}
       ${entry('Источник', row.source)}${entry('Сделка', row.externalId)}${entry('Телефон', row.phone)}${entry('Почта', row.email)}
