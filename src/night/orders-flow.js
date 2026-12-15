@@ -2,6 +2,7 @@ import {
   findOrder, revisionCheck, record, writeOrders, fieldsOf,
 } from './orders.js';
 import { activeOrder, completed, pastDue, samaraDay, validDay } from './orders-time.js';
+import { assignOrderSources } from './orders-source.js';
 
 export const transitions = Object.freeze({
   'Новый': ['Отменён'],
@@ -49,7 +50,7 @@ function noOffer(row) {
 function active(row) {
   ensure(activeOrder(row), 'Сначала верните заказ в работу.');
 }
-function edit(row, fields, reason) {
+function edit(row, fields, reason, actor, at) {
   const update = fieldsOf(fields);
   delete update.importKey;
   if ('number' in update) ensure(update.number, 'Проверьте номер заказа.');
@@ -66,7 +67,8 @@ function edit(row, fields, reason) {
     before[key] = row[key] ?? null;
     after[key] = value;
   }
-  if (!Object.keys(after).length) return null;
+  const changed = Object.keys(after);
+  if (!changed.length) return null;
   if ('dueAt' in after) {
     before.dueDate = row.dueDate;
     after.dueDate = update.dueDate ?? null;
@@ -78,7 +80,8 @@ function edit(row, fields, reason) {
   }
   if ('address' in after) delete row.mapLocation;
   Object.assign(row, after);
-  return [moved ? 'moved' : 'edited', { before, after, reason }];
+  const sources = assignOrderSources(row,changed,actor,at);
+  return [moved ? 'moved' : 'edited', { before, after, sources, reason }];
 }
 
 // У вопроса есть независимый текст-снимок и стабильная привязка. Номер строки
@@ -125,7 +128,7 @@ function applyChange(row, actor, at, command, ctx) {
   switch (type) {
     case 'edit':
       requireOwner(row, actor);
-      return edit(row, command.fields, reason);
+      return edit(row, command.fields, reason, actor, at);
     case 'offer': {
       requireOwner(row, actor);
       active(row);

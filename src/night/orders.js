@@ -1,4 +1,5 @@
 import { samaraDay, validDay, activeOrder, exactDeadline } from './orders-time.js';
+import { assignOrderSources, hasOrderValue, normalizeOrderSources, sameOrderValue } from './orders-source.js';
 
 export const ORDER_KEY = 'rusocenka_orders_v1';
 export const priorities = ['Обычный', 'Повышенный', 'Срочный'];
@@ -34,10 +35,12 @@ export const instant = ctx => new Date(ctx.now?.() ?? Date.now()).toISOString();
 
 export async function writeOrders(ctx, change, persist = () => true) {
   const perform = async () => {
+    if (ctx.isCurrent?.() === false) fail('Профиль или рабочее место изменились. Откройте свежую карточку.');
     const storage = ctx.storage;
     const data = orderData(storage);
     const result = await change(data, actor(ctx), instant(ctx));
     if (!persist(result)) return result;
+    if (ctx.isCurrent?.() === false) fail('Профиль или рабочее место изменились. Откройте свежую карточку.');
     try {
       storage.setItem(ORDER_KEY, JSON.stringify(data));
     } catch (error) {
@@ -103,9 +106,7 @@ export function findOrder(data, id) {
   return data.orders.find(order => order.id === id) || fail('Заказ не найден в этом рабочем месте.');
 }
 
-function add(data, employeeId, at, fields, opId) {
-  const existing = opId && data.orders.find(item => item.operationId === opId);
-  if (existing) return existing;
+function add(data, employeeId, at, fields, opId, options) {
   if (!(fields.address || fields.number || fields.customer || fields.externalId)) fail('Укажите адрес, номер заказа, заказчика или номер сделки.');
   let number = fields.number;
   if (!number) {
@@ -122,35 +123,74 @@ function add(data, employeeId, at, fields, opId) {
     priority: fields.priority || priorities[0], status: 'Новый', employeeId: null, caseId: null,
     acceptedAt: null, completedAt: null, createdAt: at, updatedAt: at,
   };
+  const generated = new Set(['number','source','receivedDate','priority'].filter(key=>!hasOrderValue(fields[key])));
+  const keys = new Set([...Object.keys(fields).filter(key=>hasOrderValue(fields[key])),...generated]);
+  assignOrderSources(order,keys,employeeId,at,{ ...options, generated });
   data.orders.unshift(order);
   return record(order, 'created', employeeId, at);
 }
 
-export const createOrder = (fields, ctx, opId) =>
-  writeOrders(ctx, (data, employeeId, at) => add(data, employeeId, at, fieldsOf(fields), opId));
+function previouslyCreated(data, operationId) {
+  return operationId && data.orders.find(item=>item.operationId === operationId);
+}
+
+export function createOrder(fields, ctx, opId) {
+  let changed = false;
+  return writeOrders(ctx, (data, employeeId, at) => {
+    const existing = previouslyCreated(data,opId);
+    if (existing) return existing;
+    const order = add(data,employeeId,at,fieldsOf(fields),opId);
+    changed = true;
+    return order;
+  }, () => changed);
+}
 
 export function importOrder(fields, ctx) {
+  let changed = false;
   return writeOrders(ctx, (data, employeeId, at) => {
     const incoming = fieldsOf(fields);
-    const match = data.orders.find(order => matchesOrder(order, incoming));
+    const controlled = Object.hasOwn(fields,'fieldSources');
+    const confirmed = normalizeOrderSources(fields.fieldSources);
+    const defaultKind = !controlled && eq(incoming.source,'Битрикс24') ? 'bitrix' : 'manual';
+    const options = { confirmed, defaultKind };
+    const matches = data.orders.filter(order => matchesOrder(order, incoming));
+    if (matches.length > 1) fail('Реквизиты соответствуют разным заказам. Проверьте номер и источник.');
+    const match = matches[0];
     if (fields.updateOrderId) {
       const row = findOrder(data, fields.updateOrderId);
       if (match && match.id !== row.id) fail('Это другая сделка. Проверьте номер и источник.');
-      const after = Object.fromEntries(Object.entries(incoming).filter(([key, value]) => value && value !== row[key]));
+      const permits = key => !['source','importKey'].includes(key) && (!controlled || Object.hasOwn(confirmed,key));
+      const after = Object.fromEntries(Object.entries(incoming).filter(([key, value]) => permits(key) && hasOrderValue(value)
+        && !sameOrderValue(value,row[key])));
       // Дата без времени того же дня не затирает подтверждённое ранее точное время.
-      if (after.dueDate && !incoming.dueAt && row.dueAt) after.dueAt = null;
+      if (after.dueDate && !after.dueAt && !incoming.dueAt && row.dueAt) after.dueAt = null;
       if (!Object.keys(after).length) return row;
       revisionCheck(row, fields.expectedRevision);
       if (row.archived) fail('Перед обновлением верните заказ из архива.');
-      if ('dueAt' in after) after.dueDate = incoming.dueDate;
+      if (after.externalId && row.externalId && !eq(after.externalId,row.externalId)) fail('Это другая сделка. Нельзя заменить её ID.');
+      if (after.url && row.url && incoming.externalId && row.externalId && !eq(incoming.externalId,row.externalId)) {
+        fail('Новая ссылка относится к другой сделке.');
+      }
+      const changedKeys = Object.keys(after);
+      if ('dueAt' in after) {
+        if (after.dueAt && !after.dueDate && incoming.dueDate !== row.dueDate) fail('Подтвердите дату вместе со временем срока.');
+        after.dueDate = after.dueDate || row.dueDate;
+        if (!Object.hasOwn(confirmed,'dueAt') && Object.hasOwn(confirmed,'dueDate')) confirmed.dueAt = confirmed.dueDate;
+      }
       const before = Object.fromEntries(Object.keys(after).map(key => [key, row[key] ?? null]));
       if ('dueDate' in after) row.dueRevision += 1;
       if ('address' in after) delete row.mapLocation;
       Object.assign(row, after);
-      return record(row, 'imported', employeeId, at, { before, after, reason: 'Подтверждённое обновление сделки' });
+      const sources = assignOrderSources(row,changedKeys,employeeId,at,options);
+      changed = true;
+      return record(row, 'imported', employeeId, at, { before, after, sources, reason: 'Подтверждённое обновление сделки' });
     }
-    return match || add(data, employeeId, at, incoming, fields.operationId);
-  });
+    const existing = match || previouslyCreated(data,fields.operationId);
+    if (existing) return existing;
+    const order = add(data,employeeId,at,incoming,fields.operationId,options);
+    changed = true;
+    return order;
+  }, () => changed);
 }
 
 export function takeOrder(id, revision, ctx) {
@@ -182,6 +222,7 @@ export function attachOrderCase(orderId, caseId, ctx) {
 
 export function makeOrderCase(id, revision, existingCaseId, ctx) {
   // Единственная секция на две вкладки. При обрыве между записями A находит дело по orderId.
+  let changed = false;
   return writeOrders(ctx, async (data, employeeId, at) => {
     const row = findOrder(data, id);
     if (row.caseId) return row;
@@ -189,8 +230,10 @@ export function makeOrderCase(id, revision, existingCaseId, ctx) {
     if (!activeOrder(row) || row.employeeId !== employeeId) fail('Сначала возьмите заказ в работу.');
     if (existingCaseId && data.orders.some(o => o.caseId === existingCaseId)) fail('Это дело уже связано с другим заказом.');
     const caseId = await ctx.createCase(structuredClone(row), existingCaseId || undefined);
-    return link(data, row, caseId, employeeId, at);
-  });
+    const linked = link(data,row,caseId,employeeId,at);
+    changed = true;
+    return linked;
+  }, () => changed);
 }
 
 export function reportOrderError(ctx, type, message, caseId = null) {
