@@ -1,4 +1,5 @@
 // Изолированная регрессия миграции: одна и та же вкладка и origin, два разных dist.
+// PILOT_E_RELEASES=1 добавляет проверку Word/Excel и офлайн на интегрированной сборке.
 // node scripts/pilot-e-migration.mjs <папка предыдущей версии> [<папка с новой сборкой>]
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -7,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { preview } from "vite";
 import JSZip from "jszip";
-import { createNewCase } from "../src/night/cases.js";
+import { syntheticCase } from "./pilot-e-fixtures.mjs";
 import { calculateValuation } from "../src/model.js";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
@@ -15,20 +16,7 @@ const port = Number(process.env.E_TEST_PORT || 58496);
 const url = "http://127.0.0.1:" + port + "/";
 const previousRoot = resolve(process.argv[2] || "../baseline");
 const newRoot = resolve(process.argv[3] || ".");
-const original = createNewCase({
-  id: "case_synthetic_e", number: "У-403/26", status: "Готов",
-  createdAt: "2026-09-10T12:15:00Z", updatedAt: "2026-09-11T13:02:00Z",
-  valuationDate: "2026-09-10", reportDate: "2026-09-11", area: 51.5, rooms: 2,
-  client: "Учебный Заказчик", appraiser: "Синтетический Оценщик",
-  address: "г. Тольятти, ул. Учебная, д. 101", cadastralNumber: "00:00:000000:100",
-  shares: [{id:"s1", holder:"Владелец А",num:1,den:3},{id:"s2",holder:"Владелец Б",num:2,den:3}],
-  analogs: [4_100_000,4_550_000,4_000_000,4_700_000,4_375_000].map((price,i) => ({
-    id:"syn_"+i, number:i+1, price, selected:i!==1, address:"Учебная улица, д. "+(i+1),
-    url:"https://synthetic.example/offer/"+i, source:"Учебная", area:51+i,
-    floor:i+1, totalFloors:14, finish:"простая", wallMaterial:"панель", floorAdj:i===0?0:null,
-    finishAdj:null, wallAdj:null, areaAdj:null, published:"10.09.2026"
-  }))
-});
+const original = syntheticCase();
 const sha = data => createHash("sha256").update(data).digest("hex");
 const action = (p,name) => p.locator('[data-wb-action="'+name+'"]');
 const output = async (p,selector) => {
@@ -38,8 +26,34 @@ const output = async (p,selector) => {
   return Buffer.concat(chunks);
 };
 async function settings(p) {
-  await p.goto(url+"?view=settings&build="+build);
-  assert.equal(await p.locator("meta[name=rusocenka-build]").getAttribute("content"),build);
+  await p.goto(url+"?view=settings");
+  const stamp = () => p.locator("meta[name=rusocenka-build]").getAttribute("content");
+  if (await stamp() !== build) {
+    // The existing service worker deliberately pins an old release until the
+    // user switches. Exercise the normal settings UI; do not clear any caches.
+    await p.locator("[data-of-toggle]").click();
+    const update = p.locator("[data-of-action=activate]");
+    const reload = p.locator("[data-of-action=reload]");
+    await p.locator("[data-of-action=check],[data-of-action=activate],[data-of-action=reload]").first().waitFor({timeout:60000});
+    // A background browser update can replace “check” with “activate” in
+    // this same frame. Decide and click synchronously, or use the ready update.
+    await p.locator("[data-offline-status]").evaluate(root=>{
+      if(!root.querySelector("[data-of-action=activate],[data-of-action=reload]")) {
+        root.querySelector("[data-of-action=check]")?.click();
+      }
+    });
+    await p.locator("[data-of-action=activate],[data-of-action=reload]").first().waitFor({timeout:90000});
+    if (await update.count()) {
+      await update.click();
+      const confirmation = p.locator("dialog[data-panel=offline-change]");
+      assert.equal(await confirmation.locator("code").last().getAttribute("title"),build);
+      await confirmation.locator("[data-of-action=confirm]").click();
+    }
+    await reload.waitFor({timeout:90000});
+    await Promise.all([p.waitForEvent("load"),reload.click()]);
+    console.log("Прежняя автономная сборка обновлена через настройки без очистки данных.");
+  }
+  assert.equal(await stamp(),build);
   await p.locator("[data-wb-current]").waitFor({state:"attached"});
 }
 async function archive(p) {
@@ -263,6 +277,10 @@ try {
     assert.deepEqual(await fingerprint(empty),after);
     console.log("Архив с заказом и полями импорта: прямая замена, возврат, повторный возврат и повторное восстановление без дубликатов.");
     await empty.context().close();
+    if (process.env.PILOT_E_RELEASES) {
+      const {verifyReleases} = await import("./pilot-e-versions.mjs");
+      await verifyReleases({page,oldWord,url,build,sha,output,archive,restore,activate,settings,fresh});
+    }
   }
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server?.close(); }
