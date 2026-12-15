@@ -41,4 +41,28 @@ export async function testImages({ page, browser, target, inspect, action }) {
   if (scores.errors.length) console.log('Ошибки OCR:', JSON.stringify(scores.errors));
   assert.ok(scores.fields.price.correct >= 5 && scores.fields.area.correct >= 5);
   assert.ok(!rows.some(row => row.intake.fields.price === 25000), 'Вместо цены извлечён платёж');
+
+  // Отмена после паузы не должна оставлять обработчик в приостановленном
+  // состоянии и блокировать следующий выборочный повтор.
+  const interrupted = materials.slice(0, 3).map((item, index) => ({ ...item, name: 'Пауза-' + index + '.png' }));
+  await page.locator('[data-imp-files]').setInputFiles(interrupted);
+  await page.locator('.imp-row').filter({ hasText: 'Пауза-2.png' }).waitFor();
+  await action('pause').click();
+  await action('cancel').click();
+  await page.waitForFunction(() => document.querySelector('.imp-progress').hidden &&
+    ![...document.querySelectorAll('.imp-state')].some(node => node.textContent === 'В очереди'), null, { timeout: 60000 });
+  const errors = (await inspect()).queue.filter(row => row.intake.name.startsWith('Пауза-') && row.state === 'error');
+  assert.ok(errors.length >= 2);
+  const retry = page.locator('[data-imp-id="' + errors[0].id + '"]');
+  await retry.locator('[data-imp-action=retry]').click();
+  await page.waitForFunction(id => {
+    const item = document.querySelector('[data-imp-id="' + id + '"]');
+    return document.querySelector('.imp-progress').hidden && item &&
+      !['В очереди', 'Ошибка'].includes(item.querySelector('.imp-state').textContent);
+  }, errors[0].id, { timeout: 60000 });
+  const retried = (await inspect()).queue;
+  assert.ok(retried.find(row => row.id === errors[0].id).intake.fields.price);
+  assert.equal(retried.find(row => row.id === errors[1].id).state, 'error');
+  assert.equal(retried.find(row => row.id === errors[1].id).revision, errors[1].revision);
+  console.log('Пауза, отмена и повтор выбранного файла без изменения остальных — OK');
 }

@@ -178,6 +178,7 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
     },
     togglePause() { paused = !paused; notifyState(); if (!paused) start(); },
     async cancel() {
+      paused = false;
       const waiting = jobs.splice(0, jobs.length);
       controller?.abort();
       for (const row of waiting) await markError(row, new DOMException('Разбор отменён.', 'AbortError'));
