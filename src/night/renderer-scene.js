@@ -2280,15 +2280,23 @@ function Se(t) {
     h = null,
     g = !1,
     f = 0,
-    u = 0;
+    u = 0,
+    direct = 0,
+    directActive = false,
+    readyView = null;
   function b() {
-    c = h = null, g = !1;
+    c = h = readyView = null, g = directActive = !1;
   }
   s.addEventListener("contextrestored", b);
   function p(v, w, I, L, T, z, j) {
     const P = [],
       A = w.bounds(Math.max(10, 6 * w.scale + 4));
     return v.save(), v.transform(...w.matrix), ae(v, w, t, L, r, A, P, j.print ? null : D => un(v, w, t, L, r, A, T, j, D, P)), le(v, w, t, L, r, z, P), ie(v, w, t, L, r, A, T, P, I), v.restore(), P;
+  }
+  function rasterScale(projection, ratio, mode) {
+    const {width,height}=projection, moving=mode!=="ready";
+    return Math.min(ratio, moving ? o ? .8 : mode==="ground" ? .9 : 1 : ratio, 4096/width, 4096/height,
+      Math.sqrt((o ? 35e5 : 68e5)/(width*height)));
   }
   function paint(v, w, I, L, T, z, j) {
     const P = j !== "ready",
@@ -2298,7 +2306,7 @@ function Se(t) {
         width: D,
         height: C
       } = A,
-      W = Math.min(L, P ? o ? .8 : j === "ground" ? .9 : 1 : L, 4096 / D, 4096 / C, Math.sqrt((o ? 35e5 : 68e5) / (D * C))),
+      W = rasterScale(A,L,j),
       R = Math.ceil(D * W),
       _ = Math.ceil(C * W);
     s.width !== R && (s.width = R), s.height !== _ && (s.height = _), i.setTransform(W, 0, 0, W, 0, 0), i.fillStyle = I.ground, i.fillRect(0, 0, R / W, _ / W);
@@ -2316,10 +2324,43 @@ function Se(t) {
       mode: j
     }, f++;
   }
+  function renderReady(v,w,I,L,A,z) {
+    // At a new orientation the old raster has no reusable pixels. The
+    // ready cache uses an extra eight CSS pixels on each side. Apply the
+    // same physical-pixel offset, geometry, theme and detail directly to
+    // the destination when it has the same resolution as that cache.
+    const expanded=pe(w,"ready");
+    if (rasterScale(expanded,z,"ready")!==z) return null;
+    const [x,y]=w.xy(expanded.x0,expanded.y0);
+    l=Math.round((x-expanded.width/2)*z)/z;
+    d=Math.round((y-expanded.height/2)*z)/z;
+    v.save();
+    const box=w.viewportBox;
+    if(box) {
+      // Canvas backs the viewport with a wide, hidden drag margin. A turn
+      // does not reuse that margin. Clip writes, not vector layout, so the
+      // actual onscreen scene and edge labels retain their exact geometry.
+      v.beginPath();
+      v.rect(box.x,box.y,box.width,box.height);
+      v.clip();
+    }
+    v.fillStyle=L.ground;
+    v.fillRect(0,0,w.width,w.height);
+    v.translate(l,d);
+    try {
+      const labels=p(v,expanded,w,L,false,A,I);
+      h=a.draw(v,expanded,I,L,false,labels,{pixelRatio:z,constrained:o});
+      direct++;
+      return labels;
+    }finally{v.restore()}
+  }
   function m(v, w, I, L, T, z, j = !1) {
     w.moving = T;
     const P = T ? j ? "pan" : "ground" : "ready",
       A = re(I);
+    directActive=false;
+    const camera=w.camera, turned=readyView && (camera.bearing!==readyView.bearing || camera.pitch!==readyView.pitch);
+    if(P==="ready") readyView=camera;
     if (g = !i || !!i.isContextLost?.(), g) {
       c = null, l = d = 0, v.fillStyle = L.ground, v.fillRect(0, 0, w.width, w.height);
       const K = p(v, w, w, L, T, A, I);
@@ -2329,7 +2370,18 @@ function Se(t) {
       }), f++, K;
     }
     const D = cacheKey(w, I, L, A, z, P);
-    !c || D !== c.key || !be(c, w) ? paint(w, I, L, z, A, D, P) : u++;
+    if (!c || D!==c.key || !be(c,w)) {
+      // The software 2D whole-city trace did not benefit; retain its cache.
+      if (P==="ready" && camera.pitch>.3 && turned) {
+        const labels=renderReady(v,w,I,L,A,z);
+        if (labels) {
+          c=null;
+          directActive=true;
+          return labels;
+        }
+      }
+      paint(w,I,L,z,A,D,P);
+    }else u++;
     const {
         q: C,
         w: E,
@@ -2356,13 +2408,14 @@ function Se(t) {
     }), N;
   }
   function S([v, w]) {
-    return c || g ? a.hitBuilding([v - l, w - d]) : null;
+    return c || g || directActive ? a.hitBuilding([v - l, w - d]) : null;
   }
   function k() {
     return {
       paints: f,
       cacheHits: u,
-      mode: g ? "direct" : c?.mode,
+      directPaints: direct,
+      mode: g || directActive ? "direct" : c?.mode,
       buildings: h
     };
   }
@@ -2374,6 +2427,7 @@ function Se(t) {
     reset: b,
     destroy: M,
     hitBuilding: S,
+    visibleOnly: () => directActive,
     metrics: k
   };
 }
