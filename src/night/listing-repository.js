@@ -1,5 +1,5 @@
 import { workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
-import { isExampleListing, br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
+import { markListingPreviewRevision, isExampleListing, br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
 import { exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
 const ee = "rusocenka-listings",
   P = e => e && typeof e == "object" && !Array.isArray(e),
@@ -469,10 +469,11 @@ function Oe({
       if (y) return y;
       const [i, k] = await Promise.all([E(o), E(d)]),
         b = libraryRows(i, k);
-      return t && f && typeof WeakRef < "u" && (g = {
-        revision: f,
-        rows: new WeakRef(Ae(b))
-      }), b;
+      if (t) {
+        markListingPreviewRevision(Ae(b));
+        if (f && typeof WeakRef < "u") g={revision:f,rows:new WeakRef(b)};
+      }
+      return b;
     });
   }
   async function l(t) {
