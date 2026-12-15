@@ -55,4 +55,3 @@ const report={git:process.env.NEXT_D_SHA,fixtureSha256:hash(rows),resultSha256:h
   p50:sorted[Math.ceil(.50*sorted.length)-1],p95:sorted[Math.ceil(.95*sorted.length)-1],samples};
 await writeFile(output,JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({cold,p50:report.p50,p95:report.p95,fixture:report.fixtureSha256,result:report.resultSha256}));
-

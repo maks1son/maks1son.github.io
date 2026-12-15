@@ -33,4 +33,3 @@ node scripts/next-d-map-facade.mjs http://127.0.0.1:58486/ artifacts/facade
 node scripts/pilot-d-camera.mjs http://127.0.0.1:58486/ artifacts/camera
 node scripts/pilot-d-layers.mjs http://127.0.0.1:58486/ artifacts/layers
 ```
-

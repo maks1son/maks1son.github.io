@@ -161,4 +161,3 @@ try {
   await save();
   await browser.close();
 }
-

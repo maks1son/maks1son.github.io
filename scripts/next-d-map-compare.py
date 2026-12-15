@@ -92,4 +92,3 @@ if __name__ == "__main__":
     cli.add_argument("output", type=Path)
     args = cli.parse_args()
     args.output.write_text(json.dumps(compare(args.before, args.after), indent=2, ensure_ascii=False) + "\n")
-

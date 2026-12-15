@@ -49,4 +49,3 @@ if __name__ == "__main__":
                            "fixtureSha256": cpu_before["fixtureSha256"],
                            "resultSha256": cpu_before["resultSha256"]}}
     args.output.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-

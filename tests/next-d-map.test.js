@@ -67,4 +67,3 @@ test('Перерисовка при наклоне 68° сохраняет то�
   scene.reset();
   assert.equal(scene.hitBuilding([x,y]),null);
 });
-

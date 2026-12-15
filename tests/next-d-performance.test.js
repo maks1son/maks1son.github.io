@@ -67,4 +67,3 @@ test('§8/9 · индекс предварительного просмотра 
   assert.equal(preview([sample],index)[0].existingId,'combined');
   assert.equal(preview([{...cian,observedAt:'2026-04-10',price:4800000}],index)[0].kind,'update');
 });
-

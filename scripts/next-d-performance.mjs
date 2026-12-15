@@ -308,4 +308,3 @@ await browserCheck(async(browser,meta)=>{
   }
   assert.deepEqual(errors,[]);
 });
-

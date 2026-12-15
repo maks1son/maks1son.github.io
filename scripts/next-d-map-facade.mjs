@@ -86,4 +86,3 @@ try{
   await writeFile(join(output,'facade.json'),JSON.stringify(report,null,2)+'\n');
   await browser.close();
 }
-
