@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>РусОценка · Закрытый пилот</title>
+  <link rel="stylesheet" href="/pilot.css">
+  <script type="module" src="/pilot.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M5 26V13l11-8 11 8v13Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="m11 18 3.8 3.8L22 14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      РусОценка
+      <small>Локальный пилот</small>
+    </div>
+    <div id="account"></div>
+  </header>
+  <div class="layout">
+    <nav aria-label="Разделы" hidden></nav>
+    <main>
+      <div id="notice" role="status" aria-live="polite"></div>
+      <div id="view" aria-busy="true"><p>Подключение к локальному серверу…</p></div>
+    </main>
+  </div>
+  <noscript>Для работы пилота включите JavaScript.</noscript>
+</body>
+</html>
