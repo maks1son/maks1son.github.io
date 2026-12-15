@@ -1,20 +1,40 @@
 import { cU as T, Go as _ } from "./queue.js";
-import { Ia as K, Qq as M } from "./listings.js";
+import { Ia as K } from "./listings.js";
 import { Re as k, cr as B } from "./activity.js";
 import { getPeriodicRefs as z, Qg as W } from "./word.js";
 import { defaultCases as V, defaultAnalogs as D } from "./cases.js";
 import { workspaceStorage as F } from "./storage.js";
 import { listingRepository as C } from "./listing-repository.js";
-import { e as Y, s as j, u as x, i as O, a as G } from "./listing-repository-model.js";
-let P;
-function q(e, t, h) {
-  if (!B(e)) return !1;
-  P ??= new Map([...V(), {
-    id: "example_",
-    analogs: D()
-  }].flatMap(c => c.analogs.map(o => [x(c.id, o.id), M(o)])));
-  const s = P.get(x(e.startsWith("example_") ? "example_" : e, t));
-  return !!s && s === M(h);
+import { exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, listingOrigin, e as Y, s as j, u as x, i as O, a as G } from "./listing-repository-model.js";
+let fixtures;
+function exampleFixture(caseItem, analog, offer) {
+  const caseId = caseItem.id, analogId = analog.id;
+  const known = B(caseId);
+  if ((!known && caseItem.objectData?.templateExample !== true)
+    || analog.libraryListingId || analog.listingId || analog.libraryObservationId || analog.observationId
+    || analog.provenance?.caseId || analog.provenance?.analogId) return null;
+  if (!fixtures) {
+    const byCase = new Map(), byAnalog = new Map();
+    for (const sample of [...V(), {id:"example_", analogs:D()}]) {
+      for (const seed of sample.analogs) {
+        const signature = exampleFingerprint(seed);
+        if (!byAnalog.has(seed.id)) byAnalog.set(seed.id, new Map());
+        const matching = byAnalog.get(seed.id);
+        const fixture = matching.get(signature) || {caseId:sample.id, analogId:seed.id, savedAt:sample.updatedAt};
+        byCase.set(x(sample.id, seed.id), {signature, fixture});
+        matching.set(signature, fixture);
+      }
+    }
+    fixtures = {byCase, byAnalog};
+  }
+  const signature = exampleFingerprint(offer);
+  if (known) {
+    const fixture = fixtures.byCase.get(x(caseId.startsWith("example_") ? "example_" : caseId, analogId));
+    if (fixture?.signature === signature) return fixture.fixture;
+  }
+  // A similar or even identical offer in an unmarked working case is not
+  // a sample. A marked case can itself contain newly edited working offers.
+  return caseItem.objectData?.templateExample === true ? fixtures.byAnalog.get(analogId)?.get(signature) || null : null;
 }
 function J(e, t, h = null) {
   if (!t || t === e.objectData || t.kind && !["analog", "offer", "listing"].includes(t.kind) || t.priceKind && t.priceKind !== "offer") return null;
@@ -22,19 +42,21 @@ function J(e, t, h = null) {
     c = O(t.id);
   if (!s || !c) return null;
   const o = K(t);
-  return !o.address && !o.url ? null : {
+  if (!o.address && !o.url) return null;
+  const fixture = exampleFixture(e, t, o);
+  return {
     ...o,
     caseId: s,
     analogId: c,
     versionId: h?.id || null,
-    savedAt: h?.createdAt || t.updatedAt || e.updatedAt || "",
+    savedAt: fixture?.savedAt || h?.createdAt || t.updatedAt || e.updatedAt || "",
     libraryListingId: t.libraryListingId || t.listingId,
     libraryObservationId: t.libraryObservationId || t.observationId,
-    provenance: {
+    provenance: fixture ? {caseId:fixture.caseId, analogId:fixture.analogId} : {
       caseId: O(t.provenance?.caseId),
       analogId: O(t.provenance?.analogId)
     },
-    demo: q(s, c, o)
+    demo: !!fixture
   };
 }
 function v(e) {
@@ -65,6 +87,16 @@ async function X(e, {
       token: r,
       checkpoints: y
     } = await t.beginIndex();
+  const repair = y.get(fixturePolicyKey) !== fixturePolicyVersion;
+  const examples = new Map(), working = new Set();
+  function noteClassification(row) {
+    if (!repair || !row) return;
+    const origin = listingOrigin(row.caseId, row.analogId);
+    if (!row.demo) {
+      working.add(origin);
+      examples.delete(origin);
+    } else if (!working.has(origin)) examples.set(origin, exampleFingerprint(row));
+  }
   let b = null;
   if (h) try {
     b = await p();
@@ -97,11 +129,12 @@ async function X(e, {
     for (const i of (b || []).slice().sort((l, d) => l.id - d.id)) {
       v(s);
       const l = "v:" + i.id,
-        d = j(JSON.stringify([i.id, i.caseId, i.createdAt]));
-      if (f.add(l), y.get(l) === d) n.skipped++;else {
+        d = j(JSON.stringify([fixturePolicyVersion, i.id, i.caseId, i.createdAt]));
+      if (f.add(l), y.get(l) === d && !repair) n.skipped++;else {
         const A = await w(i.id).then(S => S?.snapshot?.caseItem).catch(() => null);
         if (n.versionReads++, A?.id === i.caseId && Array.isArray(A.analogs)) {
           const S = A.analogs.map(N => J(A, N, i)).filter(Boolean);
+          for (const row of S) noteClassification(row);
           await L(S, l, d);
         } else n.warnings.push("Версия №" + i.id + " недоступна. Повторите открытие базы.");
       }
@@ -111,10 +144,11 @@ async function X(e, {
       u = 0;
     async function I() {
       const i = a.filter(Boolean);
-      await L(i, "live:" + u++, j(JSON.stringify(i, (l, d) => l === "savedAt" ? void 0 : d))), R(a.length, "cases"), a = [], n.processed < E && (await new Promise(l => setTimeout(l, 0)));
+      await L(i, "live:" + u++, j(JSON.stringify([fixturePolicyVersion, i], (l, d) => l === "savedAt" ? void 0 : d))), R(a.length, "cases"), a = [], n.processed < E && (await new Promise(l => setTimeout(l, 0)));
     }
     for (const i of e) if (Array.isArray(i?.analogs)) for (const l of i.analogs) {
       const d = J(i, l);
+      noteClassification(d);
       d ? g.add(x(d.caseId, d.analogId)) : n.excluded++, a.push(d), a.length >= m && (await I());
     }
     a.length && (await I()), v(s), n.detached = await t.finishIndex({
@@ -122,7 +156,8 @@ async function X(e, {
       keep: f,
       live: g,
       versions: b && new Set(b.map(i => i.id)),
-      changed: !!(n.added || n.updated)
+      changed: !!(n.added || n.updated),
+      ...(repair ? {repairExamples: examples, fixturePolicyComplete: !!b && !n.warnings.length} : {})
     });
   } catch (a) {
     if (a?.name === "AbortError" && !s?.aborted && /индексаци/i.test(a.message)) return n.superseded = !0, n;

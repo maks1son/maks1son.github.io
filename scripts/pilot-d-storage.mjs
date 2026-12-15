@@ -26,6 +26,10 @@ try {
   const proof=await page.evaluate(async()=>{
     const {createListingRepository:create}=await import('/src/night/listing-repository.js');
     const {planListingBatch:transfer}=await import('/src/night/listing-transfer.js');
+    const {indexCaseListings}=await import('/src/night/listing-migration.js');
+    const {defaultCases}=await import('/src/night/cases.js');
+    const {s:hash}=await import('/src/night/listing-repository-model.js');
+    const {filterListings}=await import('/src/night/listing-workspace.js');
     const checks=[];
     const ok=(value,reason)=>{if(!value) throw new Error(reason); checks.push(reason)};
     const row={address:'Тольятти, Победы, 44',area:51,rooms:2,floor:3,totalFloors:14,wallMaterial:'кирпич',observedAt:'2026-03-16', price:5000000,
@@ -33,7 +37,7 @@ try {
     const update={...row,price:4750000,observedAt:'2026-03-24',priceChangedAt:'2026-03-19'};
     const other={...row,url:'https://www.avito.ru/tolyatti/kvartiry/2-k._kvartira_51_m_314_et._4504033738',imageHashes:['45'.repeat(32)]};
     const name='pilot-d-'+crypto.randomUUID();
-    let repo=create({name}), backup=create({name:name+'-restore'});
+    let repo=create({name}), backup=create({name:name+'-restore'}), upgrade=create({name:name+'-upgrade'});
     try {
       const opts={captureReceipts:true,operationId:'new-1'};
       const saved=await repo.save([row],opts);
@@ -102,8 +106,59 @@ try {
       const modified={...archive,removed:['a'.repeat(16)]};
       rejected=false;try{await backup.restoreBackup(modified)}catch{rejected=true}
       ok(rejected && JSON.stringify(before)===JSON.stringify(await backup.list()),'Изменённая копия отклонена без записи');
-      return {checks,passed:checks.length,priceBefore:historical.copies[0].price,priceAfter:joined.price,observations:joined.observations.length,linkedCases:joined.usages.length};
-    } finally {repo.close();backup.close()}
+      const defaults=defaultCases(), [basis,weakBasis]=defaults;
+      const renamed=Array.from({length:5},(_,i)=>({...basis,id:'case_load_'+i,
+        objectData:{...basis.objectData,templateExample:true}}));
+      const oldCases=[...defaults,...renamed.map(item=>({...item,objectData:{...item.objectData,templateExample:false}}))];
+      await indexCaseListings(oldCases,{repo:upgrade,versions:false});
+      const oldRows=await upgrade.list();
+      const misplaced=oldRows.filter(item=>!item.demo);
+      ok(misplaced.length===basis.analogs.length,'Старое поколение сохраняло 12 учебных предложений в рабочей выборке');
+      const trainingCount=oldRows.length-misplaced.length;
+      const strongSeed=basis.analogs[2], [weakSeed]=weakBasis.analogs;
+      const importedSame=(await upgrade.save([strongSeed])).ids[0];
+      ok((await upgrade.list()).some(item=>item.id===importedSame && item.manual && !item.demo),'Ручная фиксация цены защищает реальную запись после старого автоиндекса');
+
+      const versionCase={...weakBasis,id:'archive_example_copy',objectData:{...weakBasis.objectData,templateExample:true},analogs:[weakSeed]};
+      const version={id:42,caseId:versionCase.id,createdAt:'2026-11-12T10:00:00.000Z'};
+      const {token:oldToken}=await upgrade.beginIndex();
+      const oldVersion=await upgrade.save([{...weakSeed,caseId:versionCase.id,analogId:weakSeed.id,versionId:version.id,savedAt:version.createdAt}],{
+        migration:{token:oldToken,checkpoint:'v:42',digest:hash(JSON.stringify([version.id,version.caseId,version.createdAt]))}
+      });
+      const legacyExport=await upgrade.exportBackup();
+      const actual={...basis,id:'new_real_case',objectData:{...basis.objectData,templateExample:false},analogs:[basis.analogs[1]]};
+      const changedCopy={...renamed.at(-1),analogs:renamed.at(-1).analogs.map((entry,i)=>i===0?{
+        ...entry,price:entry.price+123000,observedAt:'2026-12-01'}:entry)};
+      const newCases=[...defaults,...renamed.slice(0,-1),changedCopy,actual];
+      const options={
+        repo:upgrade,
+        loadVersionIndex:async()=>[version],
+        loadVersion:async()=>({snapshot:{caseItem:versionCase}})
+      };
+      const refreshed=await indexCaseListings(newCases,options);
+      const refreshedRows=await upgrade.list(), market=filterListings(refreshedRows).rows;
+      const examples=filterListings(refreshedRows,{examples:true}).rows;
+      const repairedExport=await upgrade.exportBackup();
+      ok(refreshed.versionReads===1 && repairedExport.usages.find(use=>use.versionId===42)?.listingId!==oldVersion.ids[0],
+        'Старый контрольный ключ версии пересчитан: ссылка переведена на учебный источник');
+      ok(market.length===3 && market.some(item=>item.price===basis.analogs[0].price+123000) &&
+        market.some(item=>item.id===refreshedRows.find(row=>row.usages.some(use=>use.caseId===actual.id))?.id) &&
+        market.some(item=>item.id===importedSame) && refreshedRows.find(item=>item.id===importedSame)?.manual,
+        'После исправления видны только реальная ручная запись, точное рабочее совпадение и поправленная цена в отмеченной копии');
+      ok(examples.length===trainingCount && examples.every(item=>item.demo),'Клоны не увеличивают число активных учебных карточек');
+      ok(repairedExport.listings.find(item=>item.id===oldVersion.ids[0])?.demo &&
+        repairedExport.listings.some(item=>misplaced.some(old=>old.id===item.id) && item.demo),
+        'Доказанные старые копии перемещены без удаления ID и наблюдений');
+      const repeated=await indexCaseListings(newCases,options);
+      ok(repeated.versionReads===0 && repeated.skipped>0 && !repeated.added && !repeated.updated &&
+        JSON.stringify(await upgrade.list())===JSON.stringify(refreshedRows),'Повтор использует контрольные ключи и не меняет цены, ссылки и состав выборок');
+      await upgrade.restoreBackup(legacyExport);
+      const afterRestore=await indexCaseListings(newCases,options);
+      ok(afterRestore.versionReads===1 && filterListings(await upgrade.list()).total===3 &&
+        filterListings(await upgrade.list(),{examples:true}).total===trainingCount,'Импорт старой копии также пересчитывает контрольные ключи');
+      return {checks,passed:checks.length,priceBefore:historical.copies[0].price,priceAfter:joined.price,observations:joined.observations.length,linkedCases:joined.usages.length,
+        legacyWorking:misplaced.length,correctedWorking:market.length,trainingCount};
+    } finally {repo.close();backup.close();upgrade.close()}
   });
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({browser:browser.version(),...proof},null,2));

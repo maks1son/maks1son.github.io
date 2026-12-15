@@ -24,6 +24,15 @@ function y(e) {
   for (let o = 0; o < e.length; o++) s = Math.imul(s ^ e.charCodeAt(o), 16777619), n = Math.imul(n ^ e.charCodeAt(o), 2246822507);
   return (s >>> 0).toString(16).padStart(8, "0") + (n >>> 0).toString(16).padStart(8, "0");
 }
+// Increment when fixture matching changes so old live and archived links are rechecked.
+export const fixturePolicyKey = "training-policy", fixturePolicyVersion = "2";
+// Compare exact safe offer fields, not the fuzzy duplicate score. Ignore only
+// dates filled by the index; a recorded date is user evidence.
+function exampleFingerprint(offer) {
+  const clean = F(offer);
+  if (offer.observedVia && offer.observedVia !== "recorded") clean.observedAt = "";
+  return JSON.stringify(clean);
+}
 const v = e => y(R({
     ...e,
     observedAt: ""
@@ -127,7 +136,7 @@ function G(e, s) {
   if (["separate", "link", "merge"].includes(r)) return {
     create: !0
   };
-  if (t || i && e.byId.has(i)) {
+  if (t || i && e.byId.has(i) && isExampleListing(e.byId.get(i)) === !!s.demo) {
     const c = t || i;
     let I = e.byId.get(c);
     // Import previews refer to the visible card, which may have several
@@ -142,7 +151,7 @@ function G(e, s) {
       useOnly: !!i
     };
   }
-  const p = o ? e.lookup(o) : [];
+  const p = o ? e.lookup(o).filter(row => isExampleListing(row) === !!s.demo) : [];
   if (p.length === 1) {
     const c = p[0],
       I = h(c);
@@ -320,4 +329,4 @@ function relationToken(row) {
   return row && y(JSON.stringify([row.id,row.updatedAt,row.linkedIds,row.mergedIds,
     row.observations.map(o=>[o.id,o.correctedAt,o.sourceKey,o.address,o.observedAt,o.price,o.area,o.floor])]));
 }
-export { relationToken, X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };
+export { C as listingOrigin, exampleFingerprint, relationToken, X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };
