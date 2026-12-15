@@ -1,4 +1,4 @@
-import { Ia as F, br as N, Qq as R, tU as S, Qf as companyDay } from "./listings.js";
+import { isExampleListing, Ia as F, br as N, Qq as R, tU as S, Qf as companyDay } from "./listings.js";
 const W = () => ({
   added: 0,
   updated: 0,
@@ -130,6 +130,13 @@ function G(e, s) {
   if (t || i && e.byId.has(i)) {
     const c = t || i;
     let I = e.byId.get(c);
+    // Import previews refer to the visible card, which may have several
+    // independent sources. Keep the new price on the matching publication.
+    if (I && r === "update" && n.sourceKey && !s.observationId) {
+      const offers = e.lookup(u).filter(row => row.id === c || row.mergedInto === c);
+      if (offers.length > 1) return {};
+      if (offers.length === 1) I = offers[0];
+    }
     return s.observationId && !I?.observations.some(b => b.id === s.observationId) && (I = [...e.byId.values()].find(b => b.mergedInto === c && b.observations.some(k => k.id === s.observationId))), {
       record: I,
       useOnly: !!i
@@ -143,7 +150,7 @@ function G(e, s) {
       record: c
     };
   }
-  const d = e.lookup(u);
+  const d = e.lookup(u).filter(row => isExampleListing(row) === !!s.demo);
   if (!d.length) return {
     create: !0
   };
@@ -236,7 +243,7 @@ function P(e, s, n, o, i) {
     return;
   }
   const m = c && e.byId.get(c);
-  if (!b && !k || ["link", "merge"].includes(f) && (!m || m.mergedInto) || ["correct", "update"].includes(f) && !m) {
+  if (!u && (isExampleListing(b) || isExampleListing(m)) || !b && !k || ["link", "merge"].includes(f) && (!m || m.mergedInto) || ["correct", "update"].includes(f) && !m) {
     o.conflicts++;
     return;
   }

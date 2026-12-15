@@ -351,3 +351,29 @@
   box-shadow: inset 3px 0 0 var(--primary);
   background: color-mix(in srgb, var(--primary-light) 65%, transparent);
 }
+
+/* Training data is a separate, read-only view, never an extra filter on
+   working data. The opt-out stays visible on the map and on narrow screens. */
+.ls-library [data-ls-examples]:empty { display: none; }
+.ls-library [data-ls-examples]:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.ls-library .ls-example-tag {
+  display: inline-block;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 3px 8px;
+  font-size: var(--ls-small);
+  font-weight: 600;
+  line-height: 1.35;
+  border-radius: 6px;
+}
+.ls-library[data-ls-examples="true"] :is([data-ls-context], .ls-heading .ls-actions, [data-ls-action="market"]) {
+  display: none;
+}
+.ls-library[data-ls-examples="true"] [data-ls-examples] { order: -1; }
+.ls-library[data-ls-examples="true"] .ls-list .ls-example-tag { margin-right: 4px; }

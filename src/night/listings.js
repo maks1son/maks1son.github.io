@@ -1142,6 +1142,8 @@ function E3(t, e, a) {
   const r = ya(t.address);
   return (!r.key || !r.number) && n.push("Уточните улицу и номер дома."), t.area || n.push("Нужна площадь в м²."), t.price || n.push("Нужна цена всей квартиры в рублях, не ₽/м²."), t.floor != null && t.totalFloors != null && t.floor > t.totalFloors && n.push("Этаж выше этажности дома."), (Mc(e?.floor) && !t.floor || Mc(e?.totalFloors) && !t.totalFloors) && n.push("Проверьте этаж и этажность."), t.area && t.price && Number.isFinite(e?.quotedPerSqm) && Math.abs(e.quotedPerSqm - t.price / t.area) > 1 && n.push("Цена за м² не согласуется с площадью и ценой квартиры."), t.publishedAt && t.observedAt && t.publishedAt > t.observedAt && n.push("Публикация позже даты фиксации."), f3(t, a) && n.push("Дата в будущем. Проверьте публикацию и дату фиксации."), Mc(e?.observedAt) && !t.observedAt && n.push("Уточните дату фиксации."), n;
 }
+const isExampleListing = row => !!(row?.demo && !row.manual);
+export { isExampleListing };
 function aU(t = [], e = []) {
   const fingerprints = new Map();
   const a = Qf(),
@@ -1176,6 +1178,8 @@ function aU(t = [], e = []) {
     p = new Set(c.map(s).filter(Boolean)),
     wantedEvidence = new Set(c.flatMap(evidenceKeys));
   for (const u of e) {
+    // Training data must not suppress, update or join an actual import.
+    if (isExampleListing(u)) continue;
     if (u.observations?.length > 1 || !u.address && u.observations?.length) for (const h of u.observations) h && (l.has(h.sourceKey ?? vo(h)) || wantedEvidence.size && evidenceKeys(h).some(key=>wantedEvidence.has(key))) && i(Ia(h), u.id);
     const m = u.sourceKey ?? vo(u);
     !l.has(m) && (!d.has(u.area) || !p.has(s(u))) && !(wantedEvidence.size && evidenceKeys(u).some(key=>wantedEvidence.has(key))) || i(Ia(u), u.id);

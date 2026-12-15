@@ -70,6 +70,11 @@ try {
         "Импорт со слиянием различает ID видимой карточки и публикации, включая повтор");
       const mergedCard=(await repo.list())[0];
       ok(mergedCard.mergedIds[0]===imported.sourceIds[0],"Квитанция относится именно к дочерней публикации");
+      const nextChild=await repo.save([{...other,price:4500000,observedAt:'2026-03-25',targetId:parent,decision:'update'}],{captureReceipts:true});
+      const childPrice=(await repo.list())[0].observations.at(-1);
+      ok(childPrice.sourceListingId===imported.sourceIds[0] && childPrice.price===4500000 && nextChild.sourceIds[0]===imported.sourceIds[0],
+        "Новая цена в объединённой карточке попадает в историю именно своей публикации");
+      ok((await repo.rollbackImport(nextChild.receipts)).restored===1,"Снятие новой цены возвращает обе прежние истории");
       const undoJoin=await repo.rollbackImport(imported.receipts);
       ok(undoJoin.removed===1 && !(await repo.list())[0].mergedIds.length,"Безопасная отмена добавления с объединением");
       const child=(await repo.save([{...other,caseId:'case2',analogId:'analog2'}])).ids[0];

@@ -1,0 +1,93 @@
+// Production app, real built-in training cases and an isolated browser. No outside traffic.
+import { createRequire } from 'node:module';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+const {chromium}= createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const url=new URL(process.argv[2] || 'http://127.0.0.1:58486/');
+assert.ok(['127.0.0.1','localhost'].includes(url.hostname));
+const output=resolve(process.argv[3] || 'artifacts/examples');
+await mkdir(output,{recursive:true});
+const browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-accelerated-2d-canvas']});
+const errors=[],checks=[];
+const proof={browser:browser.version(),fixture:'Штатные примеры, четыре собственных синтетических предложения. Чистый профиль.',checks,errors};
+const page=await browser.newPage({viewport:{width:1366,height:840},reducedMotion:'reduce'});
+page.setDefaultTimeout(20000);
+page.on('pageerror',err=>errors.push(String(err.stack||err)));
+const click=action=>page.locator('[data-ls-action="'+action+'"]:visible').first().click();
+const text=async selector=>(await page.locator(selector).first().innerText()).replace(/\s+/g,' ');
+const rows=()=>page.locator('[data-ls-row]').count();
+const saved=async name=>page.screenshot({path:join(output,name+'.png'),animations:'disabled'});
+const ok=(value,caption)=>{assert.ok(value,caption);checks.push(caption)};
+const loaded=()=>page.locator('.ls-board[aria-busy=false]').waitFor();
+const waitCount=n=>page.waitForFunction(count=>document.querySelectorAll('[data-ls-row]').length===count,n);
+try {
+  await page.route('**/*',route=>{
+    if(route.request().url().startsWith(url.href)) return route.continue();
+    errors.push('Внешний запрос');
+    return route.abort();
+  });
+  await page.goto(new URL('?view=listings',url).href);
+  await page.mouse.move(860,410);
+  await loaded();
+  await page.waitForFunction(()=>!document.querySelector('#app-sidebar.is-expanded'));
+  ok(await rows()===0,'В чистом профиле рабочая подборка пуста, без встроенных примеров');
+  const label=await text('[data-ls-action="examples"]');
+  proof.exampleCount=Number(label.match(/\d+/)?.[0]);
+  ok(proof.exampleCount>0,'Кнопка входа показывает количество учебных примеров');
+  await saved('empty-working');
+  await click('examples');await waitCount(proof.exampleCount);
+  ok(await page.locator('.ls-row .ls-example-tag').count()===proof.exampleCount,'Каждое объявление отделено пометкой «Учебный пример»');
+  await saved('examples');
+  const first=page.locator('[data-ls-toggle]').first();
+  await first.check();
+  ok(await first.isChecked() && !(await page.locator('[data-ls-action="transfer"]').count()),'Учебное объявление можно отметить для сравнения, но не отправить в дело');
+  await first.uncheck();
+  await click('detail');
+  ok((await text('.ls-sheet[open]')).includes('Учебный пример') && !(await page.locator('.ls-sheet [data-ls-action="record"]').count()),'Карточка примера помечена и не предлагает подменить цену');
+  await click('close');
+  await page.locator('[data-ls-query]').fill('Победы');
+  await page.waitForFunction(count=>document.querySelectorAll('[data-ls-row]').length<count,proof.exampleCount);
+  ok((await text('.ls-list')).includes('Победы'),'Поиск в учебной базе работает');
+  await click('examples');
+  ok(await rows()===0 && await page.locator('[data-ls-query]').inputValue()==='','Возврат к рабочей базе не переносит учебный запрос');
+  const sample=await page.evaluate(async()=>{
+    const src=performance.getEntriesByType('resource').map(e=>e.name).find(name=>/\/assets\/listing-repository-[^/]+\.js/.test(name));
+    const {listingRepository}=await import(src);
+    const input=[44,42,38,46].map((number,i)=>({address:'Тольятти, улица Победы, '+number,area:51,rooms:2,floor:3,totalFloors:14,
+      observedAt:'2026-03-16',price:4100000+i*100000,wallMaterial:'кирпич',url:'https://tolyatti.cian.ru/sale/flat/765532'+i+'/'}));
+    return listingRepository.save(input);
+  });
+  ok(sample.added===4 && !sample.conflicts,'Все четыре рабочих объявления добавлены отдельно');
+  await page.reload();await loaded();
+  ok(await rows()===4 && !(await page.locator('.ls-row .ls-example-tag').count()),'После перезапуска только четыре рабочих объявления');
+  await saved('working');
+  await click('analytics');
+  await page.locator('.ls-insights .ls-metrics').first().waitFor();
+  proof.workingCount=await text('.ls-insights [data-ls-metric="count"]');
+  proof.median=await text('.ls-insights [data-ls-metric="median"]');
+  ok(proof.workingCount==='4' && proof.median.includes('83 333'),'Аналитика: 4 предложения, медиана 83 333 ₽/м² без примеров');
+  await page.locator('.pm-viewport canvas').waitFor();
+  await saved('working-analytics');
+  await click('examples');
+  ok((await text('.ls-insights .ls-metrics h3')).includes('Учебные примеры') && Number(await text('.ls-insights [data-ls-metric="count"]'))===proof.exampleCount,'Аналитика примеров не содержит рабочие объявления');
+  await click('examples');await click('list');
+  await page.locator('[data-ls-query]').fill('Победы 44');await waitCount(1);
+  await first.check();
+  await click('examples');await waitCount(proof.exampleCount);
+  await page.setViewportSize({width:390,height:844});
+  await saved('examples-mobile');
+  ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Список учебных примеров без горизонтальной прокрутки на 390×844');
+  await click('examples');
+  ok(await rows()===1 && await first.isChecked() && await page.locator('[data-ls-query]').inputValue()==='Победы 44','Возврат восстанавливает рабочий запрос и ранее отмеченное объявление');
+  assert.deepEqual(errors,[]);
+} catch(err) {
+  proof.failure=String(err);
+  proof.last=await page.locator('body').innerText().then(s=>s.slice(-1500)).catch(()=>null);
+  await saved('failure').catch(()=>{});
+  throw err;
+} finally {
+  await writeFile(join(output,'results.json'),JSON.stringify(proof,null,2));
+  console.log(JSON.stringify(proof,null,2));
+  await browser.close();
+}
