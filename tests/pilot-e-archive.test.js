@@ -86,6 +86,11 @@ test("Диагностика старых связей сохраняет зап
   assert.equal(issues.length,3);
   assert.ok(issues.includes("Заказы без связанного дела: 1."));
   assert.deepEqual((await createWorkspacePackage(state)).warnings,issues);
+  const oldLink = snapshot(false);
+  oldLink.local.rosocenka_cases_v4 = JSON.stringify([{id:"case1",objectData:{area:50},analogs:[
+    {id:"a1",libraryListingId:"missing",libraryObservationId:"obs1",librarySnapshot:{price:5000000}}
+  ]}]);
+  assert.ok(diagnoseWorkspaceLinks(oldLink).includes("Аналоги без связанного объявления: 1."));
   const broken = snapshot();
   broken.databases.attachments.attachments[0].value.sha256 = "0".repeat(64);
   await assert.rejects(createWorkspacePackage(broken),/Вложение/);

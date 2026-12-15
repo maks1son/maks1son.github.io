@@ -1,3 +1,4 @@
+import { numberedSelection } from "./release-snapshot.js";
 import { calculateValuation as xe } from "../model.js";
 import { Se } from "./common.js";
 import { calculatePrimaryMarketStats } from "./market.js";
@@ -737,10 +738,10 @@ function SR(t, e) {
         },
         h = i(ov(n), m),
         f = d.length === 1 ? String(p) : l + 1 + "–" + p;
-      if (h[0] = ve(h[0], g => (a === 22 ? s.length > Pn && (g[1] = Zt(g[1], (d.length === 1 ? "Доля" : "Доли") + " № " + f + " из " + s.length)) : m(g, g.length - Pn, (b, v) => a === 21 ? String(v + 1) : "Аналог №" + (v + 1)), g)), !u && a === 19 && h.splice(42), !u && a === 21 && h.splice(2), l) {
+      if (h[0] = ve(h[0], g => (a === 22 ? s.length > Pn && (g[1] = Zt(g[1], (d.length === 1 ? "Доля" : "Доли") + " № " + f + " из " + s.length)) : m(g, g.length - Pn, (b, v) => a === 21 ? String(b.documentOrdinal) : "Аналог №" + b.documentOrdinal), g)), !u && a === 19 && h.splice(42), !u && a === 21 && h.splice(2), l) {
         const g = a === 22 ? d.length === 1 ? "Доля" : "Доли" : d.length === 1 ? "Аналог" : "Аналоги",
           b = u && (a === 19 || a === 21) ? ". Итоги по всей выборке" : "",
-          v = "Таблица 12." + (a - 17) + " (продолжение). " + g + " № " + f + " из " + s.length + b;
+          v = "Таблица 12." + (a - 17) + " (продолжение). " + g + " № " + (a === 22 ? f + " из " + s.length : d.map(row => row.documentOrdinal).join(", ")) + b;
         c.push(buildTextParagraph(v).replace("<w:pPr>", "<w:pPr><w:keepNext/>" + (a <= 19 ? "<w:pageBreakBefore/>" : "")));
       }
       c.push($R(n, h, d.length, a));
@@ -863,7 +864,7 @@ function lv(t, e) {
   const a = new Map();
   return (t || []).forEach((n, r) => {
     const s = e(n, r);
-    a.has(s) || a.set(s, []), a.get(s).push(r + 1);
+    a.has(s) || a.set(s, []), a.get(s).push(n.documentOrdinal ?? r + 1);
   }), [...a.entries()];
 }
 function dv(t) {
@@ -915,7 +916,7 @@ function FR(t, e, a) {
         h = /^https?:\/\/[^\s]+$/iu.test(p);
       h && i.push('<Relationship Id="' + m + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + nn(p) + '" TargetMode="External"/>');
       const f = '<w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>' + u + "</w:t></w:r>";
-      return '<w:p><w:pPr><w:wordWrap w:val="1"/><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">Аналог №' + (d + 1) + ". </w:t></w:r>" + (h ? '<w:hyperlink r:id="' + m + '">' + f + "</w:hyperlink>" : f) + "</w:p>";
+      return '<w:p><w:pPr><w:wordWrap w:val="1"/><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">Аналог №' + l.documentOrdinal + ". </w:t></w:r>" + (h ? '<w:hyperlink r:id="' + m + '">' + f + "</w:hyperlink>" : f) + "</w:p>";
     });
   return {
     xml: t.slice(0, n.end) + c.join("") + t.slice(r.start),
@@ -1118,10 +1119,11 @@ async function zR(t, e, a, n) {
       const M = `rId${d()}`;
       a = a.replace("</Relationships>", `<Relationship Id="${M}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${v}"/></Relationships>`);
       const k = Zc(f.data, f.mime);
-      u.push(buildTextParagraph(`Аналог №${h + 1} (${f.name || "скриншот объявления"})`)), u.push(Zl({
+      const label = Number.isSafeInteger(f.analogNumber) && f.analogNumber > 0 ? "Аналог №" + f.analogNumber : "Снимок №" + (h + 1);
+      u.push(buildTextParagraph(`${label} (${f.name || "скриншот объявления"})`)), u.push(Zl({
         rid: M,
         docPrId: p(),
-        name: f.name || `Скриншот аналога №${h + 1}`,
+        name: f.name || label,
         width: k?.width,
         height: k?.height
       }));
@@ -1273,7 +1275,7 @@ const Kl = [{
 }];
 function Po(t, e, a = {}) {
   const n = t.tradeAdjustment != null ? t.tradeAdjustment : -6,
-    s = xe(t, e, n).rows || [],
+    s = numberedSelection(e,xe(t,e,n).rows),
     i = t.valuationDate || new Date().toISOString().slice(0, 10),
     c = oo(i),
     l = rv(i),
@@ -1393,7 +1395,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     yt = Math.round(s.rawTotal || Bt),
     st = zl(Bt),
     Ft = s.pricePerSqm || 0,
-    qt = s.rows || [],
+    qt = numberedSelection(e,s.rows),
     pt = e || [],
     xt = pt.length ? pt : qt,
     Dt = calculatePrimaryMarketStats(xt),
@@ -1438,7 +1440,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     return q;
   }))), l = ze(l, 6, F => F.map((Et, _t) => ve(Et, q => {
     if (_t === 1 && q[1] && (q[1] = Zt(q[1], f)), _t === 2 && q[1]) {
-      const Ot = t.clientPassport || (f === "Иванова Елена Ивановна" ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "Предоставлены Заказчиком");
+      const Ot = t.clientPassport || (tt && f === "Иванова Елена Ивановна" ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "Предоставлены Заказчиком");
       q[1] = Zt(q[1], Ot);
     }
     return _t === 3 && q[1] && (q[1] = Zt(q[1], t.clientAddress || k)), q;

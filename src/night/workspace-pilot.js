@@ -62,7 +62,8 @@ export function diagnoseWorkspaceLinks({ local, databases }) {
   const files = databases.attachments.attachments;
   const versions = databases.versions.index;
   const versionFiles = new Map(databases.versions.files.map(row => [row.key,row.value]));
-  const listings = new Set(databases.listings.listings.map(row => row.key));
+  const listings = new Map(databases.listings.listings.map(row =>
+    [row.key,new Set(row.value.observations.map(observation=>observation.id))]));
   const issues = new Map();
   const warn = label => issues.set(label,(issues.get(label) || 0) + 1);
   for (const order of orders.values()) {
@@ -70,6 +71,12 @@ export function diagnoseWorkspaceLinks({ local, databases }) {
   }
   for (const entry of cases) {
     if (entry.orderId && !orders.has(entry.orderId)) warn("Дела без связанного заказа");
+    for (const analog of entry.analogs || []) {
+      const listing = analog.libraryListingId || analog.listingId;
+      const observation = analog.libraryObservationId || analog.observationId;
+      if (listing && !listings.has(listing)) warn("Аналоги без связанного объявления");
+      else if (listing && observation && !listings.get(listing).has(observation)) warn("Аналоги без связанного наблюдения цены");
+    }
     if (entry.reissue && versionFiles.get(entry.reissue.sourceVersionId)?.snapshot?.caseItem?.id !== entry.reissue.sourceCaseId) {
       warn("Исправления без исходного выпуска");
     }

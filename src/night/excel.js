@@ -1,3 +1,4 @@
+import { numberedSelection } from "./release-snapshot.js";
 import { calculateAnalogAudit as Os, calculateValuation as xe } from "../model.js";
 import { da, pe, er, Ae, We, Ls } from "./common.js";
 import { evaluateCaseQuality } from "./quality.js";
@@ -93,7 +94,7 @@ const zi = (t, e, a, n = !1) => '<Relationship Id="rId' + t + '" Type="' + q1 + 
   Gc = t => To + '<Relationships xmlns="' + qR + '">' + t + "</Relationships>",
   WR = "application/vnd.openxmlformats-officedocument.spreadsheetml.",
   Kc = (t, e) => '<Override PartName="/xl/' + t + '" ContentType="' + WR + e + '+xml"/>';
-function ZR(t, e) {
+function ZR(t, e, draft = false) {
   let a = "",
     n = "",
     r = "",
@@ -105,6 +106,8 @@ function ZR(t, e) {
     repeat: d
   }, p) => {
     const u = "worksheets/sheet" + (p + 1) + ".xml";
+    if (draft) c = c.replace('<t xml:space="preserve">', '$&ПРОЕКТ (ЧЕРНОВИК) · ')
+      .replace("<oddFooter>&amp;L","<oddFooter>&amp;LПРОЕКТ · ");
     if (a += '<sheet name="' + ds(i) + '" sheetId="' + (p + 1) + '" r:id="rId' + (p + 1) + '"/>', d && (n += '<definedName name="_xlnm.Print_Titles" localSheetId="' + p + '">' + ds("'" + i.replaceAll("'", "''") + "'!$1:$" + d) + "</definedName>"), r += zi(p + 1, "worksheet", u), s += Kc(u, "worksheet"), t.file("xl/" + u, c), l.length) {
       const m = l.map((h, f) => zi(f + 1, "hyperlink", h.url, !0)).join("");
       t.file("xl/worksheets/_rels/sheet" + (p + 1) + ".xml.rels", Gc(m));
@@ -225,7 +228,7 @@ function JR(t, e, a) {
       l = be(i + 3),
       d = a.rows[i],
       p = s.librarySnapshot && s.url === s.librarySnapshot.url ? s.librarySnapshot : null;
-    n.rows.push(za(c, [ue("A" + c, i + 1), Ht("B" + c, s.address), ia("C" + c, l + "12", s.price, 5), ia("D" + c, l + "13", s.area, 6), ia("E" + c, l + "14", d.rawPricePerSqm, 14), ia("F" + c, l + "24", d.finalAdjustedPrice, 8), ia("G" + c, l + "26", d.weight, 7), Tn("H" + c, ku(s.publishedAt || s.published || p?.publishedAt)), Tn("I" + c, ku(s.observedAt || p?.observedAt)), uv(s, "J" + c, r)], Math.max(Xe(s.address, 42), 40)));
+    n.rows.push(za(c, [ue("A" + c, s.documentOrdinal), Ht("B" + c, s.address), ia("C" + c, l + "12", s.price, 5), ia("D" + c, l + "13", s.area, 6), ia("E" + c, l + "14", d.rawPricePerSqm, 14), ia("F" + c, l + "24", d.finalAdjustedPrice, 8), ia("G" + c, l + "26", d.weight, 7), Tn("H" + c, ku(s.publishedAt || s.published || p?.publishedAt)), Tn("I" + c, ku(s.observedAt || p?.observedAt)), uv(s, "J" + c, r)], Math.max(Xe(s.address, 42), 40)));
   }), zn({
     ...n,
     colWidths: [7, 42, 19, 14, 19, 20, 12, 16, 16, 23],
@@ -245,7 +248,7 @@ function YR(t, e, a) {
       const v = 4 + c * s.length + b,
         M = b === 0 ? t.tradeAdjustment == null ? "По умолчанию" : "Настройка дела" : Number.isFinite(i[u]) ? "Вручную · оценщик" : b === 4 ? "Формула Лейфера" : "Справочник Лейфера",
         k = typeof h == "function" ? "Объект: " + h(t) + " · аналог: " + h(i) : h;
-      n.rows.push(za(v, [ue("A" + v, c + 1), Ht("B" + v, p, 3), ia("C" + v, l + m, d[u] / 100, 15), Ht("D" + v, M), Ht("E" + v, k), ia("F" + v, l + (m - 1), d.audit[f], 14), ia("G" + v, l + (m + 1), d.audit[g], b === 4 ? 8 : 14)], Xe(k, 42, 33)));
+      n.rows.push(za(v, [ue("A" + v, i.documentOrdinal), Ht("B" + v, p, 3), ia("C" + v, l + m, d[u] / 100, 15), Ht("D" + v, M), Ht("E" + v, k), ia("F" + v, l + (m - 1), d.audit[f], 14), ia("G" + v, l + (m + 1), d.audit[g], b === 4 ? 8 : 14)], Xe(k, 42, 33)));
     });
   }), zn({
     ...n,
@@ -291,7 +294,7 @@ function QR(t, e) {
   });
 }
 function tz(t, e, a, n = []) {
-  const r = e.filter(s => s.selected);
+  const r = numberedSelection(e);
   return [{
     name: "Объект",
     ...KR(t)
@@ -939,7 +942,7 @@ function _v(t, e) {
 }
 function uz(t, e, a) {
   const n = t || {},
-    r = (e || []).filter(g => g.selected),
+    r = numberedSelection(e),
     s = n.tradeAdjustment ?? -6,
     i = [],
     c = [],
@@ -975,7 +978,7 @@ function uz(t, e, a) {
   });
   const p = [Ht("A10", "Показатель / Элемент сравнения", 2), Ht("B10", "Объект оценки", 2)];
   r.forEach((g, b) => {
-    p.push(Ht(`${be(3 + b)}10`, `Аналог №${b + 1}`, 2));
+    p.push(Ht(`${be(3 + b)}10`, `Аналог №${g.documentOrdinal}`, 2));
   }), i.push({
     index: 10,
     height: 33,
@@ -1255,6 +1258,7 @@ async function Iv(t, e, a = {}) {
     d = h.rows;
   }
   const p = new oi();
+  const draft = a.isDraft ?? !l.canMarkReady;
   ZR(p, [{
     name: "Сравнительный подход",
     ...uz(n, r, i)
@@ -1264,8 +1268,8 @@ async function Iv(t, e, a = {}) {
   }, {
     name: "Сводка и ФСО",
     ...mz(c, n, i, l)
-  }, ...tz(n, r, i, d)]);
-  const m = `Расчет_Лейфера_№_${String(n.reportNumber || "без_номера").replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${d.length ? "_с_вариантами" : ""}.xlsx`;
+  }, ...tz(n, r, i, d)], draft);
+  const m = `Расчет_Лейфера_№_${String(n.reportNumber || "без_номера").replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${d.length ? "_с_вариантами" : ""}${draft ? "_ПРОЕКТ" : ""}.xlsx`;
   if (typeof window < "u" && typeof document < "u") {
     const h = await p.generateAsync({
       type: "blob"
@@ -1317,6 +1321,7 @@ function vz(t, e) {
 function bz({
   item: t,
   result: e,
+  profile,
   employeeId: a
 }, n) {
   const r = e.variationCoeff,
@@ -1326,6 +1331,7 @@ function bz({
     caseId: t.id,
     caseNumber: t.number,
     actionType: "export_excel",
+    draft: !evaluateCaseQuality(t,e,profile).canMarkReady,
     label: n ? "Выгружен расчёт Excel со сценариями (.xlsx)" : "Выгружен расчёт Excel (.xlsx)",
     details: "Итого: " + pe(e.total) + ", V=" + s
   };
@@ -1390,6 +1396,7 @@ function yz(t) {
         };
       } catch (h) {
         const f = h?.message || "Не удалось подготовить Excel.";
+        t.onError?.(f, c);
         return d() && t.notify(f), {
           ok: !1,
           error: f
@@ -1778,12 +1785,13 @@ async function exportReportPackage(t, e = null, a = {}) {
     h = await Iv(n, r, {
       caseItem: t,
       appraiserProfile: e,
+      isDraft: c,
       skipDownload: !0
     }),
     f = new oi(),
     g = new Set(),
     b = `01_Отчет_об_оценке_№_${p}${u}.docx`,
-    v = `02_Расчет_Лейфера_№_${p}.xlsx`;
+    v = `02_Расчет_Лейфера_№_${p}${u}.xlsx`;
   f.file(b, m), f.file(v, h);
   const M = Array.isArray(d.photos) ? d.photos : [];
   M.forEach((P, K) => {
@@ -1810,7 +1818,7 @@ async function exportReportPackage(t, e = null, a = {}) {
     f.file(rt, P.data);
   });
   const B = new Date().toLocaleString("ru-RU"),
-    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${n.company || "ООО «РусОценка»"}`, `Оценщик: ${n.appraiser || e?.name || "—"}`, `Объект: ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${n.area || "—"} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${Number(s.variationPct || 0).toFixed(2)}% (норма ФСО №7 ≤ 33%)`, `Контроль ФСО: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — официальный отчёт об оценке Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
+    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${n.company || "ООО «РусОценка»"}`, `Оценщик: ${n.appraiser || e?.name || "—"}`, `Объект: ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${n.area || "—"} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${Number(s.variationCoeff ?? 0).toFixed(2)}% (норма ФСО №7 ≤ 33%)`, `Контроль ФСО: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — ${c ? "проект отчёта" : "отчёт об оценке"} Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
   f.file("README_состав_пакета.txt", E.join(`
 `));
   const z = `Дело_№_${p}_пакет${u}.zip`;
@@ -1822,7 +1830,7 @@ async function exportReportPackage(t, e = null, a = {}) {
         level: 6
       }
     });
-    if (a.onWord?.(m), !a.skipDownload) {
+    if (a.onWord?.(m), a.onExcel?.(h), !a.skipDownload) {
       const K = URL.createObjectURL(P),
         rt = document.createElement("a");
       rt.href = K, rt.download = z, document.body.appendChild(rt), rt.click(), document.body.removeChild(rt), setTimeout(() => URL.revokeObjectURL(K), 1e3);

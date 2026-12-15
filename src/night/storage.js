@@ -1,3 +1,4 @@
+import { releaseContext, materializeRelease, compactRelease } from "./release-snapshot.js";
 import { PILOT_KEYS } from "./workspace-pilot.js";
 import { default as um } from "jszip";
 
@@ -344,32 +345,45 @@ async function hm(t, e) {
   return {
     snapshot: structuredClone(t.snapshot),
     attachments: a,
-    wordSha256: t.word == null ? "" : await $o(t.word, e)
+    wordSha256: t.word == null ? "" : await $o(t.word, e),
+    excelSha256: t.excel == null ? "" : await $o(t.excel, e)
   };
 }
 async function pm({
   snapshot: t,
   attachments: e,
-  wordSha256: a
+  wordSha256: a,
+  excelSha256
 }, n) {
   if (!a || Object.values(e).some(r => r?.some(s => !s.sha256))) throw new Error("Отсутствует файл выпуска. Проверьте сохранность Word и исходных вложений.");
   return {
-    schema: 1,
+    schema: t.releaseSchema === 2 || excelSha256 ? 2 : 1,
+    ...(t.releaseSchema === 2 || excelSha256 ? {excelSha256} : {}),
     wordSha256: a,
     snapshotSha256: await $o(JSON.stringify(t, null, 2), n),
     attachmentsSha256: await $o(JSON.stringify(e), n)
   };
 }
-async function tb(t, {
-  signal: e
-} = {}) {
-  return pm(await hm(t, e), e);
+export async function sealRelease(payload, signal) {
+  const full = await hm(payload,signal);
+  return {integrity:await pm(full,signal),full};
+}
+// A broken or lost binary must not prevent recovery of a separately
+// verifiable snapshot. Never present its regeneration as the issued Word.
+export async function inspectSnapshot(record,{signal} = {}) {
+  const snapshot = record?.snapshot;
+  if (!snapshot?.caseItem) throw new Error("Снимок версии недоступен.");
+  if (record.integrity) {
+    if (await $o(JSON.stringify(snapshot,null,2),signal) !== record.integrity.snapshotSha256) throw new Error(dm);
+  } else if (snapshot.releaseSchema === 2) throw new Error(dm);
+  return structuredClone(snapshot);
 }
 async function is(t, {
   signal: e
 } = {}) {
   const a = await hm(t, e),
     n = t.integrity;
+  if (n == null && (a.snapshot.releaseSchema === 2 && t.word || t.excel)) throw new Error(dm);
   if (n == null) return {
     ...a,
     verified: !1
@@ -418,10 +432,11 @@ function Vr(t, e) {
   return t.periodicRefs ?? e;
 }
 function nb(t, e, a, n, r, {
-  reportTexts: s
+  reportTexts: s, reason
 } = {}) {
   const i = structuredClone(t);
   return i.periodicRefs = structuredClone(Vr(t, e)), {
+    ...releaseContext(i,n,reason),
     createdAt: new Date().toISOString(),
     author: r,
     caseItem: i,
@@ -436,7 +451,8 @@ function nb(t, e, a, n, r, {
     })
   };
 }
-function rb(t, e, a) {
+function rb(t, e, a, {excel} = {}) {
+  if (excel != null && !excel.size) throw new Error("Пустой файл Excel");
   if (!e?.size) throw new Error("Пустой файл Word");
   const {
     reportPhotos: n,
@@ -445,14 +461,43 @@ function rb(t, e, a) {
   return sb(structuredClone({
     snapshot: t,
     word: e,
+    ...(excel && {excel}),
     attachments: r
   }));
 }
+export function checkReleaseIndex(index,record) {
+  if (!index || !record || index.caseId !== record.snapshot?.caseItem?.id ||
+      index.createdAt !== record.snapshot?.createdAt ||
+      (index.integritySchema && index.integritySchema !== record.integrity?.schema)) throw new Error(dm);
+  const {snapshot} = record;
+  const item = snapshot?.caseItem;
+  if (snapshot?.releaseSchema === 2 &&
+      (index.integritySchema !== 2 || index.wordSha256 !== record.integrity?.wordSha256 ||
+      index.excelSha256 !== record.integrity?.excelSha256 ||
+      index.templateSha256 !== record.snapshot.template?.sha256 ||
+      index.reason !== snapshot.reason || index.total !== snapshot.calculation?.total ||
+      index.perSqm !== snapshot.calculation?.pricePerSqm ||
+      index.number !== (item.objectData?.reportNumber || item.number) ||
+      index.address !== item.objectData?.address || index.author !== snapshot.author ||
+      index.count !== snapshot.calculation?.selectedCount)) throw new Error(dm);
+}
+async function previousRelease(caseId) {
+  const prior = await ci.read(mm,async ({index,files})=>{
+    const cursor = await de(index.index("caseId").openCursor(caseId,"prev"));
+    if (!cursor?.value?.integritySchema) return null;
+    const id = cursor.primaryKey;
+    const record = await de(files.get(id));
+    checkReleaseIndex(cursor.value,record);
+    const resolved = await materializeRelease(record,id,key=>de(files.get(key)));
+    return {id,record,resolved};
+  });
+  if (!prior) return null;
+  const {verified,attachments} = await is(prior.resolved);
+  return {verified,hashes:attachments,id:prior.id,record:prior.record};
+}
 async function sb(t) {
   const {
-      snapshot: e,
-      word: a,
-      attachments: n
+      snapshot: e
     } = t,
     {
       caseItem: r,
@@ -491,13 +536,31 @@ async function sb(t) {
       perSqm: c.pricePerSqm,
       period: r.periodicRefs.macroPeriod,
       count: r.analogs.filter(M => M.selected).length,
-      integritySchema: 1
-    },
-    v = n.maps?.reduce((M, k) => M + (k.data?.byteLength || k.size || 0), 0);
-  return await checkMapQuota(v ? v + a.size : 0), t.integrity = await tb(t), ci.write(async ({
+      reason: e.reason,
+      templateSha256: e.template?.sha256
+    };
+  const {full,integrity} = await sealRelease(t);
+  t.integrity = integrity;
+  b.integritySchema = t.integrity.schema;
+  b.wordSha256 = full.wordSha256;
+  b.excelSha256 = full.excelSha256;
+  const hasBodies = Object.values(full.attachments).some(group => group?.length);
+  // A damaged old release must not make a new self-contained release impossible.
+  const prior = hasBodies ? await previousRelease(r.id).catch(() => null) : null;
+  const {bytes,sources} = compactRelease(t,full.attachments,prior);
+  const space = await globalThis.navigator?.storage?.estimate?.().catch(() => null);
+  if (space && Number.isFinite(space.quota) && Number.isFinite(space.usage) && space.quota - space.usage < bytes) {
+    throw new DOMException("Недостаточно места для версии. Прежние выпуски сохранены.","QuotaExceededError");
+  }
+  return ci.write(async ({
     index: M,
     files: k
   }) => {
+    // Deleting a case concurrently must never leave a dangling body link.
+    for (const id of sources) {
+      const row = await de(M.get(id));
+      if (row?.caseId !== r.id || !row.integritySchema || await de(k.count(id)) !== 1) throw new Error(dm);
+    }
     const I = await de(M.add(b));
     return await de(k.add(t, I)), I;
   });
