@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createOrder, importOrder, listOrders, orderData, reportOrderError, takeOrder,
+  attachOrderCase, createOrder, importOrder, listOrders, orderData, reportOrderError, takeOrder,
 } from '../src/night/orders.js';
 import {
-  bulkChange, changeOrder, changePreferences, orderMetrics, readThread, saveCalendar, updateTask,
+  bulkChange, changeOrder, changePreferences, discussionSource, orderMetrics, readThread, saveCalendar, updateTask,
 } from '../src/night/orders-flow.js';
 import { addBusinessDays, deadlineInput, dueLabel, exactDeadline, isBusinessDay, samaraDay, shiftDay, weekStart } from '../src/night/orders-time.js';
 import { allNotices, isQuiet, markNotices, orderUnread } from '../src/night/orders-notices.js';
@@ -159,7 +159,7 @@ test('Личная задача со сроком и делом не меняе�
   const task = await updateTask({title:'Документы',caseId:'case-2',dueDate:'2026-12-31'},a);
   await assert.rejects(updateTask(task,b),/недоступна/);
   assert.ok((await updateTask(task,a)).completedAt);
-  await assert.rejects(updateTask(task,a),/изменён/);
+  await assert.rejects(updateTask(task,a),/Задача уже изменена/);
 });
 
 test('Сроки, повторно готовые и длительность: без срока не входит в знаменатель', async () => {
@@ -265,4 +265,42 @@ test('Автонумерация не пересекается с номером
   await createOrder({number:'0002'},a);
   const order = await createOrder({address:'Липовая, 6'},a);
   assert.equal(order.number,'0003');
+});
+
+test('Привязка вопроса к поправке переживает перенумерацию и не указывает на чужой аналог после удаления', async () => {
+  const {a,b,own} = setup();
+  const order = await own();
+  const linked = await attachOrderCase(order.id,a.cases[0].id,a);
+  a.cases[0].analogs = [{id:'first',number:1,address:'Первая'},{id:'second',number:2,address:'Вторая'}];
+  b.cases = a.cases;
+  const asked = await change(linked,{type:'question',to:'b',text:'Проверьте поправку',reference:'analog:floorAdj:second'},a);
+  const q = asked.events.at(-1);
+  assert.match(q.payload.target,/№ 2.*Вторая.*Этаж/);
+  b.cases[0].analogs.reverse();
+  b.cases[0].analogs[0].number = 1;
+  assert.deepEqual(discussionSource(asked,q,b),{caseId:'case-2',analogId:'second',kind:'analog',field:'floorAdj'});
+  b.cases[0].analogs.shift();
+  assert.equal(discussionSource(asked,q,b),null);
+  await assert.rejects(change(asked,{type:'question',to:'b',text:'Этаж',reference:'analog:floorAdj:second'},a),/Привязка/);
+  const replied = await change(asked,{type:'reply',text:'Проверено',questionId:q.id},b);
+  assert.equal(readThread(replied,q).replies.length,1);
+});
+
+test('Ожидание документов разделяет ответственных и пропускает время в архиве', async () => {
+  const {a,b,own,clock,metrics} = setup();
+  let row = await own({valuationType:'Рыночная стоимость'});
+  assert.equal(row.valuationType,'Рыночная стоимость');
+  row = await status(row,'Ожидание документов',a);
+  clock('2026-12-30T17:10:00Z');
+  row = await change(row,{type:'offer',to:'b'},a);
+  row = await change(row,{type:'accept',offerId:row.offer.id},b);
+  clock('2026-12-30T17:15:00Z');
+  row = await change(row,{type:'archive'},b);
+  clock('2026-12-30T18:15:00Z');
+  row = await change(row,{type:'restore'},b);
+  clock('2026-12-30T18:30:00Z');
+  await status(row,'В работе',b);
+  assert.equal(metrics(['a']).waitingMs,600000);
+  assert.equal(metrics(['b']).waitingMs,1200000);
+  assert.equal(metrics().waitingMs,1800000);
 });

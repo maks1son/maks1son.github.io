@@ -3,7 +3,7 @@ import { samaraDay, validDay, activeOrder, exactDeadline } from './orders-time.j
 export const ORDER_KEY = 'rusocenka_orders_v1';
 export const priorities = ['Обычный', 'Повышенный', 'Срочный'];
 const textFields = ['number', 'source', 'externalId', 'url', 'customer', 'address', 'propertyType',
-  'purpose', 'dueDate', 'receivedDate', 'comment', 'phone', 'email', 'suggestedEmployee', 'priority', 'importKey',
+  'purpose', 'valuationType', 'dueDate', 'receivedDate', 'comment', 'phone', 'email', 'suggestedEmployee', 'priority', 'importKey',
   'rooms', 'room', 'floor', 'totalFloors', 'area', 'cadastralNumber', 'valuationDate', 'wallMaterial'];
 const norm = value => String(value ?? '').normalize('NFC').trim().toLowerCase().replaceAll('ё', 'е').replace(/\s+/g, ' ');
 const eq = (a,b) => !!norm(a) && norm(a) === norm(b);

@@ -38,16 +38,19 @@ try {
         pasteDeal:async() => ({address:'Площадь Свободы, 1',source:'Битрикс24',externalId:'1234',area:51,rooms:2}),
         async createCase(row,existing){
           const id=existing||'case-' + row.id;
-          ctx.cases.push({id,number:row.number,orderId:row.id,assignedTo:row.employeeId});
+          ctx.cases.push({id,number:row.number,orderId:row.id,assignedTo:row.employeeId,
+            analogs:[{id:'synthetic-analogue',number:1,address:'Береговая'}]});
           return id;
         },
         openCase(id){result.textContent='Дело: '+id;},
+        openTarget(id,target){result.textContent='Источник: '+target.kind+' / '+target.field+' / '+target.analogId;},
         notify(message){result.textContent=message;}
       };
       function refreshCases() {
         for(const row of JSON.parse(localStorage.getItem('rusocenka_orders_v1')||'{"orders":[]}').orders) {
           if(row.caseId && !ctx.cases.some(c=>c.id===row.caseId)) ctx.cases.push({id:row.caseId,number:row.number,orderId:row.id,assignedTo:row.employeeId});
         }
+        for(const row of ctx.cases) row.analogs ??= [{id:'synthetic-analogue',number:1,address:'Береговая'}];
       }
       window.addEventListener('storage',refreshCases); refreshCases();
       let cleanup;
@@ -100,6 +103,27 @@ try {
   await a.locator('#result').getByText(/Дело: case-/).waitFor();
   await a.locator('#orders').click(); await action(a,'view');
   await a.locator('[data-order-action=open]').waitFor();
+  assert.equal(await a.locator('[data-or-search]').inputValue(),'Синтетическая');
+  const storedView = await a.evaluate(()=>JSON.stringify(sessionStorage));
+  assert.doesNotMatch(storedView,/Синтетическая|Ольга|Ирина/);
+  await a.locator('[data-or-section=discussion] > summary').click();
+  await a.getByText('Спросить коллегу',{exact:true}).click();
+  const question = a.locator('[data-order-form=question]');
+  await question.locator('[name=to]').selectOption('two');
+  await question.locator('[name=reference]').selectOption('analog:floorAdj:synthetic-analogue');
+  await question.locator('[name=text]').fill('Проверьте этаж');
+  await post(a,'question');
+  await b.getByText('Обсуждение · 1',{exact:true}).click();
+  await action(b,'reference');
+  await b.getByText('Источник: analog / floorAdj / synthetic-analogue',{exact:true}).waitFor();
+  await b.locator('[data-order-form=reply] [name=text]').fill('Этаж проверен');
+  await post(b,'reply');
+  await b.getByText('Этаж проверен',{exact:true}).waitFor();
+  await action(b,'solve');
+  await b.locator('[data-or-section=discussion] .or-history strong').filter({hasText:'Решён'}).waitFor();
+  await action(b,'reopen-question');
+  await b.locator('[data-or-section=discussion] .or-history strong').filter({hasText:'Открыт'}).waitFor();
+  await a.getByText('Обсуждение · 1',{exact:true}).waitFor();
   await a.locator('[data-or-section=files] > summary').click();
   const received = Buffer.from('%PDF-1.5\n%synthetic\n%%EOF');
   await a.locator('input[type=file]').setInputFiles({ name:'Проверка.pdf',mimeType:'application/pdf',buffer:received });
@@ -149,6 +173,9 @@ try {
   await b.locator('#notifications').click();
   await b.getByText('Срок перенесён · Новое',{exact:true}).waitFor();
   assert.equal(await b.getByText(/^Срок сегодня/).count(),0);
+  await b.locator('#orders').click();
+  await b.locator('[data-order-action=quick][data-id=mine]').click();
+  await b.locator('[data-or-sort]').selectOption('due');
   await b.locator('#my').click();
   await b.locator('[data-or-tasks] > summary').click();
   await b.locator('[data-order-form=task] [name=title]').fill('Собрать пакет');
@@ -159,6 +186,9 @@ try {
   await b.locator('details.or-metrics > summary').click();
   await b.getByText('Поступило',{exact:true}).waitFor();
   await b.locator('#orders').click();
+  await b.locator('[data-order-action=quick][data-id=mine][aria-pressed=true]').waitFor();
+  assert.equal(await b.locator('[data-or-sort]').inputValue(),'due');
+  await b.locator('[data-order-action=quick][data-id=all]').click();
   await b.setViewportSize({width:360,height:800});
   await b.screenshot({path:resolve(artifacts,'b-list-mobile.png')});
   await b.locator('[data-order-action=mode][data-id=calendar]').click();
@@ -200,8 +230,48 @@ try {
   assert.equal(taken.events.filter(e=>e.type==='taken').length,1);
   await b.locator('[data-order-action=view][data-id="'+taken.id+'"]').click();
   await b.getByText(winner==='one'?'В работе · Ольга':'В работе · Ирина',{exact:true}).waitFor();
+  await action(b,'back');
+  await b.locator('[data-order-action=quick][data-id=mine]').click();
+  await b.reload();
+  await b.locator('[data-order-action=quick][data-id=mine][aria-pressed=true]').waitFor();
+  assert.equal(await b.locator('[data-or-sort]').inputValue(),'due');
+  await b.goto(url+'?actor=one');
+  await b.locator('[data-order-action=quick][data-id=all][aria-pressed=true]').waitFor();
+  assert.equal(await b.locator('[data-or-sort]').inputValue(),'latest');
+  await action(b,'create');
+  const longAddress = 'Тест микрорайона ' + 'Сверхдлиннаяподпись'.repeat(12);
+  await b.locator('[name=address]').fill(longAddress);
+  await post(b,'save');
+  await b.locator('[data-order-action=take]').waitFor();
+  assert.ok(await b.locator('.or-hub').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+  await b.keyboard.press('Escape');
+  await b.locator('[data-order-action=quick][data-id=free]').click();
+  await b.locator('.or-criteria > summary').click();
+  await b.locator('[data-order-form=filter] [name=preset]').fill('Моя очередь');
+  await action(b,'save-filter');
+  await b.locator('[data-order-action=load-filter]').waitFor();
+  await b.locator('[data-order-action=quick][data-id=all]').click();
+  await action(b,'load-filter');
+  assert.equal(await b.locator('[data-order-action=quick][data-id=free]').getAttribute('aria-pressed'),'true');
+  await b.locator('[data-or-all]').check();
+  await post(b,'bulk');
+  await b.locator('[data-or-result]').filter({hasText:'Изменено: 1. Пропущено: 0.'}).waitFor();
+  await b.locator('[data-order-action=quick][data-id=archive]').click();
+  await b.locator('[data-or-all]').check();
+  await b.locator('[data-order-form=bulk] [name=command]').selectOption('restore');
+  await post(b,'bulk');
+  await b.locator('[data-or-result]').filter({hasText:'Изменено: 1. Пропущено: 0.'}).waitFor();
+  await action(b,'load-filter');
+  const opener = b.locator('[data-order-action=view]').first();
+  await opener.focus();
+  await b.keyboard.press('Enter');
+  await b.locator('[data-or-title]').waitFor();
+  await b.keyboard.press('Escape');
+  await b.locator('[data-or-all]').waitFor();
+  assert.ok(await opener.evaluate(n=>document.activeElement===n));
+  assert.ok(await b.locator('.or-hub').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   assert.deepEqual(errors,[]);
-  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь, повтор сделки, защита ввода от устаревшей вкладки, точный срок по Самаре и один победитель Web Locks — OK.');
+  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь, повтор сделки, защита ввода от устаревшей вкладки, точный срок по Самаре, привязка обсуждения к поправке, фильтр на пользователя, массовый архив и возврат, клавиатура и один победитель Web Locks — OK.');
 } finally {
   await browser?.close();
   await server.close();

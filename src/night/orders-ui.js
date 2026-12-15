@@ -1,11 +1,11 @@
 import {
   createOrder, duplicateOrders, importOrder, instant, listOrders, makeOrderCase, orderData, takeOrder,
 } from './orders.js';
-import { bulkChange, changeOrder, changePreferences, saveCalendar } from './orders-flow.js';
+import { bulkChange, changeOrder, changePreferences, discussionSource, saveCalendar } from './orders-flow.js';
 import { deadlineInput, samaraDay, shiftDay } from './orders-time.js';
 import { addOrderFile, downloadOrderFile, orderFiles } from './orders-files.js';
 import { button, checks, esc, feedback, fields, listen, showIssue } from './orders-controls.js';
-import { bulkBar, defaultFilters, filterOrders, listHtml, renderRows, visibleOrders } from './orders-register.js';
+import { bulkBar, defaultFilters, filterOrders, listHtml, orderView, renderRows, visibleOrders } from './orders-register.js';
 import { newForm, orderDetails } from './orders-card.js';
 import './orders.css';
 
@@ -23,8 +23,12 @@ const sortedMatches = rows => rows.map(row => row.id + ':' + row.revision).sort(
 export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   const today = samaraDay(instant(ctx));
   const actor = ctx.profile.employeeId;
+  const bookmark = orderView(ctx);
+  const saved = bookmark.restore();
+  const day = saved.day || today;
+  let anchor = saved.anchor;
   const state = {
-    today, month:today.slice(0,7), day:today, filters:defaultFilters(), limit:75,
+    today, month:day.slice(0,7), day, filters:saved.filters || defaultFilters(), limit:saved.limit || 75,
     selected:orderId || null, draft:newOrder ? { receivedDate: today } : null,
     operation:crypto.randomUUID(), matches:[], checked:new Map(), shown:[], data:null, report:null,
   };
@@ -77,6 +81,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     const from = state.selected;
     if (state.draft?.id) { clearDraft(); draw('panel'); return; }
     state.selected = null;
+    anchor = from;
     clearDraft();
     draw();
     const last = itemById(el('.or-list'),from);
@@ -130,6 +135,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   }
   function switchList() {
     state.limit = 75;
+    anchor = null;
     state.report = null;
     state.checked.clear();
     drawList();
@@ -141,7 +147,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (type === 'inspect') type = 'view';
     const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form => form !== node && form !== node?.form);
     if (dirty.length && type === 'bulk') throw new Error('Сначала сохраните или закройте изменения в карточке.');
-    if (dirty.length && ['back','create','edit','open','view','create-case','link','take','file','status','offer','return','archive',
+    if (dirty.length && ['back','create','edit','open','reference','view','create-case','link','take','file','status','offer','return','archive',
       'restore','accept','decline','withdraw','comment','question','reply','solve','reopen-question'].includes(type)
       && !(type === 'create' && state.draft) && !node?.closest('.or-warning')
       && !confirm('Закрыть несохранённые изменения в карточке?')) return;
@@ -162,6 +168,14 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
       draw('panel'); return;
     }
     if (type === 'take') { await takeOrder(id,current.revision,ctx); draw('panel'); return; }
+    if (type === 'reference') {
+      const post = current.events.find(e => e.id === id && e.type === 'question');
+      const ref = post && discussionSource(current,post,ctx);
+      if (!ref?.caseId) throw new Error('Исходное дело или аналог больше недоступны.');
+      if (ctx.openTarget) ctx.openTarget(ref.caseId,{kind:ref.kind,field:ref.field,analogId:ref.analogId});
+      else ctx.openCase(ref.caseId,ref.kind === 'object' ? 'object' : 'analogs');
+      return;
+    }
     if (type === 'open') {
       if (!exists(current.caseId)) throw new Error('Дело не найдено. Проверьте копию рабочего места.');
       ctx.openCase(current.caseId); return;
@@ -255,7 +269,7 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   }, listener);
   root.addEventListener('input', event => {
     if (!event.target.matches('[data-or-search]')) return;
-    state.filters.query = event.target.value;
+    state.filters.query = event.target.value; anchor = null;
     state.checked.clear(); state.limit = 75;
     redrawRows();
   }, listener);
@@ -284,6 +298,9 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
       slot.innerHTML = files.length ? files.map(file => button('download',esc(file.name) + ' · ' + Math.ceil(file.size/1024) + ' КБ','or-link',file.id)).join('') : 'Вложений пока нет.';
     } catch (error) { slot.textContent = error.message; }
   }, { ...listener, capture:true });
+  const remember = () => bookmark.save(state,state.selected || anchor);
+  window.addEventListener('pagehide',remember,listener);
   draw(newOrder ? 'start' : orderId ? 'panel' : '');
-  return () => { disposed = true; dispose(); };
+  if (!newOrder && !orderId && anchor) itemById(el('.or-list'),anchor)?.focus();
+  return () => { remember(); disposed = true; dispose(); };
 }

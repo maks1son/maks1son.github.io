@@ -81,6 +81,43 @@ function edit(row, fields, reason) {
   return [moved ? 'moved' : 'edited', { before, after, reason }];
 }
 
+// У вопроса есть независимый текст-снимок и стабильная привязка. Номер строки
+// аналога — только подпись; удалённый аналог нельзя заменить соседней строкой.
+const objectTopics = Object.freeze({
+  address:'Адрес', cadastralNumber:'Кадастровый номер', valuationDate:'Дата оценки',
+  rooms:'Комнаты', area:'Площадь', floor:'Этаж', totalFloors:'Этажность', wallMaterial:'Материал стен',
+  finish:'Отделка', purpose:'Цель оценки', tradeAdjustment:'Поправка на торг',
+});
+const adjustments = { areaAdj:'Площадь', floorAdj:'Этаж', wallAdj:'Материал стен', finishAdj:'Отделка' };
+export function discussionTargets(row,ctx) {
+  const cases = ctx.cases || [];
+  const file = row.caseId && cases.find(item => item.id === row.caseId);
+  const items = Object.entries({address:'Адрес',dueDate:'Срок',purpose:'Цель оценки',customer:'Заказчик'})
+    .map(([field,label]) => ({ id:'order:' + field, label:'Заказ · ' + label, reference:{ kind:'order', field, orderId:row.id } }));
+  if (!file) return items;
+  for (const [field,label] of Object.entries(objectTopics)) {
+    items.push({ id:'object:' + field, label:'Объект · ' + label, reference:{kind:'object', field, caseId:file.id} });
+  }
+  for (const [i,analog] of (file.analogs || []).entries()) {
+    if (!analog?.id) continue;
+    const caption = 'Аналог № ' + (analog.number || i+1) + ' · ' + String(analog.address || 'Без адреса').slice(0,100);
+    const reference = {kind:'analog', analogId:analog.id, caseId:file.id};
+    for (const [field,label] of Object.entries({address:'',...adjustments})) {
+      items.push({id:'analog:' + field + ':' + analog.id, label:label ? caption + ' · Поправка: ' + label : caption,
+        reference:{ ...reference,field }});
+    }
+  }
+  return items;
+}
+
+export function discussionSource(row,post,ctx) {
+  const ref = post.payload?.reference;
+  if (!ref) return null;
+  const source = discussionTargets(row,ctx).find(({ reference:r }) => r.kind === ref.kind && r.field === ref.field
+    && r.caseId === ref.caseId && r.orderId === ref.orderId && r.analogId === ref.analogId);
+  return source?.reference || null;
+}
+
 function applyChange(row, actor, at, command, ctx) {
   const { type } = command;
   const reason = input(command.reason, 'Причина');
@@ -156,14 +193,17 @@ function applyChange(row, actor, at, command, ctx) {
       ensure(row.archived, 'Заказ уже восстановлен.');
       row.archived = false;
       row.dueRevision++;
-      return ['restored', { reason }];
+      return ['restored', { reason,waiting:row.status === 'Ожидание документов' }];
     case 'comment':
     case 'question': {
       const text = input(command.text, 'Текст', true, 4000);
       if (type === 'comment') return ['comment', { text, to: row.employeeId }];
       const to = colleague(command.to, ctx);
-      const target = input(command.target, 'Поле, аналог или поправка', true, 250);
-      return ['question', { text, to, target }];
+      const choice = command.reference && discussionTargets(row,ctx).find(item => item.id === command.reference);
+      if (command.reference) ensure(choice, 'Привязка изменилась. Выберите актуальное поле, аналог или поправку.');
+      const detail = input(command.target, 'Поле, аналог или поправка', !choice, 250);
+      const target = [choice?.label,detail].filter(Boolean).join(' · ');
+      return ['question', { text, to, target, reference:choice?.reference || null }];
     }
     case 'reply':
     case 'solve':
@@ -231,7 +271,7 @@ export function updateTask(fields, ctx) {
     const task = fields.id ? data.tasks.find(t => t.id === fields.id && t.employeeId === employeeId) : null;
     if (fields.id) {
       ensure(task, 'Задача больше недоступна.');
-      revisionCheck(task, fields.revision);
+      ensure(task.revision === fields.revision,'Задача уже изменена. Проверьте свежий список.');
       task.completedAt = task.completedAt ? null : at;
       task.updatedAt = at;
       task.revision++;
@@ -292,7 +332,7 @@ export function orderMetrics(rows, { from, to, employeeIds = [], now = Date.now(
         waitingAt = null;
       }
       if (event.type === 'status' && event.payload.to === 'Ожидание документов' ||
-          event.type === 'accepted' && event.payload.waiting) waitingAt = event;
+          ['accepted','restored'].includes(event.type) && event.payload.waiting) waitingAt = event;
     }
     if (waitingAt) stats.waitingMs += waitingInRange(waitingAt, now, from, to, match);
     if (accepted) stats.accepted++;
