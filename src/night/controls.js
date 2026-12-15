@@ -575,13 +575,15 @@ function Xc({
   createdAt: t,
   size: e,
   sha256: a,
-  categories: n
+  categories: n,
+  warnings = []
 }) {
   return Object.freeze({
     createdAt: t,
     size: e,
     sha256: a,
-    categories: Vv(n)
+    categories: Vv(n),
+    warnings: Object.freeze([...warnings])
   });
 }
 function aq(t) {
@@ -635,6 +637,7 @@ function aq(t) {
       quota: g(h?.quota),
       localBytes: v,
       receipt: f,
+      recovery: t.getRecoveryStatus(),
       categories: M
     };
   }
@@ -663,9 +666,9 @@ function aq(t) {
       return f(), Xc(g);
     });
   }
-  function d(u, m) {
+  function d(u, m, previous = false) {
     return s(m, async (h, f) => {
-      const g = await t.readWorkspacePackage(u, h);
+      const g = previous ? await t.readPreviousWorkspace(h) : await t.readWorkspacePackage(u, h);
       f();
       const b = await t.readWorkspaceSnapshot(h);
       f();
@@ -673,6 +676,7 @@ function aq(t) {
       f();
       const M = Object.freeze({
         ...Xc(g),
+        previous,
         token: crypto.randomUUID(),
         changes: Vv(v.changes),
         canActivate: v.canActivate === !0,
@@ -696,11 +700,14 @@ function aq(t) {
         });
         return g(), k === !0;
       };
-      return await t.activateWorkspaceSnapshot(h.next, {
+      const options = {
         ...f,
         checkCurrent: v => b(h.prior, v),
         verify: v => b(h.next, v)
-      }), {
+      };
+      if (h.result.previous) await t.activatePreviousWorkspace(options);
+      else await t.activateWorkspaceSnapshot(h.next, options);
+      return {
         ok: !0
       };
     });
@@ -710,6 +717,7 @@ function aq(t) {
     create: c,
     inspect: l,
     preview: d,
+    previous: options => d(null,options,true),
     activate: p,
     discard: r
   };
@@ -758,6 +766,7 @@ function rq(t, {
       create: p("create"),
       inspect: p("inspect"),
       preview: p("preview"),
+      previous: p("previous"),
       activate: p("activate"),
       onOpen() {
         s = !0, n();
@@ -799,7 +808,7 @@ const sq = new Intl.NumberFormat("ru-RU", {
   es = (t, e, a = "") => `<details class="wb-fold" ${a}>
   <summary>${t}${He("down")}</summary>${e}</details>`,
   La = (t, e = "") => `<p class="wb-message ${e}">${Mt(t)}</p>`,
-  Ov = "Архив не зашифрован. В нём личные заметки и вложения. Храните файл только у себя.",
+  Ov = "Архив не зашифрован. В нём заказы, личные заметки и вложения. Храните файл только у себя.",
   Bu = {
     read: "Читаем данные",
     pack: "Собираем архив",
