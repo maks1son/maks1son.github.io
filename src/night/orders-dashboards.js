@@ -122,6 +122,8 @@ function renderSettings(prefs) {
 export function mountNotifications(root,ctx) {
   let archive = false, notices = [], prefs = {}, limit = 30;
   const draw = (focus = '') => {
+    const settingsOpen = root.querySelector('[data-or-settings]')?.open;
+    const oldFocus = root.contains(document.activeElement) ? document.activeElement : null;
     const data = orderData(ctx.storage);
     prefs = data.preferences[ctx.profile.employeeId] || {};
     const today = samaraDay(instant(ctx));
@@ -143,13 +145,23 @@ export function mountNotifications(root,ctx) {
       ${notices.length > limit ? button('more','Показать ещё') : ''}
     </div>`;
     ctx.icons?.();
-    if (focus === 'settings') {
-      const details = root.querySelector('[data-or-settings]');
-      details.open = true; details.querySelector('summary').focus();
+    const settings = root.querySelector('[data-or-settings]');
+    if (settingsOpen || focus === 'settings') settings.open = true;
+    if (focus === 'settings') settings.querySelector('summary').focus({preventScroll:true});
+    else if (oldFocus) {
+      let next;
+      if (oldFocus.dataset.orderAction) {
+        next = [...root.querySelectorAll('[data-order-action]')].find(el=>
+          el.dataset.orderAction === oldFocus.dataset.orderAction && el.dataset.id === oldFocus.dataset.id);
+      } else if (oldFocus.matches('[data-or-settings] summary')) next = settings.querySelector('summary');
+      else if (oldFocus.name) {
+        next = [...settings.querySelectorAll('[name]')].find(el=>el.name === oldFocus.name && (el.type !== 'checkbox' || el.value === oldFocus.value));
+      }
+      (next || root.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
     }
   };
   draw();
-  return listen(root,ctx,draw,async (action,id,el) => {
+  const listener = listen(root,ctx,draw,async (action,id,el) => {
     if (action === 'prefs') {
       const input = fields(el), on = checks(el,'types');
       if (!!input.quietFrom !== !!input.quietTo) throw new Error('Укажите обе границы тихих часов или очистите обе.');
@@ -180,7 +192,9 @@ export function mountNotifications(root,ctx) {
     draw();
     const next = [...root.querySelectorAll('[data-id]')].find(item => item.dataset.id === id);
     (next || root.querySelector('[aria-pressed=true]'))?.focus({ preventScroll:true });
-  });
+  }, {watchStorage:!ctx.observeNotices});
+  const unsubscribe = ctx.observeNotices?.(listener.refresh);
+  return () => { unsubscribe?.(); listener(); };
 }
 
 export function mountOrdersAnalytics(root,ctx) {
