@@ -34,7 +34,7 @@ try {
   const address='г. Тольятти, ул. Победы, 44';
   await nav('Заказы');
   await action('create').click();
-  const panel = page.locator('[data-order-form]');
+  const panel = page.locator('[data-order-form=save]');
   await panel.locator('[name=address]').fill(address);
   await panel.locator('[name=number]').fill('ТЕСТ-135');
   await panel.locator('[name=customer]').fill('Тестовый заказчик');

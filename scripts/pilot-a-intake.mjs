@@ -75,7 +75,7 @@ try {
   assert.equal(draft[0].assignedTo,current.employeeId);
   assert.equal(current.employeeId,'emp_anna');
   assert.equal(draft[0].objectData.address,'Тольятти, ул. Победы, 45');
-  if (process.env.PILOT_FULL) {
+  {
     assert.equal(draft[0].objectData.area,51.25);
     assert.equal(draft[0].objectData.floor,3);
     assert.equal(draft[0].objectData.totalFloors,14);

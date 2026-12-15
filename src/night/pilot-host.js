@@ -1,5 +1,6 @@
 import { planOrderLink, publicOrderPoints } from './case-order.js';
-import { listOrders, importOrder } from './orders.js';
+import { listOrders, importOrder, reportOrderError, ORDER_KEY } from './orders.js';
+import { desktopNotices, orderUnread } from './orders-notices.js';
 import { cr } from './activity.js';
 import { da } from './common.js';
 
@@ -24,6 +25,43 @@ export function createPilotHost(host) {
   let generation = 0;
   let orderFocus = {};
   let dialog = null;
+  let previousBadges;
+  let previousStamp;
+
+  // Refresh only in response to a write, a foreground transition or a screen change.
+  function syncNotices() {
+    if (!host.ready()) return;
+    let count = null;
+    const profile = host.profile();
+    const ctx = { profile, storage:host.storage, employees:host.employees() };
+    try {
+      const currentMinute = Math.floor(Date.now()/60000);
+      const stamp = [host.storage.getItem(ORDER_KEY), profile.employeeId, currentMinute];
+      if (!previousStamp || stamp.some((value, i) => value !== previousStamp[i])) {
+        previousBadges = orderUnread(ctx);
+        previousStamp = stamp;
+        desktopNotices(ctx).catch(() => {});
+      }
+      count = previousBadges;
+    } catch { previousStamp = null; }
+    for (const bell of document.querySelectorAll('[data-pilot-bell]')) {
+      const value = count === null ? '!' : count ? (count > 99 ? '99+' : String(count)) : '';
+      const label = count === null ? 'Уведомления: ошибка чтения' : count ? 'Уведомления, непрочитанных: ' + count : 'Уведомления';
+      const badge = bell.querySelector('[data-unread]');
+      if (badge && badge.textContent !== value) badge.textContent = value;
+      bell.setAttribute('aria-label', label);
+      bell.title = label;
+    }
+  }
+  window.addEventListener('rusocenka:orders-changed', syncNotices);
+  window.addEventListener('focus', syncNotices);
+  window.addEventListener('storage', event => { if (event.key?.endsWith(ORDER_KEY)) syncNotices(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNotices(); });
+  function report(type, message, caseId) {
+    if (!host.ready() || cr(caseId)) return;
+    // Keep the immediate error visible even when the registry itself cannot be saved.
+    reportOrderError(context(), type, message, caseId).catch(() => {});
+  }
 
   function dispose() {
     generation++;
@@ -34,9 +72,9 @@ export function createPilotHost(host) {
     const profile = host.profile();
     const storage = host.storage;
     const ctx = {
-      storage, profile, author:host.author(), period:host.period(), employeeIds: host.employeeIds(), employees: host.employees(), cases: host.cases().filter(item => !cr(item.id)),
+      storage, profile, author:host.author(), period:host.period(), employeeIds: host.employeeIds(), employees: host.employees(), get cases() { return host.cases().filter(item => !cr(item.id)); },
       caseId: host.caseId(), icons: host.icons, notify: host.notify,
-      refresh: host.refresh, openCase: host.openCase, openListings: host.openListings,
+      refresh: host.refresh, openCase: host.openCase, openTarget: host.openTarget, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
       importOrder: fields => {
         if (!host.ready() || host.profile().employeeId !== profile.employeeId) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
@@ -75,12 +113,13 @@ export function createPilotHost(host) {
     host.navigate('import');
   }
   function openOrders(orderId, options = {}) {
-    if (!host.ready()) return;
+    if (!host.ready() || !host.leaveForm()) return;
     if (dialog?.open) dialog.close();
     orderFocus = { orderId, ...options };
     host.navigate('orders');
   }
   async function attach(root) {
+    syncNotices();
     const id = generation;
     const slots = root.querySelectorAll('[data-pilot-section]');
     if (!slots.length) return;
@@ -130,7 +169,7 @@ export function createPilotHost(host) {
     }
   }
   return {
-    attach, dispose, context, openOrders, openImport, showNotifications,
+    attach, dispose, context, openOrders, openImport, showNotifications, report,
     getOrders: async () => publicOrderPoints(listOrders(host.storage)),
   };
 }

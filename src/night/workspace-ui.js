@@ -45,7 +45,9 @@ function mountWorkspace({
   function p() {
     if (typeof t > "u") return null;
     try {
-      const y = t.getItem(i);
+      let y;
+      try { y = window.sessionStorage.getItem(Fn(i)); } catch {}
+      y ||= t.getItem(i);
       if (!y) return null;
       const w = JSON.parse(y);
       return w && typeof w == "object" ? w : null;
@@ -55,7 +57,7 @@ function mountWorkspace({
   }
   function u() {
     if (!(typeof t > "u")) try {
-      t.setItem(i, JSON.stringify({
+      const state = JSON.stringify({
         view: v,
         tab: C,
         mapMode: Le,
@@ -63,7 +65,9 @@ function mountWorkspace({
         listingCaseId: v === "listings" ? M : null,
         reportSubView: $,
         filterStatus: Yt
-      }));
+      });
+      try { window.sessionStorage.setItem(Fn(i), state); } catch {}
+      t.setItem(i, state);
     } catch {}
   }
   const m = p();
@@ -246,6 +250,8 @@ function mountWorkspace({
   function Ma(y) {
     f = y, ka(y), v = "case", C = "object", Jt();
   }
+  let leaveForm = () => true;
+  let previousWork = null;
   const pilot = createPilotHost({
     storage: t,
     profile: () => ot,
@@ -259,12 +265,30 @@ function mountWorkspace({
     icons: () => Sa({ icons: cn }),
     notify: toast,
     ready: () => e() && !a?.isOpen() && !!ea(),
+    leaveForm: () => leaveForm(),
     read: () => t.getItem(Re.CASES),
     refresh: () => Jt({ animate: false }),
     openCase(id, tab = "object") {
+      if (!leaveForm()) return;
       if (!Pe(h, id)) return toast("Дело недоступно в этом рабочем месте. Проверьте архив.");
       f = id; ka(f); v = "case"; C = l.has(tab) ? tab : "object"; Ft = cr(id);
       Jt();
+    },
+    openTarget(id, target) {
+      if (!leaveForm()) return;
+      const item = Pe(h, id);
+      if (!item) return toast("Дело недоступно на этом устройстве.");
+      const isAnalog = target?.kind === "analog";
+      if (isAnalog && !item.analogs.some(row => row.id === target.analogId)) return toast("Аналог удалён из дела. Откройте сохранённую версию.");
+      Lt(); f = id; ka(f); v = "case"; Ft = cr(id);
+      C = isAnalog || target?.field === "tradeAdjustment" ? "analogs" : "object";
+      Le = "table"; z = "all"; E = "all"; Jt();
+      if (isAnalog) return _r(target.analogId, { focusAdj:target.field || "address" });
+      const field = target?.field === "tradeAdjustment" ? document.getElementById("case-trade-input") :
+        document.getElementById("form-case-object")?.elements.namedItem(target?.field);
+      if (!field) return toast("Поле в текущей карточке не найдено.");
+      const node = field.closest(".rc-select,.rc-date")?.querySelector("button") || field;
+      node.scrollIntoView({block:"center"}); node.focus({preventScroll:true});
     },
     openListings: id => Da(id),
     openMap: () => { v = "map"; Jt(); },
@@ -408,6 +432,7 @@ function mountWorkspace({
       mount: jz,
       options: Cz,
       generate: Iv,
+      onError: (message, id) => pilot.report("export-error", message, id),
       log: _e,
       notify: toast,
       openScenarios() {
@@ -714,6 +739,7 @@ function mountWorkspace({
         initialAnalog: W?.analog,
         initialAction: W?.action,
         openImport: () => _() && pilot.openImport(),
+        openImportSource: async id => { if (_()) return (await import("./import-source.js")).openImportSource(id); },
         isActive: _,
         setContext(N) {
           _() && (M = N, N && (f = N, ka(N)), u());
@@ -1249,6 +1275,8 @@ function mountWorkspace({
       Q = et !== null && (et !== v || N),
       ct = y.animate !== void 0 ? y.animate : et === null || Q,
       ut = window.scrollY;
+    const returning = v === "productivity" && et !== v && previousWork?.employeeId === ot.employeeId ? previousWork : null;
+    if (et === "productivity" && et !== v) previousWork = { employeeId:ot.employeeId, top:ut };
     et = v, mt = C, _.classList.toggle("no-enter-anim", !ct), _.classList.toggle("switching-case-tab", N && ct), _.classList.toggle("page-container-wide", v === "case" && C === "analogs");
     const St = Wt(),
       gt = A.querySelector(".sidebar-header"),
@@ -1267,7 +1295,10 @@ function mountWorkspace({
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
       icons: cn
-    }), y4(), Jc(w), syncDrawer(), pilot.attach(_), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
+    }), y4(), Jc(w), syncDrawer(), pilot.attach(_).then(() => {
+      if (returning && v === "productivity" && returning.employeeId === ot.employeeId)
+        window.scrollTo({ top:returning.top, behavior:"instant" });
+    }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
     const dt = _.querySelector("[data-workspace-backup]");
     dt && (a = rq(dt, {
       mount: bq,
@@ -5112,6 +5143,7 @@ ${N}
       document.getElementById("btn-save-obj").click();
       return !b;
     };
+    leaveForm = leaveObject;
     document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
     document.getElementById("pilot-back-order")?.addEventListener("click", () => {
       if (leaveObject()) pilot.openOrders(Wt()?.orderId);
@@ -5578,7 +5610,8 @@ ${N}
       S.addEventListener("click", () => {
         Lt();
         const j = S.dataset.tab;
-        v === "case" && C === j || (v = "case", C = j, Jt());
+        if (v === "case" && C === j || !leaveObject()) return;
+        v = "case"; C = j; Jt();
       });
     }), document.getElementById("staff-add")?.addEventListener("submit", S => {
       S.preventDefault();
@@ -5592,7 +5625,7 @@ ${N}
       }
     });
     const lt = () => {
-      Lt(), yd();
+      if (leaveObject()) { Lt(); yd(); }
     };
     document.getElementById("btn-create-case-sidebar")?.addEventListener("click", lt), document.getElementById("btn-new-case-head")?.addEventListener("click", lt), document.getElementById("btn-open-workspace-backup")?.addEventListener("click", () => {
       Lt(), v = "settings", Jt({
@@ -5643,6 +5676,7 @@ ${N}
             animate: !1
           }), 380);
         } else if (U === "open-case") Ma(Y);else if (U === "delete-case") {
+          if (Pe(h,Y)?.orderId) return toast("Дело связано с заказом. Удаление нарушит историю. Можно архивировать заказ, сохранив документы.");
           if (confirm("Вы уверены, что хотите удалить дело, все версии отчёта и вложения?")) {
             if (h = KB(h, Y), h.some(Kt => Kt.id === Y)) return toast("Не удалось сохранить удаление дела");
             const wt = await Promise.allSettled([ib(Y), lN(Y)]);
@@ -5663,7 +5697,9 @@ ${N}
     });
     const R = document.getElementById("case-status-select");
     R && R.addEventListener("change", S => {
-      const j = Wt();
+      const previous = Wt()?.status;
+      if (!leaveObject()) { S.target.value = previous; return; }
+      const j = structuredClone(Wt());
       if (!j) return;
       const U = S.target.value,
         Y = xe(j.objectData, j.analogs, j.objectData.tradeAdjustment),
@@ -5680,7 +5716,15 @@ ${N}
         }), sd(j, wt, !0);
         return;
       }
-      j.status = U, U === "Готов" && (j.progress = 100, _e({
+      if (j.status === U) return;
+      j.status = U;
+      if (U === "Готов") j.progress = 100;
+      j.revision = (j.revision || 0) + 1;
+      j.updatedAt = new Date().toISOString();
+      const next = h.map(row => row.id === j.id ? j : row);
+      if (!sa(next, h).ok) { S.target.value = previous; return; }
+      h = next;
+      if (U === "Готов") _e({
         employeeId: ot.employeeId,
         caseId: j.id,
         caseNumber: j.number,
@@ -5688,7 +5732,8 @@ ${N}
         label: "Отчёт переведён в «Готов»",
         details: `Пройдены все 6 критериев ФСО (100%, V = ${wt.variationCoeff != null ? wt.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"})`,
         isWarning: !1
-      })), h = Je(h, j), Jt(), toast("Статус дела изменён: " + j.status);
+      });
+      Jt(); toast("Статус дела изменён: " + j.status);
     }), document.getElementById("btn-top-print")?.addEventListener("click", fd), document.getElementById("btn-print-report-tab")?.addEventListener("click", fd);
     async function vt(S) {
       if (!S || !dc(S)) return;
@@ -5728,6 +5773,7 @@ ${wt}
         toast(Y ? "Черновик отчёта Word (ПРОЕКТ) сформирован и загружен" : "Чистовой отчёт Word (.docx) сформирован и загружен");
       } catch (wt) {
         if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
+        pilot.report("export-error", wt.message, S.id);
         console.error(wt), toast("Ошибка при формировании отчёта: " + wt.message);
       }
     }
@@ -5763,6 +5809,7 @@ ${wt}
         }), toast(wt.warning || "Пакет дела (.zip) сформирован и загружен");
       } catch (wt) {
         if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
+        pilot.report("export-error", wt.message, S.id);
         console.error(wt), toast("Ошибка при сборке пакета дела: " + wt.message);
       }
     };
@@ -7893,11 +7940,16 @@ ${dt}` : dt, zt();
   }), window.addEventListener("rusocenka:cases-save-error", y => {
     if (na.isWriting()) return;
     b = y.detail?.message || "Ошибка сохранения в хранилище браузера";
+    pilot.report("save-error", b, v === "case" ? f : null);
     const w = document.getElementById("save-status-badge"),
       A = document.getElementById("save-status-text");
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
     if (y.key === Fn(Re.PROFILE)) return;
+    if (e() && y.key === Fn(Re.CASES) && (v === "orders" || v === "import")) {
+      h = xn();
+      return;
+    }
     const draft = document.querySelector('#form-case-object[data-dirty="true"]');
     if (draft && y.key === Fn(Re.CASES) && e()) return warnStaleCase(draft);
     if (!(!y.key || !e() || ![Re.CASES, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
