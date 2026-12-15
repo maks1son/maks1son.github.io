@@ -50,7 +50,11 @@ function compare(preview, intake) {
     </fieldset>`;
 }
 export async function editOffer(row, preview, ctx) {
-  const source = await candidates.getOriginal(row.originalId);
+  const source = row.originalRemoved ? null : await candidates.getOriginal(row.originalId);
+  const related = row.intake.groupIds?.length ? (await candidates.list()).filter(item =>
+    item.intake?.groupParent === row.id && item.kind === 'image' && !item.originalRemoved) : [];
+  const images = await Promise.all(related.map(item => candidates.getOriginal(item.originalId)));
+  if (row.kind === 'image') images.unshift(source);
   let intake = structuredClone(row.intake), committed = false;
   const keys = Object.keys(listingLabels);
   const attention = keys.filter(key => ['missing', 'disputed'].includes(intake.evidence[key]?.state));
@@ -73,11 +77,13 @@ export async function editOffer(row, preview, ctx) {
     </details>
     <footer class="pilot-actions"><button type="submit" class="pilot-btn is-primary">Сохранить проверку</button>
     <output>${intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : ''}</output></footer>`);
-  let image;
-  if (source?.blob && row.kind === 'image' && /^image\/(?:png|jpeg|webp|bmp)$/i.test(source.blob.type)) {
-    image = URL.createObjectURL(source.blob);
+  const urls = [];
+  for (const original of images) {
+    if (!original?.blob || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(original.blob.type)) continue;
     const img = document.createElement('img');
-    img.src = image; img.alt = 'Исходный снимок';
+    img.src = URL.createObjectURL(original.blob);
+    urls.push(img.src);
+    img.alt = 'Исходный снимок'; img.loading = 'lazy';
     form.querySelector('[data-original]').append(img);
   }
   const dirty = new Set();
@@ -127,7 +133,7 @@ export async function editOffer(row, preview, ctx) {
     } catch (error) { fail(error); submit.disabled = false; }
   };
   return new Promise(resolve => {
-    dialog.addEventListener('close', () => { if (image) URL.revokeObjectURL(image); resolve(committed); }, { once: true });
+    dialog.addEventListener('close', () => { urls.forEach(url => URL.revokeObjectURL(url)); resolve(committed); }, { once: true });
     dialog.showModal();
   });
 }

@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { build, preview } from 'vite';
 import { testFiles } from './pilot-c-files.mjs';
+import { testImages } from './pilot-c-images.mjs';
+import { testRecovery } from './pilot-c-recovery.mjs';
 import { serveOcr } from './offline-build.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
@@ -73,13 +75,17 @@ try {
   assert.equal(deal.externalId, '813');
   assert.equal(deal.employeeId, undefined);
   assert.equal(deal.dueDate, '2026-12-15');
-  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 51');
+  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 51\nСрок: 31.12.2026 23:45 МСК');
   await action('deal').click();
   assert.equal(await page.locator('dialog [data-field=address] [type=checkbox]').isChecked(), false);
   await page.locator('dialog [data-field=address] [type=checkbox]').check();
+  assert.equal(await page.locator('dialog [data-field=dueDate] [type=checkbox]').isChecked(), false);
+  await page.locator('dialog [data-pick=dueDate]').selectOption({ index: 1 });
   await page.locator('dialog [type=submit]').click();
   await page.waitForFunction(() => document.getElementById('result').textContent.includes('updateOrderId'));
   assert.equal((await result()).expectedRevision, 1);
+  assert.equal((await result()).dueDate, '2027-01-01');
+  assert.equal((await result()).dueAt, '2026-12-31T20:45:00.000Z');
   console.log('Битрикс24: вставка, повтор, обновление после выбора, отсутствие назначения — OK');
   const texts = ['Тольятти, ул. Победы, 44\n2-комн., 51 м², 3/14, 4 100 000 ₽\nhttps://tolyatti.cian.ru/sale/flat/7654321/',
     'Тольятти, ул. Победы, 51\n1-комн., 45 м², 4/9, 3,75 млн',
@@ -111,10 +117,23 @@ try {
   await page.screenshot({ path: resolve(target, 'review-mobile.png'), fullPage: false });
   await page.keyboard.press('Escape');
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.screenshot({ path: resolve(target, 'queue-mobile.png'), fullPage: true });
+  const mobile = await page.evaluate(() => ({
+    width: innerWidth, actual: document.documentElement.scrollWidth, offset: scrollX,
+    elements: [document.documentElement, document.body, document.querySelector('#app'), document.querySelector('.imp-page')].map(el =>
+      [el.tagName, el.scrollWidth, el.clientWidth, el.getBoundingClientRect().left, el.getBoundingClientRect().right]),
+    clipped: [...document.querySelectorAll('body *')].filter(el => el.scrollWidth > el.clientWidth + 2 && el.clientWidth && getComputedStyle(el).overflowX === 'visible')
+      .map(el => [el.tagName, el.className, el.scrollWidth, el.clientWidth]).slice(0, 12),
+    offenders: [...document.querySelectorAll('body *')].filter(el => el.getBoundingClientRect().right > innerWidth + 1)
+      .map(el => [el.tagName, el.className, Math.round(el.getBoundingClientRect().right)]).slice(0, 12)
+  }));
+  assert.ok(mobile.actual <= mobile.width, JSON.stringify(mobile));
   console.log('360×800: открытие проверки и Escape — OK');
   await page.setViewportSize({ width: 1366, height: 768 });
+  await testRecovery({ browser, url: page.url() });
   await testFiles({ page, browser, target, inspect, action, text });
+  await testImages({ page, browser, target, inspect, action });
   console.log('Итог:', await status.innerText());
   assert.deepEqual(errors, []);
 } finally {

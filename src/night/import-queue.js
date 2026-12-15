@@ -23,16 +23,29 @@ export function asListing(intake) {
   }
   return record;
 }
+// Build once per file, not once per row of a large spreadsheet. Only an
+// identical source, image or fingerprint may inherit explicit review decisions.
+export function decisionIndex(rows) {
+  const index = new Map();
+  for (const row of rows) {
+    const { intake } = row;
+    if (!intake?.decisions?.length || intake.groupParent) continue;
+    const source = normalizeListing(intake.fields).sourceKey;
+    const keys = [intake.fingerprint, ...(intake.imageHashes || []), source && 'source:' + source];
+    for (const key of keys.filter(Boolean)) {
+      if (!index.has(key) || index.get(key).updatedAt < row.updatedAt) index.set(key, row);
+    }
+  }
+  return index;
+}
 export async function makeIntake(raw, options, meta, previous = []) {
   const parsed = parseOffer(raw, options);
   const fingerprint = await checksum(raw.trim() + '\n' + JSON.stringify(options.meta || {}) + '\n' + (meta.imageHashes || []).join(';'));
   const result = { ...parsed, ...meta, fingerprint };
-  // Only replay explicit decisions from the same material or identified offer.
-  // Never identify a flat by address/area alone.
-  const sourceKey = normalizeListing(parsed.fields).sourceKey;
-  const prior = previous.filter(row => row.intake?.decisions?.length && !row.intake.groupParent &&
-    (row.intake.fingerprint === fingerprint ||
-      (sourceKey && sourceKey === normalizeListing(row.intake.fields).sourceKey)))
+  const index = previous instanceof Map ? previous : decisionIndex(previous);
+  const sourceKey = index.size && normalizeListing(parsed.fields).sourceKey;
+  const keys = [fingerprint, ...(meta.imageHashes || []), sourceKey && 'source:' + sourceKey];
+  const prior = keys.map(key => index.get(key)).filter(Boolean)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.intake;
   if (prior) {
     for (const [key, decision] of Object.entries(prior.evidence)) {
@@ -62,9 +75,10 @@ export function previewQueue(rows, saved) {
     const { intake } = row;
     const comparison = comparisons[i];
     const exact = prior.get(intake.fingerprint);
-    if (exact && existing.has(exact.listingId) && !intake.decisions.length && intake.fingerprint && comparison.kind !== 'update') {
+    if (exact && (existing.has(exact.listingId) || existing.has(exact.intake.parentListingId))
+        && !intake.decisions.length && intake.fingerprint && comparison.kind !== 'update') {
       comparison.kind = 'same';
-      comparison.existingId = exact.listingId;
+      comparison.existingId = existing.has(exact.listingId) ? exact.listingId : exact.intake.parentListingId;
     }
     const issues = [...new Set([...reviewIssues(intake), ...comparison.issues])];
     const choice = intake.duplicateDecision;
@@ -97,9 +111,11 @@ export async function saveOffer(row, preview) {
       duplicateDecision: null, acceptUpdate: false } });
     throw new Error('Запись изменилась. Откройте сравнение и подтвердите решение.');
   }
+  const sourceId = summary.sourceIds?.[0] || summary.ids[0];
   const saved = await candidates.update(current, {
-    state: 'saved', listingId: summary.ids[0], issues: [],
+    state: 'saved', listingId: sourceId, issues: [],
     intake: { ...current.intake, commit: null, receipts: summary.receipts || [], savedAt: new Date().toISOString(),
+      parentListingId: sourceId !== summary.ids[0] ? summary.ids[0] : null,
       undone: false, outcome: summary.added ? 'added' : summary.updated ? 'updated' : 'duplicate' }
   });
   return { saved, summary };

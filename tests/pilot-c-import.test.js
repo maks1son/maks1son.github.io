@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBitrix, consumeDealEvent, cleanUrl, matchOrder, parseDate } from '../src/night/import-deal.js';
+import { parseBitrix, consumeDealEvent, cleanUrl, matchOrder, parseDate, parseDeadline } from '../src/night/import-deal.js';
 import { parseOffer, splitOffers, identifySource, normalizeField, money, decideField, combineEvidence, reviewIssues } from '../src/night/import-listing.js';
 
 test('C · Битрикс24: поля в произвольном порядке, ссылка, шаблон, спорные/многострочные значения', () => {
@@ -37,6 +37,18 @@ test('C · Битрикс24: поля в произвольном порядке
   const order = { id: 'existing', externalId: '1122', source: 'Битрикс24', revision: 3 };
   assert.equal(matchOrder([order], data.values), order);
   assert.equal(matchOrder([order, { ...order, id: 'other' }], data.values), null);
+});
+
+test('C · время из CRM приводится к Самаре, неоднозначное время не подставляется', () => {
+  assert.deepEqual(parseDeadline('31.12.2026 23:30 МСК'), { dueDate: '2027-01-01', dueAt: '2026-12-31T20:30:00.000Z' });
+  assert.deepEqual(parseDeadline('05.02.2027 18:30'), { dueDate: '2027-02-05', dueAt: '2027-02-05T14:30:00.000Z' });
+  assert.deepEqual(parseDeadline('2026-12-31T23:15:00Z'), { dueDate: '2027-01-01', dueAt: '2026-12-31T23:15:00.000Z' });
+  assert.deepEqual(parseDeadline('2026-12-31T09:00:20.9+03:00'), { dueDate: '2026-12-31', dueAt: '2026-12-31T06:00:20.900Z' });
+  assert.equal(parseDeadline('2026-12-31T25:00'), null);
+  assert.equal(parseDeadline('2026-12-31T18:00+16:00'), null);
+  assert.equal(parseDeadline('29.02.2025 20:13'), null);
+  assert.deepEqual(parseBitrix('Срок: 15.12.2026 12:00\nСрок: 15.12.2026 13:00').rejected, ['dueDate']);
+  assert.equal(parseBitrix('Срок: 15.12.2026 12:00').values.dueAt, '2026-12-15T08:00:00.000Z');
 });
 
 test('C · офлайн-адаптер CRM: создание, повтор, устаревшее событие, статус, ручной конфликт', () => {
@@ -95,6 +107,12 @@ test('C · единицы, отношения площадей, неоднозн
   assert.equal(after.evidence.quotedPerSqm.state, 'rejected');
   assert.equal(after.decisions.length, 2);
   assert.deepEqual(reviewIssues(after), []);
+  const reverse = combineEvidence(parseOffer('Общая площадь 53,5 м²\n80 392 ₽/м²'), chosen);
+  assert.equal(reverse.fields.area, 51);
+  assert.equal(reverse.evidence.quotedPerSqm.state, 'rejected');
+  assert.equal(reverse.decisions.length, 2);
+  assert.equal(combineEvidence(chosen, decideField(a, 'area', 54, 'second')).evidence.area.state, 'disputed');
+  assert.equal(parseOffer('2-комн., 51 м², 4,25 млн\nПохожие объявления\n1-комн., 38 м², 3 млн').fields.price, 4250000);
   assert.match(reviewIssues(parseOffer('Площадь: 21 м²\nЖилая площадь: 18 м²\nКухня: 9 м²')).join(), /больше/);
   assert.equal(parseOffer('Жилая площадь 31 м²\nПлощадь кухни: 9 м²').fields.area, undefined);
   assert.equal(parseOffer('ул. Победы, 3/14').fields.floor, undefined);

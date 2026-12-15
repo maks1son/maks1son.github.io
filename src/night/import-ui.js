@@ -11,6 +11,7 @@ import { editOffer, rubles, warningList } from './import-review.js';
 export { pasteDeal };
 const read = (root, selector) => root.querySelector(selector);
 const disable = bool => bool ? 'disabled' : '';
+const PAGE_SIZE = 50;
 
 function layout() {
   return `<section class="pilot-page imp-page" aria-label="Импорт">
@@ -43,6 +44,10 @@ function layout() {
         <button type="button" class="pilot-btn is-primary" data-imp-action="save" disabled>Добавить · 0</button>
       </div>
     </div>
+    <nav data-imp-pages class="pilot-actions" aria-label="Страницы очереди" hidden>
+      ${button('back-page', 'Назад')}<span data-imp-range></span>${button('next-page', 'Далее')}
+      ${button('clear-selection', 'Снять выбор')}<small>Выбор действует на всех страницах.</small>
+    </nav>
     <div data-imp-list></div>
   </section>`;
 }
@@ -51,9 +56,9 @@ function rowMarkup(row, preview, selected, saving) {
   const title = fields.address || fields.url || name || 'Материал';
   const saved = row.state === 'saved';
   const grouped = !!row.intake.groupIds?.length;
-  const editable = !saved && !commit && row.state !== 'pending';
+  const editable = !saved && !commit && (row.state !== 'pending' || row.originalRemoved);
   const allowSupplement = editable && !grouped && (row.state === 'error' || preview?.issues.length || row.originalRemoved);
-  const state = saved ? 'В базе' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
+  const state = saved ? 'В базе' : row.originalRemoved ? 'Нет оригинала' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
     commit ? 'Запись прервана' : preview?.duplicate ? 'Уже есть' : preview?.issues.length ? 'Проверьте' : 'Готово';
   const summary = [fields.source, fields.area && fields.area + ' м²', fields.price && rubles.format(fields.price) + ' ₽',
     evidence.perSqm && rubles.format(evidence.perSqm.value) + ' ₽/м²'].filter(Boolean).join(' · ');
@@ -73,6 +78,7 @@ function rowMarkup(row, preview, selected, saving) {
       <div>
         <p class="pilot-amount">${escape(summary)}</p>
         ${row.intake.reused ? '<small>Сохранены прежние ручные решения.</small>' : ''}
+        ${row.originalRemoved && !saved ? '<p class="imp-warning">Прикрепите файл повторно или вставьте его текст.</p>' : ''}
         ${message ? `<p class="imp-warning">${escape(message)}</p>` : ''}
         ${commit ? '<p class="imp-warning">Проверьте запись повторным подтверждением. Вторая копия не создаётся.</p>' : ''}
         ${!saved && !commit ? warningList(preview?.issues) : ''}
@@ -101,7 +107,7 @@ export function mountImport(root, ctx) {
   const proof = read(page, '.imp-progress');
   const files = read(page, '[data-imp-files]');
   const replacement = read(page, '[data-imp-replace]');
-  let replaceRow;
+  let replaceRow, pageIndex = 0;
   let active = true, rows = [], previews = new Map(), serial = 0, saving = false;
   function notify(message, error = false) {
     if (!active) return;
@@ -121,7 +127,16 @@ export function mountImport(root, ctx) {
       !row.intake.commit && !row.intake.groupIds?.length && ['ready', 'review'].includes(row.state)).length < 2;
     const focus = document.activeElement?.closest('[data-imp-id]')?.dataset.impId;
     read(page, '[data-count]').textContent = `Очередь · ${visible.filter(row => row.state !== 'saved').length}`;
-    list.innerHTML = visible.length ? visible.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving)).join('') :
+    const last = Math.max(0, Math.ceil(visible.length / PAGE_SIZE) - 1);
+    pageIndex = Math.max(0, Math.min(last, pageIndex));
+    const offset = pageIndex * PAGE_SIZE;
+    const slice = visible.slice(offset, offset + PAGE_SIZE);
+    read(page, '[data-imp-pages]').hidden = !last;
+    read(page, '[data-imp-range]').textContent = `${offset + 1}–${offset + slice.length} из ${visible.length}`;
+    read(page, '[data-imp-action=back-page]').disabled = !pageIndex;
+    read(page, '[data-imp-action=next-page]').disabled = pageIndex === last;
+    read(page, '[data-imp-action=clear-selection]').disabled = saving;
+    list.innerHTML = slice.length ? slice.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving)).join('') :
       '<p class="pilot-hint">Здесь появятся материалы для проверки. В базу они попадут только после подтверждения.</p>';
     if (focus) read(list, `[data-imp-id="${CSS.escape(focus)}"] :is(button,input):not(:disabled)`)?.focus({ preventScroll: true });
     count();
@@ -150,6 +165,7 @@ export function mountImport(root, ctx) {
     if (!text.trim()) { input.focus(); return; }
     const kind = /^\s*(?:<!doctype\s+html|<html\b|<meta\s+property)/iu.test(text) ? 'html' :
       /^[^\n]*(?:\t|;)[^\n]*(?:\t|;)[^\n]*\n/u.test(text) ? 'table' : 'text';
+    pageIndex = 0;
     const ok = await processor.add([{ kind, text, name: kind === 'table' ? 'Вставленная таблица' : 'Вставленный текст' }]);
     if (ok && input.value === text) input.value = '';
   }
@@ -221,6 +237,11 @@ export function mountImport(root, ctx) {
       case 'open': return ctx.openListings(ctx.caseId);
       case 'source': return (await import('./import-source.js')).openImportSource(row.listingId);
       case 'select': excluded.clear(); return reload();
+      case 'back-page': pageIndex--; render(); break;
+      case 'next-page': pageIndex++; render(); break;
+      case 'clear-selection':
+        for (const id of selected) excluded.add(id);
+        selected.clear(); render(); break;
       case 'edit':
         if (row && await editOffer(row, previews.get(row.id), ctx)) { excluded.delete(row.id); await reload(); }
         break;
@@ -254,7 +275,7 @@ export function mountImport(root, ctx) {
   files.onchange = () => {
     const incoming = [...files.files];
     files.value = '';
-    if (incoming.length) processor.addFiles(incoming).catch(fail);
+    if (incoming.length) { pageIndex = 0; processor.addFiles(incoming).catch(fail); }
   };
   replacement.onchange = () => {
     const file = replacement.files[0];
@@ -264,7 +285,7 @@ export function mountImport(root, ctx) {
   };
   input.onpaste = event => {
     const incoming = [...(event.clipboardData?.files || [])];
-    if (incoming.length) { event.preventDefault(); processor.addFiles(incoming).catch(fail); }
+    if (incoming.length) { event.preventDefault(); pageIndex = 0; processor.addFiles(incoming).catch(fail); }
   };
   const drop = read(page, '[data-drop]');
   drop.ondragover = event => { event.preventDefault(); drop.classList.add('is-over'); };
@@ -273,7 +294,7 @@ export function mountImport(root, ctx) {
     event.preventDefault();
     drop.classList.remove('is-over');
     const incoming = [...event.dataTransfer.files];
-    if (incoming.length) processor.addFiles(incoming).catch(fail);
+    if (incoming.length) { pageIndex = 0; processor.addFiles(incoming).catch(fail); }
     else input.value = event.dataTransfer.getData('text/plain');
   };
   const changed = () => { if (!saving && active) reload().catch(fail); };

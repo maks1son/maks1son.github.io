@@ -7,7 +7,8 @@ import { listingLabels } from './import-listing.js';
 // Show just the matching observations rather than other rows from a shared file.
 export async function openImportSource(listingId) {
   const rows = await candidates.list();
-  const matches = rows.filter(row => row.listingId === listingId && row.state === 'saved' && row.intake);
+  const matches = rows.filter(row => listingId && row.state === 'saved' && row.intake &&
+    (row.listingId === listingId || row.intake.parentListingId === listingId));
   const { dialog, form } = modal('Исходный материал', `
     <p class="pilot-hint">Только на этом устройстве. В источнике могут быть контактные данные.</p>
     <div data-sources></div>`);

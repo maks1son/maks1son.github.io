@@ -41,6 +41,23 @@ export function parseDate(value) {
   return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day ? day : '';
 }
 
+// Срок с часами подтверждается отдельно. Без явного пояса — рабочее время Самары (UTC+4).
+export function parseDeadline(value) {
+  const match = String(value).trim().match(/^(\d{4}-\d{2}-\d{2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})(?:[ T]([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.(\d{1,3}))?)?\s*(Z|[+-](?:0\d|1[0-4]):[0-5]\d|МСК|Самара)?)?$/iu);
+  if (!match) return null;
+  const day = parseDate(match[1]);
+  if (!day) return null;
+  if (!match[2]) return { dueDate: day };
+  const zone = match[6]?.toUpperCase();
+  if (/^[+-]14:(?!00)/.test(zone)) return null;
+  const offset = zone === 'МСК' ? '+03:00' : !zone || zone === 'САМАРА' ? '+04:00' : zone;
+  const stamp = Date.parse(`${day}T${match[2].padStart(2, '0')}:${match[3]}:${match[4] || '00'}.${(match[5] || '').padEnd(3, '0')}${offset}`);
+  if (!Number.isFinite(stamp)) return null;
+  const dueAt = new Date(stamp).toISOString();
+  const dueDate = new Date(stamp + 4 * 3600000).toISOString().slice(0, 10);
+  return { dueDate, dueAt };
+}
+
 export function cleanUrl(input) {
   try {
     const url = new URL(String(input).trim());
@@ -58,7 +75,8 @@ export function cleanDealValue(key, raw) {
   const value = String(raw ?? '').trim();
   if (!value) return '';
   switch (key) {
-    case 'dueDate': case 'valuationDate': return parseDate(value);
+    case 'dueDate': return parseDeadline(value)?.dueDate || '';
+    case 'valuationDate': return parseDate(value);
     case 'url': return cleanUrl(value);
     case 'externalId': return /^(?:№|#|ID)?\s*[\p{L}\d_.-]{1,90}$/iu.test(value) ? value.replace(/^(?:№|#|ID\s+)\s*/iu, '') : '';
     case 'number': return value.replace(/^№\s*/, '').slice(0, 100);
@@ -97,7 +115,9 @@ export function parseBitrix(text, template = {}) {
     if (!raw || !Object.hasOwn(dealLabels, key)) return;
     const value = cleanDealValue(key, raw);
     const list = options[key] ??= [];
-    if (!list.some(item => item.value === value && (value !== '' || raw === item.raw))) list.push({ value, raw, label });
+    const dueAt = key === 'dueDate' ? parseDeadline(raw)?.dueAt : undefined;
+    if (!list.some(item => item.value === value && item.dueAt === dueAt && (value !== '' || raw === item.raw)))
+      list.push({ value, raw, label, ...(dueAt ? { dueAt } : {}) });
     if (key === 'url' && value) {
       const id = new URL(value).pathname.match(/\/deal\/(?:details|show)\/(\d+)(?:\/|$)/i)?.[1];
       if (id) add('externalId', id, label);
@@ -133,7 +153,10 @@ export function parseBitrix(text, template = {}) {
   }
   flush();
   for (const [key, choices] of Object.entries(options)) {
-    if (choices.length === 1 && choices[0].value !== '') values[key] = choices[0].value;
+    if (choices.length === 1 && choices[0].value !== '') {
+      values[key] = choices[0].value;
+      if (choices[0].dueAt) values.dueAt = choices[0].dueAt;
+    }
     else rejected.push(key);
   }
   return { values, options, rejected, unknown };

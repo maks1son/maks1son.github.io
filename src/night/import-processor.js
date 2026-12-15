@@ -1,7 +1,7 @@
 import { candidateRepository as candidates } from './candidate-repository.js';
 import { CB as messages } from './transfer.js';
 import { combineEvidence } from './import-listing.js';
-import { candidatePatch, makeIntake } from './import-queue.js';
+import { candidatePatch, makeIntake, decisionIndex } from './import-queue.js';
 import { extractMaterial, kindOf, readPublicOffer } from './import-files.js';
 import { setupTable } from './import-file-dialogs.js';
 
@@ -52,7 +52,7 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
     const items = await extractMaterial(source, options);
     const subset = source.count > 1 ? items.filter((entry, i) => (entry.sourceIndex ?? i) === row.sourceIndex) : items;
     if (!subset.length) throw new Error('В таблице не найдена исходная строка. Проверьте файл.');
-    const patches = [];
+    const patches = [], reviewed = decisionIndex(readRows());
     for (const [i, entry] of subset.entries()) {
       signal.throwIfAborted();
       if (i && i % 25 === 0) {
@@ -64,7 +64,7 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
         excerpt: (entry.excerpt || raw).slice(0, 12000), region: entry.region, rotation: entry.rotation,
         images: entry.images || [], imageHashes: entry.imageHashes || [], options: row.intake.options,
         ...(options.table ? { options: { table: options.table } } : {}) };
-      const intake = await makeIntake(raw, { method: entry.method, meta: entry.meta || {}, origin: metadata.name }, metadata, readRows());
+      const intake = await makeIntake(raw, { method: entry.method, meta: entry.meta || {}, origin: metadata.name }, metadata, reviewed);
       const processed = row.intake.supplement ? mergeResult(row.intake, intake) : intake;
       if (entry.error) processed.message = entry.error;
       const patch = candidatePatch(processed, entry.error ? 'error' : undefined);
