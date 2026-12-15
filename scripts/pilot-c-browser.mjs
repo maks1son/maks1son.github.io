@@ -1,0 +1,118 @@
+// Изолированная проверка API экрана и IndexedDB. Отдельно от прохода всей оболочки.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { build, preview } from 'vite';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const target = resolve(process.env.IMPORT_EVIDENCE || 'artifacts/import');
+await mkdir('artifacts', { recursive: true });
+await mkdir(target, { recursive: true });
+await writeFile('artifacts/c.html', `<!doctype html><html lang="ru"><meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <body><main id="app"></main><output id="result" hidden></output>
+  <script type="module">
+    import '../src/styles.css';
+    ${existsSync('src/night/pilot-design.css') ? "import '../src/night/pilot-design.css';" : ''}
+    import { mountImport } from '../src/night/import-ui.js';
+    import { workspaceStorage } from '../src/night/storage.js';
+    import { listingRepository } from '../src/night/listing-repository.js';
+    import { candidateRepository } from '../src/night/candidate-repository.js';
+    const orders = [];
+    const panel = document.getElementById('result');
+    mountImport(document.querySelector('main'), {
+      storage: workspaceStorage(), profile: { employeeId: 'employee_1' },
+      listOrders: () => orders,
+      importOrder: async fields => {
+        const accepted = { id: 'one', revision: 1, ...fields };
+        orders.splice(0, orders.length, accepted);
+        panel.textContent = JSON.stringify(accepted);
+        return accepted;
+      },
+      openOrders: () => {}, openListings: async () => {
+        const library = await listingRepository.list();
+        const queue = await candidateRepository.list();
+        panel.textContent = JSON.stringify({ library, queue });
+      }
+    });
+  </script></body></html>`);
+const outDir = resolve('artifacts/c-dist');
+await build({ configFile: false, logLevel: 'error', build: {
+  outDir, rollupOptions: { input: resolve('artifacts/c.html') }
+} });
+const server = await preview({ configFile: false, logLevel: 'error', build: { outDir },
+  preview: { host: '127.0.0.1', port: 58493, strictPort: true } });
+let browser;
+try {
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  page.setDefaultTimeout(7500);
+  const errors = [];
+  page.on('pageerror', err => { errors.push(err.message); console.error(err.message); });
+  await page.goto('http://127.0.0.1:58493/artifacts/c.html');
+  const action = name => page.locator('[data-imp-action="' + name + '"]').first();
+  const status = page.locator('[role=status]');
+  const text = page.locator('[name=incoming]');
+  const result = () => page.locator('#result').evaluate(n => JSON.parse(n.textContent));
+  const inspect = async () => {
+    await page.locator('#result').evaluate(n => n.textContent = '');
+    await action('open').click();
+    await page.waitForFunction(() => document.getElementById('result').textContent.startsWith('{"library"'));
+    return result();
+  };
+  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 44\nОтветственный: Сотрудник 2\nСрок: 15.12.2026');
+  await action('parse').click();
+  await page.locator('dialog[open] [type=submit]').click();
+  await page.waitForFunction(() => !!document.getElementById('result').textContent);
+  const deal = await result();
+  assert.equal(deal.externalId, '813');
+  assert.equal(deal.employeeId, undefined);
+  assert.equal(deal.dueDate, '2026-12-15');
+  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 51');
+  await action('deal').click();
+  assert.equal(await page.locator('dialog [data-field=address] [type=checkbox]').isChecked(), false);
+  await page.locator('dialog [data-field=address] [type=checkbox]').check();
+  await page.locator('dialog [type=submit]').click();
+  await page.waitForFunction(() => document.getElementById('result').textContent.includes('updateOrderId'));
+  assert.equal((await result()).expectedRevision, 1);
+  console.log('Битрикс24: вставка, повтор, обновление после выбора, отсутствие назначения — OK');
+  const texts = ['Тольятти, ул. Победы, 44\n2-комн., 51 м², 3/14, 4 100 000 ₽\nhttps://tolyatti.cian.ru/sale/flat/7654321/',
+    'Тольятти, ул. Победы, 51\n1-комн., 45 м², 4/9, 3,75 млн',
+    'https://www.avito.ru/tolyatti/kvartiry/2-k._kvartira_51_m_314_et._4504033738'];
+  await text.fill(texts.join('\n\n'));
+  await action('parse').click();
+  await page.waitForSelector('.imp-row');
+  assert.equal(await page.locator('.imp-row').count(), 3);
+  assert.equal(await action('save').innerText(), 'Добавить · 2');
+  await page.screenshot({ path: resolve(target, 'preview.png'), fullPage: true });
+  await action('save').click();
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('Добавлено: 2'));
+  assert.equal((await inspect()).library.length, 2);
+  await page.reload();
+  await page.waitForSelector('.imp-row');
+  assert.equal(await page.locator('.imp-row').count(), 3);
+  await text.fill(texts[0]);
+  await action('parse').click();
+  await page.waitForFunction(() => document.querySelectorAll('.imp-row').length === 4);
+  assert.equal(await action('save').isDisabled(), true);
+  const rows = await inspect();
+  assert.equal(rows.library.length, 2);
+  assert.equal(rows.queue.filter(item => item.state === 'saved').length, 2);
+  assert.equal(rows.queue[0].intake.fields.price, 4100000);
+  console.log('Разбор трёх предложений, частичная запись 2/3, перезапуск, повтор URL без дублирования — OK');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await action('edit').click();
+  await page.locator('dialog[open]').waitFor();
+  await page.screenshot({ path: resolve(target, 'review-mobile.png'), fullPage: false });
+  await page.keyboard.press('Escape');
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log('360×800: открытие проверки и Escape — OK');
+  console.log('Итог:', await status.innerText());
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server.close();
+}

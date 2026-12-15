@@ -5,7 +5,7 @@ import { b as J } from "./listing-repository-model.js";
 const N = new Set(j.map(({
     key: e
   }) => e)),
-  K = ["text", "image", "html", "pdf", "docx", "unsupported"],
+  K = ["text", "image", "html", "pdf", "docx", "table", "unsupported"],
   E = e => Array.isArray(e) ? e : [],
   S = e => typeof e == "string" ? e : "",
   C = e => [...new Set(e)],
@@ -78,6 +78,7 @@ function x(e, n = {}) {
     w = r === "error" ? B(n.error ?? e.error, b.unreadable) : "";
   return {
     ...e,
+    ...(n.intake ? { intake: n.intake } : {}),
     revision: e.revision + 1,
     updatedAt: P(),
     state: r,
@@ -114,6 +115,7 @@ function $(e, n, r = !1) {
     }, {
       state: ["ready", "review", "error"].includes(o?.state) ? o.state : "error",
       fields: o?.fields || {},
+      intake: o?.intake,
       selected: E(o?.selected),
       issues: E(o?.issues),
       error: o?.error
@@ -198,6 +200,7 @@ function te({
     }) => {
       const f = await h(d.index("byOrder").openKeyCursor(null, "prev")),
         l = V(a, (f?.key[0] || 0) + 1);
+      if (s?.intake) l.intake = s.intake;
       return p.add(a), d.add(l), l;
     });
   }
@@ -278,6 +281,24 @@ function te({
   }
   return {
     add: w,
+    // Replace the missing file, not the queue item: keep the original ID, prior
+    // decisions, source URL and revision check. Other rows may share a file.
+    async reattach(row, material, intake) {
+      const replacement = Q(material);
+      return c(async ({ queue, originals }) => {
+        const previous = await h(queue.get(row.id));
+        D(previous, row);
+        if (previous.state === 'saved') throw new Error('Позиция уже добавлена в базу.');
+        const count = await h(queue.index('byOriginal').count(previous.originalId));
+        const retained = count === 1 && !previous.originalRemoved ? await h(originals.get(previous.originalId)) : null;
+        if (retained) originals.delete(previous.originalId);
+        const next = x({ ...previous, kind: replacement.kind, originalId: replacement.id,
+          originalRemoved: false }, { state: 'pending', intake });
+        originals.add(replacement);
+        queue.put(next);
+        return next;
+      });
+    },
     complete: m,
     updateMany: R,
     clearOriginals: T,

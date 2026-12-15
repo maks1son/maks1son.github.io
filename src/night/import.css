@@ -1,0 +1,114 @@
+/* Visual tokens inherit the current employee's theme and type settings. */
+.imp-page, .imp-dialog {
+  color: var(--text-dark);
+  font: 400 1rem/1.45 var(--font-sans);
+  --imp-surface: var(--bg-card);
+  --imp-accent: var(--action, var(--primary));
+  --imp-pad: clamp(12px, 1.4vw, 22px);
+}
+.imp-page .imp-drop, .imp-page .imp-row, .imp-dialog fieldset {
+  background: var(--imp-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: var(--imp-pad);
+}
+.imp-page .imp-drop { display: grid; gap: 10px; }
+.imp-page .imp-drop .pilot-actions { justify-content: flex-end; }
+:is(.imp-page, .imp-dialog) :is(input:not([type=checkbox]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  color: var(--text-dark);
+  font: inherit;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 10px;
+}
+:is(.imp-page, .imp-dialog) :is(button, input:not([type=checkbox]), textarea, select):focus-visible {
+  outline: 2px solid var(--imp-accent);
+  outline-offset: 2px;
+}
+:is(.imp-page, .imp-dialog) :is(button, label, small, strong, p, pre, li, span, q, output, summary) {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+:is(.imp-page, .imp-dialog) :is(textarea, pre) { white-space: pre-wrap; resize: vertical; }
+:is(.imp-page, .imp-dialog) pre { font: inherit; margin: 4px 0 0; max-height: 12em; overflow: auto; }
+:is(.imp-page, .imp-dialog) :is(input[type=checkbox], summary) { cursor: pointer; }
+:is(.imp-page, .imp-dialog) input[type=checkbox] { width: 18px; height: 18px; flex: none; accent-color: var(--imp-accent); }
+.imp-page :is(.imp-row-title, .imp-toolbar), :is(.imp-page, .imp-dialog) :is(.imp-check, .imp-options) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.imp-page :is(.imp-row-title, .imp-toolbar) { justify-content: space-between; flex-wrap: wrap; }
+.imp-page .imp-toolbar { padding-block: 12px; }
+.imp-page .imp-row { margin-bottom: 12px; }
+.imp-page .imp-row-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 16px;
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.imp-page :is(.imp-row-grid > div, .imp-drop, .imp-label), .imp-dialog :is(.imp-form, .imp-attribute, .imp-deal-field) {
+  min-width: 0;
+}
+.imp-page .imp-row-grid pre { color: var(--text-body); font-size: .9em; max-height: 6em; }
+.imp-page .imp-row-grid .pilot-actions { margin-top: 8px; }
+:is(.imp-page, .imp-dialog) :is(.imp-status, small, .imp-state) { color: var(--text-muted); font-size: .9em; }
+.imp-page .imp-status:not(:empty) { padding-top: 12px; }
+:is(.imp-page, .imp-dialog) .imp-error { color: var(--negative, var(--red)); }
+:is(.imp-page, .imp-dialog) .imp-warning { color: var(--warning, var(--amber)); font-size: .95em; margin: 4px 0; }
+:is(.imp-page, .imp-dialog) ul.imp-warning { padding-inline-start: 1.3em; }
+.imp-label { display: grid; gap: 6px; min-width: 0; }
+.imp-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  padding: 0;
+  width: min(840px, 94vw);
+  max-width: 94vw;
+  max-height: 92dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--text-body);
+  background: var(--imp-surface);
+}
+.imp-dialog:not([open]) { display: none; }
+.imp-dialog::backdrop { background: rgb(15 23 42 / .46); }
+.imp-dialog .imp-form { padding-inline: var(--imp-pad); }
+.imp-dialog .imp-form > :is(header, footer) {
+  position: sticky;
+  z-index: 1;
+  background: var(--imp-surface);
+  padding-block: 12px;
+}
+.imp-dialog .imp-form > header { top: 0; border-bottom: 1px solid var(--border); }
+.imp-dialog .imp-form > footer { bottom: 0; border-top: 1px solid var(--border); margin-top: 10px; }
+.imp-dialog .imp-options { gap: 4px; flex-wrap: wrap; }
+.imp-dialog .imp-options .pilot-btn { padding: 6px 9px; font-size: .85em; }
+.imp-dialog .imp-form > :is(details, fieldset, .imp-source, .imp-label) { margin-top: 12px; }
+.imp-dialog :is(.imp-deal-field, .imp-mapping, .imp-attribute) {
+  display: grid;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+.imp-dialog .imp-attribute { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.imp-dialog .imp-evidence { display: grid; gap: 4px; min-width: 0; }
+.imp-dialog .imp-evidence q { font-size: .9em; }
+.imp-dialog img { max-width: 100%; max-height: 65dvh; object-fit: contain; }
+.imp-dialog .imp-error:not([hidden]) { padding-bottom: 14px; }
+@media (max-width: 720px) {
+  .imp-dialog :is(.imp-deal-field, .imp-mapping, .imp-attribute) { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .imp-dialog .imp-form > header { position: static; }
+  .imp-page .imp-toolbar .pilot-actions { width: 100%; }
+  .imp-page .imp-toolbar .pilot-btn { flex: 1; }
+}

@@ -1,0 +1,211 @@
+import './import.css';
+import { button, escape, pasteDeal } from './import-dialog.js';
+import { candidateRepository as candidates } from './candidate-repository.js';
+import { listingRepository as listings } from './listing-repository.js';
+import { CB as messages } from './transfer.js';
+import { splitOffers } from './import-listing.js';
+import { candidatePatch, makeIntake, previewQueue, saveOffer, undoBatch } from './import-queue.js';
+import { editOffer, rubles, warningList } from './import-review.js';
+
+export { pasteDeal };
+const read = (root, selector) => root.querySelector(selector);
+const disable = bool => bool ? 'disabled' : '';
+
+function layout() {
+  return `<section class="pilot-page imp-page" aria-label="Импорт">
+    <header class="pilot-head">
+      <h2 class="pilot-title">Импорт</h2>
+      <div class="pilot-actions">${button('deal', 'Вставить из Битрикс24')}${button('open', 'База аналогов')}</div>
+    </header>
+    <div class="imp-drop">
+      <label class="imp-label">Текст объявления или карточки сделки
+        <textarea name="incoming" rows="4" placeholder="Вставьте текст или ссылку. Отделяйте предложения пустой строкой." maxlength="2000000"></textarea>
+      </label>
+      <div class="pilot-actions">${button('parse', 'Разобрать')}</div>
+    </div>
+    <div role="status" aria-live="polite" class="imp-status"></div>
+    <div class="imp-toolbar">
+      <h3 data-count>Очередь</h3>
+      <div class="pilot-actions">
+        ${button('select', 'Выбрать готовые') }
+        <button type="button" class="pilot-btn is-primary" data-imp-action="save" disabled>Добавить · 0</button>
+      </div>
+    </div>
+    <div data-imp-list></div>
+  </section>`;
+}
+function rowMarkup(row, preview, selected, saving) {
+  const { fields = {}, evidence = {}, excerpt, name, commit, message } = row.intake;
+  const title = fields.address || fields.url || name || 'Материал';
+  const saved = row.state === 'saved';
+  const state = saved ? 'В базе' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
+    commit ? 'Запись прервана' : preview?.duplicate ? 'Уже есть' : preview?.issues.length ? 'Проверьте' : 'Готово';
+  const summary = [fields.source, fields.area && fields.area + ' м²', fields.price && rubles.format(fields.price) + ' ₽',
+    evidence.perSqm && rubles.format(evidence.perSqm.value) + ' ₽/м²'].filter(Boolean).join(' · ');
+  return `<article class="imp-row" data-imp-id="${escape(row.id)}">
+    <div class="imp-row-title">
+      <label class="imp-check">
+        <input type="checkbox" data-imp-select ${selected ? 'checked' : ''} ${disable(saving || !preview?.selectable)}>
+        <strong>${escape(title)}</strong>
+      </label>
+      <span class="imp-state">${state}</span>
+    </div>
+    <div class="imp-row-grid">
+      <div>
+        <small>${escape(name || 'Текст')}</small>
+        ${excerpt ? `<pre>${escape(excerpt.slice(0, 1000))}</pre>` : ''}
+      </div>
+      <div>
+        <p class="pilot-amount">${escape(summary)}</p>
+        ${row.intake.reused ? '<small>Сохранены прежние ручные решения.</small>' : ''}
+        ${message ? `<p class="imp-warning">${escape(message)}</p>` : ''}
+        ${commit ? '<p class="imp-warning">Проверьте запись повторным подтверждением. Вторая копия не создаётся.</p>' : ''}
+        ${!saved && !commit ? warningList(preview?.issues) : ''}
+        <div class="pilot-actions">
+          ${fields && row.state !== 'pending' && !saved && !commit && row.intake.evidence ? button('edit', 'Проверить поля', disable(saving)) : ''}
+          ${!saved && !commit && row.state !== 'pending' ? button('drop', 'Убрать', disable(saving)) : ''}
+          ${saved && row.intake.receipts?.length && typeof listings.rollbackImport === 'function' ? button('undo', 'Отменить партию', disable(saving)) : ''}
+        </div>
+      </div>
+    </div></article>`;
+}
+
+export function mountImport(root, ctx) {
+  root.innerHTML = layout();
+  const page = read(root, '.imp-page');
+  const input = read(page, '[name=incoming]');
+  const list = read(page, '[data-imp-list]');
+  const status = read(page, '[role=status]');
+  const selected = new Set(), excluded = new Set();
+  let active = true, rows = [], previews = new Map(), serial = 0, saving = false;
+  function notify(message, error = false) {
+    if (!active) return;
+    status.classList.toggle('imp-error', error);
+    status.textContent = message;
+  }
+  function count() {
+    const save = read(page, '[data-imp-action=save]');
+    save.disabled = !selected.size || saving;
+    save.textContent = `Добавить · ${selected.size}`;
+    read(page, '[data-imp-action=select]').disabled = saving || ![...previews.values()].some(p => p.selectable);
+  }
+  function render() {
+    const visible = rows.filter(row => row.intake && !row.intake.groupParent);
+    const focus = document.activeElement?.closest('[data-imp-id]')?.dataset.impId;
+    read(page, '[data-count]').textContent = `Очередь · ${visible.filter(row => row.state !== 'saved').length}`;
+    list.innerHTML = visible.length ? visible.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving)).join('') :
+      '<p class="pilot-hint">Здесь появятся материалы для проверки. В базу они попадут только после подтверждения.</p>';
+    if (focus) read(list, `[data-imp-id="${CSS.escape(focus)}"] :is(button,input):not(:disabled)`)?.focus({ preventScroll: true });
+    count();
+  }
+  async function reload() {
+    const current = ++serial;
+    const [queue, saved] = await Promise.all([candidates.list(), listings.list({ reuse: true })]);
+    if (current !== serial || !active) return;
+    rows = queue.filter(row => row.intake).sort((a, b) => b.order - a.order || a.sourceIndex - b.sourceIndex);
+    previews = previewQueue(rows, saved);
+    selected.clear();
+    for (const [id, preview] of previews) if (preview.selectable && !excluded.has(id)) selected.add(id);
+    render();
+  }
+  const fail = err => notify(err.message || 'Ошибка импорта. Повторите операцию.', true);
+  async function addText(text) {
+    if (!text.trim()) { input.focus(); return; }
+    const parts = splitOffers(text);
+    if (!parts.length) throw new Error('Вставьте описание объявления.');
+    const batchId = crypto.randomUUID();
+    const row = await candidates.add({ kind: 'text', text, intake: { batchId, name: 'Вставленный текст' } });
+    try {
+      const prepared = [];
+      for (const [i, raw] of parts.entries()) {
+        const intake = await makeIntake(raw, {}, { ...row.intake, excerpt: raw.slice(0, 12000) }, rows);
+        prepared.push({ ...candidatePatch(intake), sourceIndex: i });
+      }
+      await candidates.complete(row, prepared);
+      if (text === input.value) input.value = '';
+      await reload();
+      notify(`Разобрано предложений: ${parts.length}. Проверьте выбор.`);
+    } catch (error) {
+      await candidates.update(row, { state: 'error', error: messages.unreadable }).catch(() => {});
+      throw error;
+    }
+  }
+  async function commit() {
+    if (saving || !selected.size) return;
+    const pending = rows.filter(row => selected.has(row.id));
+    const totals = { added: 0, updated: 0, duplicates: 0 };
+    const errors = [];
+    saving = true;
+    render();
+    try {
+      for (const row of pending) {
+        if (!active) break;
+        try {
+          const { summary } = await saveOffer(row, previews.get(row.id));
+          for (const key of Object.keys(totals)) totals[key] += summary[key];
+        } catch (error) { errors.push(error.message); }
+      }
+    } finally {
+      saving = false;
+      await reload();
+      notify(`Добавлено: ${totals.added}. Обновлено: ${totals.updated}. Повторов: ${totals.duplicates}.` +
+        (errors.length ? ` Не сохранено: ${errors.length}. ${errors[0]}` : ''), errors.length > 0);
+    }
+  }
+  async function deal() {
+    const original = input.value;
+    const fields = await pasteDeal({}, ctx, original);
+    if (!fields || !active) return;
+    const order = await ctx.importOrder(fields);
+    if (original === input.value) input.value = '';
+    if (active) ctx.openOrders(order.id);
+  }
+  async function action(target) {
+    const row = rows.find(row => row.id === target.closest('[data-imp-id]')?.dataset.impId);
+    switch (target.dataset.impAction) {
+      case 'deal': return deal();
+      case 'parse':
+        if (/(?:битрикс24|bitrix24|id\s+сделки|номер\s+заказа|сделка\s*[№#]|\/crm\/deal\/)/iu.test(input.value)) return deal();
+        return addText(input.value);
+      case 'open': return ctx.openListings(ctx.caseId);
+      case 'select': excluded.clear(); return reload();
+      case 'edit':
+        if (row && await editOffer(row, previews.get(row.id), ctx)) { excluded.delete(row.id); await reload(); }
+        break;
+      case 'save': return commit();
+      case 'drop':
+        if (row && confirm('Убрать позицию из очереди вместе с её исходным материалом?')) {
+          await candidates.remove([row.id], { expected: [row] }); await reload();
+        }
+        break;
+      case 'undo': {
+        if (!row || !confirm('Отменить добавления и обновления этой партии? Более поздние изменения и привязки к делам сохранятся.')) break;
+        const result = await undoBatch(rows, row.intake.batchId);
+        await reload();
+        notify(`Убрано: ${result.removed}. Восстановлено: ${result.restored}. Оставлено: ${result.kept}.`);
+        break;
+      }
+    }
+  }
+  page.onclick = event => {
+    const target = event.target.closest('[data-imp-action]');
+    if (!target || target.disabled) return;
+    action(target).catch(fail);
+  };
+  page.onchange = event => {
+    if (!event.target.matches('[data-imp-select]')) return;
+    const id = event.target.closest('[data-imp-id]').dataset.impId;
+    if (event.target.checked) { selected.add(id); excluded.delete(id); }
+    else { selected.delete(id); excluded.add(id); }
+    count();
+  };
+  const changed = () => { if (!saving && active) reload().catch(fail); };
+  const stopQueue = candidates.subscribe(changed);
+  const stopLibrary = listings.subscribe(changed);
+  reload().catch(fail);
+  return () => {
+    active = false;
+    stopQueue(); stopLibrary();
+    page.onclick = page.onchange = null;
+  };
+}
