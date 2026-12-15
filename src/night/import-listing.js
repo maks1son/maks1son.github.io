@@ -1,4 +1,5 @@
 import { cleanUrl, parseDate } from './import-deal.js';
+import { readLabelledLines } from './import-adapters.js';
 
 export const listingLabels = Object.freeze({
   address: 'Адрес', price: 'Цена, ₽', area: 'Общая площадь, м²', rooms: 'Комнат', floor: 'Этаж',
@@ -71,6 +72,7 @@ export function identifySource(input, text = '') {
   const externalId = target?.pathname.match(adapter.own)?.[1] || query || text.match(/(?:id|код|номер)(?:\s+объявления)?\s*[:№#]+\s*(\d{1,20})(?!\d)/iu)?.[1] || '';
   return { url, adapter: adapter.id, source: adapter.label, externalId: /^[78]\d{10}$/.test(externalId) ? '' : externalId };
 }
+const relatedHeading = /^(?:похожие (?:объявления|квартиры|предложения)|вам может понравиться|другие предложения в доме)\s*[:.]?$/iu;
 export function splitOffers(input) {
   const result = [];
   const text = compact(input);
@@ -81,9 +83,11 @@ export function splitOffers(input) {
       current = []; seenLink = seenTitle = false;
     };
     for (const line of section.split('\n').map(s => s.trim()).filter(Boolean)) {
+      if (relatedHeading.test(line)) break;
       const link = /^https?:\/\/\S+$/i.test(line);
       const title = /^(?:\d{1,2}\s*[-–]?\s*(?:к\.|комн)|квартира[- ]студия|(?:объявление|предложение)\s*[#№]\s*\d+)/iu.test(line);
-      const row = /(?:м[²2]|кв\.?\s*м)/iu.test(line) && /(?:₽|руб|млн)/iu.test(line);
+      const row = /(?:м[²2]|кв\.?\s*м)/iu.test(line) && /(?:₽|руб|млн)/iu.test(line)
+        && !/(?:₽|руб\.?)\s*(?:\/|за)\s*(?:м[²2]|кв\.?\s*м)|(?:цена|стоимость)\s+(?:за\s+)?м[²2]/iu.test(line);
       if ((link && seenLink) || (seenTitle && (title || row))) flush();
       current.push(line);
       seenLink ||= link;
@@ -146,11 +150,13 @@ function details(line, put) {
   const rooms = line.match(/(?:^|[\s,])(\d{1,2})\s*[-–]?\s*(?:к\.?(?=\s+квартир|[,\s.]|$)|комн(?:атная)?\.?)|(?:количество комнат|комнат(?:ы)?)\s*[:=]\s*(\d{1,2})/iu);
   if (rooms) put('rooms', rooms[1] || rooms[2], rooms[0]);
   if (/студи[яи]|студи[юе]/iu.test(line)) put('studio', true, line);
-  const floor = line.match(/(?:^|[\s,])(?:этаж[: ]*)?(\d{1,3})\s*(\/|из)\s*(\d{1,3})(?:\s*эт(?:аж)?\.?)?(?=$|[\s,;])/iu);
-  if (floor && !/\/\d+\/\d+/u.test(floor[0]) &&
-      (floor[2] === 'из' || /эт/iu.test(floor[0]) || !addressHint.test(line) && !/^(?:дом|корпус|дата|доля)/iu.test(line) &&
-       (/м[²2]|комн/iu.test(line) || line.trim() === floor[0].trim()))) {
-    put('floor', floor[1], floor[0]); put('totalFloors', floor[3], floor[0]);
+  for (const floor of line.matchAll(/(?:^|[\s,])(?:этаж[: ]*)?(\d{1,3})\s*(\/|из)\s*(\d{1,3})(?:\s*эт(?:аж)?\.?)?(?=$|[\s,;])/giu)) {
+    const afterArea = /(?:м[²2]|кв\.?\s*м\.?)\s*,?\s*$/iu.test(line.slice(0, floor.index));
+    const standalone = !addressHint.test(line) && !/^(?:дом|корпус|дата|доля)/iu.test(line)
+      && (/м[²2]|комн/iu.test(line) || line.trim() === floor[0].trim());
+    if (floor[2].toLowerCase() === 'из' || /эт/iu.test(floor[0]) || afterArea || standalone) {
+      put('floor', floor[1], floor[0]); put('totalFloors', floor[3], floor[0]);
+    }
   }
   const tests = {
     floor: /(?:^|[,\s])этаж\s*[:=]\s*(\d{1,3})/iu,
@@ -209,7 +215,16 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
   }
   const clean = text.replace(/https?:\/\/\S+/gi, ' ');
   const lines = clean.split('\n').map(line => line.trim()).filter(Boolean);
+  const content = [];
   for (const line of lines) {
+    if (relatedHeading.test(line)) break;
+    if (/^(?:реклама|рекламное предложение|похожие квартиры|похожие объявления)\s*[:—–]/iu.test(line)) {
+      ignored.push(...[...line.matchAll(moneyPattern)].map(match => match[0].trim()));
+      continue;
+    }
+    content.push(line);
+  }
+  for (const line of readLabelledLines(content, info.adapter, put)) {
     if (line.length > 20000) { warnings.push('Слишком длинная строка. Проверьте содержимое вручную.'); continue; }
     dates(line, put);
     prices(line, put, ignored);
@@ -218,7 +233,7 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     let address = line.replace(/^(?:адрес(?: объекта)?|расположение|местоположение)\s*[:=]\s*/iu, '');
     const head = address !== line;
     if (head || addressHint.test(address)) {
-      address = address.split(/[,;]\s*(?=\d+\s*[-–]?\s*(?:комн|к\.|м[²2]|\/)|цена|площадь|этаж|[\d ]+\s*₽)/iu, 1)[0].trim();
+      address = address.split(/[,;]\s*(?=\d+\s*[-–]?\s*(?:комн|к\.|м[²2])|цена|площадь|этаж|[\d ]+\s*₽)/iu, 1)[0].trim();
       if (address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address)) put('address', address, address);
     }
     if (!fields.city && /^(?:тольятти|самара|сызрань|жигулёвск)(?:$|,)/iu.test(line)) put('city', line.split(',')[0]);
@@ -286,18 +301,31 @@ export function decideField(intake, key, value, employeeId, at = new Date().toIS
 // Приоритет явно принятых значений. Несовпадения из двух источников сохраняются для ручного выбора.
 export function combineEvidence(base, added) {
   const result = structuredClone(base);
+  const manual = item => ['confirmed', 'rejected'].includes(item?.state);
+  const inherited = new Set();
   for (const [key, incoming] of Object.entries(added.evidence)) {
     if (['computed', 'missing'].includes(incoming.state) || key === 'perSqm') continue;
     const old = result.evidence[key];
+    if (manual(incoming) && !manual(old)) {
+      const item = structuredClone(incoming);
+      if (old && old.value !== item.value && !['missing', 'computed'].includes(old.state))
+        item.alternatives = [...(item.alternatives || []), old];
+      result.evidence[key] = item;
+      if (present(item.value)) result.fields[key] = item.value;
+      else delete result.fields[key];
+      inherited.add(key);
+      continue;
+    }
     if (old && old.value === incoming.value && old.state !== 'missing') continue;
     if (old && !['missing', 'computed'].includes(old.state)) {
       if (!old.alternatives?.some(item => item.value === incoming.value)) old.alternatives = [...(old.alternatives || []), incoming];
-      if (!['confirmed', 'rejected'].includes(old.state)) old.state = 'disputed';
+      if (!manual(old) || manual(incoming)) old.state = 'disputed';
     } else {
       result.evidence[key] = incoming;
       if (present(incoming.value)) result.fields[key] = incoming.value;
     }
   }
+  if (inherited.size) result.decisions.push(...structuredClone(added.decisions.filter(decision => inherited.has(decision.key))));
   result.warnings = [...new Set([...(base.warnings || []), ...(added.warnings || [])])];
   result.ignored = [...new Set([...base.ignored, ...added.ignored])];
   return recalculate(result);

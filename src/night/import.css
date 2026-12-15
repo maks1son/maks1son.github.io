@@ -12,7 +12,12 @@
   border-radius: 14px;
   padding: var(--imp-pad);
 }
-.imp-page .imp-drop { display: grid; gap: 10px; }
+.imp-page { width: 100%; max-width: 100%; min-width: 0; }
+.imp-page .imp-drop { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+:is(.imp-page, .imp-dialog) .pilot-btn.is-primary {
+  background-color: var(--imp-accent); border-color: var(--imp-accent); color: #fff;
+}
+.imp-page .imp-row-title .imp-check { flex: 1 1 12em; max-width: 100%; }
 .imp-page .imp-drop .pilot-actions { justify-content: flex-end; }
 :is(.imp-page, .imp-dialog) :is(input:not([type=checkbox]), textarea, select) {
   display: block;
@@ -44,6 +49,8 @@
 }
 .imp-page :is(.imp-row-title, .imp-toolbar) { justify-content: space-between; flex-wrap: wrap; }
 .imp-page .imp-toolbar { padding-block: 12px; }
+.imp-page [data-imp-pages] { margin-bottom: 12px; }
+.imp-page [data-imp-pages][hidden] { display: none; }
 .imp-page .imp-row { margin-bottom: 12px; }
 .imp-page .imp-row-grid {
   display: grid;
@@ -58,6 +65,7 @@
 }
 .imp-page .imp-row-grid pre { color: var(--text-body); font-size: .9em; max-height: 6em; }
 .imp-page .imp-row-grid .pilot-actions { margin-top: 8px; }
+.imp-page .imp-row-grid .pilot-amount { white-space: normal; overflow-wrap: anywhere; }
 :is(.imp-page, .imp-dialog) :is(.imp-status, small, .imp-state) { color: var(--text-muted); font-size: .9em; }
 .imp-page .imp-status:not(:empty) { padding-top: 12px; }
 :is(.imp-page, .imp-dialog) .imp-error { color: var(--negative, var(--red)); }

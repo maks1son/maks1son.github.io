@@ -185,6 +185,7 @@ export async function groupMaterials(rows) {
     const intake = { ...combined, name: 'Материалов: ' + group.length, groupIds: other.map(row => row.id),
       ungrouped: parent.intake, fingerprint: null,
       imageHashes: [...new Set(group.flatMap(row => row.intake.imageHashes || []))],
+      images: [...new Set(group.flatMap(row => row.intake.images || []))],
       excerpt: group.map(row => row.intake.excerpt).join('\n\n').slice(0, 12000) };
     try {
       result = await candidates.updateMany([
