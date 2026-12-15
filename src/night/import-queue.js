@@ -1,0 +1,111 @@
+import { candidateRepository as candidates } from './candidate-repository.js';
+import { listingRepository as listings } from './listing-repository.js';
+import { aU as previewListings, Ia as normalizeListing } from './listings.js';
+import { CB as messages } from './transfer.js';
+import { parseOffer, reviewIssues, recalculate } from './import-listing.js';
+import { checksum } from './import-dialog.js';
+
+export function candidatePatch(intake, state) {
+  const issues = reviewIssues(intake);
+  return {
+    intake, fields: intake.fields, selected: Object.keys(intake.fields),
+    issues: issues.length ? [messages.check] : [],
+    state: state || (issues.length ? 'review' : 'ready')
+  };
+}
+export function asListing(intake) {
+  const { fields, imageHashes } = intake;
+  return { ...fields, hasScreenshot: !!imageHashes?.length, imageHashes: imageHashes || [] };
+}
+export async function makeIntake(raw, options, meta, previous = []) {
+  const parsed = parseOffer(raw, options);
+  const fingerprint = await checksum(raw.trim() + '\n' + JSON.stringify(options.meta || {}));
+  const result = { ...parsed, ...meta, fingerprint };
+  // Only replay explicit decisions from the same material or identified offer.
+  // Never identify a flat by address/area alone.
+  const sourceKey = normalizeListing(parsed.fields).sourceKey;
+  const prior = previous.filter(row => row.intake?.decisions?.length && !row.intake.groupParent &&
+    (row.intake.fingerprint === fingerprint ||
+      (sourceKey && sourceKey === normalizeListing(row.intake.fields).sourceKey)))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.intake;
+  if (prior) {
+    for (const [key, decision] of Object.entries(prior.evidence)) {
+      if (!['confirmed', 'rejected'].includes(decision.state)) continue;
+      const incoming = result.evidence[key];
+      result.evidence[key] = structuredClone(decision);
+      if (incoming && incoming.value !== decision.value && !['missing', 'computed'].includes(incoming.state)) {
+        result.evidence[key].alternatives = [...(decision.alternatives || []), incoming];
+      }
+      if (decision.state === 'confirmed') result.fields[key] = decision.value;
+      else delete result.fields[key];
+    }
+    result.decisions = structuredClone(prior.decisions);
+    result.reused = true;
+  }
+  return recalculate(result);
+}
+
+export function previewQueue(rows, saved) {
+  const waiting = rows.filter(row => row.intake?.fields && !row.intake.groupParent && ['ready', 'review'].includes(row.state));
+  const comparisons = previewListings(waiting.map(row => asListing(row.intake)), saved);
+  const prior = new Map(rows.filter(row => row.state === 'saved' && row.intake?.fingerprint && !row.intake.undone)
+    .map(row => [row.intake.fingerprint, row]));
+  const existing = new Set(saved.map(row => row.id));
+  const results = new Map();
+  waiting.forEach((row, i) => {
+    const { intake } = row;
+    const comparison = comparisons[i];
+    const exact = prior.get(intake.fingerprint);
+    if (exact && existing.has(exact.listingId) && !intake.decisions.length && intake.fingerprint) {
+      comparison.kind = 'same';
+      comparison.existingId = exact.listingId;
+    }
+    const issues = [...new Set([...reviewIssues(intake), ...comparison.issues])];
+    const choice = intake.duplicateDecision;
+    const needsChoice = comparison.kind === 'ambiguous' &&
+      (!choice || choice.targetId !== comparison.existingId || !['separate', 'link', 'merge'].includes(choice.decision));
+    if (needsChoice) issues.push('Похожее предложение. Сравните записи перед добавлением.');
+    if (comparison.kind === 'update' && !intake.acceptUpdate) issues.push('Подтвердите обновление существующего предложения.');
+    if (comparison.existingId.startsWith('batch:') && ['ambiguous', 'update'].includes(comparison.kind))
+      issues.push('Сначала подтвердите первую запись из этой партии.');
+    const duplicate = comparison.kind === 'same' && !intake.commit;
+    results.set(row.id, { ...comparison, issues, duplicate, selectable: !!intake.commit || (!issues.length && !duplicate) });
+  });
+  return results;
+}
+
+export async function saveOffer(row, preview) {
+  if (!row.intake.commit && !preview?.selectable) throw new Error('Проверьте поля и совпадения перед записью.');
+  let current = row;
+  let commit = row.intake.commit;
+  if (!commit) {
+    const fields = asListing(row.intake);
+    if (preview.kind === 'ambiguous') Object.assign(fields, row.intake.duplicateDecision);
+    if (preview.kind === 'update') Object.assign(fields, { targetId: preview.existingId, decision: 'update' });
+    commit = { operationId: crypto.randomUUID(), fields };
+    current = await candidates.update(row, { intake: { ...row.intake, commit } });
+  }
+  const summary = await listings.save([commit.fields], { captureReceipts: true, operationId: commit.operationId });
+  if (!summary.ids[0] || summary.conflicts || summary.excluded) {
+    await candidates.update(current, { state: 'review', intake: { ...current.intake, commit: null,
+      duplicateDecision: null, acceptUpdate: false } });
+    throw new Error('Запись изменилась. Откройте сравнение и подтвердите решение.');
+  }
+  const saved = await candidates.update(current, {
+    state: 'saved', listingId: summary.ids[0], issues: [],
+    intake: { ...current.intake, commit: null, receipts: summary.receipts || [], savedAt: new Date().toISOString(),
+      outcome: summary.added ? 'added' : summary.updated ? 'updated' : 'duplicate' }
+  });
+  return { saved, summary };
+}
+
+export async function undoBatch(rows, batchId) {
+  const batch = rows.filter(row => row.intake?.batchId === batchId && row.state === 'saved' && row.intake.receipts?.length)
+    .sort((a, b) => a.intake.savedAt.localeCompare(b.intake.savedAt));
+  const result = await listings.rollbackImport(batch.flatMap(row => row.intake.receipts));
+  const kept = new Set(result.reasons?.map(item => item.id));
+  const changes = batch.filter(row => !kept.has(row.listingId)).map(row => ({ row,
+    patch: { state: 'review', intake: { ...row.intake, receipts: [], undone: true, acceptUpdate: false, duplicateDecision: null } } }));
+  if (changes.length) await candidates.updateMany(changes);
+  return result;
+}
