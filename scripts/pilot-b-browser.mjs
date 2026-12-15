@@ -182,9 +182,39 @@ try {
   await post(b,'task');
   await action(b,'task-done');
   await b.getByText('Выполненные · 1',{exact:true}).waitFor();
+  await b.evaluate(async () => {
+    const { workspaceStorage } = await import('/src/night/storage.js');
+    const storage = workspaceStorage();
+    const day = '2026-12-31';
+    // Например, восстановленная копия с отсутствующими ныне делами и событиями
+    // до явного указания вида выгрузки.
+    const action = (id,actionType,draft,employeeId='two') => ({
+      id, actionType,draft, caseId:'case-historical',employeeId,timestamp:'2026-12-30T20:01:00Z',
+    });
+    storage.setItem('rosocenka_activity_v1',JSON.stringify({metricsVersion:1,events:[
+      action('excel1','export_excel',true), action('excel2','export_excel',false),
+      action('excel3','export_excel'), action('zip1','export_zip_bundle',false),
+      action('zip2','export_zip',true), action('zip3','export_zip',undefined,'one'),
+    ],timeByDayEmp:{ [day]:{two:{drafts:2,finals:3,ready:['case-historical'],exported:['case-historical']}}} }));
+  });
   await b.locator('#metrics').click();
   await b.locator('details.or-metrics > summary').click();
+  await b.getByText(/Готово заказов: 0/).waitFor();
   await b.getByText('Поступило',{exact:true}).waitFor();
+  const stat = title => b.locator('.or-metrics dl > div').filter({ has:b.getByText(title,{exact:true}) });
+  assert.equal(await stat('Выгрузки Word').locator('strong').innerText(),'5');
+  assert.match(await stat('Выгрузки Word').locator('small').innerText(),/Черновики: 2.*Чистовые: 3.*Уникальных дел.*1/);
+  assert.equal(await stat('Готовые дела').locator('strong').innerText(),'1');
+  assert.equal(await stat('Выгрузки Excel').locator('strong').innerText(),'3');
+  assert.match(await stat('Выгрузки Excel').locator('small').innerText(),/Черновики: 1.*Чистовые: 1.*Без типа: 1/);
+  assert.equal(await stat('Выгрузки ZIP').locator('strong').innerText(),'3');
+  await b.locator('[data-order-form=period] [name=employees][value=two]').check();
+  await post(b,'period');
+  assert.equal(await stat('Выгрузки ZIP').locator('strong').innerText(),'2');
+  await b.getByText(/Даты сохранившихся событий: 31.12.2026/).waitFor();
+  await b.screenshot({path:resolve(artifacts,'b-analytics.png')});
+  await stat('Выгрузки Excel').scrollIntoViewIfNeeded();
+  await b.screenshot({path:resolve(artifacts,'b-analytics-exports.png')});
   await b.locator('#orders').click();
   await b.locator('[data-order-action=quick][data-id=mine][aria-pressed=true]').waitFor();
   assert.equal(await b.locator('[data-or-sort]').inputValue(),'due');
@@ -271,7 +301,7 @@ try {
   assert.ok(await opener.evaluate(n=>document.activeElement===n));
   assert.ok(await b.locator('.or-hub').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
   assert.deepEqual(errors,[]);
-  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь, повтор сделки, защита ввода от устаревшей вкладки, точный срок по Самаре, привязка обсуждения к поправке, фильтр на пользователя, массовый архив и возврат, клавиатура и один победитель Web Locks — OK.');
+  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика Word/Excel/ZIP, календарь, повтор сделки, защита ввода от устаревшей вкладки, точный срок по Самаре, привязка обсуждения к поправке, фильтр на пользователя, массовый архив и возврат, клавиатура и один победитель Web Locks — OK.');
 } finally {
   await browser?.close();
   await server.close();
