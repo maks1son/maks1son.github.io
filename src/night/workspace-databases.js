@@ -1,4 +1,5 @@
 import { W3 as P, sU as O, iU as C, de as g, g1 as T, nU as Z, workspaceStorage as B, cm as J, Fn as R, isCurrentWorkspace as x, q3 as F, Xr as Y, rU as A, N3 as _, workspaceGenerationKey as X } from "./storage.js";
+import { recoveryFingerprint } from "./workspace-package.js";
 import "./listing-repository.js";
 import "./candidate-repository.js";
 import "./listing-regions.js";
@@ -241,6 +242,78 @@ function re(e) {
 function oe(e) {
   return e?.name === "QuotaExceededError" ? new DOMException("Не хватает места для второго экземпляра данных. Прежнее рабочее место сохранено.", "QuotaExceededError") : ["DataError", "ConstraintError", "DataCloneError"].includes(e?.name) ? new Error(U) : e;
 }
+// Keep the original databases in place. A digest-protected pointer makes the
+// old generation usable even when there is no space to write it a second time.
+const recoveryKey = "rusocenka_workspace_recovery_v1";
+const generationId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const recoveryDamaged = "Предыдущая копия изменилась или недоступна. Текущее рабочее место сохранено.";
+const currentGeneration = () => Y().getItem(X);
+async function recoveryLink(snapshot, signal) {
+  const {sha256} = await recoveryFingerprint(snapshot, {signal});
+  return JSON.stringify({version: 1, generation: currentGeneration(), createdAt: new Date().toISOString(), sha256});
+}
+function recoveryRecord() {
+  w(x(), D);
+  const raw = B().getItem(recoveryKey);
+  if (!raw) return null;
+  let record;
+  try { record = JSON.parse(raw); } catch { throw new Error(recoveryDamaged); }
+  const id = record?.generation;
+  w(record?.version === 1 && id !== currentGeneration() &&
+    (id === null || (typeof id === "string" && generationId.test(id) && Y().getItem(T(id,_)) === id)) &&
+    typeof record.createdAt === "string" && Number.isFinite(Date.parse(record.createdAt)) &&
+    typeof record.sha256 === "string" && /^[a-f0-9]{64}$/.test(record.sha256), recoveryDamaged);
+  return record;
+}
+export function getRecoveryStatus() {
+  try {
+    const record = recoveryRecord();
+    return record && {createdAt: record.createdAt};
+  } catch {
+    return {error: recoveryDamaged};
+  }
+}
+async function previousSnapshot(options) {
+  const record = recoveryRecord();
+  w(record, recoveryDamaged);
+  const key = name => T(record.generation, name);
+  const snapshot = {local: N(key), databases: await I(key, options)};
+  const summary = await recoveryFingerprint(snapshot, options);
+  w(summary.sha256 === record.sha256, recoveryDamaged);
+  return {...summary, createdAt: record.createdAt, generation: record.generation, snapshot};
+}
+export function readPreviousWorkspace(options = {}) {
+  return J(false, () => previousSnapshot(options));
+}
+export async function activatePreviousWorkspace({checkCurrent,verify,signal,onProgress} = {}) {
+  w(typeof checkCurrent === "function" && typeof verify === "function");
+  return Z(async check => {
+    p(signal);
+    const current = await z({signal,onProgress});
+    w(await checkCurrent(current) === true,D);
+    const previous = await previousSnapshot({signal,onProgress});
+    w(await verify(previous.snapshot) === true,D);
+    const reverse = await recoveryLink(current, signal);
+    const id = previous.generation;
+    const key = name => T(id,name);
+    const pointer = key(recoveryKey);
+    const storage = Y();
+    const before = storage.getItem(pointer);
+    p(signal);
+    $(current.local);
+    w(JSON.stringify(N(key)) === JSON.stringify(previous.snapshot.local),D);
+    check();
+    try {
+      // The reverse link also preserves any edits made after the last restore.
+      storage.setItem(pointer, reverse);
+      if (id === null) storage.removeItem(X); else storage.setItem(X, id);
+      return {generation:id};
+    } catch (error) {
+      if (before === null) storage.removeItem(pointer); else storage.setItem(pointer,before);
+      throw oe(error);
+    }
+  });
+}
 async function we(e, {
   checkCurrent: r,
   verify: o,
@@ -253,10 +326,12 @@ async function we(e, {
       onProgress: n
     });
     w((await r(l)) === !0, D), p(t), i();
+    const prior = await recoveryLink(l, t);
+    p(t);
     const s = crypto.randomUUID(),
       c = u => T(s, u),
       a = Y();
-    for (const u of [...A, j, _]) w(a.getItem(c(u)) === null, "Временный профиль занят. Повторите восстановление.");
+    for (const u of [...A, j, _, recoveryKey]) w(a.getItem(c(u)) === null, "Временный профиль занят. Повторите восстановление.");
     const f = [],
       y = [];
     function d(u, h) {
@@ -278,7 +353,7 @@ async function we(e, {
       return w((await o({
         local: h,
         databases: u
-      })) === !0, "Записанные данные не совпадают с копией. Рабочее место не заменено."), p(t), $(l.local), w(JSON.stringify(N(c)) === JSON.stringify(h), D), d(_, s), w(a.getItem(c(_)) === s), p(t), i(), a.setItem(X, s), {
+      })) === !0, "Записанные данные не совпадают с копией. Рабочее место не заменено."), p(t), $(l.local), w(JSON.stringify(N(c)) === JSON.stringify(h), D), d(recoveryKey, prior), d(_, s), w(a.getItem(c(_)) === s && a.getItem(c(recoveryKey)) === prior), p(t), i(), a.setItem(X, s), {
         generation: s
       };
     } catch (u) {

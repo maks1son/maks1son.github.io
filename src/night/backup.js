@@ -32,7 +32,10 @@ function lq() {
 }
 function Oo(t, e = "file") {
   return t?.length ? `<dl class="wb-contents">${t.map(a => `<div data-wb-${e === "current" ? "category" : "entry"}="${Mt(a.key)}">
-      <dt>${Mt(a.label)}</dt><dd>${ei(a.count)}</dd></div>`).join("")}</dl>` : La("Состав неизвестен.");
+      <dt>${Mt(a.label)}</dt><dd>${ei(a.count)}${a.bytes ? " · " + sr(a.bytes) : ""}</dd></div>`).join("")}</dl>` : La("Состав неизвестен.");
+}
+function linkWarnings(record) {
+  return (record.warnings || []).map(message => La(message, "wb-caution")).join("");
 }
 function J1(t) {
   return /^[a-f0-9]{64}$/i.test(t.sha256) ? `<p class="wb-hash">SHA-256 <code>${Mt(t.sha256)}</code></p>` : "";
@@ -45,6 +48,7 @@ function dq({
   quota: e,
   localBytes: a,
   receipt: n,
+  recovery,
   categories: r
 } = {}) {
   const s = On(t),
@@ -56,7 +60,9 @@ function dq({
     u = i && !c ? `Локальные записи: ≈ ${sr(a)}. Не прибавляйте этот объём к оценке браузера: они могут пересекаться.` : c ? "Показан объём локальных записей без файлов. Браузер не сообщил общий объём." : "В оценку браузера могут входить данные сайта и кэш. Размер архива может отличаться.",
     m = es(Qc(p, l, d), Oo(r, "current") + La(u), "data-wb-current"),
     h = n ? es(Qc("Последний архив", Nv(n.createdAt), `<small>${sr(n.size)}</small>`), Oo(n.categories) + J1(n) + La("Указано время создания. Наличие файла на диске браузер не проверяет."), "data-wb-receipt") : `<div class="wb-empty">${Qc("Последний архив", "Нет записи")}</div>`;
-  return `<div class="wb-metrics">${m}${h}</div>`;
+  const rollback = recovery?.error ? La(recovery.error,"wb-caution")
+    : recovery ? Ya("previous", "Вернуть данные до восстановления · " + Nv(recovery.createdAt), false, "undo") : "";
+  return '<div class="wb-metrics">' + m + h + '</div>' + rollback;
 }
 function Bv(t) {
   return `<div class="wb-record">
@@ -68,7 +74,7 @@ function hq(t, e) {
     ${La(e ? "Проверьте, что файл сохранился в загрузках." : "Данные в браузере не изменены. Целостность файла не подтверждает его автора.")}
     ${t.warning ? La(t.warning, "wb-caution") : ""}
     ${e ? La(Ov, "wb-privacy") : ""}
-    <h3>В архиве</h3>${Oo(t.categories)}${J1(t)}</div>`;
+    ${linkWarnings(t)}<h3>В архиве</h3>${Oo(t.categories)}${J1(t)}</div>`;
 }
 function lo(t, e) {
   if (e !== !0 || t?.canActivate !== !0 || !t.token || !Array.isArray(t.changes) || !t.changes.length) return !1;
@@ -94,16 +100,17 @@ function uq(t) {
   const e = t.changes.filter(Nu),
     a = t.changes.filter(n => !Nu(n));
   return `${Bv(t)}
-    ${La("После восстановления откроются данные из архива, без объединения с текущими. Если текущие данные нужны отдельно, сначала создайте их архив.", "wb-lead")}
+    ${La("Данные будут заменены без объединения. Прежнее рабочее место останется в этом браузере, к нему можно вернуться в настройках. Отдельно сохраните ZIP на случай очистки браузера.", "wb-lead")}
+    ${linkWarnings(t)}
     ${lo(t, !0) ? "" : La(t.reason || "Переключение недоступно. Проверьте копию и попробуйте ещё раз.", "wb-caution")}
     ${Ru(e)}
     ${e.length ? es("Как читать сравнение", La("«Новые» — записи только в архиве. «Конфликты» — разные версии одной записи, откроется версия из архива. «Только здесь» — записи, которых в архиве нет.")) : ""}
     ${a.length ? es(`Без различий · ${ei(a.length)}`, Ru(a), "data-wb-same") : ""}
     ${es("Состав архива", Oo(t.categories) + J1(t))}`;
 }
-const fq = () => `<label class="wb-confirm">
+const fq = previous => `<label class="wb-confirm">
   <input type="checkbox" data-wb-consent>
-  <span>Открыть архив вместо текущих данных</span></label>`;
+  <span>${previous ? "Вернуться к предыдущему рабочему месту" : "Открыть архив вместо текущих данных"}</span></label>`;
 function mq(t) {
   return `${La(t ? "Выберите полный архив рабочего места. До подтверждения ничего не изменится." : "Проверим целостность файла без импорта. Данные в браузере не изменятся.", "wb-lead")}
     <input type="file" data-wb-file accept=".zip,application/zip" hidden>
@@ -123,6 +130,7 @@ const tl = "Данные изменились. Закройте окно и от
     create: "Создаём архив",
     inspect: "Проверяем архив",
     preview: "Сравниваем данные",
+    previous: "Проверяем предыдущее рабочее место",
     activate: "Восстанавливаем данные"
   };
 function bq(t, e) {
@@ -228,8 +236,8 @@ function bq(t, e) {
   }
   function P(nt) {
     m = nt;
-    const mt = lo(m, !0) ? fq() + el + Ya("activate", "Восстановить", !0, "", "disabled") : al;
-    v("compare", "Сверка архива", uq(m), mt, !0), z();
+    const mt = lo(m, !0) ? fq(m.previous) + el + Ya("activate", m.previous ? "Вернуть данные" : "Восстановить", !0, "", "disabled") : al;
+    v("compare", m.previous ? "Предыдущее рабочее место" : "Сверка архива", uq(m), mt, !0), z();
   }
   function K() {
     f = !0, d?.abort(), m = u = null, v("success", "Рабочее место восстановлено", '<p class="wb-message wb-lead">Откройте восстановленные данные. Страница перезагрузится.</p>', Ya("reload", "Открыть данные", !0)), l('[data-ls-action="close"]').hidden = !0;
@@ -250,7 +258,7 @@ function bq(t, e) {
     v("running", ot, gq(ot), el);
     let X, at;
     try {
-      nt === "create" ? X = await e.create(mt) : nt === "activate" ? X = await e.activate(ht, mt) : nt === "inspect" ? X = await e.inspect(u, mt) : X = await e.preview(u, mt);
+      nt === "previous" ? X = await e.previous(mt) : nt === "create" ? X = await e.create(mt) : nt === "activate" ? X = await e.activate(ht, mt) : nt === "inspect" ? X = await e.inspect(u, mt) : X = await e.preview(u, mt);
     } catch (yt) {
       at = yt?.message || "Не удалось обработать архив. Повторите попытку.";
     }
@@ -259,7 +267,7 @@ function bq(t, e) {
     if (h) return B(tl);
     if (et.signal.aborted) return nt === "create" && X?.createdAt && b(), I();
     if (at || !X || nt === "activate") return B(at || "Рабочее место не переключено. Повторите сверку.", nt === "activate" && !!u);
-    if (nt === "preview") return P(X);
+    if (nt === "preview" || nt === "previous") return P(X);
     u = null;
     const Bt = nt === "create";
     v(Bt ? "created" : "inspected", Bt ? "Архив создан" : "Архив проверен", hq(X, Bt), al), Bt && b();
@@ -273,7 +281,7 @@ function bq(t, e) {
       return;
     }
     if (mt === "cancel" || et.dataset.lsAction === "close") return I();
-    p || (mt === "refresh" ? b() : mt === "create" ? rt("create") : mt === "inspect" || mt === "restore" ? C(mt === "restore") : mt === "pick" ? l("[data-wb-file]")?.click() : mt === "retry" && u ? rt("preview") : mt === "activate" && rt("activate"));
+    p || (mt === "refresh" ? b() : mt === "create" ? rt("create") : mt === "previous" ? rt("previous") : mt === "inspect" || mt === "restore" ? C(mt === "restore") : mt === "pick" ? l("[data-wb-file]")?.click() : mt === "retry" && u ? rt("preview") : mt === "activate" && rt("activate"));
   }
   function G(nt) {
     if (!s.open || f || p) return;

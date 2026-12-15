@@ -1,0 +1,98 @@
+// Optional, additive sections. Old workspaces have neither key; a missing section
+// stays absent (not a synthetic empty register written back on startup).
+export const ORDER_KEY = "rusocenka_orders_v1";
+export const IMPORT_TEMPLATE_KEY = "rusocenka_import_templates_v1";
+export const PILOT_KEYS = Object.freeze([ORDER_KEY, IMPORT_TEMPLATE_KEY]);
+export const PILOT_SECTIONS = Object.freeze([
+  ["orders", "Заказы"],
+  ["tasks", "Личные задачи"],
+  ["alerts", "Уведомления"],
+  ["importTemplates", "Поля импорта"],
+  ["orderSettings", "Параметры заказов"]
+]);
+const plain = v => !!v && typeof v === "object" && !Array.isArray(v);
+const text = v => typeof v === "string" && v.trim().length > 0;
+const safeKey = k => !["__proto__", "constructor", "prototype"].includes(k);
+function parse(local, key, label) {
+  if (!Object.hasOwn(local, key)) return null;
+  try {
+    const value = JSON.parse(local[key]);
+    if (plain(value) && Object.keys(value).every(safeKey)) return value;
+  } catch { /* a bad key must never be treated as an empty archive */ }
+  throw new Error("Повреждён раздел «" + label + "». Данные не заменены.");
+}
+function rowsById(records, label, check = () => true) {
+  if (!Array.isArray(records)) throw new Error("Некорректный список: " + label + ".");
+  const index = new Map();
+  for (const row of records) {
+    if (!plain(row) || !text(row.id) || !check(row)) throw new Error("Повреждена запись: " + label + ".");
+    if (index.has(row.id)) throw new Error("Повтор идентификатора: " + label + ".");
+    index.set(row.id, row);
+  }
+  return index;
+}
+export function readPilotSections(local) {
+  const registry = parse(local, ORDER_KEY, "Заказы");
+  const templates = parse(local, IMPORT_TEMPLATE_KEY, "Поля импорта");
+  if (registry && (registry.version !== 1 || !Array.isArray(registry.orders) || !Array.isArray(registry.tasks) ||
+    !Array.isArray(registry.alerts) || !plain(registry.preferences))) {
+    throw new Error("Неизвестный формат заказов. Откройте копию в соответствующей версии программы.");
+  }
+  const { orders = [], tasks = [], alerts = [], ...settings } = registry || {};
+  if (templates && !Object.values(templates).every(text)) throw new Error("Повреждено сопоставление полей импорта.");
+  return {
+    orders: rowsById(orders, "заказы", row =>
+      (row.caseId == null || typeof row.caseId === "string") &&
+      (row.employeeId == null || typeof row.employeeId === "string") &&
+      Number.isSafeInteger(row.revision) && row.revision >= 1 &&
+      Array.isArray(row.events)),
+    tasks: rowsById(tasks, "личные задачи"),
+    alerts: rowsById(alerts, "уведомления"),
+    importTemplates: new Map(Object.entries(templates || {})),
+    orderSettings: new Map(Object.entries(settings))
+  };
+}
+
+// A missed cross-reference can be a deliberate historical remnant. Keep the row
+// and warn about it; missing file contents or a broken digest are fatal separately.
+export function diagnoseWorkspaceLinks({ local, databases }) {
+  const cases = JSON.parse(local.rosocenka_cases_v4);
+  const caseIds = new Set(cases.map(item => item.id));
+  const {orders,tasks} = readPilotSections(local);
+  const files = databases.attachments.attachments;
+  const versions = databases.versions.index;
+  const versionFiles = new Map(databases.versions.files.map(row => [row.key,row.value]));
+  const listings = new Set(databases.listings.listings.map(row => row.key));
+  const issues = new Map();
+  const warn = label => issues.set(label,(issues.get(label) || 0) + 1);
+  for (const order of orders.values()) {
+    if (order.caseId && !caseIds.has(order.caseId)) warn("Заказы без связанного дела");
+  }
+  for (const entry of cases) {
+    if (entry.orderId && !orders.has(entry.orderId)) warn("Дела без связанного заказа");
+    if (entry.reissue && versionFiles.get(entry.reissue.sourceVersionId)?.snapshot?.caseItem?.id !== entry.reissue.sourceCaseId) {
+      warn("Исправления без исходного выпуска");
+    }
+  }
+  for (const task of tasks.values()) {
+    if (task.caseId && !caseIds.has(task.caseId)) warn("Задачи без связанного дела");
+    if (task.orderId && !orders.has(task.orderId)) warn("Задачи без связанного заказа");
+  }
+  for (const {value: file} of files) {
+    if (file.orderId || file.caseId?.startsWith?.("order_")) {
+      const orderId = file.orderId || file.caseId.slice("order_".length);
+      if (!orders.has(orderId) || file.caseId !== "order_" + orderId) warn("Вложения без связанного заказа");
+    } else if (!caseIds.has(file.caseId)) warn("Вложения без связанного дела");
+  }
+  for (const {key, value: entry} of versions) {
+    if (!caseIds.has(entry.caseId)) warn("Выпуски без связанного дела");
+    if (!versionFiles.get(key)?.word) warn("Старые снимки без исходного Word");
+  }
+  for (const {value: row} of databases.candidates.queue) {
+    if (row.listingId && !listings.has(row.listingId)) warn("Материалы без связанного объявления");
+  }
+  for (const {value: usage} of databases.listings.usages) {
+    if (usage.caseId && !caseIds.has(usage.caseId)) warn("Связи объявлений без исходного дела");
+  }
+  return [...issues].map(([label,count]) => label + ": " + count + ".");
+}

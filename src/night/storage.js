@@ -1,3 +1,4 @@
+import { PILOT_KEYS } from "./workspace-pilot.js";
 import { default as um } from "jszip";
 
 function _mergeNamespaces(t, e) {
@@ -177,7 +178,7 @@ async function nU(t) {
     }
   }
 }
-const rU = Object.freeze(["rosocenka_cases_v4", "rosocenka_active_case_id_v4", "rosocenka_profile_v1", "rosocenka_activity_v1", "rosocenka_appraiser_profiles_v1", "rosocenka_periodic_refs_v1", "rosocenka_initialized_v2", "rosocenka_settings_v1", "rosocenka_nav_state_v1", "rosocenka_sidebar_pinned", "rosocenka_map_prefs_v1", "rosocenka_map_compass_hint_v3"]),
+const rU = Object.freeze(["rosocenka_cases_v4", "rosocenka_active_case_id_v4", "rosocenka_profile_v1", "rosocenka_activity_v1", "rosocenka_appraiser_profiles_v1", "rosocenka_periodic_refs_v1", "rosocenka_initialized_v2", "rosocenka_settings_v1", "rosocenka_nav_state_v1", "rosocenka_sidebar_pinned", "rosocenka_map_prefs_v1", "rosocenka_map_compass_hint_v3", ...PILOT_KEYS]),
   W3 = Object.freeze({
     attachments: "rosocenka_files_v1",
     versions: "rusocenka_report_versions",

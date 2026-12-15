@@ -1,3 +1,4 @@
+import { PILOT_KEYS, PILOT_SECTIONS, readPilotSections, diagnoseWorkspaceLinks } from "./workspace-pilot.js";
 import { rU as P, sU as T, is as ie } from "./storage.js";
 import { BB as oe, H1 as ce } from "./transfer.js";
 import { m as K, r as d, M as W, w as fe, a as v, f as H, j as de } from "./workspace-zip.js";
@@ -226,14 +227,14 @@ const C = "rosocenka_cases_v4",
     table: s,
     path: "tables/" + e + "/" + s + ".json"
   }))),
-  x = [["cases", "Дела"], ["attachments", "Вложения и снимки", "attachments", "attachments"], ["versions", "Выпуски отчётов", "versions", "index", "files"], ["listings", "Предложения", "listings", "listings"], ["listingLinks", "Связи и история базы", "listings", "usages", "removed", "meta"], ["candidates", "Входящие материалы", "candidates", "queue"], ["originals", "Оригиналы входящих", "candidates", "originals"], ["regions", "Сохранённые области", "regions", "regions"], ["scenarios", "Наборы вариантов расчёта", "scenarios", "workspaces"], ["quality", "Пояснения к проверкам", "quality", "explanations"], ["notes", "Личные заметки и замечания", "notes", "notes"], ["workday", "Моя работа", "workday", "steps"], ["settings", "Профиль, справочники и настройки"]],
+  x = [["cases", "Дела"], ...PILOT_SECTIONS, ["attachments", "Вложения и снимки", "attachments", "attachments"], ["versions", "Выпуски отчётов", "versions", "index", "files"], ["listings", "Предложения", "listings", "listings"], ["listingLinks", "Связи и история базы", "listings", "usages", "removed", "meta"], ["candidates", "Входящие материалы", "candidates", "queue"], ["originals", "Оригиналы входящих", "candidates", "originals"], ["regions", "Сохранённые области", "regions", "regions"], ["scenarios", "Наборы вариантов расчёта", "scenarios", "workspaces"], ["quality", "Пояснения к проверкам", "quality", "explanations"], ["notes", "Личные заметки и замечания", "notes", "notes"], ["workday", "Моя работа", "workday", "steps"], ["settings", "Профиль, справочники и настройки"]],
   E = Object.keys,
   k = e => !!e && typeof e == "object" && !Array.isArray(e),
   pe = (e, n) => JSON.stringify(e) === JSON.stringify(n),
   _ = (e, n) => k(e) && E(e).length === n.length && n.every(s => Object.hasOwn(e, s)),
   V = e => Number.isSafeInteger(e) && e > 0,
   I = e => typeof e == "string" && e.length > 0,
-  D = e => P.filter(n => n !== C && Object.hasOwn(e, n));
+  D = e => P.filter(n => n !== C && !PILOT_KEYS.includes(n) && Object.hasOwn(e, n));
 function R(e, n = !0) {
   let s;
   try {
@@ -269,7 +270,9 @@ function ee({
       bytes: B(a)
     })
   });
+  const pilot = readPilotSections(e);
   return x.map(([t, c, f, ...a]) => {
+    if (Object.hasOwn(pilot, t)) return o(t, c, pilot[t].size, pilot[t]);
     if (t === "cases") return o(t, c, R(e, !1).length, e[C] || "");
     if (t === "settings") {
       const u = D(e);
@@ -297,6 +300,7 @@ function j(e) {
     databases: s
   } = e;
   d(k(n) && E(n).every(t => P.includes(t) && typeof n[t] == "string")), R(n);
+  readPilotSections(n);
   for (const t of D(n)) {
     if (!/^rosocenka_(?:activity|profile|appraiser_profiles|periodic_refs|settings|nav_state|map_prefs)_v\d+$/.test(t)) continue;
     let c;
@@ -351,7 +355,9 @@ async function se({
     const l = await ie(h, {
       signal: s
     });
-    d(l.wordSha256, f);
+    // An old, unsigned snapshot can survive after the original Word was lost.
+    // Never downgrade missing or corrupt bytes on a signed release.
+    d(l.wordSha256 || (!r.integritySchema && !h.integrity && h.word == null), f);
   }
 }
 function ge({
@@ -396,7 +402,8 @@ function be(e, n, s) {
     label: "Дело " + o + (n && s && n.case.number !== s.case.number && o !== t ? " → " + t : "")
   };
 }
-function F(e, n, s, o) {
+function F(e, n, s, o, pilot) {
+  if (Object.hasOwn(pilot, n)) return pilot[n];
   const {
     local: t,
     databases: c
@@ -418,14 +425,14 @@ function F(e, n, s, o) {
   return f;
 }
 async function me(e, n, s, o, t) {
-  const c = [];
+  const c = [], localPilot = readPilotSections(e.local), archivePilot = readPilotSections(n.local);
   for (const [f, a, r, ...h] of x) {
     let i = function (y, p, m) {
       g[y]++, f === "cases" && g[y] <= 3 && (g.samples ??= []).push(be(y, p, m));
     };
     t?.throwIfAborted();
-    const u = F(e, f, r, h),
-      l = F(n, f, r, h),
+    const u = F(e, f, r, h, localPilot),
+      l = F(n, f, r, h, archivePilot),
       g = {
         key: f,
         label: a,
@@ -500,6 +507,7 @@ async function ke(e, n = {}) {
     size: u.size,
     sha256: g,
     categories: te(e),
+    warnings: diagnoseWorkspaceLinks(e),
     blob: u
   };
 }
@@ -538,7 +546,21 @@ async function Oe(e, n = {}) {
     size: e.size,
     sha256: h,
     categories: te(r),
+    warnings: diagnoseWorkspaceLinks(r),
     snapshot: r
+  };
+}
+// This binds a rollback pointer to the exact previous generation, without copying
+// binary bodies into localStorage. Hashes of the bodies are part of the encoding.
+export async function recoveryFingerprint(snapshot, options = {}) {
+  const {refs} = await we(snapshot, { ...options, keepBodies: false });
+  const body = new Blob([O(snapshot, refs)]);
+  const categories = te(snapshot);
+  return {
+    sha256: await H(body, options.signal),
+    size: categories.reduce((sum, item) => sum + item.bytes, 0) || body.size,
+    categories,
+    warnings: diagnoseWorkspaceLinks(snapshot)
   };
 }
 async function ze(e, n, {
