@@ -263,12 +263,14 @@ await browserCheck(async (browser,meta) => {
         await step(theme+'-'+w+'-sort',async ()=>{
           await orders();
           await p.locator('.or-row').first().waitFor();
-          const measured=await p.locator('[data-or-sort]').evaluate(e=>{
+          const sort=p.locator('[data-or-sort]');
+          await sort.selectOption('received');
+          const measured=await sort.evaluate(e=>{
             const s=getComputedStyle(e);
             const c=document.createElement('canvas').getContext('2d');
             c.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
             const label=e.selectedOptions[0].text;
-            return {label,expected:c.measureText(label).width,
+            return {label,expected:Math.max(...Array.from(e.options,option=>c.measureText(option.text).width)),
               available:e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-18};
           });
           assert.ok(measured.available>=measured.expected,JSON.stringify(measured));
