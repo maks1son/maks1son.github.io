@@ -16,7 +16,42 @@ try {
   page.on('pageerror',err=>errors.push(String(err.stack||err)));
   await page.route('**/*',route=>route.request().url().startsWith(url.href)?route.continue():route.abort());
   await page.goto(new URL('?view=map',url).href);
+  await page.mouse.move(840,380);
   await page.locator('.pm-viewport canvas').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('#app-sidebar.is-expanded'));
+  await page.evaluate(()=>document.fonts.ready);
+  await page.screenshot({path:join(output,'city-clear.png'),animations:'disabled'});
+  // Worst spatial overlap: all IDs share one actual house. The marker must
+  // be one selectable group, never 10,000 stacked price labels or lost IDs.
+  const dense = await page.evaluateHandle(async()=>{
+    const pick=re=>performance.getEntriesByType('resource').map(e=>e.name).find(s=>re.test(s));
+    const {createRenderer}=await import(pick(/\/assets\/renderer-(?!scene-)[^/]+\.js/));
+    const {loadGeography}=await import(pick(/\/assets\/gis-[^/]+\.js/));
+    const geo=await loadGeography();
+    const host=document.createElement('div'),groups=[];
+    host.className='pm-viewport';
+    host.style.cssText='position:fixed;inset:0;width:1440px;height:900px;z-index:3000;background:white';
+    document.body.append(host);
+    const center=geo.resolveAddress('улица Победы, 44').coordinates;
+    const renderer=createRenderer(host,{geo,camera:{center,zoom:17.2,pitch:0,bearing:0},
+      emit:(type,ids)=>{if(type==='cluster')groups.push({length:ids.length,unique:new Set(ids).size})}});
+    const points=Array.from({length:10000},(_,i)=>({id:'test-'+i,kind:'analog',coordinates:center,
+      priceKind:'offer',area:51,price:4000000+i*10}));
+    renderer.update({mode:'city',points});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {host,renderer,groups,center};
+  });
+  const cluster=await (async()=>{
+    try {
+      const [x,y]=await dense.evaluate(({renderer,center})=>renderer.project(center));
+      await page.screenshot({path:join(output,'cluster-10000.png'),animations:'disabled'});
+      await page.mouse.click(x,y);
+      return await dense.evaluate(({groups})=>groups);
+    } finally {
+      await dense.evaluate(({renderer,host})=>{renderer.destroy();host.remove()});
+      await dense.dispose();
+    }
+  })();
   const proof=await page.evaluate(async()=>{
     const pick=re=>performance.getEntriesByType('resource').map(e=>e.name).find(s=>re.test(s));
     const {createRenderer}=await import(pick(/\/assets\/renderer-(?!scene-)[^/]+\.js/));
@@ -74,10 +109,11 @@ try {
       return {dpr:devicePixelRatio,findings,issues,gestures:{simulated:true,before,turn,zoom,wheel}};
     } finally {renderer.destroy();host.remove()}
   });
-  const result={browser:browser.version(),errors,...proof};
+  const result={browser:browser.version(),errors,cluster,...proof};
   await writeFile(join(output,'camera.json'),JSON.stringify(result,null,2));
   console.log(JSON.stringify(result));
   assert.deepEqual(errors,[]);assert.deepEqual(proof.issues,[]);
+  assert.deepEqual(cluster,[{length:10000,unique:10000}]);
   for (const row of proof.findings) for(const key of ['initial','rotation','panel','width']) {
     assert.ok(row[key]<1,key+': '+JSON.stringify(row));
   }
