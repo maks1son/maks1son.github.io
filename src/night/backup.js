@@ -71,10 +71,10 @@ function Bv(t) {
 function hq(t, e) {
   return `<div data-wb-${e ? "created" : "inspected"}>
     ${Bv(t)}
-    ${La(e ? "Проверьте, что файл сохранился в загрузках." : "Данные в браузере не изменены. Целостность файла не подтверждает его автора.")}
+    ${La(e ? "Проверьте, что файл сохранился в загрузках." : "Данные в браузере не изменены. Контрольная сумма файла не подтверждает его автора.")}
     ${t.warning ? La(t.warning, "wb-caution") : ""}
     ${e ? La(Ov, "wb-privacy") : ""}
-    ${linkWarnings(t)}<h3>В архиве</h3>${Oo(t.categories)}${J1(t)}</div>`;
+    ${linkWarnings(t)}<h3>${t.format === "legacy-json" ? "Состав после восстановления" : "В архиве"}</h3>${Oo(t.categories)}${J1(t)}</div>`;
 }
 function lo(t, e) {
   if (e !== !0 || t?.canActivate !== !0 || !t.token || !Array.isArray(t.changes) || !t.changes.length) return !1;
@@ -99,21 +99,27 @@ function Ru(t) {
 function uq(t) {
   const e = t.changes.filter(Nu),
     a = t.changes.filter(n => !Nu(n));
+  const legacy = t.format === "legacy-json";
+  const lead = (legacy ? "Дела и настройки из JSON будут заменены. " : "Данные будут заменены без объединения. ") +
+    "Прежнее рабочее место останется в этом браузере, к нему можно вернуться в настройках. Отдельно сохраните ZIP на случай очистки браузера.";
   return `${Bv(t)}
-    ${La("Данные будут заменены без объединения. Прежнее рабочее место останется в этом браузере, к нему можно вернуться в настройках. Отдельно сохраните ZIP на случай очистки браузера.", "wb-lead")}
+    ${La(lead, "wb-lead")}
     ${linkWarnings(t)}
     ${lo(t, !0) ? "" : La(t.reason || "Переключение недоступно. Проверьте копию и попробуйте ещё раз.", "wb-caution")}
     ${Ru(e)}
     ${e.length ? es("Как читать сравнение", La("«Новые» — записи только в архиве. «Конфликты» — разные версии одной записи, откроется версия из архива. «Только здесь» — записи, которых в архиве нет.")) : ""}
     ${a.length ? es(`Без различий · ${ei(a.length)}`, Ru(a), "data-wb-same") : ""}
-    ${es("Состав архива", Oo(t.categories) + J1(t))}`;
+    ${es(legacy ? "Состав после восстановления" : "Состав архива", Oo(t.categories) + J1(t), "data-wb-preview")}`;
 }
-const fq = previous => `<label class="wb-confirm">
+const fq = (previous,legacy) => `<label class="wb-confirm">
   <input type="checkbox" data-wb-consent>
-  <span>${previous ? "Вернуться к предыдущему рабочему месту" : "Открыть архив вместо текущих данных"}</span></label>`;
-function mq(t) {
-  return `${La(t ? "Выберите полный архив рабочего места. До подтверждения ничего не изменится." : "Проверим целостность файла без импорта. Данные в браузере не изменятся.", "wb-lead")}
-    <input type="file" data-wb-file accept=".zip,application/zip" hidden>
+  <span>${previous ? "Вернуться к предыдущему рабочему месту" : legacy ? "Заменить дела и настройки из JSON" : "Открыть архив вместо текущих данных"}</span></label>`;
+function mq(t,legacy) {
+  const hint = t ? legacy ? "Выберите старый JSON дел. До подтверждения ничего не изменится."
+    : "Выберите ZIP рабочего места или старый JSON. До подтверждения ничего не изменится."
+    : "Проверим ZIP или JSON без импорта. Данные в браузере не изменятся.";
+  return `${La(hint, "wb-lead")}
+    <input type="file" data-wb-file accept="${legacy ? ".json,application/json" : ".zip,application/zip,.json,application/json"}" hidden>
     ${Ya("pick", "Выбрать файл", !0, "folder")}`;
 }
 function gq(t) {
@@ -210,8 +216,8 @@ function bq(t, e) {
       u = m = null, h = !1, s.close(), e.onClose?.();
     }
   }
-  function C(nt) {
-    p || f || (m = u = null, v(nt ? "restore" : "inspect", nt ? "Восстановление" : "Проверка архива", mq(nt), el), l("[data-wb-file]").click());
+  function C(nt,legacy = false) {
+    p || f || (m = u = null, v(nt ? "restore" : "inspect", legacy ? "Загрузить JSON" : nt ? "Восстановление" : "Проверка архива", mq(nt,legacy), el), l("[data-wb-file]").click());
   }
   function B(nt, et = !1) {
     m = null, v("failed", "Не удалось завершить", zu(nt), al + (et && !h ? Ya("retry", "Сравнить заново", !0) : ""));
@@ -236,8 +242,8 @@ function bq(t, e) {
   }
   function P(nt) {
     m = nt;
-    const mt = lo(m, !0) ? fq(m.previous) + el + Ya("activate", m.previous ? "Вернуть данные" : "Восстановить", !0, "", "disabled") : al;
-    v("compare", m.previous ? "Предыдущее рабочее место" : "Сверка архива", uq(m), mt, !0), z();
+    const mt = lo(m, !0) ? fq(m.previous,m.format === "legacy-json") + el + Ya("activate", m.previous ? "Вернуть данные" : "Восстановить", !0, "", "disabled") : al;
+    v("compare", m.previous ? "Предыдущее рабочее место" : m.format === "legacy-json" ? "Сверка JSON" : "Сверка архива", uq(m), mt, !0), z();
   }
   function K() {
     f = !0, d?.abort(), m = u = null, v("success", "Рабочее место восстановлено", '<p class="wb-message wb-lead">Откройте восстановленные данные. Страница перезагрузится.</p>', Ya("reload", "Открыть данные", !0)), l('[data-ls-action="close"]').hidden = !0;
@@ -305,6 +311,7 @@ function bq(t, e) {
   }), b(), {
     dispose: Z,
     isOpen: () => s.open,
+    pickLegacy: () => C(true,true),
     invalidate: $,
     refresh: b
   };

@@ -223,6 +223,40 @@ function $(e, n) {
     removed: n.removed.filter(c => !v.has(c))
   };
 }
+// The old JSON and its listing section are previewed against a complete
+// workspace snapshot. Do not write to the live IndexedDB during preview.
+export async function stageLegacyListingBackup(current, input, {signal} = {}) {
+  signal?.throwIfAborted();
+  const incoming = await G(input);
+  signal?.throwIfAborted();
+  const base = Object.fromEntries(["listings", "usages", "removed"].map(name =>
+    [name, current[name].map(row => name === "removed" ? row.key : row.value)]
+  ));
+  const plan = $(base, incoming);
+  const updated = (table, rows) => {
+    const byKey = new Map(current[table].map(row => [row.key,row]));
+    for (const value of rows) {
+      const key = table === "removed" ? value : value.id;
+      byKey.set(key, {key,value:table === "removed" ? true : value});
+    }
+    return [...byKey.values()].sort((a,b) => a.key === b.key ? 0 : a.key < b.key ? -1 : 1);
+  };
+  if (!plan.listings.length && !plan.usages.length && !plan.removed.length) {
+    return {tables:current, summary:plan.summary};
+  }
+  const meta = current.meta.filter(row => row.key !== "revision" && row.key !== "active" &&
+    row.key !== fixturePolicyKey && !/^(?:live|v):/.test(row.key));
+  meta.push({key:"revision",value:crypto.randomUUID()});
+  meta.sort((a,b) => typeof a.key === typeof b.key ? a.key === b.key ? 0 : a.key < b.key ? -1 : 1 :
+    typeof a.key === "number" ? -1 : 1);
+  return {tables:{
+    listings:updated("listings",plan.listings),
+    usages:updated("usages",plan.usages),
+    removed:updated("removed",plan.removed),
+    meta
+  }, summary:plan.summary};
+}
+
 const C = e => [...new Set(e.filter(Boolean))],
   W = (e, n) => Promise.all(n.map(s => O(e.get(s)))),
   K = (e, n) => Promise.all(n.map(s => O(e.getAll(s)))),

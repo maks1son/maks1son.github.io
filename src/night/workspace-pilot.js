@@ -57,7 +57,8 @@ export function readPilotSections(local) {
 // and warn about it; missing file contents or a broken digest are fatal separately.
 export function diagnoseWorkspaceLinks({ local, databases }) {
   const cases = JSON.parse(local.rosocenka_cases_v4);
-  const caseIds = new Set(cases.map(item => item.id));
+  const caseIndex = new Map(cases.map(item => [item.id,item]));
+  const caseIds = new Set(caseIndex.keys());
   const {orders,tasks} = readPilotSections(local);
   const files = databases.attachments.attachments;
   const versions = databases.versions.index;
@@ -66,21 +67,27 @@ export function diagnoseWorkspaceLinks({ local, databases }) {
     [row.key,new Set(row.value.observations.map(observation=>observation.id))]));
   const issues = new Map();
   const warn = label => issues.set(label,(issues.get(label) || 0) + 1);
+  const mismatches = new Set();
+  const linkMismatch = (orderId,caseId) => mismatches.add(JSON.stringify([orderId,caseId]));
   for (const order of orders.values()) {
     if (order.caseId && !caseIds.has(order.caseId)) warn("Заказы без связанного дела");
+    else if (order.caseId && caseIndex.get(order.caseId).orderId !== order.id) linkMismatch(order.id,order.caseId);
   }
   for (const entry of cases) {
-    if (entry.orderId && !orders.has(entry.orderId)) warn("Дела без связанного заказа");
+    const order = orders.get(entry.orderId);
+    if (entry.orderId && !order) warn("Дела без связанного заказа");
+    else if (order && order.caseId !== entry.id) linkMismatch(order.id,entry.id);
     for (const analog of entry.analogs || []) {
       const listing = analog.libraryListingId || analog.listingId;
       const observation = analog.libraryObservationId || analog.observationId;
       if (listing && !listings.has(listing)) warn("Аналоги без связанного объявления");
-      else if (listing && observation && !listings.get(listing).has(observation)) warn("Аналоги без связанного наблюдения цены");
+      else if (observation && (!listing || !listings.get(listing).has(observation))) warn("Аналоги без связанного наблюдения цены");
     }
     if (entry.reissue && versionFiles.get(entry.reissue.sourceVersionId)?.snapshot?.caseItem?.id !== entry.reissue.sourceCaseId) {
       warn("Исправления без исходного выпуска");
     }
   }
+  if (mismatches.size) issues.set("Связи заказа и дела не совпадают",mismatches.size);
   for (const task of tasks.values()) {
     if (task.caseId && !caseIds.has(task.caseId)) warn("Задачи без связанного дела");
     if (task.orderId && !orders.has(task.orderId)) warn("Задачи без связанного заказа");
