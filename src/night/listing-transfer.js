@@ -108,7 +108,7 @@ function sn(n, r, s, t, i) {
     warnings: y.warnings
   };
   const h = y.analog;
-  h.libraryListingId = n.id, h.libraryObservationId = n.observationId, h.libraryBatchId = i, h.librarySnapshot = {
+  h.libraryListingId = n.sourceListingId || n.id, h.libraryObservationId = n.observationId, h.libraryBatchId = i, h.librarySnapshot = {
     ...Object.fromEntries(E.filter(([e]) => h[e] != null).map(([e]) => [e, h[e]])),
     source: h.source,
     url: h.url,
@@ -202,11 +202,11 @@ function ln({
   const d = () => {
     l = null, o++;
   };
-  async function b(a, e) {
+  async function b(a, e, sources = []) {
     const S = new Map((await r(a)).map(f => [f.id, f]));
-    return a.map(f => {
+    return a.map((f, index) => {
       const u = S.get(f),
-        p = u && i(u, e);
+        p = u && i(u, e, sources[index]);
       return p ? {
         ...p,
         id: f,
@@ -227,7 +227,8 @@ function ln({
       N = L(u.objectData?.valuationDate),
       B = L(S) && S < N ? S : N,
       j = e.map(v => v.id),
-      m = await b(j, B),
+      sources = e.map(v=>v.sourceListingId),
+      m = await b(j, B, sources),
       k = m.map((v, O) => {
         const K = e[O];
         return K.observationId && K.observationId !== v.observationId || E.some(([R]) => (K[R] ?? null) !== (v[R] ?? null)) ? {
@@ -250,6 +251,7 @@ function ln({
       baseline: p,
       caseId: a,
       ids: j,
+      sources,
       asOf: B,
       plan: J,
       signature: m.map(H)
@@ -274,7 +276,7 @@ function ln({
       } = e;
     if (!p.count) return I("Нет доступных строк для переноса.");
     try {
-      const m = await b(N, B);
+      const m = await b(N, B, e.sources);
       if (c || S !== o || s() !== u || m.some((J, F) => H(J) !== j[F])) return I(w);
       const k = n(u);
       if (!k || JSON.stringify(k) !== f) return I(w);

@@ -1,6 +1,6 @@
-import { Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
+import { workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
 import { br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
-import { b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
+import { relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
 const ee = "rusocenka-listings",
   P = e => e && typeof e == "object" && !Array.isArray(e),
   D = e => typeof e == "string" && Number.isFinite(Date.parse(e)) && new Date(e).toISOString() === e,
@@ -267,7 +267,20 @@ const journalPrefix = "import:";
 const usageState = async (usages, id) => JSON.stringify(await O(usages.index("byListing").getAll(id)));
 const recordState = row => M(JSON.stringify(row));
 const journalId = key => journalPrefix + key;
-async function undoImported(stores, receipts) {
+// A case may already have been saved while indexing its new link is still pending.
+function liveReferences() {
+  const cases=JSON.parse(workspaceStorage().getItem("rosocenka_cases_v4") || "[]");
+  if (!Array.isArray(cases)) throw new Error("Не удалось проверить связи с текущими делами. Импорт сохранён.");
+  const found = new Map();
+  for (const item of cases) for (const analog of item.analogs || []) {
+    const id = analog.libraryListingId || analog.listingId;
+    if (!B(id)) continue;
+    if (!found.has(id)) found.set(id,new Set());
+    found.get(id).add(analog.libraryObservationId || analog.observationId || "");
+  }
+  return found;
+}
+async function undoImported(stores, receipts, pending) {
   const { listings, usages, meta } = stores;
   const summary = { removed: 0, restored: 0, kept: 0, reasons: [] };
   const skipped = (id, reason) => {
@@ -288,6 +301,10 @@ async function undoImported(stores, receipts) {
       const current = await O(listings.get(change.id));
       if (!current || recordState(current) !== change.after) return "После импорта объявление изменено или удалено.";
       if (await usageState(usages, change.id) !== change.usages) return "После импорта изменились связи с делами или версиями.";
+      const live = pending.get(change.id);
+      if (live && (!change.before || current.observations.some(observation =>
+        (live.has("") || live.has(observation.id)) && !change.before.observations.some(prior=>prior.id===observation.id && se(prior,observation))
+      ))) return "Добавленное предложение или наблюдение уже используется в деле.";
       return "";
     }));
     if (checks.some(Boolean)) {
@@ -453,7 +470,7 @@ function Oe({
       return H(i, k.flat());
     }) : [];
   }
-  async function I(t, o, d, p) {
+  async function I(t, o, d, p, expected) {
     await s.write(async ({
       listings: f,
       meta: y
@@ -462,6 +479,11 @@ function Oe({
       if (!i || !k) throw new Error("Объявление удалено. Обновите список.");
       if (p) for (const [b, w] of [[i, k], [k, i]]) b.linkedIds = b.linkedIds.filter(S => S !== w.id), b.mergedInto === w.id && (b.mergedInto = null);else {
         const b = await O(f.index("byParent").getAll(o));
+        if (expected) {
+          const left = await O(f.index("byParent").getAll(t));
+          const current = H([i,k,...left,...b],[]);
+          if (!se(current.map(relationToken),expected)) throw new Error("Состав или данные объявлений изменились. Обновите список и сравните их заново.");
+        }
         ye(N([i, k, ...b]), i, k, d), i.manual = k.manual = !0, i.demo = k.demo = !1;
       }
       f.put(i), f.put(k), x(y);
@@ -495,7 +517,7 @@ function Oe({
     save: r,
     async rollbackImport(receipts) {
       if (!Array.isArray(receipts)) throw new TypeError("Ожидается список операций импорта.");
-      const result = await s.write(stores => undoImported(stores, receipts));
+      const result = await s.write(stores => undoImported(stores, receipts, e===le ? liveReferences() : new Map()));
       if (result.removed || result.restored) m();
       return result;
     },
@@ -503,8 +525,8 @@ function Oe({
     restoreBackup: c,
     exportBackup: async () => me(await s.read(F, U)),
     link: (t, o, {
-      merge: d = !1
-    } = {}) => I(t, o, d, !1),
+      merge: d = !1, expected
+    } = {}) => I(t, o, d, !1, expected),
     unlink: (t, o) => I(t, o, !1, !0),
     async remove(t) {
       const o = await s.write(d => Q(d, p => p.id === t));
