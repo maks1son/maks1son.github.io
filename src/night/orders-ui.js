@@ -1,224 +1,273 @@
 import {
-  ORDER_KEY, createOrder, duplicateOrders, employeeName, importOrder, listOrders, makeOrderCase,
-  priorities, takeOrder,
+  createOrder, duplicateOrders, importOrder, instant, listOrders, makeOrderCase, orderData, takeOrder,
 } from './orders.js';
-import { activeOrder, dueLabel, printDay, reminds, samaraDay, when } from './orders-time.js';
+import { bulkChange, changeOrder, changePreferences, saveCalendar } from './orders-flow.js';
+import { samaraDay, shiftDay } from './orders-time.js';
+import { addOrderFile, downloadOrderFile, orderFiles } from './orders-files.js';
+import { button, checks, esc, feedback, fields, listen, showIssue } from './orders-controls.js';
+import { bulkBar, defaultFilters, filterOrders, listHtml, renderRows, visibleOrders } from './orders-register.js';
+import { newForm, orderDetails } from './orders-card.js';
 import './orders.css';
 
-const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-  .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
-const href = url => /^https?:\/\//i.test(url) ? `<a href="${esc(url)}" rel="noopener noreferrer" target="_blank">Карточка источника</a>` : '';
-const title = order => esc(order.address || order.customer || 'Адрес не указан');
-const icon = name => `<i aria-hidden="true" data-lucide="${name}"></i>`;
-const button = (action, label, style = '', id = '') =>
-  `<button class="or-btn ${style}" type="button" data-order-action="${action}" data-id="${esc(id)}">${label}</button>`;
-const options = (values, current) => values.map(item => {
-  const [id, label] = Array.isArray(item) ? item : [item, item];
-  return `<option value="${esc(id)}" ${current === id ? 'selected' : ''}>${esc(label)}</option>`;
-}).join('');
-const field = (name, label, value, type = 'text') =>
-  `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" maxlength="2048"></label>`;
-const statusDate = (row, today) =>
-  `<span class="or-due ${row.dueDate && row.dueDate <= today && reminds(row) ? 'or-alert' : ''}">${dueLabel(row, today)}</span>`;
+export { mountMyWork, mountNotifications, mountOrdersAnalytics } from './orders-dashboards.js';
+export { orderUnread, desktopNotices } from './orders-notices.js';
 
-function nextStep(row, ctx) {
-  if (row.caseId) return button('open', 'Открыть дело', 'or-primary', row.id);
-  if (!activeOrder(row)) return '';
-  if (!row.employeeId) return button('take', 'Взять в работу', 'or-primary', row.id);
-  if (row.employeeId === ctx.profile.employeeId) return button('create-case', 'Создать дело', 'or-primary', row.id);
-  return '';
+function filterInput(form, previous) {
+  const { from, to, source, status, priority } = fields(form);
+  if (from && to && from > to) throw new Error('Дата начала должна быть не позже окончания.');
+  return { ...previous, from, to, source, status, priority, employees:checks(form,'employees'), columns:checks(form,'columns') };
 }
-
-function newForm(draft, matches, ctx) {
-  return `<section class="or-panel" aria-label="Новый заказ">
-    <div class="or-between"><h2 tabindex="-1" data-or-title>Новый заказ</h2>${button('back', 'Закрыть')}</div>
-    <form class="or-stack" data-order-form>
-      ${ctx.pasteDeal ? button('paste', icon('clipboard-paste') + 'Вставить из Битрикс24') : ''}
-      ${field('address', 'Адрес', draft.address)}
-      <div class="or-pair">${field('number', 'Номер заказа', draft.number)}${field('dueDate', 'Срок · Самара', draft.dueDate, 'date')}</div>
-      ${field('customer', 'Заказчик', draft.customer)}
-      <details ${draft.externalId ? 'open' : ''}>
-        <summary>Другие сведения</summary>
-        <div class="or-stack">
-          <div class="or-pair">${field('source', 'Источник', draft.source)}${field('externalId', 'Номер сделки', draft.externalId)}</div>
-          ${field('url', 'Ссылка на сделку', draft.url, 'url')}
-          <div class="or-pair">${field('receivedDate', 'Поступил', draft.receivedDate, 'date')}<label>Приоритет<select name="priority">${options(priorities, draft.priority)}</select></label></div>
-          ${field('propertyType', 'Объект', draft.propertyType)}
-          ${field('purpose', 'Цель оценки', draft.purpose)}
-          <div class="or-pair">${field('phone', 'Телефон', draft.phone, 'tel')}${field('email', 'Почта', draft.email, 'email')}</div>
-          ${draft.suggestedEmployee ? `<small>Сотрудник из сделки: ${esc(draft.suggestedEmployee)}. Не назначен автоматически.</small>` : ''}
-          <label>Комментарий<textarea name="comment" rows="3" maxlength="10000">${esc(draft.comment)}</textarea></label>
-        </div>
-      </details>
-      ${matches.length ? `<div class="or-warning" role="status">Возможно, такой заказ уже есть.
-        ${matches.map(row => button('view', `Открыть № ${esc(row.number)} · ${title(row)}`, 'or-link', row.id)).join('')}</div>` : ''}
-      <div class="or-actions"><button type="submit" class="or-btn or-primary">${matches.length ? 'Всё равно создать' : 'Создать заказ'}</button>${button('back', 'Отмена')}</div>
-    </form>
-  </section>`;
-}
-
-function orderDetails(row, ctx, orders, today) {
-  const linked = new Set(orders.map(o => o.caseId));
-  const candidates = (ctx.cases || []).filter(c => !linked.has(c.id) && !c.orderId && !c.objectData?.templateExample);
-  const eventLabels = { created: 'Создан заказ', taken: 'Взят в работу', linked: 'Дело связано с заказом', imported: 'Обновлён из сделки' };
-  const entry = (label, value) => value ? `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>` : '';
-  return `<section class="or-panel" aria-label="Карточка заказа">
-    <div class="or-between"><small>Заказ № ${esc(row.number)}</small>${button('back', icon('arrow-left') + 'К списку', 'or-link')}</div>
-    <h2 tabindex="-1" data-or-title>${title(row)}</h2>
-    <div class="or-between">${statusDate(row, today)}<span>${esc(row.priority)}</span></div>
-    <div class="or-stack"><div>${esc(row.status)} · ${esc(employeeName(row.employeeId, ctx))}</div>
-    <div class="or-actions">${nextStep(row, ctx)}</div>
-    ${!row.caseId && row.employeeId === ctx.profile.employeeId && activeOrder(row) && candidates.length ? `<details>
-      <summary>Связать с существующим делом</summary>
-      <div class="or-stack"><label>Дело<select data-or-existing>${options([['', 'Выберите дело'], ...candidates.map(c => [c.id, '№ ' + c.number + ' · ' + (c.objectData?.address || 'Без адреса')])])}</select></label>
-      ${button('link', 'Связать и открыть', '', row.id)}</div></details>` : ''}
-    <dl>${entry('Заказчик', row.customer)}${entry('Объект', row.propertyType)}${entry('Цель', row.purpose)}
-    ${entry('Поступил', printDay(row.receivedDate))}${entry('Принят', row.acceptedAt && when(row.acceptedAt))}
-    ${entry('Источник', row.source)}${entry('Сделка', row.externalId)}${entry('Телефон', row.phone)}${entry('Почта', row.email)}
-    ${entry('Комментарий', row.comment)}</dl>${href(row.url)}
-    <details><summary>История · ${row.events.length}</summary><ol class="or-history">${[...row.events].reverse().map(e =>
-      `<li>${esc(eventLabels[e.type] || e.type)}<small>${when(e.at)} · ${esc(employeeName(e.employeeId, ctx))}</small></li>`).join('')}</ol></details>
-    </div></section>`;
-}
-
-function rowButton(row, ctx, today, selected) {
-  return `<button type="button" class="or-row" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === selected}">
-    <span><strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.source)}</small></span>
-    ${statusDate(row, today)}
-    <span>${esc(row.status)}<small>${esc(employeeName(row.employeeId, ctx))}</small></span>
-    ${icon('chevron-right')}</button>`;
-}
-const matchesQuery = (row, query) => !query || [row.number, row.address, row.customer, row.externalId, row.source]
-  .some(value => String(value ?? '').toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')));
-
-function listen(root, ctx, render, click) {
-  const life = new AbortController();
-  const options = { signal: life.signal };
-  let busy = false;
-  function showError(error) {
-    const target = root.querySelector('[data-or-error]');
-    if (target) { target.textContent = error.message; target.hidden = false; }
-    else ctx.notify(error.message);
-  }
-  async function run(action, id, el) {
-    if (busy) return;
-    busy = true;
-    root.setAttribute('aria-busy', 'true');
-    try { await click(action, id, el); }
-    catch (error) { if (!life.signal.aborted) showError(error); }
-    finally { busy = false; root.removeAttribute('aria-busy'); }
-  }
-  root.addEventListener('click', event => {
-    const el = event.target.closest('[data-order-action]');
-    if (el && root.contains(el)) run(el.dataset.orderAction, el.dataset.id, el);
-  }, options);
-  root.addEventListener('submit', event => {
-    if (!event.target.matches('[data-order-form]')) return;
-    event.preventDefault();
-    run('submit', null, event.target);
-  }, options);
-  root.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) run('back');
-  }, options);
-  window.addEventListener('storage', event => {
-    if (!event.key?.endsWith(ORDER_KEY) || busy) return;
-    if (root.querySelector('[data-order-form]')) showError(new Error('Реестр изменён в другой вкладке. Ваш ввод сохранён на экране.'));
-    else render();
-  }, options);
-  return () => life.abort();
-}
+const itemById = (root, id) => [...root.querySelectorAll('[data-order-action="view"]')].find(el => el.dataset.id === id);
+const sortedMatches = rows => rows.map(row => row.id + ':' + row.revision).sort().join(',');
 
 export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
-  let selected = orderId, query = '', draft = newOrder ? { receivedDate: samaraDay() } : null;
-  let operation = crypto.randomUUID(), matches = [], rows = [];
+  const today = samaraDay(instant(ctx));
+  const actor = ctx.profile.employeeId;
+  const state = {
+    today, month:today.slice(0,7), day:today, filters:defaultFilters(), limit:75,
+    selected:orderId || null, draft:newOrder ? { receivedDate: today } : null,
+    operation:crypto.randomUUID(), matches:[], checked:new Map(), shown:[], data:null, report:null,
+  };
+  let disposed = false, previousScroll = null;
+  let lastConfirmation = '';
+  const row = () => state.data.orders.find(item => item.id === state.selected);
+  const el = selector => root.querySelector(selector);
+  const exists = id => ctx.cases.some(c => c.id === id);
+  const clearDraft = () => { state.draft = null; state.matches = []; lastConfirmation = ''; };
+
+  function populate() {
+    state.today = samaraDay(instant(ctx));
+    state.data = orderData(ctx.storage);
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+  }
+  function drawList() {
+    if (disposed) return;
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+    el('.or-list').innerHTML = listHtml(state, ctx);
+    ctx.icons?.();
+  }
+  function redrawRows() {
+    if (disposed) return;
+    state.shown = filterOrders(state.data.orders, state.filters, actor, state.today);
+    el('[data-or-count]').textContent = String(state.shown.length);
+    el('.or-rows').innerHTML = renderRows(state,ctx);
+    el('[data-or-bulk]').innerHTML = bulkBar(state);
+    ctx.icons?.();
+  }
   function draw(focus = '') {
-    const today = samaraDay();
-    rows = listOrders(ctx.storage);
-    const current = rows.find(row => row.id === selected);
-    const shown = rows.filter(row => matchesQuery(row, query));
-    const details = draft ? newForm(draft, matches, ctx) : current ? orderDetails(current, ctx, rows, today) : '';
+    if (disposed) return;
+    populate();
+    const current = row();
+    const details = state.draft ? newForm(state.draft, state.matches, ctx) : current
+      ? orderDetails(current,ctx,state.data.orders,state.today) : '';
     root.innerHTML = `<div class="or-hub pilot-page">
-      <p class="or-warning" data-or-error role="alert" hidden></p>
-      <div class="or-layout ${details ? 'or-split' : ''}">
-        <section class="or-list" aria-label="Заказы">
-          <div class="or-between"><h2>Заказы <small>${shown.length}</small></h2>
-          ${button('create', icon('plus') + 'Новый заказ', 'or-primary')}</div>
-          <label class="or-search">${icon('search')}<input type="search" data-or-search aria-label="Поиск заказов" placeholder="Адрес, номер или заказчик" value="${esc(query)}"></label>
-          <div class="or-rows">${shown.length ? shown.map(row => rowButton(row, ctx, today, selected)).join('') :
-            `<p class="or-empty">${query ? 'Ничего не найдено. Измените запрос.' : 'Здесь появятся заказы. Для первого достаточно адреса.'}</p>`}</div>
-        </section>${details}
+      ${feedback}<div class="or-layout ${details ? 'or-split' : ''}">
+        <section class="or-list" aria-label="Заказы">${listHtml(state,ctx)}</section>${details}
       </div></div>`;
     ctx.icons?.();
-    if (focus === 'panel') root.querySelector('[data-or-title]')?.focus();
-    if (focus === 'list') {
-      const row = [...root.querySelectorAll('.or-row')].find(el => el.dataset.id === selected);
-      (row ?? root.querySelector('[data-order-action="create"]'))?.focus();
-    }
+    if (focus === 'panel') el('[data-or-title]')?.focus();
+    if (focus === 'start') el('[name="address"]')?.focus();
+    const section = focus && el('[data-or-section="' + focus + '"]');
+    if (section) { section.open = true; section.querySelector('summary').focus({preventScroll:true}); }
+    if (state.selected && !current && !state.draft) showIssue(root,ctx,new Error('Заказ отсутствует в текущем рабочем месте.'));
   }
-  const action = async (type, id, el) => {
-    const row = rows.find(item => item.id === id);
-    if (type === 'back') {
-      const from = selected;
-      selected = null; draft = null; matches = [];
-      draw();
-      const last = [...root.querySelectorAll('.or-row')].find(node => node.dataset.id === from);
-      (last ?? root.querySelector('[data-order-action="create"]'))?.focus();
+
+  function goBack() {
+    const from = state.selected;
+    if (state.draft?.id) { clearDraft(); draw('panel'); return; }
+    state.selected = null;
+    clearDraft();
+    draw();
+    const last = itemById(el('.or-list'),from);
+    if (previousScroll != null) window.scrollTo({ top:previousScroll, behavior:'instant' });
+    (last || el('[data-order-action="create"]'))?.focus({ preventScroll:previousScroll != null });
+    previousScroll = null;
+  }
+
+  async function save(form) {
+    const input = { ...state.draft, ...fields(form), operationId: state.operation };
+    const matches = duplicateOrders(listOrders(ctx.storage), input);
+    const signature = JSON.stringify([input,sortedMatches(matches)]);
+    const update = input.updateOrderId && matches.some(m => m.id === input.updateOrderId);
+    if (matches.length && !update && lastConfirmation !== signature) {
+      state.draft = input; state.matches = matches; lastConfirmation = signature;
+      draw('panel');
+      el('.or-panel .or-warning')?.scrollIntoView({block:'nearest'});
+      return;
     }
-    if (type === 'create') {
-      draft = { receivedDate: samaraDay() };
-      operation = crypto.randomUUID(); matches = []; selected = null; draw('panel');
-      root.querySelector('input[name="address"]')?.focus();
+    let saved;
+    if (input.id) {
+      saved = await changeOrder(input.id, input.revision, { type:'edit', fields:input, reason:input.reason, operationId:state.operation },ctx);
+    } else if (input.imported) {
+      // В форму добавляются даты и приоритет по умолчанию. При обновлении сделки они
+      // не должны незаметно заменить прежние значения, которые C не предлагал менять.
+      if (input.updateOrderId) {
+        for (const key of ['receivedDate','priority']) {
+          if (!input.importedKeys?.includes(key) && input[key] === input.defaults?.[key]) delete input[key];
+        }
+      }
+      saved = await importOrder(input, ctx);
+    } else saved = await createOrder(input,ctx,state.operation);
+    clearDraft();
+    state.selected = saved.id;
+    draw('panel');
+  }
+
+  async function applyFilters(form, saveSet) {
+    const filters = filterInput(form, state.filters);
+    if (saveSet) {
+      const name = fields(form).preset.trim();
+      if (!name || name.length > 80) throw new Error('Введите название набора длиной до 80 символов.');
+      const sets = state.data.preferences[actor]?.presets || [];
+      if (sets.some(set => set.name === name)) throw new Error('Такой набор уже есть. Используйте другое название.');
+      await changePreferences({presets:[...sets,{name,filters}]},ctx);
+      state.data = orderData(ctx.storage);
     }
-    if (type === 'view') { selected = id; draft = null; matches = []; draw('panel'); }
-    if (type === 'take') { await takeOrder(id, row.revision, ctx); draw('panel'); }
-    if (type === 'open') ctx.openCase(row.caseId);
+    state.filters = filters;
+    switchList();
+  }
+  function switchList() {
+    state.limit = 75;
+    state.report = null;
+    state.checked.clear();
+    drawList();
+  }
+
+  async function action(type, id, node) {
+    if (disposed) return;
+    const current = row();
+    if (type === 'back') { goBack(); return; }
+    if (type === 'create' || type === 'edit') {
+      if (type === 'create' && state.draft) { el('[name="address"]')?.focus(); return; }
+      previousScroll ??= window.scrollY;
+      clearDraft();
+      state.operation = crypto.randomUUID();
+      if (type === 'create') { state.draft = { receivedDate:state.today }; state.selected = null; }
+      else state.draft = { ...current };
+      draw('start'); return;
+    }
+    if (type === 'view') {
+      previousScroll ??= window.scrollY;
+      if (state.draft && el('[data-or-dirty]') && !node.closest('.or-warning') && !confirm('Закрыть несохранённую карточку и открыть заказ?')) return;
+      state.selected = id;
+      clearDraft();
+      draw('panel'); return;
+    }
+    if (type === 'take') { await takeOrder(id,current.revision,ctx); draw('panel'); return; }
+    if (type === 'open') {
+      if (!exists(current.caseId)) throw new Error('Дело не найдено. Проверьте копию рабочего места.');
+      ctx.openCase(current.caseId); return;
+    }
     if (type === 'create-case' || type === 'link') {
-      const existing = type === 'link' ? root.querySelector('[data-or-existing]').value : null;
+      const existing = type === 'link' ? el('[data-or-existing]').value : null;
       if (type === 'link' && !existing) throw new Error('Выберите существующее дело.');
-      const linked = await makeOrderCase(id, row.revision, existing, ctx);
-      ctx.openCase(linked.caseId);
+      const linked = await makeOrderCase(id,current.revision,existing,ctx);
+      if (!disposed) ctx.openCase(linked.caseId);
+      return;
     }
     if (type === 'paste') {
-      const initial = { ...draft, ...Object.fromEntries(new FormData(el.form)) };
+      const initial = { ...state.draft, ...fields(node.form) };
       const result = await ctx.pasteDeal(initial);
-      if (result) { draft = { ...initial, ...result, imported: true }; matches = []; draw('panel'); }
-    }
-    if (type === 'submit') {
-      const fields = { ...draft, ...Object.fromEntries(new FormData(el)), operationId: operation };
-      const duplicates = duplicateOrders(listOrders(ctx.storage), fields);
-      if (duplicates.length && (!matches.length || JSON.stringify(fields) !== JSON.stringify(draft))) {
-        draft = fields; matches = duplicates; draw('panel'); return;
+      if (result && !disposed) {
+        state.draft = { ...initial, ...result, imported:true, importedKeys:Object.keys(result),
+          defaults:{ receivedDate:initial.receivedDate, priority:initial.priority } };
+        state.matches = []; lastConfirmation = ''; draw('panel');
       }
-      const saved = fields.imported ? await importOrder(fields, ctx) : await createOrder(fields, ctx, operation);
-      draft = null; selected = saved.id; query = ''; matches = []; draw('panel');
+      return;
     }
-  };
+    if (type === 'save') return save(node);
+    if (type === 'save-filter' || type === 'filter') return applyFilters(type === 'filter' ? node : node.form, type === 'save-filter');
+    if (type === 'load-filter' || type === 'remove-filter') {
+      const sets = state.data.preferences[actor].presets;
+      if (type === 'load-filter') state.filters = { ...defaultFilters(), ...sets[Number(id)].filters };
+      else {
+        await changePreferences({presets:sets.filter((_,i) => i !== Number(id))},ctx);
+        state.data = orderData(ctx.storage);
+      }
+      switchList(); return;
+    }
+    if (type === 'quick' || type === 'mode' || type === 'reset') {
+      if (type === 'reset') state.filters = defaultFilters();
+      else state.filters[type] = id;
+      switchList();
+      [...root.querySelectorAll('[data-order-action="' + type + '"]')].find(el => el.dataset.id === id)?.focus({preventScroll:true});
+      return;
+    }
+    if (type === 'more') { state.limit += 75; redrawRows(); return; }
+    if (type === 'month' || type === 'day') {
+      if (type === 'day') state.day = id;
+      else {
+        const first = state.month + '-01';
+        state.day = shiftDay(first,id === '1' ? 32 : -1).slice(0,7) + '-01';
+      }
+      state.month = state.day.slice(0,7);
+      redrawRows();
+      el('.or-calendar [aria-pressed=true]')?.focus({preventScroll:true});
+      return;
+    }
+    if (type === 'calendar') {
+      const input = fields(node);
+      await saveCalendar(input.day,input.mode,ctx);
+      state.data = orderData(ctx.storage);
+      redrawRows(); return;
+    }
+    if (type === 'clear-checked') { state.checked.clear(); redrawRows(); return; }
+    if (type === 'bulk') {
+      const input = fields(node), [key,status] = input.command.split(':');
+      const items = [...state.checked].map(([id,revision]) => ({id,revision}));
+      state.report = await bulkChange(items,{type:key,status,reason:input.reason},ctx);
+      state.checked.clear(); draw();
+      el('[data-or-result]')?.scrollIntoView({block:'nearest'}); return;
+    }
+    if (type === 'file') {
+      await addOrderFile(current.id,current.revision,node.elements.namedItem('file').files[0],ctx);
+      draw('files'); return;
+    }
+    if (type === 'download') return downloadOrderFile(current.id,id);
+    if (['status','offer','return','archive','restore','accept','decline','withdraw','comment','question','reply','solve','reopen-question'].includes(type)) {
+      const input = node.tagName === 'FORM' ? fields(node) : {};
+      if (current.offer) { input.offerId = current.offer.id; input.reason = el('[data-or-response]')?.value || ''; }
+      if (id) input.questionId = id;
+      const updated = await changeOrder(current.id,current.revision,{type,...input},ctx);
+      if (updated.archived) state.filters.quick = 'archive';
+      else if (type === 'restore') state.filters.quick = 'all';
+      draw(['comment','question','reply','solve','reopen-question'].includes(type) ? 'discussion' : 'panel');
+    }
+  }
+
   const dispose = listen(root, ctx, draw, action);
-  const onSearch = event => {
+  const listener = { signal:dispose.signal };
+  root.addEventListener('input', event => {
     if (!event.target.matches('[data-or-search]')) return;
-    query = event.target.value;
-    const pos = event.target.selectionStart;
-    draw();
-    const search = root.querySelector('[data-or-search]');
-    search.focus(); search.setSelectionRange(pos, pos);
-  };
-  root.addEventListener('input', onSearch);
-  draw(newOrder || selected ? 'panel' : '');
-  return () => { dispose(); root.removeEventListener('input', onSearch); };
+    state.filters.query = event.target.value;
+    state.checked.clear(); state.limit = 75;
+    redrawRows();
+  }, listener);
+  root.addEventListener('change', event => {
+    const input = event.target;
+    if (input.matches('[data-or-sort]')) {
+      state.filters.sort = input.value; redrawRows(); return;
+    }
+    if (!input.matches('[data-or-check],[data-or-all]')) return;
+    const rows = visibleOrders(state);
+    const targets = input.hasAttribute('data-or-all') ? rows : rows.filter(row => row.id === input.dataset.orCheck);
+    for (const item of targets) {
+      if (input.checked) state.checked.set(item.id,item.revision);
+      else state.checked.delete(item.id);
+    }
+    for (const box of root.querySelectorAll('[data-or-check]')) box.checked = state.checked.has(box.dataset.orCheck);
+    el('[data-or-all]').checked = rows.every(row => state.checked.has(row.id));
+    el('[data-or-bulk]').innerHTML = bulkBar(state);
+  }, listener);
+  root.addEventListener('toggle', async event => {
+    if (!event.target.matches('[data-or-section="files"][open]')) return;
+    const slot = event.target.querySelector('[data-or-files]');
+    try {
+      const files = await orderFiles(state.selected);
+      if (disposed || !slot.isConnected) return;
+      slot.innerHTML = files.length ? files.map(file => button('download',esc(file.name) + ' · ' + Math.ceil(file.size/1024) + ' КБ','or-link',file.id)).join('') : 'Вложений пока нет.';
+    } catch (error) { slot.textContent = error.message; }
+  }, { ...listener, capture:true });
+  draw(newOrder ? 'start' : orderId ? 'panel' : '');
+  return () => { disposed = true; dispose(); };
 }
-
-function mountList(root, ctx, title, filter) {
-  const draw = () => {
-    const rows = listOrders(ctx.storage).filter(filter);
-    root.innerHTML = `<section class="or-hub or-list"><h3>${title} · ${rows.length}</h3>
-      ${rows.slice(0, 5).map(row => rowButton(row, ctx, samaraDay())).join('')}
-      ${button('all', 'К заказам', 'or-link')}</section>`;
-    ctx.icons?.();
-  };
-  draw();
-  return listen(root, ctx, draw, (type,id) => { if (type === 'all' || type === 'view') ctx.openOrders(id); });
-}
-
-export const mountMyWork = (root, ctx) => mountList(root, ctx, 'Мои заказы', o => o.employeeId === ctx.profile.employeeId && activeOrder(o));
-export const mountNotifications = (root, ctx) => mountList(root, ctx, 'Сроки сегодня и ранее', o => o.employeeId === ctx.profile.employeeId && reminds(o) && o.dueDate && o.dueDate <= samaraDay());
-export const mountOrdersAnalytics = (root, ctx) => mountList(root, ctx, 'Очередь свободных заказов', o => !o.employeeId && activeOrder(o));

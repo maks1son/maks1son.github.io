@@ -2,6 +2,7 @@ import { Ku, Se } from "./common.js";
 import { normalizeObjectData, defaultCases } from "./cases.js";
 import { workspaceStorage, Fn } from "./storage.js";
 import { countReport } from "../workMetrics.js";
+import { samaraDay, splitWorkInterval } from "./orders-time.js";
 
 const O1 = "rosocenka_cases_v4",
   Lo = "rosocenka_active_case_id_v4",
@@ -530,13 +531,56 @@ function _e({
     isWarning: !!i
   });
   const d = l.events[0];
-  return cr(e) || countReport(rc(l, Te(d.timestamp), d.employeeId), d), l.events.length > 500 && (l.events = l.events.slice(0, 500)), saveActivityStore(l), l;
+  if (!cr(e)) countReport(rc(l, samaraDay(d.timestamp), d.employeeId), d);
+  // Ограничиваем ленту, но не удаляем уже накопленные итоги за дни.
+  if (l.events.length > 10000) l.events.length = 10000;
+  saveActivityStore(l);
+  return l;
 }
-function yu(t, e, a = 5, n = null) {
-  if (!t || cr(n) || a <= 0) return;
-  const r = getActivityStore(),
-    s = rc(r, Te(), t);
-  e ? (s.activeSec += a, n && (s.caseSeconds ??= {}, s.caseSeconds[n] = (s.caseSeconds[n] || 0) + a)) : s.idleSec += a, saveActivityStore(r);
+
+// При быстрой смене вкладок интервалы одного сотрудника могут накладываться.
+// Держим только недавние границы, не запоминая личные действия в браузере.
+export function accountWork(store, employee, active, seconds, caseId, fromMs) {
+  if (!employee || cr(caseId) || !Number.isFinite(seconds) || seconds <= 0 || !Number.isFinite(fromMs)) return false;
+  const end = fromMs + seconds * 1000;
+  if (!Number.isFinite(end)) return false;
+  const windows = store.measuredWindows ??= {};
+  const measured = Array.isArray(windows[employee]) ? windows[employee] : [];
+  let segments = [[fromMs,end]];
+  for (const [left,right] of measured) {
+    segments = segments.flatMap(([a,b]) => {
+      if (a >= right || b <= left) return [[a,b]];
+      const outside = [];
+      if (a < left) outside.push([a,left]);
+      if (b > right) outside.push([right,b]);
+      return outside;
+    });
+  }
+  if (!segments.length) return false;
+  for (const [a,b] of segments) for (const part of splitWorkInterval(a,(b-a)/1000)) {
+    const day = rc(store,part.day,employee);
+    if (active) {
+      day.activeSec = (day.activeSec || 0) + part.seconds;
+      if (caseId) {
+        const times = day.caseSeconds ??= {};
+        const existing = Object.hasOwn(times,caseId) ? times[caseId] : 0;
+        Object.defineProperty(times,caseId,{ value: existing + part.seconds, writable:true, enumerable:true, configurable:true });
+      }
+    } else day.idleSec = (day.idleSec || 0) + part.seconds;
+  }
+  const compact = [];
+  for (const [a,b] of [...measured,[fromMs,end]].sort((x,y) => x[0]-y[0])) {
+    const tail = compact.at(-1);
+    if (tail && a <= tail[1]) tail[1] = Math.max(tail[1],b);
+    else compact.push([a,b]);
+  }
+  windows[employee] = compact.slice(-32);
+  return true;
+}
+function yu(employee, active, seconds = 5, caseId = null, fromMs = Date.now() - seconds*1000) {
+  if (!employee || cr(caseId) || !(seconds > 0)) return;
+  const store = getActivityStore();
+  if (accountWork(store, employee, active, seconds, caseId, fromMs)) saveActivityStore(store);
 }
 
 export { pi, nc, Re, bu, Ke, Te, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, demoActivity, cr, XB, getActivityStore, saveActivityStore, _e, yu };
