@@ -787,8 +787,9 @@ const c3 = [["avito.ru", "Авито", "avito"], ["cian.ru", "Циан", "cian"]
     maximumFractionDigits: 2
   }),
   h3 = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+const companyDay = new Intl.DateTimeFormat("sv-SE", { timeZone:"Europe/Samara", year:"numeric", month:"2-digit", day:"2-digit" });
 function Qf(t = new Date()) {
-  return [t.getFullYear(), String(t.getMonth() + 1).padStart(2, "0"), String(t.getDate()).padStart(2, "0")].join("-");
+  return companyDay.format(t);
 }
 function br(t) {
   let e = pn(t);
@@ -903,8 +904,63 @@ function em(t, e) {
     sourceKey: d === "avito" && b.length < 7 ? v.replace(/^m\./, "") : d + "/" + b
   };
 }
+function sourceIdentity(row) {
+  const identity = em(row.url, row.source);
+  const externalId = String(row.externalId ?? "").trim();
+  const platform = c3.find(([, label]) => label === identity.source)?.[2];
+  if (platform && /^\d{1,20}$/.test(externalId) && !/^[78]\d{10}$/.test(externalId)) {
+    if (!identity.sourceKey) {
+      identity.externalId = externalId;
+      identity.sourceKey = platform + "/" + externalId;
+    } else if (identity.sourceKey === platform + "/" + externalId) identity.externalId = externalId;
+  }
+  return identity;
+}
 function vo(t) {
-  return em(typeof t == "string" ? t : t?.url, t?.source).sourceKey;
+  return sourceIdentity(typeof t === "string" ? {url:t} : t || {}).sourceKey;
+}
+// Only constrained, non-contact attributes can cross from incoming evidence into
+// the shared library. Originals stay in the candidate queue. The short
+// fingerprint is for manual comparison, never a proof of identity.
+function fingerprint(text) {
+  const value = pn(text).slice(0, 8000).toLowerCase().replaceAll("ё", "е").replace(/[^а-яa-z]+/gu, " ").trim();
+  if (value.length < 32) return "";
+  let a = 2166136261, b = 2654435769;
+  for (let i=0; i<value.length; i++) {
+    a = Math.imul(a ^ value.charCodeAt(i), 16777619);
+    b = Math.imul(b ^ value.charCodeAt(i), 2246822507);
+  }
+  return [a,b].map(n=>(n>>>0).toString(16).padStart(8,"0")).join("");
+}
+const evidenceDigest = v => typeof v === "string" && /^(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})$/i.test(v);
+const extraFields = ["yearBuilt","livingArea","kitchenArea","studio","city","district","microdistrict","bathroom","elevator","priceChangedAt","hasScreenshot","imageHashes","descriptionSignature"];
+function listingEvidence(input, out) {
+  const built = Number(input.yearBuilt ?? input.buildYear);
+  if (Number.isSafeInteger(built) && built >= 1600 && built <= 2200) out.yearBuilt = built;
+  for (const key of ["livingArea","kitchenArea"]) {
+    const area = Ss(input[key],"area");
+    if (area && (!out.area || area <= out.area)) out[key] = area;
+  }
+  if (typeof input.studio === "boolean") out.studio = input.studio;
+  for (const key of ["city","district","microdistrict"]) {
+    const value = pn(input[key]);
+    if (value && value.length <= 56 && /^[а-яё\d .-]+$/iu.test(value) && !/\d{6}/u.test(value) && !Gd.test(value) && !b3.test(value)) out[key] = value;
+  }
+  const bathroom = pn(input.bathroom).toLowerCase(), elevator = pn(input.elevator).toLowerCase();
+  if (/^(?:совмещ[её]нный|раздельный|совмещ[её]н|раздельно|два|несколько|нет|да|[1-9])$/u.test(bathroom)) out.bathroom = bathroom;
+  if (/^(?:да|нет|пассажирский|грузовой|грузопассажирский|[1-9])$/u.test(elevator)) out.elevator = elevator;
+  const changedAt = br(input.priceChangedAt);
+  if (changedAt && (!out.observedAt || changedAt <= out.observedAt)) out.priceChangedAt = changedAt;
+  if (input.hasScreenshot === true) out.hasScreenshot = true;
+  if (Array.isArray(input.imageHashes)) {
+    const hashes = [...new Set(input.imageHashes.filter(evidenceDigest).slice(0,20).map(value=>value.toLowerCase()))];
+    if (hashes.length) out.imageHashes = hashes;
+  }
+  const signature = evidenceDigest(input.descriptionSignature) ? input.descriptionSignature.toLowerCase() : fingerprint(input.description);
+  if (signature) out.descriptionSignature = signature;
+}
+function evidenceKeys(row) {
+  return [...(row.imageHashes || []).map(hash=>"img:"+hash), ...(row.descriptionSignature ? ["desc:"+row.descriptionSignature] : [])];
 }
 function Ia(t, e = {}) {
   const a = t && typeof t == "object" && !Array.isArray(t) ? t : {},
@@ -912,7 +968,7 @@ function Ia(t, e = {}) {
     s = y3(r.address),
     i = readLocation(r),
     c = {
-      ...em(r.url, r.source),
+      ...sourceIdentity(r),
       address: s,
       priceKind: "offer",
       price: Ss(r.price, "price"),
@@ -927,6 +983,7 @@ function Ia(t, e = {}) {
     const p = pn(r[l]).toLowerCase();
     c[l] = d.includes(p) ? p : "";
   }
+  listingEvidence(r, c);
   return s && i && (c.mapLocation = {
     coordinates: [...i.coordinates],
     precision: i.precision,
@@ -940,7 +997,7 @@ const Xq = Ia;
 function Qq(t) {
   const e = Ia(t),
     a = ya(e.address);
-  return JSON.stringify([e.sourceKey || e.source, a.type, a.key, a.number, a.district, e.price, e.area, e.floor, e.totalFloors, e.rooms, e.publishedAt || e.published, e.observedAt, ...Object.keys(Xf).map(n => e[n])]);
+  return JSON.stringify([e.sourceKey || e.source, a.type, a.key, a.number, a.district, e.price, e.area, e.floor, e.totalFloors, e.rooms, e.publishedAt || e.published, e.observedAt, ...Object.keys(Xf).map(n => e[n]), ...extraFields.filter(k=>Object.hasOwn(e,k)).map(k=>[k,e[k]])]);
 }
 const w3 = [["area", "площадь", " м²"], ["rooms", "комнаты", ""], ["floor", "этаж", ""], ["totalFloors", "этажность", ""], ["wallMaterial", "стены", ""], ["finish", "отделка", ""], ["condition", "состояние", ""], ["balcony", "балкон", ""], ["furniture", "мебель", ""], ["price", "цена", " ₽"]],
   x3 = new Set(["area", "rooms", "floor", "totalFloors", "wallMaterial"]),
@@ -958,8 +1015,23 @@ function Yi(t, e) {
     p = !1;
   for (const [m, h, f] of w3) yl(t[m]) || (yl(e[m]) ? (p = !0, l.push(h + ": не указано → " + _i(t[m]) + f)) : t[m] === e[m] ? c.push(h + ": " + _i(t[m]) + f) : (p = !0, x3.has(m) && (d = !0), l.push(h + ": " + _i(e[m]) + f + " → " + _i(t[m]) + f)));
   t.publishedAt && e.publishedAt && t.publishedAt !== e.publishedAt && (l.push("публикация: " + e.published + " → " + t.published), d = !0), (t.address && !e.address || t.publishedAt && !e.publishedAt) && (p = !0);
+  const sameDescription = !!t.descriptionSignature && t.descriptionSignature === e.descriptionSignature;
+  const samePhoto = !!t.imageHashes?.some(hash => e.imageHashes?.includes(hash));
+  if (sameDescription) c.push("совпадает описание");
+  if (samePhoto) c.push("совпадает изображение");
+  for (const [field, label] of [["yearBuilt","год постройки"],["studio","студия"],["livingArea","жилая площадь"],["kitchenArea","кухня"]]) {
+    if (t[field] == null) continue;
+    if (e[field] === t[field]) c.push(label);
+    else {
+      p = true;
+      if (e[field] != null && (field === "yearBuilt" || field === "studio")) d = true;
+      l.push(label + ": " + (e[field] ?? "нет данных") + " → " + t[field]);
+    }
+  }
+  if (t.city && e.city && go(t.city) !== go(e.city)) {d = true; l.push("разные города");}
+  if (extraFields.some(k=>Object.hasOwn(t,k) && JSON.stringify(t[k]) !== JSON.stringify(e[k]))) p = true;
   let u = "different";
-  return r ? u = d ? "ambiguous" : p ? "update" : "same" : i && t.area && t.area === e.area && (u = "ambiguous"), {
+  return r ? u = d ? "ambiguous" : p ? "update" : "same" : (i && t.area && t.area === e.area || samePhoto || sameDescription) && (u = "ambiguous"), {
     kind: u,
     matches: c,
     differences: l
@@ -1069,6 +1141,7 @@ function E3(t, e, a) {
   return (!r.key || !r.number) && n.push("Уточните улицу и номер дома."), t.area || n.push("Нужна площадь в м²."), t.price || n.push("Нужна цена всей квартиры в рублях, не ₽/м²."), t.floor != null && t.totalFloors != null && t.floor > t.totalFloors && n.push("Этаж выше этажности дома."), (Mc(e?.floor) && !t.floor || Mc(e?.totalFloors) && !t.totalFloors) && n.push("Проверьте этаж и этажность."), t.area && t.price && Number.isFinite(e?.quotedPerSqm) && Math.abs(e.quotedPerSqm - t.price / t.area) > 1 && n.push("Цена за м² не согласуется с площадью и ценой квартиры."), t.publishedAt && t.observedAt && t.publishedAt > t.observedAt && n.push("Публикация позже даты фиксации."), f3(t, a) && n.push("Дата в будущем. Проверьте публикацию и дату фиксации."), Mc(e?.observedAt) && !t.observedAt && n.push("Уточните дату фиксации."), n;
 }
 function aU(t = [], e = []) {
+  const fingerprints = new Map();
   const a = Qf(),
     n = new Map(),
     r = new Map();
@@ -1078,6 +1151,7 @@ function aU(t = [], e = []) {
     return m.key && m.number ? [m.key, m.number, u.area].join("|") : "";
   }
   function i(u, m) {
+    for (const key of evidenceKeys(u)) if (!fingerprints.has(key)) fingerprints.set(key, {row:u,id:m});
     const h = s(u);
     if (h && !r.has(h) && r.set(h, {
       row: u,
@@ -1097,18 +1171,19 @@ function aU(t = [], e = []) {
   const c = t.map(u => Ia(u)),
     l = new Set(c.map(u => u.sourceKey).filter(Boolean)),
     d = new Set(c.map(u => u.area).filter(Boolean)),
-    p = new Set(c.map(s).filter(Boolean));
+    p = new Set(c.map(s).filter(Boolean)),
+    wantedEvidence = new Set(c.flatMap(evidenceKeys));
   for (const u of e) {
-    if (u.observations?.length > 1 || !u.address && u.observations?.length) for (const h of u.observations) h && l.has(h.sourceKey ?? vo(h)) && i(Ia(h), u.id);
+    if (u.observations?.length > 1 || !u.address && u.observations?.length) for (const h of u.observations) h && (l.has(h.sourceKey ?? vo(h)) || wantedEvidence.size && evidenceKeys(h).some(key=>wantedEvidence.has(key))) && i(Ia(h), u.id);
     const m = u.sourceKey ?? vo(u);
-    !l.has(m) && (!d.has(u.area) || !p.has(s(u))) || i(Ia(u), u.id);
+    !l.has(m) && (!d.has(u.area) || !p.has(s(u))) && !(wantedEvidence.size && evidenceKeys(u).some(key=>wantedEvidence.has(key))) || i(Ia(u), u.id);
   }
   return t.map((u, m) => {
     const h = c[m],
       f = E3(h, u, a),
       g = [...(n.get(h.sourceKey)?.values() || [])],
       b = g.filter(E => ["same", "update"].includes(Yi(h, E.row).kind)),
-      v = b[0] || g[0] || r.get(s(h)),
+      v = b[0] || g[0] || r.get(s(h)) || evidenceKeys(h).map(key=>fingerprints.get(key)).find(Boolean),
       M = v?.byDate?.get(h.observedAt)?.find(E => Yi(h, E).kind === "same");
     let {
       kind: k,
@@ -1406,4 +1481,4 @@ function O3(t, e, {
   }) => h);
 }
 
-export { qf, R5, ml, br, Ia, F3, P3, O3, Va, zq, u1, f1, s3, Kq, Uq, K5, Wq, qd, Gq, vl, Wo, Z5, qq, Zq, Jq, Yq, Qq, G5, tU, Xq, vo, bl, y3, $3, u3, A3, aU, C3, Qf, f3, eU, W5 };
+export { extraFields as listingEvidenceFields, qf, R5, ml, br, Ia, F3, P3, O3, Va, zq, u1, f1, s3, Kq, Uq, K5, Wq, qd, Gq, vl, Wo, Z5, qq, Zq, Jq, Yq, Qq, G5, tU, Xq, vo, bl, y3, $3, u3, A3, aU, C3, Qf, f3, eU, W5 };

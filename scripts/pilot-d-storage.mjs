@@ -1,0 +1,96 @@
+// Real Chromium + IndexedDB. No workspace credentials, documents, persistent profile or network.
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+const {chromium}= createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const cacheDir = await mkdtemp(join(tmpdir(),'rus-market-'));
+let browser, server;
+try {
+  server=await createServer({cacheDir,configFile:false,server:{host:'127.0.0.1',port:58487,hmr:false},optimizeDeps:{noDiscovery:true,include:['jszip','lucide','tesseract.js']}});
+  await server.listen();
+  const url=server.resolvedUrls.local[0];
+  browser=await chromium.launch({headless:true,args:['--disable-gpu','--disable-accelerated-2d-canvas']});
+  const page=await browser.newPage();
+  const errors=[];
+  page.on('pageerror',err=>errors.push(String(err)));
+  await page.route('**/*',route=>{
+    if(route.request().url()===url) return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main></main>'});
+    if(route.request().url().startsWith(url)) return route.continue();
+    errors.push('Сетевой запрос вне локального стенда');
+    return route.abort();
+  });
+  await page.goto(url);
+  const proof=await page.evaluate(async()=>{
+    const {createListingRepository:create}=await import('/src/night/listing-repository.js');
+    const {planListingBatch:transfer}=await import('/src/night/listing-transfer.js');
+    const checks=[];
+    const ok=(value,reason)=>{if(!value) throw new Error(reason); checks.push(reason)};
+    const row={address:'Тольятти, Победы, 44',area:51,rooms:2,floor:3,totalFloors:14,wallMaterial:'кирпич',observedAt:'2026-03-16', price:5000000,
+      url:'https://tolyatti.cian.ru/sale/flat/7654321/',yearBuilt:1984,hasScreenshot:true,imageHashes:['ab'.repeat(32)]};
+    const update={...row,price:4750000,observedAt:'2026-03-24',priceChangedAt:'2026-03-19'};
+    const other={...row,url:'https://www.avito.ru/tolyatti/kvartiry/2-k._kvartira_51_m_314_et._4504033738',imageHashes:['45'.repeat(32)]};
+    const name='pilot-d-'+crypto.randomUUID();
+    let repo=create({name}), backup=create({name:name+'-restore'});
+    try {
+      const opts={captureReceipts:true,operationId:'new-1'};
+      const saved=await repo.save([row],opts);
+      ok(saved.receipts.length===1 && saved.added===1,'Импорт добавлен с квитанцией');
+      const [id]=saved.ids;
+      repo.close(); repo=create({name});
+      const replay=await repo.save([row],opts);
+      ok(replay.duplicates===1 && replay.receipts[0].token===saved.receipts[0].token && (await repo.list()).length===1,'Повтор после открытия не дублирует данные');
+      let rejected=false;
+      try{await repo.save([update],opts)}catch{rejected=true}
+      ok(rejected,'Повтор операции с изменёнными полями отклонён');
+      const {token,checkpoints}=await repo.beginIndex();
+      ok(![...checkpoints.keys()].some(k=>k.startsWith('import:')),'Журнал импорта не смешан с индексом');
+      await repo.finishIndex({token,keep:new Set(),live:new Set(),versions:null,changed:false});
+      const historical=await transfer({id:'deal',analogs:[],objectData:{address:'Тольятти, Орджоникидзе, 13',valuationDate:'2026-03-17'}},await repo.list());
+      const changed=await repo.save([update],{captureReceipts:true,operationId:'update-1'});
+      ok(changed.updated===1 && changed.receipts.length===1 && (await repo.list())[0].price===4750000,'Новая цена в истории');
+      ok(historical.copies[0]?.price===5000000,'Предыдущий снимок для дела не изменился');
+      const blocked=await repo.rollbackImport(saved.receipts);
+      ok(blocked.kept===1 && blocked.reasons[0].reason,'Отмена старого импорта не затирает новую цену');
+      ok((await repo.rollbackImport(changed.receipts)).restored===1 && (await repo.list())[0].price===5000000,'Отмена наблюдения возвращает прежнюю цену');
+      ok((await repo.rollbackImport(saved.receipts)).removed===1 && !(await repo.list()).length,'Отмена исходной вставки удаляет только её запись');
+      ok((await repo.rollbackImport(saved.receipts)).kept===1,'Повторная отмена безопасна');
+      const second=await repo.save([row],opts);
+      const again=await repo.save([update],{captureReceipts:true});
+      const first=await repo.list({reuse:true});
+      ok(Object.isFrozen(first[0].observations.at(-1).imageHashes),'Нельзя изменить хеш снимка в общем кэше');
+      const [parent]=second.ids;
+      const child=(await repo.save([{...other,caseId:'case2',analogId:'analog2'}])).ids[0];
+      await repo.save([{...update,caseId:'case1',analogId:'analog1'}]);
+      ok((await repo.rollbackImport(again.receipts)).kept===1,'Отмена после использования в деле запрещена');
+      ok((await repo.list()).length===2,'Похожие на одном этаже хранятся отдельно');
+      await repo.link(parent,child);
+      ok((await repo.list()).every(r=>r.linkedIds.length===1),'Связь без объединения');
+      await repo.link(parent,child,{merge:true});
+      const [joined,...rest]=await repo.list();
+      ok(!rest.length && joined.id===parent && joined.observations.length===3 && joined.usages.length===2,'Объединение сохраняет историю и оба дела');
+      ok(new Set(joined.observations.map(s=>s.url)).size===2 && new Set(joined.observations.flatMap(s=>s.imageHashes)).size===2,'Сохранены обе ссылки и оба следа снимков');
+      const archive=await repo.exportBackup();
+      await backup.restoreBackup(archive);
+      const restored=await backup.list();
+      ok(restored[0].observations.length===3 && restored[0].usages.length===2 && restored[0].observations.at(-1).priceChangedAt==='2026-03-19','Восстановление из проверенной копии в чистую базу');
+      await backup.restoreBackup(archive);
+      await backup.unlink(parent,child);
+      const unmerged=await backup.list();
+      ok(unmerged.length===2 && unmerged.every(r=>!r.linkedIds.length && r.usages.length===1) && unmerged.reduce((n,r)=>n+r.observations.length,0)===3,'Повторное восстановление и отмена объединения без потерь');
+      const before=await backup.list();
+      const modified={...archive,removed:['a'.repeat(16)]};
+      rejected=false;try{await backup.restoreBackup(modified)}catch{rejected=true}
+      ok(rejected && JSON.stringify(before)===JSON.stringify(await backup.list()),'Изменённая копия отклонена без записи');
+      return {checks,passed:checks.length,priceBefore:historical.copies[0].price,priceAfter:joined.price,observations:joined.observations.length,linkedCases:joined.usages.length};
+    } finally {repo.close();backup.close()}
+  });
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({browser:browser.version(),...proof},null,2));
+} finally {
+  await browser?.close();
+  await server?.close();
+  await rm(cacheDir,{recursive:true,force:true});
+}
