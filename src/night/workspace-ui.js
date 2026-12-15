@@ -4981,8 +4981,8 @@ function mountWorkspace({
         preserveHighlights: !1,
         isDraft: A
       };
-    let St, issuedExcel;
-    H ? await exportReportPackage(N, _.profile, {
+    let St, issuedExcel, issuedZip;
+    H ? issuedZip = await exportReportPackage(N, _.profile, {
       ...ut,
       onWord: At => { St = At; },
       onExcel: file => { issuedExcel = file; }
@@ -5004,7 +5004,7 @@ function mountWorkspace({
         reportPhotos: At,
         ...R
       } = Q;
-      await Jo(() => rb(_, St, R, { excel: issuedExcel }));
+      await Jo(() => rb(_, St, R, { excel: issuedExcel, package: issuedZip }));
     } catch (At) {
       return console.error("Ошибка архива версий", At), {
         attachments: Q,
