@@ -20,7 +20,7 @@ const passed = text => {events.push(text);console.log('PASS',text)};
 async function record(page,directory) {
   await mkdir(directory,{recursive:true});
   const session=await page.context().newCDPSession(page);
-  const frames=[], pending=[];
+  const frames=[], pending=[], chapters=[];
   session.on('Page.screencastFrame', ({sessionId,data,metadata})=>{
     session.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
     if (frames.length && metadata.timestamp-frames.at(-1).time<.15) return;
@@ -29,8 +29,8 @@ async function record(page,directory) {
     frames.push({filename,time:metadata.timestamp});
     pending.push(writeFile(join(directory,filename),Buffer.from(data,'base64')));
   });
-  await session.send('Page.startScreencast',{format:'jpeg',quality:74,maxWidth:1280,maxHeight:800,everyNthFrame:2});
-  return async ()=>{
+  await session.send('Page.startScreencast',{format:'jpeg',quality:74,maxWidth:1440,maxHeight:900,everyNthFrame:2});
+  const finish=async ()=>{
     await session.send('Page.stopScreencast');
     await session.detach();
     await Promise.all(pending);
@@ -38,7 +38,21 @@ async function record(page,directory) {
     const lines=frames.flatMap(({filename,time},i)=>['file '+filename,'duration '+(frames[i+1]?frames[i+1].time-time:1.0).toFixed(3)]);
     await writeFile(join(directory,'timeline.txt'),lines.concat('file '+frames.at(-1).filename).join('\n')+'\n');
     proof.recordedFrames=frames.length;
+    await writeFile(join(directory,'chapters.json'),JSON.stringify({frames,chapters},null,2));
   };
+  // The encoded DevTools stream can lag by a frame. Hold the actual visible
+  // state at each assertion, not an earlier frame of a moving panel.
+  finish.chapter = async label => {
+    await page.mouse.move(1400,865);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    const data=await page.screenshot({type:'jpeg',quality:86,animations:'disabled',timeout:60000});
+    const frame=frames.length;
+    const filename='frame-'+String(frame).padStart(4,'0')+'.jpg';
+    frames.push({filename,time:frames.at(-1)?.time || Date.now()/1000});
+    pending.push(writeFile(join(directory,filename),data));
+    chapters.push({label,frame});
+  };
+  return finish;
 }
 try {
   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce',locale:'ru-RU',timezoneId:'Europe/Samara'});
@@ -66,8 +80,14 @@ try {
   proof.build=await page.locator('[name=rusocenka-build]').getAttribute('content');
   await nav('import');
   await incoming.fill(['ID сделки: 9832','Номер заказа: ТЕСТ-11','Заказчик: Учебный клиент','Адрес: Тольятти, ул. Победы, 44','Площадь: 51 м²','Этаж: 3/14','Количество комнат: 2','Кадастровый номер: 63:09:0102030:9000'].join('\n'));
-  await imp('deal'); await click('dialog.imp-dialog[open] [type=submit]');
-  await click('[data-order-action=take]'); await click('[data-order-action=create-case]');
+  await imp('deal'); await page.locator('dialog.imp-dialog[open] [type=submit]').waitFor();
+  await shot('intake');
+  await stop?.chapter('Карточка сделки: проверить распознанные поля');
+  await click('dialog.imp-dialog[open] [type=submit]');
+  await click('[data-order-action=take]');
+  await page.locator('[data-order-action=create-case]').waitFor();
+  await stop?.chapter('Очередь: взять заказ без назначения руководителем');
+  await click('[data-order-action=create-case]');
   const form=page.locator('#form-case-object');
   await form.waitFor();
   for (const [k,v] of Object.entries({rooms:'2',cadastralNumber:'63:09:0102030:9000'})) await form.locator('[name='+k+']').fill(v);
@@ -76,6 +96,8 @@ try {
   await click('#btn-add-share');
   const owner=page.locator('[data-share-holder]').first();
   await owner.fill('Учебный собственник');await owner.blur();
+  await shot('object');
+  await stop?.chapter('Дело: данные объекта и доля собственника');
   const item=await getCase();
   assert.ok(item.orderId);assert.equal(item.objectData.shares[0].holder,'Учебный собственник');
   assert.equal(item.objectData.wallMaterial,'кирпич');
@@ -108,6 +130,8 @@ try {
   await incoming.fill(offers.join('\n\n'));await imp('parse');
   await page.waitForFunction(()=>document.querySelectorAll('.imp-row').length===4);
   await page.getByText('Добавить · 4',{exact:true}).waitFor();
+  await shot('batch');
+  await stop?.chapter('Групповой импорт: четыре предложения на проверке');
   await imp('save');
   await page.locator('.imp-status').filter({hasText:/Добавлено: 4/}).waitFor();
   await imp('open');
@@ -120,17 +144,21 @@ try {
   await ls('apply-filters');await count(3);
   assert.match(await page.locator('.ls-radius-preview').innerText(),/ещё 1/);
   await shot('radius');
+  await stop?.chapter('Подбор: три в радиусе 8,5 км и ещё одно за пределами');
   await ls('expand-radius');await count(4);
   await rows.last().locator('[data-ls-action=detail]').click();
   await ls('show-on-map');
   await page.locator('.pm-details input[data-map-toggle]').waitFor();
   assert.match(await page.locator('.pm-details').innerText(),/Сходство/);
   await shot('match');
+  await stop?.chapter('Причины сходства и расстояние на карте');
   await ls('list');
   await count(4);
   const previous=await rows.evaluateAll(rr=>rr.map(r=>r.dataset.lsRow));
   for (const id of previous) await page.locator('[data-ls-row="'+id+'"] input').first().check();
-  await ls('transfer');await ls('confirm-transfer');
+  await ls('transfer');await page.locator('[data-ls-action=confirm-transfer]').waitFor();
+  await stop?.chapter('Перенос: подтверждение оценщика до записи в дело');
+  await ls('confirm-transfer');
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('rosocenka_cases_v4')).find(i=>i.orderId).analogs.length===4);
   assert.ok((await getCase()).analogs.every(i=>!i.selected));
   passed('Импорт 4 предложений → радиус 8,5 км (3) → ещё одно → причины на карте → перенос 4 только после подтверждения.');
@@ -147,6 +175,7 @@ try {
   await toggle.uncheck();
   await page.waitForFunction(id=>!JSON.parse(localStorage.getItem('rosocenka_cases_v4')).find(i=>i.orderId).analogs.find(a=>a.id===id).selected,id);
   await shot('exclusion');
+  await stop?.chapter('Исключение на карте изменяет выбор в таблице');
   await click('[data-map-mode=table]');
   assert.equal(await page.locator('[data-analog-toggle="'+id+'"]').isChecked(),false);
   await tab('calculation');
@@ -156,6 +185,7 @@ try {
   assert.deepEqual(await page.locator('[data-calc-number]').evaluateAll(nodes=>nodes.map(el=>Number(el.dataset.calcNumber))),numbers);
   assert.ok((await page.locator('.valuation-amount').first().innerText()).replace(/\s/g,'').includes(String(expected.total)));
   await shot('total');
+  await stop?.chapter('Расчёт: '+expected.total.toLocaleString('ru-RU')+' ₽ на выбранных аналогах');
   await tab('report');
   const quality=evaluateCaseQuality(canonical,expected);
   assert.equal(quality.canMarkReady,true,quality.blockers.join('; '));
@@ -167,6 +197,8 @@ try {
     for await(const part of await download.createReadStream()) chunks.push(part);
     return Buffer.concat(chunks);
   };
+  await shot('report');
+  await stop?.chapter('Самостоятельная выдача: проверка Word и Excel');
   const word=await download('#btn-export-word-sidebar');
   const excel=await download('#btn-export-excel-sidebar');
   const check=await assertDocumentPair(canonical,word,excel);
@@ -190,12 +222,16 @@ try {
   const change=await page.locator('.ls-history').innerText();
   assert.match(change.replace(/\s+/g,' '),/−250 000 ₽ \(−5%\)/);
   await shot('history');
+  await stop?.chapter('Новая цена в базе: −250 000 ₽, или −5%');
   await ls('close');
   await viaSidebar('report');
   await click('#case-versions');
   const old=await download('[data-v-card="0"] [data-v-action=download]:not([data-zip]):not([data-excel])');
   assert.equal(hash(old),hash(word));
   assert.equal((await getCase()).analogs.find(a=>a.id===priced.id).price,5000000);
+  await page.locator('[data-v-card]').first().waitFor();
+  await shot('original');
+  await stop?.chapter('Архив: исходная цена сохранена, SHA-256 Word совпал');
   proof.archivedWord=hash(old);
   passed('№9 Цена 5 000 000 → 4 750 000 ₽: −250 000 ₽ (−5%). В деле 5 000 000 ₽, SHA-256 ранее выданного Word не изменился.');
   assert.deepEqual(errors,[]);
