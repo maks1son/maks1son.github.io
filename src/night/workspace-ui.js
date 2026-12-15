@@ -3739,7 +3739,7 @@ ${N}
       return `
               <div class="share-row">
                 <span class="share-idx">${Q + 1}</span>
-                <input type="text" data-share-holder="${Q}" value="${N.holder}" placeholder="ФИО собственника" class="share-holder-input">
+                <input type="text" data-share-holder="${Q}" value="${L(N.holder)}" aria-label="Собственник ${Q + 1}" placeholder="ФИО собственника" class="share-holder-input">
                 <div class="share-fraction-box">
                   <input type="number" min="0" data-share-num="${Q}" value="${N.num}" title="Числитель доли">
                   <span>/</span>
@@ -5795,11 +5795,13 @@ ${wt}
       }
     }
     const $t = async () => {
+      if (!leaveObject()) return;
       const S = Wt();
       S && (await vt(S));
     };
     document.getElementById("btn-top-word")?.addEventListener("click", $t), document.getElementById("btn-export-word-sidebar")?.addEventListener("click", $t), document.getElementById("btn-export-word-rte")?.addEventListener("click", $t);
     const Tt = async () => {
+      if (!leaveObject()) return;
       const S = Wt();
       if (!S || !dc(S)) return;
       const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
@@ -6120,20 +6122,20 @@ ${wt}
         if (!saved.ok) return toast(saved.error);
         Jt(); toast("Аналог удалён из таблицы");
       });
-    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
+    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => leaveObject() && S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
       xa?.instance?.inspectionChanged?.();
     }), document.getElementById("btn-camera-photos")?.addEventListener("click", () => {
-      document.getElementById("input-camera-photos")?.click();
+      if (leaveObject()) document.getElementById("input-camera-photos")?.click();
     }), document.getElementById("input-camera-photos")?.addEventListener("change", S => {
       xs(S.target, "photo");
     }), document.getElementById("btn-upload-photos")?.addEventListener("click", () => {
-      document.getElementById("input-upload-photos")?.click();
+      if (leaveObject()) document.getElementById("input-upload-photos")?.click();
     }), document.getElementById("btn-upload-maps")?.addEventListener("click", () => {
-      document.getElementById("input-upload-maps")?.click();
+      if (leaveObject()) document.getElementById("input-upload-maps")?.click();
     }), document.getElementById("btn-upload-analog-shots")?.addEventListener("click", () => {
-      document.getElementById("input-upload-analog-shots")?.click();
+      if (leaveObject()) document.getElementById("input-upload-analog-shots")?.click();
     }), document.getElementById("btn-upload-docs")?.addEventListener("click", () => {
-      document.getElementById("input-upload-docs")?.click();
+      if (leaveObject()) document.getElementById("input-upload-docs")?.click();
     }), document.getElementById("input-upload-photos")?.addEventListener("change", S => {
       xs(S.target, "photo");
     }), document.getElementById("input-upload-maps")?.addEventListener("change", S => {
@@ -6211,89 +6213,88 @@ ${wt}
         if (b || qn.saved()) return;
         sn.repairing() ? sn.back() : Jt(), toast("Параметры объекта успешно сохранены");
       }
-    }), document.getElementById("btn-add-share")?.addEventListener("click", () => {
-      const S = Wt(),
-        j = S && structuredClone(S.objectData);
-      if (S) {
-        S.objectData.shares || (S.objectData.shares = []);
-        const U = S.objectData.shares,
-          Y = mc(U);
-        if (Y.num > 0) U.push({
-          id: "s_" + Date.now(),
-          holder: "Новый собственник",
-          num: Y.num,
-          den: Y.den
-        });else {
-          U.push({
-            id: "s_" + Date.now(),
-            holder: "Новый собственник",
-            num: 1,
-            den: 1
-          });
-          const wt = U.length;
-          U.forEach(Kt => {
-            Kt.num = 1, Kt.den = wt;
-          });
-        }
-        yn(j, S.objectData, F().name), h = Je(h, S), Jt(), toast("Собственник добавлен, доли распределены на 100%");
+    });
+
+    // A share edit is a separate transaction. Neither the live case nor a
+    // pending form is replaced if the write is rejected by storage.
+    function editShares(change, redraw = true) {
+      if (!leaveObject()) return false;
+      const item = structuredClone(Wt());
+      if (!item) return false;
+      const previous = structuredClone(item.objectData);
+      const shares = item.objectData.shares ||= [];
+      if (change(shares) === false) return false;
+      yn(previous, item.objectData, F().name);
+      item.revision = (item.revision || 0) + 1;
+      item.updatedAt = new Date().toISOString();
+      const next = h.map(row => row.id === item.id ? item : row);
+      if (!sa(next, h).ok) return false;
+      h = next;
+      if (redraw) Jt({ animate: false });
+      return true;
+    }
+    function equalShares(shares) {
+      for (const share of shares) {
+        share.num = 1;
+        share.den = shares.length;
       }
-    }), document.getElementById("btn-equal-shares")?.addEventListener("click", () => {
-      const S = Wt(),
-        j = S && structuredClone(S.objectData);
-      if (S && S.objectData.shares && S.objectData.shares.length > 0) {
-        const U = S.objectData.shares.length;
-        S.objectData.shares.forEach(Y => {
-          Y.num = 1, Y.den = U;
-        }), yn(j, S.objectData, F().name), h = Je(h, S), Jt(), toast(`Единица разделена поровну (по 1/${U})`);
+    }
+    document.getElementById("btn-add-share")?.addEventListener("click", () => {
+      if (editShares(shares => {
+        const rest = mc(shares);
+        if (rest.num <= 0 && shares.length > 1 && !confirm("Свободной доли нет. Разделить объект поровну между всеми собственниками?")) return false;
+        shares.push({ id: "s_" + crypto.randomUUID(), holder: "", num: rest.num, den: rest.den });
+        if (rest.num <= 0) equalShares(shares);
+      })) {
+        document.querySelector(".share-row:last-child [data-share-holder]")?.focus();
+        toast("Укажите собственника и проверьте распределение долей.");
       }
-    }), document.querySelectorAll('[data-action="delete-share"]').forEach(S => {
-      S.addEventListener("click", () => {
-        const j = parseInt(S.dataset.index),
-          U = Wt(),
-          Y = U && structuredClone(U.objectData);
-        if (U && U.objectData.shares && U.objectData.shares.length > 1) {
-          U.objectData.shares.splice(j, 1);
-          const wt = U.objectData.shares;
-          if (wt.length === 1) wt[0].num = 1, wt[0].den = 1;else {
-            const Kt = wt[0];
-            wt.every(re => re.num === Kt.num && re.den === Kt.den) && wt.forEach(re => {
-              re.num = 1, re.den = wt.length;
-            });
+    });
+    document.getElementById("btn-equal-shares")?.addEventListener("click", () => {
+      if (editShares(shares => shares.length > 0 && equalShares(shares))) toast("Доли распределены поровну.");
+    });
+    document.querySelectorAll('[data-action="delete-share"]').forEach(button => {
+      button.addEventListener("click", () => {
+        if (editShares(shares => {
+          const index = Number(button.dataset.index);
+          if (!shares[index] || shares.length < 2) return false;
+          shares.splice(index, 1);
+          if (shares.every(share => share.num === shares[0].num && share.den === shares[0].den)) equalShares(shares);
+        })) toast("Собственник удалён.");
+      });
+    });
+    document.querySelectorAll("[data-share-holder],[data-share-num],[data-share-den]").forEach(field => {
+      field.addEventListener("change", () => {
+        const key = field.hasAttribute("data-share-num") ? "num" : field.hasAttribute("data-share-den") ? "den" : "holder";
+        const index = Number(field.dataset.shareHolder ?? field.dataset.shareNum ?? field.dataset.shareDen);
+        const value = field.value;
+        const saved = editShares(shares => {
+          const share = shares[index];
+          if (!share) return false;
+          if (key === "holder") {
+            share.holder = value.trim();
+            return;
           }
-          yn(Y, U.objectData, F().name), h = Je(h, U), Jt(), toast("Собственник удалён");
+          if (value === "" || !Number.isSafeInteger(Number(value)) || Number(value) < (key === "num" ? 0 : 1)) {
+            toast("Укажите целую долю с положительным знаменателем.");
+            return false;
+          }
+          share[key] = Number(value);
+          const rest = mc(shares, index);
+          if (share.num * rest.den > rest.num * share.den) {
+            share.num = rest.num;
+            share.den = rest.den;
+            toast("Установлен доступный остаток: сумма долей не может превышать 100%.");
+          }
+        }, key !== "holder");
+        if (!saved || key === "holder") {
+          const current = Wt()?.objectData?.shares?.[index];
+          const target = document.querySelector("[data-share-" + key + '="' + index + '"]');
+          if (current && target) target.value = current[key];
         }
       });
     });
-    const ua = (S, j, U) => {
-      const Y = Wt(),
-        wt = Y && structuredClone(Y.objectData);
-      if (!Y || !Y.objectData.shares[S]) return;
-      const Kt = Y.objectData.shares,
-        te = Math.max(1, Math.round(U) || 1),
-        re = Math.max(0, Math.round(j) || 0),
-        ce = mc(Kt, S);
-      re * ce.den > ce.num * te ? (Kt[S].num = ce.num, Kt[S].den = ce.den, toast("Сумма долей не может превышать 100%. Установлен доступный остаток.")) : (Kt[S].num = re, Kt[S].den = te), yn(wt, Y.objectData, F().name), h = Je(h, Y), Jt();
-    };
-    document.querySelectorAll("[data-share-holder]").forEach(S => {
-      S.addEventListener("change", j => {
-        const U = parseInt(j.target.dataset.shareHolder),
-          Y = Wt(),
-          wt = Y && structuredClone(Y.objectData);
-        Y && Y.objectData.shares[U] && (Y.objectData.shares[U].holder = j.target.value, yn(wt, Y.objectData, F().name), h = Je(h, Y));
-      });
-    }), document.querySelectorAll("[data-share-num]").forEach(S => {
-      S.addEventListener("change", j => {
-        const U = parseInt(j.target.dataset.shareNum),
-          Y = Wt();
-        Y && Y.objectData.shares[U] && ua(U, parseInt(j.target.value), Y.objectData.shares[U].den);
-      });
-    }), document.querySelectorAll("[data-share-den]").forEach(S => {
-      S.addEventListener("change", j => {
-        const U = parseInt(j.target.dataset.shareDen),
-          Y = Wt();
-        Y && Y.objectData.shares[U] && ua(U, Y.objectData.shares[U].num, parseInt(j.target.value));
-      });
-    }), M4();
+    M4();
   }
   function M4() {
     bt && (bt.disconnect(), bt = null);
