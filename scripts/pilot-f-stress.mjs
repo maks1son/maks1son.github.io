@@ -31,9 +31,9 @@ async function snapshot(page) {
       open.onerror = () => fail(open.error);
       open.onsuccess = () => {
         const db = open.result;
-        const req = db.transaction('listings').objectStore('listings').count();
+        const req = db.transaction('listings').objectStore('listings').getAll();
         req.onerror = () => fail(req.error);
-        req.onsuccess = () => ok(req.result);
+        req.onsuccess = () => ok(req.result.filter(row=>row.demo !== true || row.manual).length);
         db.close();
       };
     });
@@ -205,6 +205,8 @@ await browserCheck(async (browser,meta) => {
       report.ms.openListings = stats(samples);
       report.summary = await p.locator('.ls-summary').innerText();
       report.rendered = await p.locator('.ls-row').count();
+      const offered = Number((await p.locator('.ls-count strong').innerText()).replace(/\s/g,''));
+      assert.equal(offered,loadSize.listings,'Учебные строки не входят в 20 000 рабочих');
       await p.screenshot({path:join(output,'load-library.jpg'),quality:83,type:'jpeg'});
       const queries = Array.from({length:runs},(_,i) => ['Синтетическая, '+(17000+i),String(17000+i)]);
       report.ms.listingSearch = stats(await search(p,'[data-ls-query]','.ls-list',queries));

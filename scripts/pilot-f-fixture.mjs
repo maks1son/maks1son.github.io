@@ -66,16 +66,20 @@ export async function insertListings(count) {
     open.onerror = () => fail(open.error);
   });
   try {
-    const size = () => new Promise((ok, fail) => {
-      const req = db.transaction('listings').objectStore('listings').count();
+    const rows = () => new Promise((ok, fail) => {
+      const req = db.transaction('listings').objectStore('listings').getAll();
       req.onsuccess = () => ok(req.result);
       req.onerror = () => fail(req.error);
     });
-    const demo = await size();
-    if (demo > 250) throw Error('Ожидался пустой профиль с демонстрационными данными');
-    // Не удалять старые записи. Добавляем до ровно count с учётом примеров.
+    const initial = await rows();
+    const isExample = row => row.demo === true && !row.manual;
+    if (initial.length > 250 || initial.some(row => !isExample(row))) {
+      throw Error('Ожидался пустой рабочий профиль; допускаются только встроенные примеры');
+    }
+    // Учебные образцы остаются нетронутыми и не входят в целевой рабочий объём.
+    const demo = initial.length;
     const when = '2026-12-01T10:00:00.000Z', day = when.slice(0, 10);
-    const add = count - demo;
+    const add = count;
     for (let first = 0; first < add; first += 500) {
       const tx = db.transaction('listings', 'readwrite');
       const done = new Promise((ok, fail) => {
@@ -101,7 +105,11 @@ export async function insertListings(count) {
       }
       await done;
     }
-    return { count: await size(), demo, inserted: add };
+    const final = await rows();
+    const working = final.filter(row=>!isExample(row));
+    if (working.some(row=>row.demo !== false || row.manual !== true ||
+      !row.id.startsWith('l_11111111-2222-4333-8444-'))) throw Error('Смешаны рабочая фикстура и примеры');
+    return { count: working.length, demo, total:final.length, inserted:add };
   } finally { db.close(); }
 }
 

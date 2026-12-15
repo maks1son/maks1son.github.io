@@ -3,7 +3,7 @@
  * Сборка с пилотом: PILOT_UI=1. Выборочно: WIDTHS=1440,390 SCREENS=cases,card.
  */
 import { join } from 'node:path';
-import { browserCheck, newProfile, nav, enter, settle, output, save, windows } from './pilot-f-browser.mjs';
+import { browserCheck, newProfile, nav, enter, settle, output, save, windows, openExampleListings } from './pilot-f-browser.mjs';
 const pilot = process.env.PILOT_UI === '1';
 const selection = (setting, value) => !setting || setting.split(',').includes(String(value));
 const screens = [
@@ -16,6 +16,7 @@ const screens = [
   ['card', 'База аналогов', '[data-ls-action="detail"]'],
   ['report', 'Готовый документ', '#case-versions'],
   ...(pilot ? [
+    ['library-work', 'База аналогов', '.ls-board[aria-busy=false]'],
     ['orders', 'Заказы', '[data-or-search]'],
     ['import', 'Импорт', '.imp-page [name=incoming]'],
   ] : []),
@@ -26,8 +27,14 @@ async function screenReady(page, id, title, ready) {
   if (id === 'object') {
     await nav(page, title);
     await page.locator(ready).waitFor({ state: 'attached' });
+  } else if (['library','card'].includes(id)) {
+    await openExampleListings(page, ready);
   } else {
     await nav(page, title, ready);
+    if (id === 'library-work' && await page.locator('[data-ls-examples="true"]').count()) {
+      await page.locator('[data-ls-action="examples"]').click();
+      await settle(page);
+    }
   }
   if (id === 'map') {
     await page.waitForFunction(() => Array.from(document.querySelectorAll('[data-map-root] canvas'))

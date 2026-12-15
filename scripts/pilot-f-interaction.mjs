@@ -1,6 +1,6 @@
 // Проверяет каждое движение с обеих сторон перехода, а не только финальный кадр.
 import { join } from 'node:path';
-import { browserCheck, newProfile, nav, enter, settle, output, save } from './pilot-f-browser.mjs';
+import { browserCheck, newProfile, nav, enter, settle, output, save, openExampleListings } from './pilot-f-browser.mjs';
 
 async function measureTransition(page, expand) {
   // Зарегистрировать измерение до жеста, а не после первого кадра браузера.
@@ -81,7 +81,7 @@ await browserCheck(async (browser, meta) => {
     check('96 кадров раскрытия без частично видимого текста', after.length===96 &&
       !after.some(f=>f.cropped.length) && report.motion.every(row=>row.expand.at(-1).visible>0),
       after.filter(f=>f.cropped.length).length);
-    await nav(p,'База аналогов','[data-ls-action="detail"]');
+    await openExampleListings(p);
     const row = p.locator('[data-ls-action="detail"]').first();
     await row.scrollIntoViewIfNeeded();
     await row.hover(); await settle(p);
@@ -109,15 +109,22 @@ await browserCheck(async (browser, meta) => {
       const zoom = await newProfile(browser, errors, {viewport, deviceScaleFactor:percent/100, reducedMotion:'reduce'});
       try {
         const page = await zoom.newPage();
+        page.setDefaultTimeout(22000);
         await enter(page);
-        for (const [id,title] of [['cases','Мои дела'],['library','База аналогов'],...(process.env.PILOT_UI==='1' ?
-          [['orders','Заказы'],['import','Импорт']] : [])]) {
-          await nav(page,title);
-          if(id==='library') await page.locator('[data-ls-action="detail"]').first().waitFor();
-          await settle(page);
-          const wide = await page.evaluate(()=>document.documentElement.scrollWidth);
-          check(id+' · '+percent+'% · ширина',wide<=viewport.width,{viewport,wide});
-          await page.screenshot({path:join(output,id+'-'+percent+'pct.jpg'),quality:83,type:'jpeg'});
+        for (const theme of ['light','dark']) {
+          if (await page.locator('html').getAttribute('data-theme') !== theme) {
+            await page.locator('#btn-sidebar-theme-toggle').evaluate(el=>el.click());
+            await page.locator('html[data-theme="'+theme+'"]').waitFor();
+          }
+          for (const [id,title] of [['cases','Мои дела'],['library','База аналогов'],...(process.env.PILOT_UI==='1' ?
+            [['orders','Заказы'],['import','Импорт']] : [])]) {
+            if (id==='library') await openExampleListings(page);
+            else await nav(page,title);
+            await settle(page);
+            const wide = await page.evaluate(()=>document.documentElement.scrollWidth);
+            check(theme+' · '+id+' · '+percent+'% · ширина',wide<=viewport.width,{viewport,wide});
+            await page.screenshot({path:join(output,theme+'-'+id+'-'+percent+'pct.jpg'),quality:83,type:'jpeg'});
+          }
         }
       } finally { await zoom.close(); }
     }
