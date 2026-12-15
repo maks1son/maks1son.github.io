@@ -87,8 +87,8 @@ try {
   assert.equal((await result()).dueDate, '2027-01-01');
   assert.equal((await result()).dueAt, '2026-12-31T20:45:00.000Z');
   console.log('Битрикс24: вставка, повтор, обновление после выбора, отсутствие назначения — OK');
-  const texts = ['Тольятти, ул. Победы, 44\n2-комн., 51 м², 3/14, 4 100 000 ₽\nhttps://tolyatti.cian.ru/sale/flat/7654321/',
-    'Тольятти, ул. Победы, 51\n1-комн., 45 м², 4/9, 3,75 млн',
+  const texts = ['Тольятти, Жигулёвская улица, 4\n2-комн., 51 м², 3/14, 4 100 000 ₽\nhttps://tolyatti.cian.ru/sale/flat/7654321/',
+    'Тольятти, Ставропольская улица, 90\n1-комн., 45 м², 4/9, 3,75 млн',
     'https://www.avito.ru/tolyatti/kvartiry/2-k._kvartira_51_m_314_et._4504033738'];
   await text.fill(texts.join('\n\n'));
   await action('parse').click();
@@ -98,7 +98,10 @@ try {
   await page.screenshot({ path: resolve(target, 'preview.png'), fullPage: true });
   await action('save').click();
   await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('Добавлено: 2'));
-  assert.equal((await inspect()).library.length, 2);
+  const created = (await inspect()).library;
+  assert.equal(created.length, 2);
+  assert.deepEqual(created.map(row => row.address).sort(),
+    ['Тольятти, Жигулёвская улица, 4', 'Тольятти, Ставропольская улица, 90']);
   await page.reload();
   await page.waitForSelector('.imp-row');
   assert.equal(await page.locator('.imp-row').count(), 3);
