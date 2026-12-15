@@ -1,4 +1,4 @@
-import { bR as P, bS as O, bT as C, bU as g, bV as T, bW as Z, y as B, bX as J, bY as R, bZ as x, b_ as F, b$ as Y, c0 as A, c1 as _, c2 as X } from "./main.js";
+import { W3 as P, sU as O, iU as C, de as g, g1 as T, nU as Z, workspaceStorage as B, cm as J, Fn as R, isCurrentWorkspace as x, q3 as F, Xr as Y, rU as A, N3 as _, workspaceGenerationKey as X } from "./storage.js";
 import "./listing-repository.js";
 import "./candidate-repository.js";
 import "./listing-regions.js";

@@ -1,6 +1,6 @@
 import "./quality-ui.css";
 import { q as ue } from "./quality-explanations.js";
-import { e as g, i as ne } from "./main.js";
+import { Mt as g, He as ne } from "./queue.js";
 const I = t => String(t ?? "").trim(),
   C = (t, n) => `data-q-${t}="${g(n)}"`,
   M = (t, n, {

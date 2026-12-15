@@ -1,4 +1,5 @@
-import { c3 as q, bU as g, c8 as U } from "./main.js";
+import { ii as q, de as g } from "./storage.js";
+import { Ko as U } from "./queue.js";
 const j = "rusocenka_quality",
   A = ["explanations"],
   D = "Пояснение изменилось в другой вкладке. Обновите список перед сохранением.",

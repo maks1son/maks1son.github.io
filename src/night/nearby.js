@@ -1,7 +1,7 @@
 import "../map/nearby.css";
 import { e as n, k as p, l as u } from "./controller.js";
 import { c as G, f as Y, n as Z, a as ee, b as te, d as ne, S as se } from "./nearby-data.js";
-import "./main.js";
+
 import "./gis.js";
 const h = new WeakMap();
 function ce(o, {

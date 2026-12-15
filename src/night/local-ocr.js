@@ -1,6 +1,6 @@
 import Je from "tesseract.js/dist/worker.min.js?url";
 import Ve from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
-import { bQ as Ke } from "./main.js";
+import { Li as Ke } from "./storage.js";
 var x = {
     exports: {}
   },

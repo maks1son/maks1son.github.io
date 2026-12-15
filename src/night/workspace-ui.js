@@ -1,0 +1,7735 @@
+import { workMetrics } from "../workMetrics.js";
+import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
+import { icons as cn, createIcons as Sa } from "lucide";
+import { L4, uc, Ju, Yu, Xu, da, F4, T4, H4, V4, ef, fc, Se, pe, er, Ae, ln, We, Ls } from "./common.js";
+import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
+import { evaluateCaseQuality, an } from "./quality.js";
+import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions, Cd, Z4, gc } from "./market.js";
+import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
+import { qf, R5, ml } from "./listings.js";
+import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
+import { ib, Jo } from "./queue.js";
+import { gO, rN } from "./notes.js";
+import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
+import { wB, $B } from "./versions.js";
+import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, OB, gu, qB, vu, WB } from "./transfer.js";
+import { Re, Te, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
+import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, restoreWorkspaceBackup, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
+import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
+import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
+import { bq } from "./backup.js";
+import { createOfflineController, Pq } from "./offline.js";
+import { Tq } from "./visit.js";
+
+function mountWorkspace({
+  storage: t,
+  ready: e
+}) {
+  let a = null;
+  const n = createOfflineController();
+  let r = null;
+  function s(y) {
+    ba(), Jc(y), typeof Sa == "function" && Sa({
+      icons: cn
+    }), y.addEventListener("close", () => ba(), {
+      once: !0
+    }), y.showModal();
+  }
+  const i = "rosocenka_nav_state_v1",
+    c = new Set(["dashboard", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
+    l = new Set(["object", "analogs", "calculation", "report"]),
+    d = new Set(["overview", "editor"]);
+  function p() {
+    if (typeof t > "u") return null;
+    try {
+      const y = t.getItem(i);
+      if (!y) return null;
+      const w = JSON.parse(y);
+      return w && typeof w == "object" ? w : null;
+    } catch {
+      return null;
+    }
+  }
+  function u() {
+    if (!(typeof t > "u")) try {
+      t.setItem(i, JSON.stringify({
+        view: v,
+        tab: C,
+        mapMode: Le,
+        caseId: f,
+        listingCaseId: v === "listings" ? M : null,
+        reportSubView: $,
+        filterStatus: Yt
+      }));
+    } catch {}
+  }
+  const m = p();
+  Qg();
+  let h = xn(),
+    f = (m?.caseId && Pe(h, m.caseId) ? m.caseId : null) || GB() || (h[0] ? h[0].id : null),
+    g = null,
+    b = null,
+    v = m?.view && c.has(m.view) ? m.view : "dashboard";
+  v === "case" && !Pe(h, f) && (v = "dashboard");
+  let M = v === "listings" && Pe(h, m?.listingCaseId) ? m.listingCaseId : null,
+    k = null,
+    I = null,
+    C = m?.tab && l.has(m.tab) ? m.tab : "object",
+    B = new Set(),
+    E = "all",
+    z = "all",
+    P = "all",
+    K = "chart",
+    rt = `${new Date().getFullYear()}-01-01`,
+    D = Te(new Date()),
+    G = getUserSettings(),
+    $ = m?.reportSubView && d.has(m.reportSubView) ? m.reportSubView : "overview",
+    Z = "all",
+    nt = !1,
+    et = null,
+    mt = null;
+  function ht(y = G) {
+    if (typeof document > "u") return;
+    const w = document.documentElement,
+      A = y.theme === "dark";
+    w.dataset.theme = A ? "dark" : "light", w.dataset.fontFamily = y.fontFamily || "golos", w.dataset.fontSize = y.fontSize || "large", w.dataset.contrast = y.highContrast ? "high" : "normal", w.dataset.density = y.tableDensity || "comfortable";
+    const H = document.getElementById("meta-theme-color");
+    H && H.setAttribute("content", A ? "#0f172a" : "#1e40af");
+  }
+  ht();
+  let ot = getCurrentProfile(),
+    X = "today",
+    at = Te(new Date()),
+    Bt = Te(new Date());
+  const yt = new Set(),
+    st = y => !yt.size || yt.has(y);
+  let Ft = !1,
+    qt = !1,
+    pt = !1;
+  function xt() {
+    if (Ft) return XB();
+    const y = getActivityStore();
+    return {
+      ...y,
+      events: y.events.filter(w => !cr(w.caseId))
+    };
+  }
+  function Dt() {
+    return `<button type="button" class="sample-switch" data-examples aria-pressed="${Ft}">${V("layers")} ${Ft ? "Примеры · к рабочим делам" : "Примеры"}</button>`;
+  }
+  let Rt = "mine",
+    ee = Date.now();
+  if (typeof window < "u" && window.location) try {
+    const y = new URLSearchParams(window.location.search);
+    c.has(y.get("view")) && (v = y.get("view")), l.has(y.get("tab")) && (C = y.get("tab")), y.get("view") === "listings" && (M = Pe(h, y.get("case"))?.id || null), y.get("case") && Pe(h, y.get("case")) && (f = y.get("case"), ka(f));
+  } catch {}
+  let Yt = typeof m?.filterStatus == "string" && m.filterStatus ? m.filterStatus : "all",
+    x = "",
+    bt = null,
+    ft = !1,
+    O = typeof t < "u" && t.getItem("rosocenka_sidebar_pinned") === "true",
+    T = !1;
+  function tt() {
+    return typeof window < "u" && window.innerWidth <= 900;
+  }
+  function kt(y) {
+    if (T = !!y, typeof document > "u") return;
+    const w = document.getElementById("app-sidebar"),
+      A = document.getElementById("mobile-sidebar-backdrop");
+    w && w.classList.toggle("is-mobile-open", T), A && A.classList.toggle("is-open", T), document.body.classList.toggle("mobile-drawer-lock", T);
+  }
+  function Lt() {
+    T && kt(!1);
+  }
+  function L(y) {
+    return String(y ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function Vt(y) {
+    const w = String(y || "").trim();
+    return /^https?:\/\/.+/i.test(w) ? w : "";
+  }
+  function Gt(y) {
+    const w = new Date(y);
+    return Number.isNaN(w.getTime()) ? "" : `${String(w.getHours()).padStart(2, "0")}:${String(w.getMinutes()).padStart(2, "0")}`;
+  }
+  let jt = {
+      blur: 22,
+      opacity: .35,
+      saturation: 1.25,
+      edge: .65,
+      tint: "#ffffff"
+    },
+    it = "month";
+  function It() {
+    if (typeof document > "u") return;
+    const y = document.documentElement;
+    y.style.setProperty("--gw-blur", `${jt.blur}px`), y.style.setProperty("--gw-opacity", jt.opacity), y.style.setProperty("--gw-saturation", jt.saturation), y.style.setProperty("--gw-edge", jt.edge), y.style.setProperty("--gw-tint", jt.tint);
+  }
+  It();
+  const V = y => `<i data-lucide="${y}"></i>`,
+    Xt = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  function se({
+    attrs: y = "",
+    checked: w = !1,
+    title: A = "",
+    asSpan: H = !1
+  } = {}) {
+    const _ = H ? "span" : "label",
+      W = A ? ` title="${A}"` : "";
+    return `
+    <${_} class="ro-checkbox"${W}>
+      <input type="checkbox" ${y} ${w ? "checked" : ""}>
+      <span class="ro-checkbox-visual" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none">
+          <path class="ro-cb-check" pathLength="1" d="M5.2 10.3L8.4 13.5L14.8 6.8" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+    </${_}>
+  `;
+  }
+  function renderInfoBadge(y) {
+    return `
+    <span class="info-tip-wrap">
+      <button type="button" class="info-tip-btn" aria-label="Пояснение">${V("info")}</button>
+      <span class="info-tip-popover" role="tooltip">${y}</span>
+    </span>
+  `;
+  }
+  let ke = null,
+    oe = null;
+  function Qe() {
+    clearTimeout(ke), clearTimeout(oe);
+    const y = document.getElementById("toast");
+    if (y) {
+      y.classList.remove("visible");
+      try {
+        y.hidePopover && y.matches(":popover-open") && y.hidePopover();
+      } catch {}
+    }
+  }
+  function toast(y) {
+    const w = document.getElementById("toast");
+    if (w) {
+      w.textContent = y, ke && clearTimeout(ke), oe && clearTimeout(oe);
+      try {
+        typeof w.showPopover == "function" && w.showPopover();
+      } catch {}
+      w.classList.add("visible"), ke = setTimeout(() => {
+        w.classList.remove("visible"), oe = setTimeout(() => {
+          try {
+            typeof w.hidePopover == "function" && w.matches(":popover-open") && w.hidePopover();
+          } catch {}
+        }, 220);
+      }, 3500);
+    }
+  }
+  function Wt() {
+    return Pe(h, f) || h[0] || null;
+  }
+  const ge = () => typeof window < "u" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  function $e(y) {
+    y(), Jt();
+  }
+  function Ma(y) {
+    f = y, ka(y), v = "case", C = "object", Jt();
+  }
+  const ta = {
+    read: () => t.getItem(Re.CASES),
+    restore: y => t.setItem(Re.CASES, y),
+    save: sa
+  };
+  function ea() {
+    const y = getCurrentProfile();
+    return y.role === ot.role && y.employeeId === ot.employeeId ? y.role + ":" + y.employeeId : null;
+  }
+  const aa = kB({
+      io: ta,
+      actor: ea,
+      notify: toast,
+      getCases: () => h,
+      getCase: () => v === "case" && C === "report" && $ === "editor" ? Wt() : null,
+      accept(y) {
+        h = y;
+      },
+      refresh: () => Jt({
+        animate: !1
+      })
+    }),
+    na = Tq({
+      io: ta,
+      actor: ea,
+      author: () => F().name,
+      getCases: () => h,
+      ready: e,
+      notify: toast,
+      dismissToast: Qe,
+      getCase: () => v === "case" && C === "object" ? Pe(h, f) : null,
+      generation: () => Xr()?.getItem(workspaceGenerationKey) ?? null,
+      ensureIdle: $i,
+      refresh: () => Jt({
+        animate: !1
+      }),
+      accept(y) {
+        h = da(y, ta.read()) ? y : xn(), b = null, g = new Date().toISOString();
+      }
+    }),
+    qn = rN({
+      actor: ea,
+      author: () => F().name,
+      notify: toast,
+      getCase: () => v === "case" ? Wt() : null,
+      getCases: () => h,
+      read: ta.read,
+      editAnalog: _r,
+      getContext(y) {
+        const w = structuredClone(y),
+          A = Vr(w, getPeriodicRefs()),
+          H = Su(w.objectData, w.analogs, {
+            periodicRefs: A
+          });
+        return {
+          caseItem: w,
+          reportTexts: H,
+          version: null
+        };
+      },
+      refresh: () => Jt({
+        animate: !1
+      }),
+      openField(y) {
+        C = y === "text" ? "report" : "object", y === "text" && ($ = "editor", Z = "all", nt = !1), Jt({
+          animate: !1
+        });
+      }
+    }),
+    rn = $B({
+      io: ta,
+      actor: ea,
+      notify: toast,
+      getCases: () => h,
+      getCase: () => v === "case" ? Wt() : null,
+      author: () => F().name,
+      references: getPeriodicRefs,
+      edit: Ma,
+      snapshot(y) {
+        return gd(y).snapshot;
+      },
+      accept(y) {
+        h = da(y, ta.read()) ? y : xn();
+      },
+      refresh: () => Jt({
+        animate: !1
+      }),
+      jump(y) {
+        f = y, ka(y), C = "report", $ = "overview", Jt({
+          animate: !1
+        });
+      }
+    });
+  let vs = null;
+  const bs = gO({
+      employeeId: () => ot.employeeId,
+      actor: ea,
+      read: ta.read,
+      notify: toast,
+      caseItem: () => v === "case" ? Pe(h, f) : null,
+      getCases: () => h,
+      refresh: () => Jt({
+        animate: !1
+      }),
+      editAnalog: _r,
+      listings: Da,
+      notes: () => qn.open(),
+      versions: () => rn.open(),
+      open(y, w, A) {
+        Lt(), f = y, ka(y), v = "case", C = w, w === "report" && ($ = A, Z = "all", nt = !1), w === "analogs" && (z = "all", E = "all", Le = "table"), Jt({
+          animate: !1
+        });
+      }
+    }),
+    vi = yz({
+      getCase: () => v === "case" && C === "report" && $ === "overview" ? Pe(h, f) : null,
+      actor: ea,
+      employeeId: () => ot.employeeId,
+      read: ta.read,
+      getCases: () => h,
+      profile(y) {
+        const w = Za(y.objectData.appraiserId || y.assignedTo || y.objectData.appraiser);
+        return gc(y, w);
+      },
+      mount: jz,
+      options: Cz,
+      generate: Iv,
+      log: _e,
+      notify: toast,
+      openScenarios() {
+        C = "calculation", Jt({
+          animate: !1
+        }), document.getElementById("btn-scenarios")?.click();
+      }
+    });
+  function ys(y) {
+    const w = document.getElementById("rte-autosave-badge");
+    w && (w.classList.remove("saving"), w.classList.add("error"), w.querySelector("[data-rte-status]").textContent = "Не удалось сохранить");
+    const H = document.querySelector("[data-rte-dirty]")?.closest(".rte-card")?.querySelector("[data-rte-warning]");
+    if (!H) return toast(y);
+    H.hidden = !1, H.querySelector("[data-rte-problem]").textContent = y;
+  }
+  let Ms = null;
+  const sn = AB({
+    getCase: () => v === "case" ? Wt() : null,
+    getCases: () => h,
+    readCases: () => t.getItem(Re.CASES),
+    getAuthor() {
+      const y = getCurrentProfile();
+      return y.employeeId !== ot.employeeId || y.role !== ot.role ? null : Za(y.employeeId).name;
+    },
+    getTab: () => C,
+    hasSaveError: () => !!b,
+    open(y, w = "overview") {
+      C = y, $ = w, w === "editor" && (Z = "all", nt = !1), Jt({
+        animate: !1
+      });
+    },
+    editAnalog: _r,
+    editProfile() {
+      const y = Wt();
+      Gn(y?.objectData?.appraiserId || y?.assignedTo || "emp_anna");
+    },
+    notify: toast
+  });
+  let ja = null,
+    Ue = null;
+  function ic() {
+    const y = ja;
+    ja = null, y?.instance?.dispose(), Ue && (v !== "case" || f !== Ue.caseId || !["analogs", "calculation"].includes(C)) && (Ue = null);
+  }
+  function bi() {
+    !Ue || Ue.caseId !== f || (C = "calculation", Jt());
+  }
+  function Un(y) {
+    const w = y.querySelector("[data-scenarios-root]"),
+      A = y.querySelector("#btn-scenarios");
+    if (!w || !A) return;
+    const H = f,
+      _ = ja = {
+        caseId: H,
+        dirty: !1,
+        busy: !1
+      },
+      W = () => _ === ja && w.isConnected && v === "case" && C === "calculation" && H === f && Wt()?.id === H,
+      N = () => W() ? Wt() : null,
+      Q = {
+        caseId: H,
+        getCase: N,
+        isActive: W,
+        notify: toast,
+        getCases: () => h,
+        read: () => t.getItem(Re.CASES),
+        save: sa,
+        author() {
+          const ut = getCurrentProfile();
+          return ut.employeeId !== ot.employeeId || ut.role !== ot.role ? null : Za(ut.employeeId).name;
+        },
+        publish(ut) {
+          h = ut, _.dirty = !0;
+        },
+        locate(ut, St) {
+          if (W()) {
+            if (!N().analogs.some(gt => gt.id === ut)) return toast("Аналог больше не входит в дело.");
+            Ue = {
+              caseId: H,
+              analogId: ut,
+              draftId: St
+            }, gn("case");
+          }
+        },
+        onClose() {
+          !W() || !_.dirty || (Jt({
+            animate: !1
+          }), document.getElementById("btn-scenarios")?.focus({
+            preventScroll: !0
+          }));
+        }
+      };
+    async function ct(ut) {
+      if (!(!W() || _.busy)) {
+        _.busy = !0, A.setAttribute("aria-busy", "true");
+        try {
+          if (!_.instance) {
+            const {
+              mountScenarioWorkspace: St
+            } = await (async () => {
+              const {
+                mountScenarioWorkspace: gt
+              } = await import("./scenario-workspace.js");
+              return {
+                mountScenarioWorkspace: gt
+              };
+            })();
+            if (!W()) return;
+            _.instance = St(w, Q);
+          }
+          await _.instance.open(ut);
+        } catch {
+          W() && toast("Не удалось открыть варианты. Исходный расчёт доступен на этой вкладке.");
+        } finally {
+          _.busy = !1, A.removeAttribute("aria-busy");
+        }
+      }
+    }
+    if (A.addEventListener("click", () => ct()), Ue?.caseId === H) {
+      const {
+        draftId: ut
+      } = Ue;
+      Ue = null, ct({
+        draftId: ut
+      });
+    }
+  }
+  let Le = ["case", "split"].includes(m?.mapMode) ? m.mapMode : "table";
+  const yi = '<div data-map-root><p class="pm-map-loading" role="status">Открываем карту…</p></div>';
+  let ye = null,
+    mn = null,
+    on = !1;
+  function gn(y, w = !1) {
+    !["table", "case", "split"].includes(y) || !Wt() || (y !== "table" && (z = "all", E = "all"), Le = y, v = "case", C = "analogs", on = w, Jt(), document.querySelector("[data-map-mode][aria-pressed=true]")?.focus({
+      preventScroll: !0
+    }));
+  }
+  function Wn() {
+    const y = v === "map" ? null : Wt();
+    return {
+      cases: h,
+      activeCase: y,
+      mode: y ? Le : "city",
+      calculation: y ? mn : null
+    };
+  }
+  function Ar(y, w, A) {
+    const H = Pe(h, y);
+    if (!H) return !1;
+    const _ = structuredClone(H);
+    if (w(_) === !1) return !1;
+    A === "environment" && yn(H.objectData, _.objectData, F().name), _.updatedAt = new Date().toISOString();
+    const W = h.map(N => N === H ? _ : N);
+    return sa(W).ok ? (h = W, A === "copy" ? Jt({
+      animate: !1
+    }) : ye?.instance?.update(Wn()), !0) : !1;
+  }
+  function Cr(y) {
+    const w = y.querySelector("[data-map-root]");
+    ye?.unbindSplit?.();
+    const A = v === "map" ? "city" : "case:" + Wt()?.id;
+    if (ye && (!w || ye.key !== A) && (ye.instance?.destroy(), ye = null), !w) return;
+    const H = Xz(w.closest(".pm-workspace"));
+    if (ye) {
+      ye.unbindSplit = H, w.replaceWith(ye.host), ye.instance?.update(Wn()), on && ye.instance && (ye.instance.home(), on = !1);
+      return;
+    }
+    const _ = ye = {
+      host: w,
+      key: A,
+      unbindSplit: H
+    };
+    (async () => {
+      const {
+        createMap: W
+      } = await import("./controller.js").then(N => N.n);
+      return {
+        createMap: W
+      };
+    })().then(({
+      createMap: W
+    }) => {
+      if (ye !== _) return;
+      const N = Ue && Ue.caseId === f && !Ue.visited ? Ue : null;
+      _.instance = W(w, Wn(), {
+        openCase: Ma,
+        editAnalog: _r,
+        toggle: bd,
+        save: Ar,
+        notify: toast,
+        back() {
+          v === "map" ? $e(() => {
+            v = "cabinet";
+          }) : Ue ? bi() : gn("table");
+        }
+      }, {
+        focusSubject: on,
+        focusAnalog: N?.analogId
+      }), N && (N.visited = !0), on = !1;
+    }).catch(() => {
+      ye === _ && (_.unbindSplit?.(), ye = null, w.innerHTML = '<div class="notice">Не удалось загрузить карту. Данные дела доступны в таблице. <button class="btn btn-secondary btn-sm" type="button">Повторить</button></div>', w.querySelector("button").onclick = () => Jt({
+        animate: !1
+      }));
+    });
+  }
+  function Da(y, w = null, A = null) {
+    if (y && !Pe(h, y)) return toast("Дело уже недоступно.");
+    M = y || null, I = {
+      caseId: M,
+      analog: w,
+      action: A
+    }, v = "listings", Jt();
+  }
+  function Zn(y, w) {
+    if (!Pe(h, y)) return toast("Дело уже недоступно. Выберите другое.");
+    f = y, ka(y), z = "all", E = "all", gn("table"), w && ld(String(w));
+  }
+  function Er(y, w) {
+    const A = F4(h, y, w, {
+      read: () => t.getItem(Re.CASES),
+      save: sa,
+      calculate: v === "case" ? null : xe
+    });
+    return A.ok ? (h = A.cases, (async () => {
+      const {
+        indexCaseListings: H
+      } = await import("./listing-migration.js");
+      return {
+        indexCaseListings: H
+      };
+    })().then(({
+      indexCaseListings: H
+    }) => H(h, {
+      versions: !1
+    })).catch(() => toast("Дело сохранено. Связи с базой обновятся при следующем открытии.")), {
+      ok: !0
+    }) : A;
+  }
+  async function ws() {
+    const y = Pe(h, f);
+    if (!y) return;
+    const w = JSON.stringify(y);
+    try {
+      const {
+          lastListingBatch: A,
+          undoListingBatch: H
+        } = await (async () => {
+          const {
+            lastListingBatch: ut,
+            undoListingBatch: St
+          } = await import("./listing-transfer.js");
+          return {
+            lastListingBatch: ut,
+            undoListingBatch: St
+          };
+        })(),
+        _ = A(y);
+      if (!_) return toast("Подборка уже удалена.");
+      const {
+        count: W,
+        kept: N,
+        analogs: Q
+      } = await H(y, _.batchId);
+      if (v !== "case" || y.id !== f || JSON.stringify(y) !== w) return toast("Дело изменилось. Проверьте подборку ещё раз.");
+      if (!W) return toast("Аналоги из подборки уже изменены. Ручные правки сохранены.");
+      const ct = Er(y, Q);
+      if (!ct.ok) return toast(ct.error);
+      Jt({
+        animate: !1
+      }), toast("Убрано из дела: " + W + (N ? ". Изменённых аналогов сохранено: " + N : ""));
+    } catch {
+      toast("Не удалось отменить перенос. Проверьте доступное место и повторите.");
+    }
+  }
+  function vn(y) {
+    const w = y.querySelector("[data-listing-root]");
+    if (k?.instance?.dispose(), k = null, !w) {
+      I = null;
+      return;
+    }
+    const A = k = {
+      host: w
+    };
+    (async () => {
+      const {
+        mountListingWorkspace: H
+      } = await import("./listing-workspace.js");
+      return {
+        mountListingWorkspace: H
+      };
+    })().then(({
+      mountListingWorkspace: H
+    }) => {
+      const _ = () => A === k && w.isConnected && v === "listings";
+      if (!_()) return;
+      Pe(h, M) || (M = null);
+      const W = I?.caseId === M ? I : null;
+      A.instance = H(w, {
+        cases: () => h,
+        getCase: N => Pe(h, N),
+        caseId: M,
+        initialAnalog: W?.analog,
+        initialAction: W?.action,
+        isActive: _,
+        setContext(N) {
+          _() && (M = N, N && (f = N, ka(N)), u());
+        },
+        openCase: (...N) => _() && Zn(...N),
+        notify: N => {
+          _() && toast(N);
+        },
+        parseListingFile: yc,
+        commit: (N, Q) => _() && N?.id === M ? Er(N, Q) : {
+          ok: !1,
+          error: "Дело изменилось. Проверьте подборку ещё раз."
+        },
+        onBack: () => {
+          _() && (M ? Zn(M) : $e(() => {
+            v = "cabinet";
+          }));
+        }
+      }), I = null;
+    }).catch(() => {
+      A === k && (w.innerHTML = '<div class="notice">База не открылась. Дела по-прежнему доступны. <button class="btn btn-secondary btn-sm" type="button">Повторить</button></div>', w.querySelector("button").onclick = () => Jt({
+        animate: !1
+      }));
+    });
+  }
+  function Mi(y, w) {
+    mn = w;
+    const A = y.analogs?.some(W => W.libraryBatchId && W.libraryDigest),
+      H = `<div class="pm-modes-row">
+    ${Gz(Le)}
+    ${Ue?.caseId === y.id ? `<button class="btn btn-secondary btn-sm" type="button" id="btn-return-scenarios">${V("arrow-left")} К вариантам</button>` : ""}
+    <button class="btn btn-secondary btn-sm" type="button" id="btn-pick-listings">${V("library-big")} Подобрать из базы</button>
+    ${A ? `<button class="btn btn-sm" type="button" id="btn-undo-listings" title="Убрать последний пакет, сохранив изменённые аналоги">${V("undo-2")} Отменить перенос</button>` : ""}
+  </div>`;
+    if (Le === "table") return H + l4(y, w);
+    const _ = Le === "split" ? Jz(y.analogs || [], L, se) : "";
+    return H + '<div class="pm-workspace" data-mode="' + Le + '">' + yi + _ + "</div>";
+  }
+  function wi(y) {
+    Le === "split" ? ye?.instance?.selectAnalog(y) : ld(y);
+  }
+  function setupSidebarEvents(y) {
+    function w(_) {
+      ft = _ && !tt(), y.classList.toggle("is-expanded", O || ft);
+    }
+    y.addEventListener("mouseenter", () => w(!0)), y.addEventListener("mouseleave", () => w(!1));
+    let A = null,
+      H = null;
+    y.addEventListener("touchstart", _ => {
+      !T || !_.touches?.length || (A = _.touches[0].clientX, H = _.touches[0].clientY);
+    }, {
+      passive: !0
+    }), y.addEventListener("touchend", _ => {
+      if (A === null || !_.changedTouches?.length) return;
+      const W = _.changedTouches[0].clientX - A,
+        N = Math.abs(_.changedTouches[0].clientY - H);
+      A = null, H = null, W < -55 && N < 70 && Lt();
+    }, {
+      passive: !0
+    }), window.matchMedia("(max-width: 900px)").addEventListener("change", () => {
+      w(y.matches(":hover")), !tt() && T && kt(!1);
+    }), document.addEventListener("keydown", _ => {
+      _.key === "Escape" && T && Lt();
+    });
+  }
+  function F() {
+    return Se.find(y => y.id === ot.employeeId) || Se[0];
+  }
+  function Et(y) {
+    if (y > 0 && y < 60) return "до 1 мин";
+    const w = Math.max(0, Math.round(y || 0)),
+      A = Math.floor(w / 3600),
+      H = Math.floor(w % 3600 / 60);
+    return A > 0 ? `${A}ч ${H}м` : `${H}м`;
+  }
+  function _t(y) {
+    const w = F(),
+      A = ot.role === "manager",
+      H = Se.filter(Q => Q.role === "appraiser"),
+      _ = Te(new Date()),
+      N = getActivityStore().timeByDayEmp?.[_]?.[w.id] || {
+        activeSec: 0
+      };
+    return `
+    <div class="sidebar-header">
+      <img class="brand-emblem-img" src="/images/rusocenka-emblem.png" alt="РусОценка">
+      <div class="brand-title">
+        <strong>РУСОЦЕНКА</strong>
+      </div>
+      <button type="button" class="btn-sidebar-pin ${O ? "pinned" : ""}" id="btn-sidebar-pin" title="${O ? "Открепить боковую панель" : "Закрепить боковую панель"}">
+        ${V(O ? "pin-off" : "pin")}
+      </button>
+      <button type="button" class="btn-mobile-drawer-close" id="btn-mobile-drawer-close" aria-label="Закрыть меню">
+        ${V("x")}
+      </button>
+    </div>
+
+    <div class="sidebar-cta">
+      <button class="btn-create-case" id="btn-create-case-sidebar" title="Создать новый отчёт">
+        ${V("plus")} <span class="nav-label">Новый отчёт</span>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button class="nav-item ${v === "dashboard" ? "active" : ""}" data-nav="dashboard" title="Главная">
+        <span class="nav-icon">${V("layout-dashboard")}</span>
+        <span class="nav-label">Главная</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "cabinet" ? "active" : ""}" data-nav="all-cases" title="Мои дела">
+        <span class="nav-icon">${V("folder")}</span>
+        <span class="nav-label">Мои дела</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "listings" ? "active" : ""}" data-nav="listings" title="База аналогов">
+        <span class="nav-icon">${V("library-big")}</span>
+        <span class="nav-label">База аналогов</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "map" ? "active" : ""}" data-nav="map" title="Карта">
+        <span class="nav-icon">${V("map")}</span>
+        <span class="nav-label">Карта</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "productivity" ? "active" : ""}" data-nav="productivity" title="Моя работа">
+        <span class="nav-icon">${V("briefcase")}</span>
+        <span class="nav-label">Моя работа</span>
+      </button>
+
+      ${A ? `
+        <button type="button" class="nav-item ${v === "control" ? "active" : ""}" data-nav="control" title="Контроль команды">
+          <span class="nav-icon">${V("shield-check")}</span>
+          <span class="nav-label">Контроль команды</span>
+        </button>
+      ` : ""}
+
+      ${y ? `
+        <div class="sidebar-divider"></div>
+        <button class="nav-item ${v === "case" && C === "object" ? "active" : ""}" data-tab="object" title="Объект оценки">
+          <span class="nav-icon">${V("home")}</span>
+          <span class="nav-label">Объект оценки</span>
+        </button>
+        <button class="nav-item ${v === "case" && C === "analogs" ? "active" : ""}" data-tab="analogs" title="Аналоги и поправки">
+          <span class="nav-icon">${V("layers")}</span>
+          <span class="nav-label">Аналоги и поправки</span>
+        </button>
+        <button class="nav-item ${v === "case" && C === "calculation" ? "active" : ""}" data-tab="calculation" title="Расчёт и доли">
+          <span class="nav-icon">${V("calculator")}</span>
+          <span class="nav-label">Расчёт и доли</span>
+        </button>
+        <button class="nav-item ${v === "case" && C === "report" ? "active" : ""}" data-tab="report" title="Готовый документ">
+          <span class="nav-icon">${V("file-text")}</span>
+          <span class="nav-label">Готовый документ</span>
+        </button>
+      ` : ""}
+
+      <div class="sidebar-divider"></div>
+      <button class="nav-item ${v === "settings" ? "active" : ""}" data-nav="settings" title="Настройки">
+        <span class="nav-icon">${V("settings")}</span>
+        <span class="nav-label">Настройки</span>
+      </button>
+    </nav>
+
+    <!-- Временный переключатель профиля: Руководитель / Оценщик -->
+    <div class="sidebar-role-box">
+      ${A ? "" : `
+        <select id="sidebar-emp-select" class="sidebar-emp-select" title="Выбрать сотрудника">
+          ${H.map(Q => `<option value="${Q.id}" ${Q.id === w.id ? "selected" : ""}>${Q.shortName}</option>`).join("")}
+        </select>
+      `}
+      <div class="role-toggle-pills">
+        <button type="button" class="role-pill ${A ? "active" : ""}" data-role-switch="manager" aria-pressed="${A}" title="Режим руководителя (Анна)">
+          <span class="role-indicator" aria-hidden="true"></span>Руководитель
+        </button>
+        <button type="button" class="role-pill ${A ? "" : "active"}" data-role-switch="appraiser" aria-pressed="${!A}" title="Режим оценщика">
+          <span class="role-indicator" aria-hidden="true"></span>Оценщик
+        </button>
+      </div>
+      <!-- Минималистичный переключатель темы -->
+      <div class="sidebar-theme-wrap">
+        <button type="button" class="theme-pill-toggle ${G.theme === "dark" ? "is-dark" : ""}" id="btn-sidebar-theme-toggle" role="switch" aria-checked="${G.theme === "dark" ? "true" : "false"}" title="${G.theme === "dark" ? "Переключить на светлую тему" : "Переключить на тёмную тему"}">
+          <span class="theme-pill-track">
+            <span class="theme-pill-thumb"></span>
+            <span class="theme-pill-opt sun" aria-hidden="true">${V("sun")}</span>
+            <span class="theme-pill-opt moon" aria-hidden="true">${V("moon")}</span>
+          </span>
+          <span class="theme-pill-label">${G.theme === "dark" ? "Тёмная" : "Светлая"}</span>
+        </button>
+      </div>
+
+      <div class="sidebar-profile" title="${w.name} · ${A ? "Руководитель" : "Оценщик"}">
+        <div class="profile-avatar">${w.initials}</div>
+        <div class="profile-info">
+          <span class="profile-name">${w.shortName}</span>
+          <span class="profile-role" id="sidebar-live-time">
+            ${A ? "Руководитель" : "Оценщик"} · ${Et(N.activeSec)}
+          </span>
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  function q(y) {
+    if (y.length < 2) return "";
+    const w = y.length,
+      A = [],
+      H = [];
+    for (let N = 0; N < w - 1; N++) A.push(y[N + 1][0] - y[N][0]), H.push((y[N + 1][1] - y[N][1]) / (A[N] || 1));
+    const _ = [H[0]];
+    for (let N = 1; N < w - 1; N++) _.push(H[N - 1] * H[N] <= 0 ? 0 : 3 * (A[N - 1] + A[N]) / ((2 * A[N] + A[N - 1]) / H[N - 1] + (A[N] + 2 * A[N - 1]) / H[N]));
+    _.push(H[w - 2]);
+    let W = `M ${y[0][0].toFixed(2)} ${y[0][1].toFixed(2)}`;
+    for (let N = 0; N < w - 1; N++) {
+      const [Q, ct] = y[N],
+        [ut, St] = y[N + 1],
+        gt = A[N] / 3;
+      W += ` C ${(Q + gt).toFixed(2)} ${(ct + _[N] * gt).toFixed(2)}, ${(ut - gt).toFixed(2)} ${(St - _[N + 1] * gt).toFixed(2)}, ${ut.toFixed(2)} ${St.toFixed(2)}`;
+    }
+    return W;
+  }
+  function Ot(y, w = "#0066cc", A = "sp") {
+    const W = Math.min(...y),
+      N = Math.max(...y),
+      Q = y.map((St, gt) => [gt / Math.max(1, y.length - 1) * 72 + 3, 28 - (St - W) / (N - W || 1) * 24]),
+      ct = q(Q),
+      ut = Q[Q.length - 1];
+    return `
+    <svg class="kpi-sparkline" width="78" height="32" viewBox="0 0 78 32" aria-hidden="true">
+      <defs>
+        <linearGradient id="spark-grad-${A}" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="${w}" stop-opacity="0.16" />
+          <stop offset="100%" stop-color="${w}" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path d="${ct} L ${ut[0].toFixed(2)} 32 L ${Q[0][0].toFixed(2)} 32 Z" fill="url(#spark-grad-${A})" />
+      <path d="${ct}" fill="none" stroke="${w}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" />
+      <circle cx="${ut[0].toFixed(2)}" cy="${ut[1].toFixed(2)}" r="2.8" fill="${w}" stroke="#ffffff" stroke-width="1.5" />
+    </svg>
+  `;
+  }
+  function ae(y) {
+    return buildMarketSeries(h, y, rt, D);
+  }
+  function fe(y) {
+    return ae(y).points;
+  }
+  function wa(y) {
+    const w = ae(y),
+      A = w.points;
+    if (!A.length) return `
+      <div style="padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 14px;">
+        Нет выбранных аналогов за указанный период. Добавьте аналоги в дела — график построится автоматически.
+      </div>
+    `;
+    if (K === "table") return `
+      <div class="dash-chart-table-wrap">
+        <table class="dash-mini-table">
+          <thead>
+            <tr>
+              <th>${w.mode === "timeline" ? "Дата / период" : "Аналог"}</th>
+              <th style="text-align: right;">Цена 1 м²</th>
+              <th style="text-align: right;">Аналогов</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${A.map(Y => `
+              <tr>
+                <td>${L(Y.label)}</td>
+                <td style="text-align: right; font-weight: 650;">${Ae(Y.price)}</td>
+                <td style="text-align: right; color: var(--text-muted);">${Y.count}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    const H = A.map(Y => Y.price),
+      _ = Math.min(...H),
+      W = Math.max(...H),
+      N = Math.max(2e3, W - _),
+      Q = Math.max(0, Math.floor((_ - N * .25) / 1e3) * 1e3),
+      ct = Math.ceil((W + N * .25) / 1e3) * 1e3,
+      ut = Math.max(1e3, ct - Q),
+      St = 680,
+      gt = 184,
+      zt = 14,
+      dt = 14,
+      lt = 26,
+      At = 14,
+      R = St - zt - dt,
+      vt = gt - lt - At,
+      $t = Y => A.length === 1 ? zt + R / 2 : zt + Y * R / (A.length - 1),
+      Tt = Y => lt + vt - (Y - Q) / ut * vt,
+      J = A.map((Y, wt) => [$t(wt), Tt(Y.price)]),
+      Pt = q(J),
+      Ut = gt - At,
+      ne = J.length >= 2 ? `${Pt} L ${J[J.length - 1][0].toFixed(2)} ${Ut} L ${J[0][0].toFixed(2)} ${Ut} Z` : "",
+      ie = A.length - 1,
+      he = J[ie],
+      Be = A[ie],
+      ua = (he[0] / St * 100).toFixed(2),
+      S = (he[1] / gt * 100).toFixed(2),
+      j = Math.round((Q + ct) / 2),
+      U = [ct, j, Q];
+    return `
+    <div class="gw-chart-wrap" data-chart-interactive="true">
+      <div class="gw-chart-labels">
+        ${U.map(Y => `<span>${(Y / 1e3).toFixed(1).replace(".0", "")} тыс.</span>`).join("")}
+      </div>
+      <div class="gw-chart-canvas-wrap">
+        <svg viewBox="0 0 ${St} ${gt}" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="gw-chart-grad-${y}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.16" />
+              <stop offset="80%" stop-color="#3b82f6" stop-opacity="0.02" />
+              <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          ${U.map(Y => {
+      const wt = Tt(Y).toFixed(1);
+      return `<line vector-effect="non-scaling-stroke" x1="0" y1="${wt}" x2="${St}" y2="${wt}" stroke="#e2e8f0" stroke-dasharray="3 4" stroke-width="1" />`;
+    }).join("")}
+
+          <line vector-effect="non-scaling-stroke" x1="${he[0].toFixed(1)}" y1="${lt}" x2="${he[0].toFixed(1)}" y2="${Ut}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3" id="chart-crosshair-line" />
+
+          ${ne ? `<path d="${ne}" fill="url(#gw-chart-grad-${y})" />` : ""}
+          ${J.length >= 2 ? `<path vector-effect="non-scaling-stroke" d="${Pt}" fill="none" stroke="#3b82f6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />` : ""}
+        </svg>
+
+        ${J.map((Y, wt) => {
+      const Kt = (Y[0] / St * 100).toFixed(2),
+        te = (Y[1] / gt * 100).toFixed(2);
+      return `<span class="chart-html-dot ${wt === ie ? "active" : ""}" data-point-idx="${wt}" data-cx="${Y[0].toFixed(1)}" data-px="${Kt}" data-py="${te}" style="left: ${Kt}%; top: ${te}%;"></span>`;
+    }).join("")}
+
+        <div class="gw-chart-pin-badge" id="chart-pin-badge" style="left: ${ua}%; top: ${S}%;">
+          ${Be.price.toLocaleString("ru-RU")} ₽
+        </div>
+      </div>
+      <div class="gw-chart-months">
+        ${A.map(Y => `<span>${L(Y.label)}</span>`).join("")}
+      </div>
+    </div>
+  `;
+  }
+  function Ee(y) {
+    const w = String(y?.number ?? "").trim();
+    return w ? "№ " + w : "без номера";
+  }
+  function Wv(y) {
+    return v === "dashboard" ? "РусОценка" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
+  }
+  function Zv(y) {
+    const w = ot.role === "manager";
+    return v === "case" && y ? `
+      <button type="button" class="mobile-bnav-btn ${C === "object" ? "active" : ""}" data-tab="object">
+        ${V("home")}
+        <span>Объект</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${C === "analogs" ? "active" : ""}" data-tab="analogs">
+        ${V("layers")}
+        <span>Аналоги</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${C === "calculation" ? "active" : ""}" data-tab="calculation">
+        ${V("calculator")}
+        <span>Расчёт</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn ${C === "report" ? "active" : ""}" data-tab="report">
+        ${V("file-text")}
+        <span>Отчёт</span>
+      </button>
+      <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
+        ${V("menu")}
+        <span>Меню</span>
+      </button>
+    ` : `
+    <button type="button" class="mobile-bnav-btn ${v === "dashboard" ? "active" : ""}" data-nav="dashboard">
+      ${V("layout-dashboard")}
+      <span>Главная</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn ${v === "cabinet" ? "active" : ""}" data-nav="all-cases">
+      ${V("folder-open")}
+      <span>Мои дела</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn ${v === "productivity" ? "active" : ""}" data-nav="productivity">
+      ${V("briefcase")}
+      <span>Моя работа</span>
+    </button>
+    <button type="button" class="mobile-bnav-btn mobile-bnav-create" data-mobile-action="new-case" aria-label="Создать дело">
+      <span class="mobile-bnav-plus">${V("plus")}</span>
+      <span>Новое</span>
+    </button>
+    ${w ? `
+      <button type="button" class="mobile-bnav-btn ${v === "control" ? "active" : ""}" data-nav="control">
+        ${V("bar-chart-3")}
+        <span>Команда</span>
+      </button>
+    ` : ""}
+    <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
+      ${V("menu")}
+      <span>Меню</span>
+    </button>
+  `;
+  }
+  function Gv(y) {
+    return `
+    <div class="topbar-left">
+      <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" aria-label="Открыть меню">
+        ${V("menu")}
+      </button>
+      <div class="mobile-topbar-title">
+        <strong>${L(Wv(y))}</strong>
+        ${v === "case" && y ? `<span>${L(y.objectData.rooms)}-к. · ${ln(y.objectData.area)}</span>` : ""}
+      </div>
+      <div class="breadcrumb">
+        ${v === "dashboard" ? `
+          <strong>Главная страница</strong>
+        ` : v === "cabinet" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Мои дела</strong>
+        ` : v === "listings" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>База аналогов</strong>
+        ` : v === "map" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Карта Тольятти</strong>
+        ` : v === "control" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Зона управления и контроля</strong>
+        ` : v === "productivity" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Моя работа</strong>
+        ` : v === "settings" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Настройки</strong>
+        ` : `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <a href="#" id="crumb-cabinet">Мои дела</a>
+          <span>/</span>
+          <strong>Дело ${L(Ee(y))}</strong>
+          ${y ? `<span>(${L(y.objectData.rooms)}-к. кв., ${ln(y.objectData.area)})</span>` : ""}
+        `}
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      ${v === "case" && y ? `
+        <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
+          ${V("printer")} <span class="btn-label-desktop">Печать / PDF</span>
+        </button>
+        <button class="btn btn-primary btn-sm" id="btn-top-word">
+          ${V("file-text")} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
+        </button>
+      ` : `
+        <button class="btn btn-primary btn-sm" id="btn-top-new-case">
+          ${V("plus")} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
+        </button>
+      `}
+    </div>
+  `;
+  }
+  function Jt(y = {}) {
+    if (!e() || a?.isOpen()) return;
+    Si(), ba();
+    const w = document.getElementById("app");
+    let A = document.getElementById("app-sidebar"),
+      H = document.getElementById("app-topbar"),
+      _ = document.getElementById("page-container"),
+      W = document.getElementById("mobile-bottom-nav");
+    (!A || !H || !_) && (w.innerHTML = `
+      <!-- Atmospheric Room Background & Ambient Shade -->
+      <div class="gw-room" style="background-image: url('/images/dashboard-hero.jpg');"></div>
+      <div class="gw-room-shade"></div>
+
+      <!-- Mobile Drawer Backdrop -->
+      <div class="mobile-sidebar-backdrop" id="mobile-sidebar-backdrop"></div>
+
+      <!-- Chrome-like Expandable Sidebar (White & Light Blue) -->
+      <aside class="app-sidebar ${O ? "is-pinned is-expanded" : ""}" id="app-sidebar"></aside>
+
+      <!-- Main Content Area -->
+      <div class="app-main">
+        <header class="app-topbar gw-glass" id="app-topbar"></header>
+        <main class="page-container" id="page-container"></main>
+      </div>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Мобильная навигация"></nav>
+
+      <div id="toast" popover="manual" role="status" aria-live="polite"></div>
+      <dialog id="modal-dialog"></dialog>
+    `, A = document.getElementById("app-sidebar"), H = document.getElementById("app-topbar"), _ = document.getElementById("page-container"), W = document.getElementById("mobile-bottom-nav"), setupSidebarEvents(A), document.getElementById("mobile-sidebar-backdrop")?.addEventListener("click", Lt)), O ? (A.classList.add("is-pinned"), A.classList.add("is-expanded")) : ft && !tt() && A.classList.add("is-expanded"), A.classList.toggle("is-mobile-open", T), v === "control" && ot.role !== "manager" && (v = "productivity"), u();
+    const N = v === "case" && et === "case" && mt !== C,
+      Q = et !== null && (et !== v || N),
+      ct = y.animate !== void 0 ? y.animate : et === null || Q,
+      ut = window.scrollY;
+    et = v, mt = C, _.classList.toggle("no-enter-anim", !ct), _.classList.toggle("switching-case-tab", N && ct), _.classList.toggle("page-container-wide", v === "case" && C === "analogs");
+    const St = Wt(),
+      gt = A.querySelector(".sidebar-header"),
+      zt = A.querySelector(".sidebar-nav")?.scrollTop ?? 0;
+    if (!gt) A.innerHTML = _t(St);else {
+      const At = document.createElement("template");
+      At.innerHTML = _t(St);
+      const R = At.content.querySelector(".sidebar-header");
+      for (gt.querySelectorAll(":scope > :not(.brand-emblem-img)").forEach(vt => vt.remove()), gt.append(...R.querySelectorAll(":scope > :not(.brand-emblem-img)")), R.remove(); gt.nextSibling;) gt.nextSibling.remove();
+      A.append(At.content), A.querySelector(".sidebar-nav").scrollTop = zt;
+    }
+    H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
+    <div class="view-pane" data-view-pane="${v}">
+      ${v === "dashboard" ? Xv() : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
+    </div>
+    ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
+  `, Sa({
+      icons: cn
+    }), y4(), Jc(w), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
+    const dt = _.querySelector("[data-workspace-backup]");
+    dt && (a = rq(dt, {
+      mount: bq,
+      ready: e,
+      onPause: () => {
+        Kn = null;
+      }
+    }));
+    const lt = _.querySelector("[data-offline-status]");
+    if (lt) {
+      const At = () => lt.isConnected && e() && !a?.isOpen();
+      r = Pq(lt, {
+        getState: n.getState,
+        subscribe: n.subscribe,
+        act: R => At() ? n.act(R) : Promise.resolve({
+          ok: !1,
+          reason: "Сначала завершите текущее действие."
+        }),
+        reload() {
+          At() && n.getState().capabilities.reload && window.location.reload();
+        }
+      }), n.refresh();
+    }
+    Q ? window.scrollTo({
+      top: 0,
+      behavior: "instant"
+    }) : ct || window.scrollTo({
+      top: ut,
+      behavior: "instant"
+    }), v === "case" && C === "object" && f && lc(f);
+  }
+  function bn(y) {
+    if (!y) return "";
+    const w = y.split(/,\s*/),
+      A = w.findIndex(H => /^(?:ул\.|улица |пр-т |проспект |б-р |бульвар |пер\.|шоссе |проезд |наб\.)| (?:б-р|пр-т|шоссе|проезд|проспект|бульвар)$/i.test(H.trim()));
+    return A > 0 ? w.slice(A).join(", ") : y.replace(/^(Самарская область|Самарская обл\.),?\s*/i, "");
+  }
+  function Kv(y) {
+    const w = xe(y.objectData, y.analogs, y.objectData.tradeAdjustment),
+      A = y.status === "Готов" ? "ready" : y.status === "В работе" ? "in-progress" : "draft",
+      H = w.total ? pe(w.total) : pe(Math.round(y.objectData.area * 47e3 / 1e3) * 1e3),
+      _ = w.pricePerSqm ? Ae(w.pricePerSqm) : "~47 000 ₽/м²",
+      W = bn(y.objectData.address);
+    return `
+    <div tabindex="0" class="case-card ${y.isPinned ? "is-pinned-card" : ""}" data-card-open-case="${y.id}">
+      <div class="case-card-main">
+        <div class="case-card-header">
+          <button class="btn-star ${y.isPinned ? "pinned" : ""}" data-action="toggle-pin" data-id="${y.id}" title="${y.isPinned ? "Открепить дело" : "Закрепить дело на главной"}">
+            ${V("star")}
+          </button>
+          <span class="case-num">${L(Ee(y))}</span>
+          <span class="badge-status ${A}">${y.status}</span>
+          <span class="case-date-tag">${y.objectData.valuationDate}</span>
+        </div>
+        <div class="case-addr">${W}</div>
+        <div class="case-tags">
+          <span class="case-tag">${ln(y.objectData.area)}</span>
+          <span class="case-tag">${y.objectData.floor}/${y.objectData.totalFloors} эт.</span>
+          <span class="case-tag">${y.objectData.client}</span>
+        </div>
+      </div>
+
+      <div class="case-card-side">
+        <div class="case-price-box">
+          <div class="case-val-amount">${H}</div>
+          <div class="case-val-sub">${_}</div>
+        </div>
+        <div class="case-actions">
+          ${y.status === "Готов" ? `
+            <button class="btn btn-secondary btn-sm" data-action="export-word" data-id="${y.id}" title="Скачать Word (.docx)">
+              ${V("file-text")} Word
+            </button>
+          ` : ""}
+          <button class="btn btn-danger btn-sm btn-icon-only" data-action="delete-case" data-id="${y.id}" title="Удалить дело">
+            ${V("trash-2")}
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  function Jv(y, w, A) {
+    const _ = 2 * Math.PI * 110,
+      W = y.filter(ut => ut.count > 0);
+    if (!w || !W.length) return `
+      <svg class="portfolio-donut-svg" viewBox="0 0 280 280" aria-hidden="true">
+        <circle cx="140" cy="140" r="110" fill="none" stroke="var(--border)" stroke-width="27" opacity="0.5"/>
+      </svg>
+    `;
+    const N = W.length > 1 ? 6 : 0;
+    let Q = 0;
+    return `
+    <svg class="portfolio-donut-svg" viewBox="0 0 280 280" role="img" aria-label="Диаграмма распределения дел по статусам">
+      <circle cx="140" cy="140" r="110" fill="none" stroke="var(--border)" stroke-width="27" opacity="0.2"/>
+      <g transform="rotate(-90 140 140)">
+        ${W.map(ut => {
+      const St = ut.count / w * _,
+        gt = Math.max(5, St - N),
+        zt = -Q;
+      return Q += St, `
+      <circle
+        class="portfolio-donut-seg ${A === ut.id ? "is-active" : ""}"
+        cx="140"
+        cy="140"
+        r="110"
+        fill="none"
+        stroke="${ut.color}"
+        stroke-width="27"
+        stroke-dasharray="${gt.toFixed(2)} ${(_ - gt).toFixed(2)}"
+        stroke-dashoffset="${zt.toFixed(2)}"
+        data-dash-filter="${ut.id}"
+      >
+        <title>${L(ut.label)}: ${ut.count} (${ut.pct}%)</title>
+      </circle>
+    `;
+    }).join("")}
+      </g>
+    </svg>
+  `;
+  }
+  function Yv(y) {
+    if (ge() || !y || typeof document > "u") return;
+    const w = y.getBoundingClientRect(),
+      A = w.left + w.width / 2,
+      H = w.top + w.height / 2,
+      _ = ["#f59e0b", "#fbbf24", "#fcd34d", "#fb923c", "#fde68a", "#f59e0b", "#fbbf24", "#fcd34d"],
+      W = 8;
+    for (let N = 0; N < W; N++) {
+      const Q = Math.PI * 2 * N / W + (N % 2 ? .14 : -.14),
+        ct = 16 + N % 3 * 5,
+        ut = Math.cos(Q) * ct,
+        St = Math.sin(Q) * ct,
+        gt = document.createElement("span");
+      gt.className = "star-spark-particle", gt.style.left = `${A}px`, gt.style.top = `${H}px`, gt.style.backgroundColor = _[N % _.length], gt.style.setProperty("--sx", `${ut.toFixed(1)}px`), gt.style.setProperty("--sy", `${St.toFixed(1)}px`), document.body.appendChild(gt), setTimeout(() => gt.remove(), 560);
+    }
+  }
+  function Xv() {
+    const y = h.filter(J => J.status === "В работе"),
+      w = h.filter(J => J.status === "Готов"),
+      A = h.filter(J => J.status === "Черновик"),
+      H = h.filter(J => J.isPinned),
+      _ = h.map(J => {
+        const Pt = xe(J.objectData, J.analogs, J.objectData.tradeAdjustment);
+        return {
+          c: J,
+          res: Pt,
+          q: evaluateCaseQuality(J, Pt)
+        };
+      }),
+      W = _.filter(J => J.res.total != null),
+      N = W.reduce((J, Pt) => J + Pt.res.total, 0),
+      Q = h.flatMap(J => (J.analogs || []).filter(Pt => Pt.selected)),
+      ct = calculatePrimaryMarketStats(Q),
+      ut = ct.count > 0 ? ct.weightedPSqm : null,
+      St = _.map(J => J.res.variationCoeff).filter(J => J != null && Number.isFinite(J)),
+      gt = St.length ? St.reduce((J, Pt) => J + Pt, 0) / St.length : null,
+      zt = h.length ? Math.round(w.length / h.length * 100) : 0,
+      dt = _.length ? Math.round(_.reduce((J, Pt) => J + Pt.q.score, 0) / _.length) : 0,
+      lt = [{
+        id: "Готов",
+        label: "Готов",
+        color: "#10b981",
+        badge: "ready"
+      }, {
+        id: "В работе",
+        label: "В работе",
+        color: "#f59e0b",
+        badge: "in-progress"
+      }, {
+        id: "Черновик",
+        label: "Черновик",
+        color: "#94a3b8",
+        badge: "draft"
+      }].map(J => {
+        const Pt = _.filter(ie => ie.c.status === J.id),
+          Ut = Pt.reduce((ie, he) => ie + (he.res.total || 0), 0),
+          ne = h.length ? Math.round(Pt.length / h.length * 100) : 0;
+        return {
+          ...J,
+          count: Pt.length,
+          sumVal: Ut,
+          pct: ne
+        };
+      }),
+      At = F(),
+      R = (At.name || "").split(" ").slice(1).join(" ") || At.shortName || "",
+      vt = buildDistrictStats(Q).slice(0, 6),
+      $t = ae(it),
+      Tt = $t.deltaPct != null ? `<span class="kpi-delta ${$t.deltaPct >= 0 ? "pos" : "neg"}">${$t.deltaPct >= 0 ? "+" : ""}${$t.deltaPct.toFixed(1).replace(".", ",")}%</span>` : `<span class="kpi-delta neutral">${ct.count ? `${ct.count} выбранных аналогов` : "Нет аналогов"}</span>`;
+    return `
+    <!-- Clean Minimalist Header (No clutter, no top period toggle) -->
+    <section class="dash-top-row anim-fade-up">
+      <h1 class="welcome-title">Здравствуйте, ${R}!</h1>
+      <button class="btn btn-primary" id="btn-hero-new">
+        ${V("plus")} Новый объект
+      </button>
+    </section>
+
+    <!-- Tier 1: 4 Lightweight KPI Cards -->
+    <section class="kpi-strip-grid anim-fade-up anim-delay-1" aria-label="Ключевые показатели">
+      <article class="kpi-card">
+        <div class="kpi-card-label">Портфель</div>
+        <div class="kpi-card-body">
+          <div class="kpi-card-main">
+            <div class="kpi-card-val">${W.length ? pe(N) : "—"}</div>
+          </div>
+          ${W.length >= 2 ? Ot(W.slice(-7).map(J => J.res.total), "#3b82f6", "portfolio") : ""}
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card-label">Средняя цена м²</div>
+        <div class="kpi-card-body">
+          <div class="kpi-card-main">
+            <div class="kpi-card-val">${Ae(ut)}</div>
+          </div>
+          ${Q.length >= 2 ? Ot(Q.slice(-7).map(J => J.price / J.area), "#10b981", "sqm") : ""}
+        </div>
+      </article>
+
+      <article class="kpi-card" style="cursor: pointer;" data-nav="all-cases" title="Открыть все дела">
+        <div class="kpi-card-label">В работе / готово</div>
+        <div class="kpi-card-body">
+          <div class="kpi-card-main">
+            <div class="kpi-card-val">${y.length} <span style="font-size: 16px; color: var(--text-muted); font-weight: 500;">/ ${w.length}</span></div>
+          </div>
+          ${h.length ? Ot([y.length, w.length, A.length], "#3b82f6", "cases") : ""}
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-card-top-row">
+          <div class="kpi-card-label">Вариация</div>
+          ${renderInfoBadge("Коэффициент вариации V по выбранным аналогам. По нормам ФСО должен быть ≤ 33% для достоверности расчёта.")}
+        </div>
+        <div class="kpi-card-body">
+          <div class="kpi-card-main">
+            <div class="kpi-card-val">${gt != null ? gt.toFixed(1).replace(".", ",") : "—"}%</div>
+          </div>
+          ${St.length >= 2 ? Ot(St.slice(-7), "#10b981", "fso") : ""}
+        </div>
+      </article>
+    </section>
+
+    <!-- Tier 2: Designer Donut Chart & Readiness + Minimalist District Bars -->
+    <div class="dash-analytics-grid anim-fade-up anim-delay-2">
+      <section class="gw-panel dash-chart-panel portfolio-donut-panel">
+        <div class="dash-chart-head portfolio-head-row">
+          <h2 class="gw-cashflow-title">Статусы дел</h2>
+          <div class="portfolio-head-right">
+            ${renderInfoBadge(`Готовые отчёты: ${w.length} из ${h.length} (${zt}%). Выберите сектор или статус, чтобы отфильтровать реестр.`)}
+          </div>
+        </div>
+
+        <div class="portfolio-donut-layout">
+          <div class="portfolio-donut-wrap">
+            ${Jv(lt, h.length, P)}
+            <div class="portfolio-donut-center">
+              <strong>${h.length}</strong>
+              <span>${h.length === 1 ? "дело" : h.length >= 2 && h.length <= 4 ? "дела" : "дел"}</span>
+            </div>
+          </div>
+
+          <div class="portfolio-right-col">
+            <div class="portfolio-stage-grid">
+              ${lt.map(J => `
+                <button type="button" class="portfolio-stage-card ${P === J.id ? "is-active" : ""}" data-dash-filter="${J.id}" title="Фильтр по статусу «${J.label}». Повторное нажатие покажет все дела.">
+                  <div class="portfolio-stage-card-head">
+                    <span class="portfolio-stage-dot" style="background: ${J.color};"></span>
+                    <span class="portfolio-stage-name">${J.label}</span>
+                  </div>
+                  <div class="portfolio-stage-card-num">
+                    <strong>${J.count}</strong>
+                    <span>${J.pct}%</span>
+                  </div>
+                  <div class="portfolio-stage-card-sum">${J.sumVal > 0 ? pe(J.sumVal) : "—"}</div>
+                </button>
+              `).join("")}
+            </div>
+
+            <div class="portfolio-readiness-box">
+              <div class="portfolio-readiness-head">
+                <span class="portfolio-readiness-title">Готовность</span>
+                <div class="portfolio-readiness-metrics">
+                  <strong class="portfolio-readiness-pct">${dt}%</strong>
+                </div>
+              </div>
+              <div class="portfolio-readiness-segments" role="progressbar" aria-valuenow="${dt}" aria-valuemin="0" aria-valuemax="100" aria-label="Средняя готовность дел">
+                ${Array.from({
+      length: 10
+    }, (J, Pt) => {
+      const Ut = (Pt + 1) * 10,
+        ne = Pt * 10;
+      return `
+                    <div class="portfolio-readiness-seg">
+                      <div class="portfolio-readiness-seg-fill" style="width: ${(dt >= Ut ? 100 : dt > ne ? (dt - ne) / 10 * 100 : 0).toFixed(0)}%;"></div>
+                    </div>
+                  `;
+    }).join("")}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Крупный ранжированный список «1 м² по районам» с чёткой градацией -->
+      <section class="gw-panel dash-breakdown-panel">
+        <div class="panel-head-flex" style="margin-bottom: 12px;">
+          <h2 class="gw-cashflow-title">Цена за м² по районам</h2>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            ${renderInfoBadge("Средняя стоимость квадратного метра по районам от самых дорогих к доступным.")}
+          </div>
+        </div>
+
+        <div class="district-clean-list">
+          ${vt.length ? vt.map((J, Pt) => `
+              <div class="district-clean-row ${Pt === 0 ? "tier-1" : Pt === 1 ? "tier-2" : Pt === 2 ? "tier-3" : "tier-4"}">
+                <span class="district-rank-num">${Pt + 1}</span>
+                <span class="district-clean-name" style="flex: 1; min-width: 0;">${L(J.name)}</span>
+                <strong class="district-clean-price">${J.price.toLocaleString("ru-RU")} ₽</strong>
+              </div>
+            `).join("") : `
+            <div class="district-tile-empty">
+              Добавьте аналоги в дела — разбивка по районам появится автоматически.
+            </div>
+          `}
+        </div>
+
+      </section>
+    </div>
+
+    <!-- Tier 3: Clean Filterable Registry Table -->
+    <section class="gw-panel dash-table-panel anim-fade-up anim-delay-3">
+      <div class="dash-table-header">
+        <div class="dash-table-title-wrap">
+          <h2 class="gw-cashflow-title">Реестр дел</h2>
+          <span class="dash-count-pill" id="dash-table-count">${h.length}</span>
+        </div>
+
+        <div class="dash-filter-pills" role="group" aria-label="Фильтр дел">
+          ${[{
+      id: "all",
+      label: "Все",
+      count: h.length,
+      dot: null
+    }, {
+      id: "pinned",
+      label: "Закреплённые",
+      count: H.length,
+      dot: "#eab308"
+    }, {
+      id: "В работе",
+      label: "В работе",
+      count: y.length,
+      dot: "#f59e0b"
+    }, {
+      id: "Готов",
+      label: "Готов",
+      count: w.length,
+      dot: "#10b981"
+    }, {
+      id: "Черновик",
+      label: "Черновик",
+      count: A.length,
+      dot: "#94a3b8"
+    }].map(J => `
+            <button type="button" class="dash-filter-pill ${P === J.id ? "active" : ""}" data-dash-filter="${J.id}">
+              ${J.dot ? `<span class="filter-dot" style="background: ${J.dot};"></span>` : ""}
+              <span>${J.label}</span>
+              <span class="filter-count">${J.count}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="table-wrap" style="border: none; border-radius: 0;" id="dash-table-slot">
+        ${Qv(h)}
+      </div>
+    </section>
+
+    <!-- Compact Secondary Widget: Market Dynamics (Moved below as requested) -->
+    <section class="gw-panel dash-chart-panel dash-chart-compact anim-fade-up anim-delay-3" style="margin-top: 16px;">
+      <div class="dash-chart-head">
+        <div>
+          <h2 class="gw-cashflow-title">Динамика рынка</h2>
+          <div class="dash-chart-kpi-line">
+            <strong>${Ae(ut)}</strong>
+            <span id="dash-market-delta-slot">${Tt}</span>
+          </div>
+        </div>
+        <div class="dash-chart-tools">
+          <div class="gw-segment gw-segment-subtle" role="group" aria-label="Период">
+            <button type="button" class="${it === "month" ? "active" : ""}" data-period="month">Месяц</button>
+            <button type="button" class="${it === "year" ? "active" : ""}" data-period="year">Год</button>
+            <button type="button" class="${it === "custom" ? "active" : ""}" data-period="custom">Свой период</button>
+          </div>
+          <div class="view-toggle-group" role="group" aria-label="Вид">
+            <button type="button" class="view-toggle-btn ${K === "chart" ? "active" : ""}" data-chart-view="chart" title="График">
+              ${V("trending-up")}
+            </button>
+            <button type="button" class="view-toggle-btn ${K === "table" ? "active" : ""}" data-chart-view="table" title="Таблица">
+              ${V("table-2")}
+            </button>
+          </div>
+          ${renderInfoBadge("Средняя удельная цена предложения 1 м² по рынку в сравнении с прошлым периодом.")}
+        </div>
+      </div>
+
+      <div class="dash-custom-dates ${it === "custom" ? "open" : ""}" id="dash-custom-dates">
+        <span>Период:</span>
+        <input type="date" id="dash-date-from" value="${rt}">
+        <span>—</span>
+        <input type="date" id="dash-date-to" value="${D}">
+      </div>
+
+      <div id="dash-chart-slot" class="dash-chart-slot">
+        ${wa(it)}
+      </div>
+    </section>
+  `;
+  }
+  function Qv(y) {
+    return `
+    <table class="dash-registry-table">
+      <thead>
+        <tr>
+          <th style="width: 44px; text-align: center;"></th>
+          <th>Дело</th>
+          <th>Объект</th>
+          <th>Статус</th>
+          <th>Дата</th>
+          <th style="text-align: right;">Стоимость</th>
+          <th style="text-align: right; width: 64px;"></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${y.map(w => {
+      const A = xe(w.objectData, w.analogs, w.objectData.tradeAdjustment),
+        H = A.total ? pe(A.total) : "—",
+        _ = w.status === "Готов" ? "ready" : w.status === "В работе" ? "in-progress" : "draft";
+      return `
+            <tr tabindex="0" class="dash-registry-row" data-case-row="${w.id}" data-card-open-case="${w.id}">
+              <td style="text-align: center;">
+                <button type="button" class="btn-pin-star ${w.isPinned ? "pinned" : ""}" data-action="toggle-pin" data-id="${w.id}" title="${w.isPinned ? "Открепить" : "Закрепить"}">
+                  ${V("star")}
+                </button>
+              </td>
+              <td class="reg-num-cell">
+                <strong>${L(Ee(w))}</strong>
+                <span>${L((w.objectData.client || "").split(" ").slice(0, 2).join(" "))}</span>
+              </td>
+              <td class="reg-addr-cell">
+                <strong>${L(bn(w.objectData.address))}</strong>
+              </td>
+              <td>
+                <span class="badge-status ${_}">${L(w.status)}</span>
+              </td>
+              <td class="reg-date-cell">${L(w.objectData.valuationDate)}</td>
+              <td class="reg-price-cell">${H}</td>
+              <td style="text-align: right;">
+                <div class="reg-actions-wrap">
+
+                  <button type="button" class="btn btn-secondary btn-xs" data-action="export-word" data-id="${w.id}" title="Скачать Word (.docx)">
+                    ${V("file-text")}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `;
+    }).join("")}
+      </tbody>
+    </table>
+  `;
+  }
+  function t4() {
+    const y = h.filter(A => {
+        const H = Yt === "all" || A.status === Yt,
+          _ = !x.trim() || A.number.toLowerCase().includes(x.toLowerCase()) || A.objectData.address.toLowerCase().includes(x.toLowerCase()) || A.objectData.client.toLowerCase().includes(x.toLowerCase());
+        return H && _;
+      }),
+      w = h.reduce((A, H) => {
+        const _ = xe(H.objectData, H.analogs, H.objectData.tradeAdjustment);
+        return A + (_.total || 0);
+      }, 0);
+    return `
+    <div class="dashboard-heading">
+      <div>
+        <h2>Мои дела</h2>
+      </div>
+      <div class="cabinet-heading-actions">
+        <details class="data-menu">
+          <summary class="btn btn-secondary" title="Экспорт и импорт локальных данных">
+            ${V("database")} Данные
+          </summary>
+          <div class="data-menu-popover">
+            <button type="button" class="data-menu-item" id="btn-open-workspace-backup">
+              ${V("database")}
+              <span>
+                <strong>Полный архив</strong>
+                <small>Сохранить, проверить или восстановить рабочее место</small>
+              </span>
+            </button>
+            <button type="button" class="data-menu-item" id="btn-visit-mobile">
+              ${V("camera")}
+              <span>
+                <strong>Осмотр</strong>
+                <small>Открыть задание или продолжить на телефоне</small>
+              </span>
+            </button>
+            <button type="button" class="data-menu-item" id="btn-export-backup">
+              ${V("download")}
+              <span>
+                <strong>Скачать JSON</strong>
+                <small>Дела и база без вложений и выпусков</small>
+              </span>
+            </button>
+            <button type="button" class="data-menu-item" id="btn-import-backup">
+              ${V("upload")}
+              <span>
+                <strong>Загрузить JSON</strong>
+                <small>Заменить дела, не меняя вложения</small>
+              </span>
+            </button>
+          </div>
+        </details>
+        <button class="btn btn-primary" id="btn-new-case-head">
+          ${V("plus")} Новый объект
+        </button>
+      </div>
+    </div>
+
+    <!-- Stat Cards Ribbon -->
+    <div class="stat-cards-ribbon">
+      <div class="stat-card">
+        <span class="stat-card-title">Всего дел</span>
+        <div class="stat-card-value">${h.length}</div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-card-title">В работе</span>
+        <div class="stat-card-value" style="color: var(--amber);">${h.filter(A => A.status === "В работе").length}</div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-card-title">Готовые отчёты</span>
+        <div class="stat-card-value" style="color: var(--green);">${h.filter(A => A.status === "Готов").length}</div>
+      </div>
+      <div class="stat-card">
+        <span class="stat-card-title">Портфель</span>
+        <div class="stat-card-value">${pe(w)}</div>
+      </div>
+    </div>
+
+    <!-- Toolbar: Search & Status Filters -->
+    <div class="toolbar-card">
+      <div class="search-field">
+        ${V("search")}
+        <input type="text" id="search-cases-input" aria-label="Поиск по адресу, номеру или клиенту" placeholder="Адрес, номер или клиент" value="${x}">
+      </div>
+
+      <div class="filter-pills">
+        <button class="filter-pill ${Yt === "all" ? "active" : ""}" data-filter="all">Все <span class="quiet-count">${h.length}</span></button>
+        <button class="filter-pill ${Yt === "В работе" ? "active" : ""}" data-filter="В работе">В работе <span class="quiet-count">${h.filter(A => A.status === "В работе").length}</span></button>
+        <button class="filter-pill ${Yt === "Готов" ? "active" : ""}" data-filter="Готов">Готовы <span class="quiet-count">${h.filter(A => A.status === "Готов").length}</span></button>
+        <button class="filter-pill ${Yt === "Черновик" ? "active" : ""}" data-filter="Черновик">Черновики <span class="quiet-count">${h.filter(A => A.status === "Черновик").length}</span></button>
+      </div>
+    </div>
+
+    <!-- Cases List Grid -->
+    <div class="cases-grid">
+      ${y.length ? y.map(A => Kv(A)).join("") : `
+        <div style="background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
+          <div style="font-size: 18px; font-weight: 600; margin-bottom: 6px;">Дел не найдено</div>
+          <p style="font-size: 15px; margin-bottom: 16px;">Попробуйте изменить параметры поиска или создайте новое дело.</p>
+          <button class="btn btn-primary" id="btn-empty-create">${V("plus")} Новый объект оценки</button>
+        </div>
+      `}
+    </div>
+  `;
+  }
+  async function X1() {
+    const y = aR();
+    try {
+      const [{
+        listingRepository: W
+      }, {
+        indexCaseListings: N
+      }] = await Promise.all([(() => import("./listing-repository.js"))(), (() => import("./listing-migration.js"))()]);
+      if ((await N(y.cases)).superseded) throw new Error("В другой вкладке обновляют базу. Повторите экспорт.");
+      y.listingLibrary = await W.exportBackup();
+    } catch (W) {
+      if (!confirm("База аналогов не выгружена. " + (W?.message || "") + `
+Скачать только дела и настройки без базы аналогов?`)) return;
+    }
+    const w = new Blob([JSON.stringify(y, null, 2)], {
+        type: "application/json"
+      }),
+      A = URL.createObjectURL(w),
+      H = document.createElement("a"),
+      _ = new Date().toISOString().slice(0, 10);
+    H.href = A, H.download = `rusocenka-backup-${_}.json`, document.body.appendChild(H), H.click(), document.body.removeChild(H), setTimeout(() => URL.revokeObjectURL(A), 1e3), _e({
+      employeeId: ot.employeeId,
+      actionType: "export_backup",
+      label: "Выгружен JSON дел",
+      details: `Дела: ${y.cases.length}, аналоги: ${y.cases.reduce((W, N) => W + (N.analogs?.length || 0), 0)}`
+    }), document.querySelector(".data-menu")?.removeAttribute("open"), toast(y.listingLibrary ? "Дела и база выгружены. Вложения и версии отчётов хранятся отдельно." : "Выгружены только дела и настройки, без базы аналогов.");
+  }
+  async function Q1(y, {
+    preferShare: w = !1
+  } = {}) {
+    if (!y) return;
+    const A = structuredClone(y),
+      H = document.querySelector("#modal-dialog[open] [data-transfer-status]"),
+      _ = W => {
+        if (!H?.closest("dialog[open]")) return toast(W);
+        H.textContent = W;
+      };
+    try {
+      if (Wt() !== y) throw new Error("Дело изменилось. Откройте актуальную карточку.");
+      $i(A.id);
+      const W = await uc("Собираем файлы дела", async dt => T4(await tn(A.id), dt)),
+        N = tt() ? "mobile" : "desktop",
+        Q = qB(A, W, {
+          device: N
+        }),
+        ut = `РусОценка_Дело_${String(A.number || "case").replace(/[^\wа-яА-ЯёЁ-]+/g, "_")}.json`,
+        St = new Blob([JSON.stringify(Q)], {
+          type: "application/json"
+        });
+      if (w && typeof navigator < "u" && typeof navigator.share == "function" && typeof File < "u") {
+        const dt = new File([St], ut, {
+          type: "application/json"
+        });
+        if (!navigator.canShare || navigator.canShare({
+          files: [dt]
+        })) try {
+          await navigator.share({
+            title: `РусОценка · Дело ${Ee(A)}`,
+            text: `Дело ${Ee(A)} (${A.objectData?.address || "без адреса"}), фото/файлов: ${W.length}`,
+            files: [dt]
+          }), _("Файл передан приложению для отправки.");
+          return;
+        } catch (lt) {
+          if (lt?.name === "AbortError") return;
+        }
+      }
+      const gt = URL.createObjectURL(St),
+        zt = document.createElement("a");
+      zt.href = gt, zt.download = ut, document.body.appendChild(zt), zt.click(), zt.remove(), URL.revokeObjectURL(gt), _(`Файл подготовлен. Вложений: ${W.length}.`);
+    } catch (W) {
+      if (W?.name === "AbortError") return _("Упаковка отменена");
+      console.error(W), _("Ошибка упаковки дела: " + W.message);
+    }
+  }
+  async function td(y) {
+    const w = vu(y);
+    if (!w.ok) return {
+      ok: !1,
+      errors: w.errors
+    };
+    const A = w.data.caseItem,
+      H = Array.isArray(w.data.attachments) ? w.data.attachments : [],
+      _ = h,
+      W = ot.employeeId;
+    let N,
+      Q = 0;
+    try {
+      const gt = _.find(At => At.id === A.id),
+        zt = gt && H.length ? await tn(gt.id) : [],
+        dt = gt ? await L4(gt, A, H.length) : "replace";
+      if (!dt) return {
+        ok: !1,
+        cancelled: !0
+      };
+      N = WB(_, A, {
+        mode: dt
+      }), $i(N.caseId);
+      const lt = V4(_, N.cases, {
+        isCurrent: () => h === _ && W === ot.employeeId,
+        read: () => t.getItem(Re.CASES),
+        save: sa,
+        restore: At => At === null ? t.removeItem(Re.CASES) : t.setItem(Re.CASES, At)
+      });
+      if (H.length ? Q = (await uc("Переносим дело", async R => {
+        const {
+            signal: vt,
+            onProgress: $t,
+            finalizing: Tt
+          } = R,
+          J = await H4(H, {
+            signal: vt,
+            onProgress: Pt => $t({
+              ...Pt,
+              total: Pt.total * 2
+            })
+          });
+        return Og(N.caseId, J, {
+          expected: N.action === "updated" ? zt : [],
+          signal: vt,
+          onProgress: Pt => $t({
+            ...Pt,
+            total: Pt.total * 2,
+            done: Pt.total + Pt.done
+          }),
+          beforeCommit() {
+            return Tt(), lt();
+          }
+        });
+      })).added : lt(), !da(N.cases, t.getItem(Re.CASES))) return h = xn(), Jt({
+        animate: !1
+      }), toast("Дело было импортировано, затем изменено в другой вкладке. Проверьте текущие данные."), {
+        ok: !0,
+        action: N.action,
+        restoredFiles: Q
+      };
+      h = N.cases;
+    } catch (gt) {
+      if (gt?.name === "AbortError") return toast("Перенос отменён"), {
+        ok: !1,
+        cancelled: !0
+      };
+      const zt = gt?.message || "Не удалось прочитать вложения из пакета.";
+      return toast("Ошибка импорта дела: " + zt), {
+        ok: !1,
+        errors: [zt]
+      };
+    }
+    const ct = N.caseId,
+      ut = N.cases.find(gt => gt.id === ct);
+    f = ct, ka(f), v = "case", C = "object";
+    const St = N.action === "updated" ? "Обновлено дело с другого устройства" : N.action === "copied" ? "Импортирована копия дела" : "Принято дело с другого устройства";
+    return _e({
+      employeeId: ot.employeeId,
+      caseId: ct,
+      caseNumber: ut.number,
+      actionType: "import_case_transfer",
+      label: St,
+      details: `Дело ${Ee(ut)}, вложений: ${Q}`
+    }), Jt(), toast(`${N.action === "updated" ? "Обновлено" : N.action === "copied" ? "Сохранена копия" : "Принято"} дело ${Ee(ut)}` + (Q ? ` (вложений: ${Q})` : "")), {
+      ok: !0,
+      action: N.action,
+      restoredFiles: Q
+    };
+  }
+  function ed() {
+    const y = document.createElement("input");
+    y.type = "file", y.accept = ".json,application/json", y.style.display = "none", document.body.appendChild(y);
+    const w = () => y.remove();
+    y.addEventListener("change", async () => {
+      const A = y.files?.[0];
+      if (!A) {
+        w();
+        return;
+      }
+      try {
+        const H = await A.text(),
+          _ = await td(H);
+        if (_.cancelled) return;
+        _.ok || (gu(H).ok ? alert("Это JSON всего реестра, а не одного дела. Для замены дел выберите «Загрузить JSON» в настройках.") : alert(`Не удалось принять дело:
+
+` + _.errors.slice(0, 6).join(`
+`)));
+      } catch (H) {
+        alert("Ошибка чтения файла: " + H.message);
+      } finally {
+        w();
+      }
+    }), y.click();
+  }
+  function e4(y) {
+    const w = document.getElementById("modal-dialog");
+    if (!w || !y) return;
+    const A = typeof navigator < "u" && typeof navigator.share == "function";
+    w.innerHTML = `
+    <div class="modal-header">
+      <div>
+        <h3>Перенос дела</h3>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+          Дело ${L(Ee(y))}
+        </p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <div class="modal-form" style="gap: 14px;">
+      <div class="transfer-card">
+        <div class="transfer-card-head">
+          ${V("file-text")}
+          <div>
+            <strong>Сохранить на устройстве</strong>
+            <p>В файле будут карточка, аналоги и все вложения, включая исключённые фото. Оригиналы могут содержать дату и место съёмки.</p>
+          </div>
+        </div>
+        <div class="transfer-card-actions">
+          <button type="button" class="btn btn-primary" id="btn-transfer-send">
+            ${V("download")} Скачать дело (.json)
+          </button>
+          ${A ? `
+            <button type="button" class="btn btn-secondary" id="btn-transfer-share">
+              ${V("share-2")} Поделиться
+            </button>
+          ` : ""}
+        </div>
+        <p data-transfer-status role="status"></p>
+      </div>
+
+      <div class="transfer-card">
+        <div class="transfer-card-head">
+          ${V("upload")}
+          <div>
+            <strong>Открыть файл дела</strong>
+            <p>Если такое дело уже есть, можно сохранить копию или выбрать замену.</p>
+          </div>
+        </div>
+        <div class="transfer-card-actions">
+          <button type="button" class="btn btn-secondary" id="btn-transfer-receive">
+            ${V("upload")} Выбрать файл (.json)
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Закрыть</button>
+      </div>
+    </div>
+  `, typeof Sa == "function" && Sa({
+      icons: cn
+    }), w.querySelector("#modal-close").onclick = () => w.close(), w.querySelector("#modal-cancel").onclick = () => w.close(), w.querySelector("#btn-transfer-send").onclick = async () => {
+      await Q1(y, {
+        preferShare: !1
+      });
+    }, w.querySelector("#btn-transfer-share")?.addEventListener("click", async () => {
+      await Q1(y, {
+        preferShare: !0
+      });
+    }), w.querySelector("#btn-transfer-receive").onclick = () => {
+      w.close(), ed();
+    }, w.showModal();
+  }
+  function ad() {
+    const y = document.createElement("input");
+    y.type = "file", y.accept = ".json,application/json", y.style.display = "none", document.body.appendChild(y);
+    const w = () => y.remove();
+    y.addEventListener("change", async () => {
+      const A = y.files && y.files[0];
+      if (!A) {
+        w();
+        return;
+      }
+      try {
+        const H = await A.text();
+        if (vu(H).ok) {
+          await td(H);
+          return;
+        }
+        const W = gu(H);
+        if (!W.ok) {
+          alert(`Не удалось импортировать данные:
+
+` + W.errors.slice(0, 6).join(`
+`));
+          return;
+        }
+        let N = "В этой копии нет базы аналогов. Ваша база не изменится.";
+        if (Object.hasOwn(W.data, "listingLibrary")) {
+          const {
+              listingRepository: zt
+            } = await (async () => {
+              const {
+                listingRepository: lt
+              } = await import("./listing-repository.js");
+              return {
+                listingRepository: lt
+              };
+            })(),
+            dt = await zt.previewBackup(W.data.listingLibrary);
+          N = "База аналогов будет дополнена, без удаления записей. Новых: " + dt.added + ", обновлений: " + dt.updated + ", повторов: " + dt.duplicates + ", конфликтов: " + dt.conflicts + ", пропущено: " + dt.excluded + ".";
+        }
+        const Q = W.summary,
+          ct = Object.entries(Q.byStatus).map(([zt, dt]) => `${zt}: ${dt}`).join(", ");
+        if (!confirm(`Заменить дела в этом браузере?
+
+В файле: ${Q.caseCount} дел(а), ${Q.analogCount} аналогов${ct ? ` (${ct})` : ""}.
+Текущие дела (${h.length}) будут заменены данными из JSON.
+${N}
+Локальные вложения (фото и сканы в этом браузере) сохранятся.
+В JSON нет вложений, выпусков, заметок и вариантов расчёта.
+
+Если нужны текущие данные, сначала создайте полный архив в настройках.`)) return;
+        const {
+            restoreWithListings: St
+          } = await (async () => {
+            const {
+              restoreWithListings: zt
+            } = await import("./listing-migration.js");
+            return {
+              restoreWithListings: zt
+            };
+          })(),
+          gt = await St(W.data, restoreWorkspaceBackup);
+        h = xn(), ot = getCurrentProfile(), f = h[0] ? h[0].id : null, ka(f), v = "cabinet", Yt = "all", x = "", Jt(), _e({
+          employeeId: ot.employeeId,
+          actionType: "import_backup",
+          label: "Загружен JSON дел",
+          details: `Восстановлено дел: ${gt}`
+        }), toast(`Данные восстановлены: ${gt} дел(а)`);
+      } catch (H) {
+        console.error(H), alert("Ошибка чтения файла: " + H.message);
+      } finally {
+        w();
+      }
+    }), y.click();
+  }
+  function cc() {
+    const y = new Date(),
+      w = Te(y);
+    if (X === "today") return {
+      from: w,
+      to: w,
+      label: "Сегодня"
+    };
+    if (X === "week") {
+      const _ = new Date(y.getFullYear(), y.getMonth(), y.getDate() - 6);
+      return {
+        from: Te(_),
+        to: w,
+        label: "За последние 7 дней"
+      };
+    }
+    if (X === "month") {
+      const _ = new Date(y.getFullYear(), y.getMonth(), y.getDate() - 29);
+      return {
+        from: Te(_),
+        to: w,
+        label: "За последние 30 дней"
+      };
+    }
+    const A = at || w,
+      H = Bt || w;
+    return A <= H ? {
+      from: A,
+      to: H,
+      label: `${A} — ${H}`
+    } : {
+      from: H,
+      to: A,
+      label: `${H} — ${A}`
+    };
+  }
+  function shortActivity(y) {
+    return {
+      export_word: "Выгрузка Word",
+      export_excel: "Выгрузка Excel",
+      export_zip_bundle: "Архив ZIP",
+      audit_formula: "Сверка расчёта",
+      add_analog: "Новый аналог",
+      edit_analog: "Правка аналога",
+      edit_trade: "Правка торга",
+      status_ready: "Дело готово",
+      status_blocked: "Сдача отклонена",
+      save_object: "Правка объекта",
+      create_case: "Новое дело",
+      import_analogs: "Импорт аналогов",
+      auto_select_analogs: "Подбор аналогов",
+      upload_attachment: "Загрузка файла"
+    }[y.actionType] || y.label;
+  }
+  function nd() {
+    return yt.size ? yt.size === 1 ? Se.find(y => yt.has(y.id))?.shortName || "Сотрудник" : "Выбрано сотрудников · " + yt.size : "Вся команда";
+  }
+  function rd(y = !1) {
+    const w = xt(),
+      {
+        from: A,
+        to: H,
+        label: _
+      } = cc(),
+      W = h.filter(J => cr(J.id) === Ft).map(J => {
+        const Pt = xe(J.objectData, J.analogs, J.objectData.tradeAdjustment),
+          Ut = evaluateCaseQuality(J, Pt),
+          ne = Se.find(ie => ie.id === J.assignedTo) || {
+            id: null,
+            shortName: "Не назначен"
+          };
+        return {
+          caseItem: J,
+          res: Pt,
+          quality: Ut,
+          owner: ne
+        };
+      }),
+      N = (w.events || []).filter(J => {
+        const Pt = Te(new Date(J.timestamp));
+        return Pt >= A && Pt <= H;
+      }),
+      Q = N.filter(J => st(J.employeeId)),
+      ut = Ga().map(J => {
+        const {
+            activeSec: Pt,
+            idleSec: Ut,
+            exported: ne,
+            avgMinPerReport: ie,
+            drafts: he,
+            finals: Be
+          } = workMetrics(w, A, H, re => re === J.id),
+          ua = N.filter(re => re.employeeId === J.id),
+          S = Pt + Ut,
+          j = S > 0 ? Math.round(Pt / S * 100) : 0,
+          U = W.filter(re => re.owner.id === J.id),
+          Y = U.length ? Math.round(U.reduce((re, ce) => re + ce.quality.score, 0) / U.length) : null,
+          wt = fc(U),
+          Kt = U.filter(re => re.quality.selectedCount > 0),
+          te = Kt.length ? Math.round(Kt.reduce((re, ce) => re + ce.quality.sourceCoveragePct, 0) / Kt.length) : null;
+        return {
+          emp: J,
+          activeSec: Pt,
+          idleSec: Ut,
+          efficiencyPct: j,
+          wordExports: ne,
+          drafts: he,
+          finals: Be,
+          avgQuality: Y,
+          avgVariation: wt,
+          avgSourceCov: te,
+          avgMinPerReport: ie,
+          lastEvent: ua[0] || null
+        };
+      }).filter(J => st(J.emp.id)),
+      St = W.filter(J => st(J.owner.id)),
+      gt = workMetrics(w, A, H, J => st(J) && Se.some(Pt => Pt.id === J)),
+      {
+        activeSec: zt,
+        idleSec: dt
+      } = gt,
+      lt = zt + dt,
+      At = lt > 0 ? Math.round(zt / lt * 100) : 0,
+      R = St.length ? Math.round(St.reduce((J, Pt) => J + Pt.quality.score, 0) / St.length) : null,
+      vt = fc(St),
+      $t = J => {
+        if (J > 0 && J < 60) return "до 1 мин";
+        const Pt = Math.round((J || 0) / 60),
+          Ut = Math.floor(Pt / 60),
+          ne = Pt % 60;
+        return Ut > 0 ? `${Ut}ч ${ne}м` : `${ne}м`;
+      },
+      Tt = `
+      <!-- 6 объективных KPI-метрик -->
+      <div class="control-kpi-grid">
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("check-circle-2")} Готово</div>
+            ${renderInfoBadge("Уникальные дела, переведённые в «Готов» за период. Повторный перевод не увеличивает счётчик.")}
+          </div>
+          <div class="kpi-val">${gt.ready}</div>
+
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("file-text")} Дела в Word</div>
+            ${renderInfoBadge(`Уникальные дела за период. Чистовых файлов — ${gt.finals}, черновиков — ${gt.drafts}.`)}
+          </div>
+          <div class="kpi-val">${gt.exported}</div>
+
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("award")} Готовность</div>
+            ${renderInfoBadge("Текущая полнота дел выбранных сотрудников за всё время.")}
+          </div>
+          <div class="kpi-val" style="color: ${R >= 85 ? "var(--green)" : R >= 65 ? "var(--amber)" : "var(--red)"};">${R == null ? "—" : R + "%"}</div>
+
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("activity")} Вариация</div>
+            ${renderInfoBadge("Средний коэффициент вариации стоимости аналогов. Выборка считается однородной при V ≤ 33%.")}
+          </div>
+          <div class="kpi-val">${vt != null ? `${vt.toFixed(2).replace(".", ",")}%` : "—"}</div>
+
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("clock")} Активность</div>
+            ${renderInfoBadge(`Простой за период — ${$t(dt)}. КПД — ${At}%. Время бездействия учитывается после 45 секунд.`)}
+          </div>
+          <div class="kpi-val">${$t(zt)}</div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">${V("briefcase")} В работе</div>
+            ${renderInfoBadge("Все открытые сейчас дела, включая черновики.")}
+          </div>
+          <div class="kpi-val">${St.filter(J => J.caseItem.status !== "Готов").length}</div>
+
+        </div>
+      </div>
+
+      <!-- Таблица эффективности оценщиков -->
+      <div class="panel control-team-panel" style="margin-bottom: 20px; margin-top: 16px;">
+        <div class="panel-header">
+          <div class="panel-title">
+            <h3>Показатели сотрудников</h3>
+          </div>
+          ${renderInfoBadge("Оценивается реальная активность за экраном (пауза после 45 сек простоя), выгрузки Word и полнота заполнения дел.")}
+        </div>
+        <div class="table-wrap control-table-wrap">
+          <table class="calc-table control-table">
+            <thead>
+              <tr>
+                <th class="col-emp">Сотрудник</th>
+                <th class="col-time">
+                  <span class="th-with-info">Активность ${renderInfoBadge("Чистое время работы на экране и время бездействия (простой фиксируется после 45 сек без активности).")}</span>
+                </th>
+                <th class="col-eff">
+                  <span class="th-with-info">КПД ${renderInfoBadge("Доля активного времени в окне приложения с фокусом. Фоновые вкладки исключены.")}</span>
+                </th>
+                <th class="col-word">Word</th>
+                <th class="col-qual">
+                  <span class="th-with-info">Готовность ${renderInfoBadge("Средняя полнота и качество заполнения дел сотрудника (ЕГРН, аналоги, доли 100%, без ошибок).")}</span>
+                </th>
+                <th class="col-links">
+                  <span class="th-with-info">Ссылки / V ср. ${renderInfoBadge("Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (норма ≤ 33%).")}</span>
+                </th>
+                <th class="col-avg">Ср. время</th>
+                <th class="col-last">Последнее</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${ut.map(J => {
+        const Pt = yt.has(J.emp.id),
+          Ut = J.emp.id === ot.employeeId,
+          ne = J.avgQuality == null ? "var(--text-muted)" : J.avgQuality >= 85 ? "var(--green)" : J.avgQuality >= 65 ? "var(--amber)" : "var(--red)";
+        return `
+                  <tr class="${Pt ? "active-row" : ""}">
+                    <td class="col-emp">
+                      <div class="control-emp-cell">
+                        <div class="profile-avatar" style="width: 40px; height: 40px; font-size: 16px; flex-shrink: 0;">${J.emp.initials}</div>
+                        <div class="control-emp-meta">
+                          <div class="control-emp-name" title="${L(J.emp.name)}">
+                            ${L(J.emp.shortName)}
+                            ${Ut ? '<span class="live-dot" title="Текущий активный профиль">●</span>' : ""}
+                          </div>
+                          <div class="control-emp-sub">${J.emp.roleLabel}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div style="font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">${$t(J.activeSec)}</div>
+                      <div style="font-size: 11px; white-space: nowrap; color: ${J.idleSec > J.activeSec ? "var(--red)" : "var(--text-muted)"};">
+                        простой: ${$t(J.idleSec)}
+                      </div>
+                    </td>
+                    <td>
+                      <strong class="staff-efficiency">${J.activeSec + J.idleSec ? J.efficiencyPct + "%" : "—"}</strong>
+                    </td>
+                    <td style="font-weight: 700; font-size: 14px;">
+                      <span title="Чистовых файлов — ${J.finals}, черновиков — ${J.drafts}">${J.wordExports}</span>
+                    </td>
+                    <td>
+                      ${J.avgQuality != null ? `
+                        <span class="adj-chip" style="background: #f8fafc; border: 1px solid var(--border); color: ${ne}; font-weight: 700;">
+                          ${J.avgQuality}%
+                        </span>
+                      ` : '<span style="color: var(--text-dim);">—</span>'}
+                    </td>
+                    <td>
+                      <div style="font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;">
+                        Ссылки: <b>${J.avgSourceCov != null ? J.avgSourceCov + "%" : "—"}</b>
+                      </div>
+                      <div style="font-size: 11px; color: var(--text-muted); white-space: nowrap;">
+                        Vср: <b>${J.avgVariation != null ? J.avgVariation.toFixed(1).replace(".", ",") + "%" : "—"}</b>
+                      </div>
+                    </td>
+                    <td style="font-variant-numeric: tabular-nums; white-space: nowrap;">
+                      ${J.avgMinPerReport != null ? `<b>${J.avgMinPerReport} мин</b>` : '<span style="color: var(--text-dim);">—</span>'}
+                    </td>
+                    <td class="col-last">
+                      ${J.lastEvent ? `
+                        <div class="control-last-title" title="${L(J.lastEvent.label)}">${L(shortActivity(J.lastEvent))}</div>
+                        <div class="control-last-sub">${new Date(J.lastEvent.timestamp).toLocaleString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        })}</div>
+                      ` : '<span style="color: var(--text-dim); font-size: 12px;">Нет активности</span>'}
+                    </td>
+                  </tr>
+                `;
+      }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="control-bottom-grid">
+        <!-- Аудит качества дел -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Готовность дел ${renderInfoBadge("Для сдачи нужны все шесть проверок. В списке указаны причины, мешающие сдаче.")}</h3>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            ${St.length ? "" : '<div class="control-empty">Нет дел для проверки</div>'}
+            ${St.map(({
+        caseItem: J,
+        quality: Pt,
+        owner: Ut
+      }) => `
+              <div class="audit-case-row">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                  <div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                      <strong style="font-size: 13.5px;">Дело ${L(Ee(J))}</strong>
+                      <span class="status-pill ${J.status === "Готов" ? "ready" : J.status === "В работе" ? "work" : "draft"}">${J.status}</span>
+                      <span style="font-size: 12px; color: var(--text-muted);">· ${Ut.shortName}</span>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">${bn(J.objectData.address)}</div>
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <span class="quality-pill ${Pt.canMarkReady ? "ok" : "warn"}" style="cursor: default;">
+                      ${Pt.passedCount} из ${Pt.totalChecks}
+                    </span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-action="open-case" data-id="${J.id}">Открыть</button>
+                  </div>
+                </div>
+                ${Pt.blockers.length > 0 ? `
+                  <div class="audit-blockers-list">
+                    ${Pt.blockers.map(ne => `<span class="blocker-chip">${V("alert-triangle")} ${ne}</span>`).join("")}
+                  </div>
+                ` : ""}
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- Хронология работы за выбранный период -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Хронология работы <span class="quiet-count">${Q.length}</span></h3>
+              <p>${_}</p>
+            </div>
+          </div>
+          <div class="timeline-feed">
+            ${Q.length > 0 ? Q.slice(0, 30).map(J => {
+        const Pt = Se.find(ie => ie.id === J.employeeId) || {
+            shortName: "Не указан"
+          },
+          ne = new Date(J.timestamp).toLocaleString("ru-RU", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+        return `
+                <div class="timeline-item ${J.isWarning ? "is-warning" : ""}">
+                  <div class="timeline-time">${ne}</div>
+                  <div class="timeline-body">
+                    <div class="timeline-title">
+                      <strong>${Pt.shortName}</strong> · <span>${J.label}</span>
+                      ${J.caseNumber && J.caseNumber !== "—" ? `<span class="timeline-case">№ ${J.caseNumber}</span>` : ""}
+                    </div>
+                    ${J.details ? `<div class="timeline-desc">${L(J.details)}</div>` : ""}
+                  </div>
+                </div>
+              `;
+      }).join("") : `
+              <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                Нет событий за этот период.
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+  `;
+    return y ? Tt : `
+    <div class="control-view">
+      <!-- Шапка и гибкий фильтр периодов -->
+      <div class="control-header">
+        <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+          <h2>Контроль команды</h2>${Dt()}
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
+            ${V("user-check")} Реквизиты оценщиков
+          </button>
+        </div>
+
+        <div class="control-filters-box">
+          <div class="period-pills">
+            <button type="button" class="city-pill ${X === "today" ? "active" : ""}" data-ctrl-period="today">Сегодня</button>
+            <button type="button" class="city-pill ${X === "week" ? "active" : ""}" data-ctrl-period="week">Неделя</button>
+            <button type="button" class="city-pill ${X === "month" ? "active" : ""}" data-ctrl-period="month">Месяц</button>
+            <button type="button" class="city-pill ${X === "custom" ? "active" : ""}" data-ctrl-period="custom">Свой период</button>
+          </div>
+
+          ${X === "custom" ? `<div class="period-date-range">
+            <span>с</span>
+            <input type="date" id="control-date-from" value="${A}">
+            <span>по</span>
+            <input type="date" id="control-date-to" value="${H}">
+          </div>` : ""}
+        </div>
+      </div>
+
+      <!-- Фильтр по сотрудникам -->
+      <button class="staff-expand" type="button" aria-controls="staff-members" aria-expanded="${qt}">
+        ${V("users")} <span>${L(nd())}</span> ${V("chevron-down")}
+      </button>
+      <div id="staff-members" class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
+
+        <button type="button" class="city-pill ${yt.size ? "" : "active"}" aria-pressed="${!yt.size}" data-ctrl-emp="all">Вся команда</button>
+        <button type="button" class="city-pill staff-group" data-group-mode aria-pressed="${pt}" title="Выбрать нескольких сотрудников">${V("users")} Группа</button>
+        ${Se.map(J => `
+          <button type="button" class="city-pill ${yt.has(J.id) ? "active" : ""}" aria-pressed="${yt.has(J.id)}" data-ctrl-emp="${J.id}">
+            ${L(J.shortName)}
+          </button>
+        `).join("")}
+      </div>
+
+      <div id="control-body-slot" class="control-body-slot">
+        ${Tt}
+      </div>
+    </div>
+  `;
+  }
+  function sd(y, w, A = !1) {
+    const H = document.getElementById("modal-dialog");
+    H && (H.innerHTML = `
+    <div class="modal-header">
+      <h3>${A ? "Невозможно перевести отчёт в «Готов»" : `Аудит готовности дела ${L(Ee(y))}`}</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <div class="modal-form" style="gap: 12px;">
+      ${A ? `
+        <div style="background: var(--red-light); border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45;">
+          <strong>Сработала защита качества ФСО:</strong> нельзя закрыть отчёт как «Готов», пока не пройдены все обязательные проверки достоверности расчёта. Попытка зафиксирована в журнале контроля.
+        </div>
+      ` : ""}
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        ${w.checks.map(_ => `
+          <div style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid ${_.passed ? "var(--green-border)" : "#fecaca"}; background: ${_.passed ? "var(--green-light)" : "#fff5f5"};">
+            <span style="color: ${_.passed ? "var(--green)" : "var(--red)"}; margin-top: 2px;">${V(_.passed ? "check-circle-2" : "x-circle")}</span>
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-dark);">${_.label}</div>
+              <div style="font-size: 12px; color: var(--text-body); margin-top: 2px;">${_.reason}</div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="modal-ok">Понятно</button>
+      </div>
+    </div>
+  `, Sa({
+      icons: cn
+    }), s(H), H.querySelector("#modal-close").onclick = () => H.close(), H.querySelector("#modal-ok").onclick = () => H.close());
+  }
+  function n4() {
+    const y = Za(ot.employeeId),
+      w = xt(),
+      {
+        from: A,
+        to: H
+      } = cc(),
+      _ = h.filter(S => cr(S.id) === Ft).map(S => {
+        const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment),
+          U = evaluateCaseQuality(S, j),
+          Y = Se.find(wt => wt.id === S.assignedTo) || {
+            id: null,
+            shortName: "Не назначен"
+          };
+        return {
+          caseItem: S,
+          res: j,
+          quality: U,
+          owner: Y
+        };
+      }),
+      W = _.filter(S => S.caseItem.assignedTo === ot.employeeId),
+      N = Rt === "all" ? _ : W,
+      Q = N.filter(S => S.caseItem.status === "Готов"),
+      ct = N.filter(S => S.caseItem.status === "В работе"),
+      ut = N.filter(S => S.caseItem.status === "Черновик"),
+      St = N.filter(S => ["В работе", "Черновик"].includes(S.caseItem.status));
+    vs = {
+      cases: N.map(S => S.caseItem),
+      employeeId: ot.employeeId,
+      scope: Rt,
+      details: St.map(({
+        caseItem: S,
+        res: j,
+        quality: U
+      }) => ({
+        caseId: S.id,
+        number: Ee(S),
+        address: bn(S.objectData.address),
+        total: j.total,
+        pricePerSqm: j.pricePerSqm,
+        passed: U.passedCount,
+        checks: U.totalChecks,
+        missing: U.checks.filter(Y => !Y.passed).map(Y => Y.label),
+        quality: U
+      }))
+    };
+    const gt = S => Rt === "all" || S === y.id,
+      {
+        activeSec: zt,
+        idleSec: dt,
+        avgMinPerReport: lt,
+        ready: At,
+        drafts: R,
+        finals: vt,
+        exported: $t
+      } = workMetrics(w, A, H, gt),
+      Tt = zt + dt,
+      J = Tt > 0 ? Math.round(zt / Tt * 100) : 0,
+      Pt = (w.events || []).filter(S => {
+        const j = Te(new Date(S.timestamp));
+        return gt(S.employeeId) && j >= A && j <= H;
+      }),
+      Ut = N.length ? Math.round(N.reduce((S, j) => S + j.quality.score, 0) / N.length) : null,
+      ne = fc(N),
+      ie = ct.length,
+      he = ut.length,
+      Be = [{
+        key: "objectComplete",
+        label: "ЕГРН и реквизиты объекта"
+      }, {
+        key: "sharesValid",
+        label: "Долевая собственность (100%)"
+      }, {
+        key: "analogsCount",
+        label: "Минимум 3 аналога в выборке"
+      }, {
+        key: "analogsSources",
+        label: "Ссылки-первоисточники и цены"
+      }, {
+        key: "variationPass",
+        label: "Однородность выборки (V ≤ 33%)"
+      }, {
+        key: "logicValid",
+        label: "Логика дат, этажей, цен и дублей"
+      }].map(S => {
+        const j = N.length,
+          U = N.filter(wt => {
+            const Kt = wt.quality.checks.find(te => te.key === S.key);
+            return Kt && Kt.passed;
+          }).length,
+          Y = j > 0 ? Math.round(U / j * 100) : 0;
+        return {
+          ...S,
+          passed: U,
+          total: j,
+          pct: Y
+        };
+      }),
+      ua = S => {
+        if (S > 0 && S < 60) return "до 1 мин";
+        const j = Math.round((S || 0) / 60),
+          U = Math.floor(j / 60),
+          Y = j % 60;
+        return U > 0 ? `${U}ч ${Y}м` : `${Y}м`;
+      };
+    return `
+    <div class="control-view productivity-view">
+      <div class="control-header">
+        <div class="work-heading"><h2>Моя работа</h2>${Dt()}</div>
+        <button type="button" class="btn btn-primary" id="btn-prod-new-case">
+          ${V("plus")} Новое дело
+        </button>
+      </div>
+
+      <div data-workday-search></div>
+      <div class="prod-scope-bar">
+        <div class="city-filter-bar" role="group" aria-label="Область дел">
+          <button type="button" class="city-pill ${Rt === "mine" ? "active" : ""}" data-prod-scope="mine">
+            Мои дела <span>${W.length}</span>
+          </button>
+          <button type="button" class="city-pill ${Rt === "all" ? "active" : ""}" data-prod-scope="all">
+            Все дела <span>${_.length}</span>
+          </button>
+        </div>
+        <div class="control-filters-box">
+          <div class="period-pills">
+            <button type="button" class="city-pill ${X === "today" ? "active" : ""}" data-ctrl-period="today">Сегодня</button>
+            <button type="button" class="city-pill ${X === "week" ? "active" : ""}" data-ctrl-period="week">Неделя</button>
+            <button type="button" class="city-pill ${X === "month" ? "active" : ""}" data-ctrl-period="month">Месяц</button>
+            <button type="button" class="city-pill ${X === "custom" ? "active" : ""}" data-ctrl-period="custom">Свой период</button>
+          </div>
+
+          ${X === "custom" ? `
+            <div class="period-date-range">
+              <span>с</span>
+              <input type="date" id="control-date-from" value="${A}">
+              <span>по</span>
+              <input type="date" id="control-date-to" value="${H}">
+            </div>
+          ` : ""}
+        </div>
+      </div>
+
+      <!-- 6 ключевых показателей оценщика -->
+      <div class="control-kpi-grid">
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">Готово</div>
+            ${renderInfoBadge(`Уникальные дела, отмеченные готовыми за период. В Word выгружено дел — ${$t}. Чистовых файлов — ${vt}, черновиков — ${R}.`)}
+          </div>
+          <div class="kpi-val"><span data-anim-key="prod-done" data-anim-val="${At}" data-anim-fmt="int">${At}</span></div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">В очереди</div>
+            ${renderInfoBadge(`В работе: <b data-anim-key="prod-inprog" data-anim-val="${ie}" data-anim-fmt="int">${ie}</b>. Черновики: <b data-anim-key="prod-draft" data-anim-val="${he}" data-anim-fmt="int">${he}</b>.`)}
+          </div>
+          <div class="kpi-val"><span data-anim-key="prod-pending" data-anim-val="${St.length}" data-anim-fmt="int">${St.length}</span></div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">Готовность</div>
+            ${renderInfoBadge("Средняя полнота заполнения дел: реквизиты, аналоги, доли и проверки ФСО.")}
+          </div>
+          <div class="kpi-val" style="color: ${Ut == null ? "var(--text-muted)" : Ut >= 85 ? "var(--green)" : Ut >= 65 ? "var(--amber)" : "var(--red)"};">
+            ${Ut != null ? `<span data-anim-key="prod-quality" data-anim-val="${Ut}" data-anim-fmt="pct">${Ut}%</span>` : "—"}
+          </div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">Вариация</div>
+            ${renderInfoBadge("Среднее по делам с тремя и более выбранными аналогами, известными ценами и площадями. Однородная выборка: V ≤ 33%.")}
+          </div>
+          <div class="kpi-val">${ne != null ? `<span data-anim-key="prod-var" data-anim-val="${ne}" data-anim-fmt="dec2pct">${ne.toFixed(2).replace(".", ",")}%</span>` : "—"}</div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">Время</div>
+            ${renderInfoBadge(`Активное время за период. Простой после 45 секунд бездействия: <b data-anim-key="prod-idle" data-anim-val="${dt}" data-anim-fmt="hm">${ua(dt)}</b>. КПД: <b data-anim-key="prod-eff" data-anim-val="${J}" data-anim-fmt="pct">${J}%</b>.`)}
+          </div>
+          <div class="kpi-val"><span data-anim-key="prod-active" data-anim-val="${zt}" data-anim-fmt="hm">${ua(zt)}</span></div>
+        </div>
+
+        <div class="control-kpi-card">
+          <div class="kpi-card-top-row">
+            <div class="kpi-label">На отчёт</div>
+            ${renderInfoBadge("Среднее время работы за выбранный период по делам, отмеченным готовыми в этот период. Дела без замеров исключены.")}
+          </div>
+          <div class="kpi-val">${lt != null ? `<span data-anim-key="prod-speed" data-anim-val="${lt}" data-anim-fmt="min">${lt} мин</span>` : "—"}</div>
+        </div>
+      </div>
+
+      <!-- Основная рабочая сетка: заказы в работе + критерии ФСО -->
+      <div class="prod-main-grid">
+        <div class="prod-col-stack">
+          <section class="control-panel" data-workday-root>
+            <div class="control-panel-head">
+              <h3>Очередь</h3>
+            </div>
+
+            ${St.length === 0 ? `
+              <div class="prod-empty-box">
+                <div class="prod-empty-icon">${V("check-circle-2")}</div>
+                <div>
+                  <strong>Нет открытых дел</strong>
+                </div>
+              </div>
+            ` : `
+              <div class="prod-tasks-list">
+                ${St.map(({
+      caseItem: S,
+      res: j,
+      quality: U,
+      owner: Y
+    }) => {
+      const wt = S.status === "В работе" ? "status-work" : "status-draft",
+        Kt = U.checks.filter(te => !te.passed);
+      return `
+                    <article class="prod-task-card" tabindex="0" data-card-open-case="${L(S.id)}">
+                      <div class="prod-task-top">
+                        <div>
+                          <div class="prod-task-title-row">
+                            <span class="prod-case-num">${L(Ee(S))}</span>
+                            <span class="badge ${wt}">${L(S.status)}</span>
+                          </div>
+                          <div class="prod-task-addr">${L(bn(S.objectData.address) || "Адрес не указан")}</div>
+                          <div class="prod-task-meta">
+                            ${L(S.objectData.client || "—")} · ${ln(S.objectData.area)}${Rt === "all" ? ` · ${Y.shortName}` : ""}
+                          </div>
+                        </div>
+
+                        <div class="prod-task-price">
+                          <strong>${j.total ? pe(j.total) : "В расчёте"}</strong>
+                          <span>${j.pricePerSqm ? Ae(j.pricePerSqm) : ""}</span>
+                        </div>
+                      </div>
+
+                      <div class="prod-task-footer">
+                        <div class="prod-missing-inline">
+                          ${Kt.length === 0 ? `<span class="prod-missing-ok">${V("check")} Готово к сдаче</span>` : `<span class="prod-missing-lbl">Пройдено ${U.passedCount} из ${U.totalChecks}</span> ${Kt.map(te => `<span class="prod-missing-tag">${te.label}</span>`).join("")}`}
+                        </div>
+                        <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">${V("arrow-right")}</button>
+                      </div>
+                    </article>
+                  `;
+    }).join("")}
+              </div>
+            `}
+          </section>
+
+          <!-- Уже сделанные отчёты -->
+          <section class="control-panel">
+            <div class="control-panel-head">
+              <h3>Готовые отчёты</h3>
+            </div>
+
+            ${Q.length === 0 ? `
+              <div class="control-empty">Пока нет отчётов</div>
+            ` : `
+              <div class="prod-done-list">
+                ${Q.map(({
+      caseItem: S,
+      res: j,
+      quality: U,
+      owner: Y
+    }) => `
+                  <div class="prod-done-row" data-card-open-case="${L(S.id)}">
+                    <div class="prod-done-info">
+                      <div class="prod-done-title">
+                        <strong>${L(Ee(S))}</strong>
+                      </div>
+                      <div class="prod-done-sub">${L(bn(S.objectData.address))} · ${L(S.objectData.client)}${Rt === "all" ? ` · ${Y.shortName}` : ""}</div>
+                    </div>
+                    <div class="prod-done-right">
+                      <div class="prod-done-sum">${j.total ? pe(j.total) : "—"}</div>
+                      <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">${V("arrow-right")}</button>
+                    </div>
+                  </div>
+                `).join("")}
+              </div>
+            `}
+          </section>
+
+          <section class="control-panel prod-history-full">
+            <div class="control-panel-head" style="display: flex; justify-content: space-between; align-items: center;">
+              <h3>История действий</h3>
+              ${renderInfoBadge("Журнал последних действий по делам за выбранный период.")}
+            </div>
+
+            <div class="control-feed control-feed-wide">
+              ${Pt.length === 0 ? `
+                <div class="control-empty">За выбранный период действий пока не зафиксировано.</div>
+              ` : Pt.slice(0, 12).map(S => {
+      const j = new Date(S.timestamp),
+        U = `${String(j.getHours()).padStart(2, "0")}:${String(j.getMinutes()).padStart(2, "0")}`,
+        Y = `${String(j.getDate()).padStart(2, "0")}.${String(j.getMonth() + 1).padStart(2, "0")}`;
+      return `
+                  <div class="control-feed-item ${S.isWarning ? "warning" : ""}">
+                    <div class="feed-time">${Y} ${U}</div>
+                    <div class="feed-body">
+                      <div class="feed-top">
+                        <span class="feed-action">${S.label}</span>
+                        ${S.caseNumber ? `<span class="feed-case">Дело № ${S.caseNumber}</span>` : ""}
+                      </div>
+                      ${S.details ? `<div class="feed-details">${L(S.details)}</div>` : ""}
+                    </div>
+                  </div>
+                `;
+    }).join("")}
+            </div>
+          </section>
+        </div>
+
+        <!-- Правая колонка: Готовность дел к сдаче + Мои реквизиты оценщика -->
+        <div class="prod-col-stack">
+          <section class="control-panel fso-dashboard-card">
+            <div class="control-panel-head">
+              <h3>Проверки ФСО</h3>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                ${renderInfoBadge(`Выбрано дел: ${N.length}. Процент показывает среднюю готовность. В каждой строке указано число дел, прошедших проверку.`)}
+              </div>
+            </div>
+
+            ${N.length === 0 ? `
+              <div class="control-empty">Нет дел для анализа критериев.</div>
+            ` : (() => {
+      const S = Ut ?? 0,
+        j = N.filter(wt => wt.quality.canMarkReady).length,
+        U = [...Be].sort((wt, Kt) => wt.pct - Kt.pct)[0],
+        Y = Be.filter(wt => wt.pct < 100).length;
+      return `
+                <div class="checks-summary">
+                  <strong>${S}%</strong>
+                  <div>К сдаче · ${j} из ${N.length}
+                    <div>${Y ? "Требуют внимания · " + Y : "Все проверки пройдены"}</div>
+                  </div>
+                </div>
+                <ul class="checks-list">
+                  ${Be.map(wt => `
+                    <li class="${wt.pct === 100 ? "passed" : "pending"}">
+                      ${V(wt.pct === 100 ? "check" : "alert-circle")}
+                      <span>${wt.label}</span>
+                      <strong>${wt.passed} из ${wt.total}</strong>
+                    </li>`).join("")}
+                </ul>
+                ${U && U.pct < 100 ? `
+                  <div class="fso-focus-foot">
+                    ${V("info")}
+                    <span><b>Проверить:</b> «${U.label}» — выполнено у ${U.passed} из ${U.total} дел (${U.pct}%).</span>
+                  </div>
+                ` : ""}
+              `;
+    })()}
+          </section>
+
+          <!-- Мои реквизиты для автоподстановки в дела и Таблицу 7 отчёта -->
+          ${(() => {
+      const S = [["ФИО оценщика", y.name], ["СРО и свидетельство", y.sroCert || y.sroName], ["Квалаттестат", y.qualAttest], ["Страхование", y.insurance], ["Стаж и контакты", [y.experience, y.phone, y.email].filter(Boolean).join(" · ")]],
+        j = S.filter(([, U]) => String(U || "").trim().length > 0).length;
+      return `
+              <section class="control-panel prod-profile-card">
+                <div class="control-panel-head">
+                  <h3>Реквизиты ${renderInfoBadge("Сведения переносятся в новые дела и в таблицу 7 отчёта Word.")}</h3>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-prod-edit-profile">
+                    ${V("edit-3")} Изменить
+                  </button>
+                </div>
+                <details class="prod-profile-details" ${j < S.length ? "open" : ""}>
+                  <summary>Заполнено ${j} из ${S.length} ${V("chevron-down")}</summary>
+                  <div class="prod-profile-list">
+                  ${S.map(([U, Y]) => {
+        const wt = String(Y || "").trim();
+        return `
+                      <div class="prod-profile-row ${wt ? "" : "is-missing"}">
+                        <span class="prod-profile-lbl">${U}</span>
+                        <span class="prod-profile-val">${wt ? L(wt) : "Не заполнено — нажмите «Изменить»"}</span>
+                      </div>
+                    `;
+      }).join("")}
+                  </div>
+                </details>
+              </section>
+            `;
+    })()}
+        </div>
+      </div>
+
+
+    </div>
+  `;
+  }
+  function r4() {
+    const y = G,
+      w = F(),
+      A = ot.role === "manager",
+      H = Se.filter(ct => ct.role === "appraiser"),
+      _ = h.filter(ct => ct.status === "В работе").length,
+      W = h.filter(ct => ct.status === "Готов").length,
+      N = ["Тольятти", "Самара", "Сызрань", "Новокуйбышевск", "Жигулёвск"],
+      Q = Array.from(new Set([...N, ...(Array.isArray(y.customCities) ? y.customCities : []), y.defaultCity].filter(Boolean)));
+    return `
+    <div class="settings-page">
+      <div class="dashboard-heading" style="margin-bottom: 22px;">
+        <div>
+          <h2>Настройки</h2>
+        </div>
+        <button type="button" class="btn btn-secondary" id="btn-settings-reset">
+          ${V("rotate-ccw")} Сбросить настройки
+        </button>
+      </div>
+
+      ${A ? `
+        <section class="settings-card staff-card">
+          <h3>Команда</h3>
+          <form id="staff-add">
+            <input class="form-input" name="name" required maxlength="100" aria-label="ФИО оценщика" placeholder="Фамилия Имя Отчество">
+            <button type="submit" class="btn btn-primary">${V("plus")} Добавить оценщика</button>
+          </form>
+        </section>` : ""}
+      <div class="settings-grid">
+        <!-- 1. Внешний вид и комфорт для глаз -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${V("eye")}</span>
+            <div>
+              <h3>Интерфейс ${renderInfoBadge("Крупный шрифт, контрастность и тема оформления")}</h3>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Тема оформления ${renderInfoBadge("Переключает интерфейс между светлой дневной и тёмной вечерней темой. Сохраняется автоматически.")}</strong>
+              <span>${y.theme === "dark" ? "Включена тёмная тема" : "Включена светлая тема"}</span>
+            </div>
+            <button type="button" class="theme-pill-toggle theme-pill-inline ${y.theme === "dark" ? "is-dark" : ""}" id="btn-settings-theme-toggle" role="switch" aria-checked="${y.theme === "dark" ? "true" : "false"}" title="Переключить тему">
+              <span class="theme-pill-track">
+                <span class="theme-pill-thumb"></span>
+                <span class="theme-pill-opt sun" aria-hidden="true">${V("sun")}</span>
+                <span class="theme-pill-opt moon" aria-hidden="true">${V("moon")}</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="settings-row font-choice">
+            <strong>Шрифт интерфейса</strong>
+            <div class="font-options" role="group" aria-label="Шрифт интерфейса">
+              ${Object.entries({
+      golos: "Golos Text",
+      lora: "Lora",
+      nunito: "Nunito",
+      condensed: "Roboto Condensed",
+      mono: "JetBrains Mono",
+      inter: "Inter",
+      manrope: "Manrope",
+      onest: "Onest"
+    }).map(([ct, ut]) => `
+                <button type="button" data-set-setting="fontFamily" data-set-val="${ct}" aria-pressed="${y.fontFamily === ct}">
+                  <strong>${ut}</strong><span>Оценка 123</span>
+                </button>`).join("")}
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Размер текста ${renderInfoBadge("Масштаб текста в интерфейсе от 80% до 150%. Размер шрифта в отчёте не меняется.")}</strong>
+            </div>
+            <div class="analogs-seg settings-font-seg" role="group">
+              ${["compact", "small", "normal", "large", "xlarge", "xxlarge", "xxxlarge", "max"].map((ct, ut) => `
+                <button type="button" class="analogs-seg-btn ${y.fontSize === ct ? "active" : ""}" aria-pressed="${y.fontSize === ct}" data-set-setting="fontSize" data-set-val="${ct}">${80 + 10 * ut}%</button>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Повышенная контрастность ${renderInfoBadge("Усиливает чёткость рамок, разделителей таблиц и второстепенных подписей.")}</strong>
+            </div>
+            <button type="button" class="settings-switch ${y.highContrast ? "on" : ""}" data-toggle-setting="highContrast" aria-label="Повышенная контрастность" role="switch" aria-checked="${y.highContrast}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Плотность таблиц ${renderInfoBadge("«Свободная» даёт больше воздуха между строками; «Компактная» умещает больше дел и аналогов на одном экране.")}</strong>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "comfortable" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "compact" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="compact">Компактная</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Закрепить боковое меню ${renderInfoBadge("Если включено, левое меню всегда остаётся раскрытым с названиями разделов.")}</strong>
+            </div>
+            <button type="button" class="settings-switch ${O ? "on" : ""}" data-toggle-setting="sidebarPinned" aria-label="Закрепить боковое меню" role="switch" aria-checked="${O}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Параметры оценки по умолчанию -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${V("sliders")}</span>
+            <div>
+              <h3>Новые дела ${renderInfoBadge("Подставляются автоматически при создании нового отчёта")}</h3>
+            </div>
+          </div>
+
+          <div class="settings-form-grid">
+            <div class="form-field">
+              <label>Базовый город ${renderInfoBadge("Подставляется в поле адреса при создании нового дела. Ниже можно добавить любой свой город.")}</label>
+              <select data-select-setting="defaultCity">
+                ${Q.map(ct => `<option value="${L(ct)}" ${y.defaultCity === ct ? "selected" : ""}>г. ${L(ct)}</option>`).join("")}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Скидка на торг по умолчанию ${renderInfoBadge("Корректировка к ценам предложений на открытом рынке по справочнику Лейфера (обычно −6%).")}</label>
+              <select data-select-setting="defaultTradeAdjustment">
+                ${[-5, -6, -7, -8, -10].map(ct => `<option value="${ct}" ${Number(y.defaultTradeAdjustment) === ct ? "selected" : ""}>${ct.toFixed(1).replace(".", ",")}%</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-add-city-row">
+            <input type="text" id="input-settings-new-city" placeholder="Добавить свой город (например: Саратов, Казань)…">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-settings-add-city">
+              ${V("plus")} Добавить
+            </button>
+          </div>
+
+          <div class="settings-form-grid">
+            <div class="form-field">
+              <label>Типовой материал стен ${renderInfoBadge("Используется по умолчанию для новых карточек и влияет на расчёт поправки на материал стен.")}</label>
+              <select data-select-setting="defaultWallMaterial">
+                ${[["панель", "Панель"], ["кирпич", "Кирпич"], ["монолит", "Монолит"]].map(([ct, ut]) => `<option value="${ct}" ${y.defaultWallMaterial === ct ? "selected" : ""}>${ut}</option>`).join("")}
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label>Формат осмотра по умолчанию ${renderInfoBadge("Определяет стандартную формулировку в разделе осмотра Word-отчёта.")}</label>
+              <select data-select-setting="defaultInspectionAccess">
+                <option value="provided" ${y.defaultInspectionAccess === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
+                <option value="no_access" ${y.defaultInspectionAccess === "no_access" ? "selected" : ""}>Без доступа (по документам и фото)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-field" style="margin-bottom: 0;">
+            <label>Класс жилья по умолчанию (разд. 9.2) ${renderInfoBadge("Классификация квартир из «Справочника оценщика недвижимости» Лейфера Л.А., попадает в раздел 9.2 отчёта.")}</label>
+            <select data-select-setting="defaultHousingClass">
+              ${["массовое жилье советской постройки", "современное жилье эконом-класса", "жилье комфорт-класса", "жилье бизнес-класса"].map(ct => `<option value="${L(ct)}" ${y.defaultHousingClass === ct ? "selected" : ""}>${L(ct)}</option>`).join("")}
+            </select>
+          </div>
+        </section>
+
+        <!-- 3. Генерация Word-отчёта и периодические справочники -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${V("file-text")}</span>
+            <div>
+              <h3>Отчёт и справочники ${renderInfoBadge("Статика шаблона ООО «РусОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)")}</h3>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Предупреждать о критериях ФСО ${renderInfoBadge("Если в деле не хватает аналогов, ссылок или долей до 100%, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.")}</strong>
+              <span>Спрашивать подтверждение для черновиков</span>
+            </div>
+            <button type="button" class="settings-switch ${y.warnBeforeDraftWord ? "on" : ""}" data-toggle-setting="warnBeforeDraftWord" aria-label="Предупреждать о критериях ФСО" role="switch" aria-checked="${y.warnBeforeDraftWord}">
+              <span class="settings-switch-thumb"></span>
+            </button>
+          </div>
+
+          <div class="settings-action-bar">
+            <button type="button" class="btn btn-secondary" id="btn-settings-periodic-refs">
+              ${V("book-open")} Справочники отчёта (полис, 9.1, ссылки)
+            </button>
+          </div>
+        </section>
+
+        <!-- 4. Профиль оценщика и учёт времени -->
+        <section class="settings-card">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${V("user-check")}</span>
+            <div>
+              <h3>Профиль и доступ ${renderInfoBadge("Текущий специалист и реквизиты СРО для отчёта")}</h3>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <strong>Режим работы ${renderInfoBadge("«Оценщик» — работа со своими делами. «Руководитель» — общий контроль команды, журнала активности и системных параметров.")}</strong>
+            </div>
+            <div class="analogs-seg" role="group">
+              <button type="button" class="analogs-seg-btn ${A ? "" : "active"}" data-role-switch="appraiser">Оценщик</button>
+              <button type="button" class="analogs-seg-btn ${A ? "active" : ""}" data-role-switch="manager">Руководитель</button>
+            </div>
+          </div>
+
+          ${A ? `
+            <div class="form-field" style="margin: 10px 0;">
+              <label>Порог простоя таймера активности (только руководитель) ${renderInfoBadge("Через сколько секунд без движения мыши и клавиатуры программа перестаёт засчитывать активное рабочее время и начинает считать простой. Менять может только руководитель.")}</label>
+              <select data-select-setting="idleTimeoutSec">
+                ${[[30, "30 секунд"], [45, "45 секунд (стандарт)"], [60, "60 секунд"], [90, "90 секунд"]].map(([ct, ut]) => `<option value="${ct}" ${Number(y.idleTimeoutSec) === ct ? "selected" : ""}>${ut}</option>`).join("")}
+              </select>
+            </div>
+          ` : `
+            <div class="form-field" style="margin: 10px 0;">
+              <label>Текущий оценщик</label>
+              <select id="settings-emp-select">
+                ${H.map(ct => `<option value="${ct.id}" ${ct.id === w.id ? "selected" : ""}>${ct.name}</option>`).join("")}
+              </select>
+            </div>
+          `}
+
+          <div class="settings-action-bar">
+            <button type="button" class="btn btn-secondary" id="btn-settings-edit-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
+              ${V("id-card")} Реквизиты оценщика
+            </button>
+          </div>
+        </section>
+
+        <!-- 5. Данные и резервные копии -->
+        <section class="settings-card settings-card-wide settings-backup">
+          <div class="settings-card-head">
+            <span class="settings-card-icon">${V("database")}</span>
+            <div>
+              <h3>Данные и резервные копии ${renderInfoBadge("Для переноса рабочего места используйте полный архив. Отдельный JSON переносит дела, настройки оценщиков и базу аналогов, но не файлы, выпуски и личные заметки.")}</h3>
+              <p>В реестре: <b>${h.length}</b> · В работе: ${_} · Готово: ${W}</p>
+            </div>
+          </div>
+
+          <div data-workspace-backup></div>
+          <div class="settings-lite-label">
+            <strong>Перенос дел</strong>
+            <span>JSON реестра не включает файлы, выпуски и личные заметки.</span>
+          </div>
+          <div class="settings-action-bar" style="flex-wrap: wrap; gap: 10px;">
+            <button type="button" class="btn btn-secondary" id="btn-settings-export-backup">
+              ${V("download")} Скачать JSON
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-settings-import-backup">
+              ${V("upload")} Загрузить JSON
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-settings-import-case">
+              ${V("file-plus")} Принять одно дело
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-settings-reset-demo" style="margin-left: auto;">
+              ${V("refresh-cw")} Вернуть примеры
+            </button>
+          </div>
+          <div data-offline-status></div>
+        </section>
+      </div>
+    </div>
+  `;
+  }
+  function s4(y) {
+    if (!y) return '<div class="notice">Дело не выбрано</div>';
+    const w = xe(y.objectData, y.analogs, y.objectData.tradeAdjustment);
+    return evaluateCaseQuality(y, w), `
+    <!-- Case Sub-Tabs Navigation -->
+    <div class="case-tabs-nav">
+      <button class="case-tab-btn ${C === "object" ? "active" : ""}" data-tab="object">
+        ${V("home")} Объект оценки
+      </button>
+      <button class="case-tab-btn ${C === "analogs" ? "active" : ""}" data-tab="analogs">
+        ${V("layers")} Аналоги и поправки
+      </button>
+      <button class="case-tab-btn ${C === "calculation" ? "active" : ""}" data-tab="calculation">
+        ${V("calculator")} Расчёт и доли
+      </button>
+      <button class="case-tab-btn ${C === "report" ? "active" : ""}" data-tab="report">
+        ${V("file-text")} Готовый документ
+      </button>
+      <div class="case-tabs-right">
+        <button type="button" class="btn btn-secondary btn-sm" aria-haspopup="dialog" id="case-notes">${V("sticky-note")} Заметки</button>
+        <span class="case-status-label">Статус:</span>
+        <div class="case-status-select-wrap">
+          <select id="case-status-select" aria-label="Статус дела" class="compact-select">
+            <option value="В работе" ${y.status === "В работе" ? "selected" : ""}>В работе</option>
+            <option value="Готов" ${y.status === "Готов" ? "selected" : ""}>Готов</option>
+            <option value="Черновик" ${y.status === "Черновик" ? "selected" : ""}>Черновик</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div data-review-root></div>
+    <!-- Active Tab Body with smooth slide-fade entrance -->
+    <div class="case-tab-pane" data-tab-pane="${C}" id="case-tab-pane">
+      ${C === "object" || C === "report" ? wB(y, L) : ""}
+      ${C === "object" ? i4(y) : ""}
+      ${C === "analogs" ? Mi(y, w) : ""}
+      ${C === "calculation" ? d4(y, w) : ""}
+      ${C === "report" ? p4(y, w) : ""}
+    </div>
+  `;
+  }
+  function id(y, w) {
+    const A = String(y ?? "").trim(),
+      H = [["", "Не указано"], ...w];
+    return H.some(([_]) => _ === A) || H.push([A, A]), H.map(([_, W]) => `<option value="${L(_)}"${A === _ ? " selected" : ""}>${L(W)}</option>`).join("");
+  }
+  function i4(y) {
+    const w = y.objectData,
+      A = w.shares || [],
+      H = a1(A),
+      _ = mc(A),
+      W = H.num === H.den && H.den > 0;
+    return `
+    <div class="object-flow">
+      <div class="object-flow-top">
+        <div>
+          <h3>Параметры объекта ${renderInfoBadge("Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра")}</h3>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-show-case-map">${V("map-pin")} Показать на карте</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-case-sources">${V("history")} Источники</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
+            ${V("file-up")} Импорт данных
+          </button>
+          <button class="btn btn-primary btn-sm" id="btn-save-obj">${V("check")} Сохранить изменения</button>
+        </div>
+      </div>
+
+      <form id="form-case-object" class="object-steps">
+        <!-- Шаг 1: Реквизиты дела и договора -->
+        <section class="obj-step-card">
+          <div class="obj-step-head">
+            <span class="obj-step-num">1</span>
+            <div>
+              <h4>Дело и договор ${renderInfoBadge("Основные реквизиты отчёта и заказчика")}</h4>
+            </div>
+          </div>
+          <div class="form-grid-3" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label>Номер отчёта / дела</label>
+              <input type="text" name="reportNumber" value="${L(w.reportNumber)}" ${y.reissue ? 'placeholder="Без номера"' : "required"}>
+            </div>
+            <div class="form-field">
+              <label>Дата оценки</label>
+              <input type="date" name="valuationDate" value="${L(w.valuationDate)}" required>
+            </div>
+            <div class="form-field">
+              <label>Дата составления отчёта</label>
+              <input type="date" name="reportDate" value="${L(w.reportDate || w.valuationDate)}" required>
+            </div>
+          </div>
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label>Заказчик оценки (ФИО)</label>
+              <input type="text" name="client" value="${L(w.client)}" required>
+            </div>
+            <div class="form-field">
+              <label>Паспортные данные заказчика</label>
+              <input type="text" name="clientPassport" value="${L(w.clientPassport)}" placeholder="Серия, номер, кем и когда выдан">
+            </div>
+          </div>
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label>Адрес регистрации заказчика</label>
+              <input type="text" name="clientAddress" value="${L(w.clientAddress)}" placeholder="г. Тольятти, ул. ...">
+            </div>
+            <div class="form-field">
+              <label>Цель оценки</label>
+              <input type="text" name="purpose" value="${L(w.purpose)}">
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-field">
+              <label>Оценщик по делу (Таблица 7 и подпись в отчёте)</label>
+              <select name="appraiserId" id="case-appraiser-select">
+                ${Ga().some(N => N.id === (w.appraiserId || y.assignedTo)) ? "" : '<option value="" selected disabled>Не указан</option>'}
+                ${Ga().map(N => `
+                  <option value="${N.id}" ${(w.appraiserId || y.assignedTo) === N.id ? "selected" : ""}>
+                    ${N.name} (${N.roleLabel})
+                  </option>
+                `).join("")}
+              </select>
+            </div>
+            <div class="form-field" style="display: flex; flex-direction: column; justify-content: flex-end;">
+              <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
+                ${V("user-check")} Реквизиты оценщика
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Шаг 2: Характеристики из ЕГРН -->
+        <section class="obj-step-card">
+          <div class="obj-step-head">
+            <span class="obj-step-num">2</span>
+            <div>
+              <h4>ЕГРН и характеристики объекта ${renderInfoBadge("Сведения из выписки ЕГРН и правоустанавливающих документов")}</h4>
+            </div>
+          </div>
+          <div class="form-field" style="margin-bottom: 14px;">
+            <label>Полный адрес объекта оценки</label>
+            <input type="text" name="address" value="${L(w.address)}" required>
+          </div>
+          <div class="form-grid-3" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label>Кадастровый номер</label>
+              <input type="text" name="cadastralNumber" value="${L(w.cadastralNumber)}" required>
+            </div>
+            <div class="form-field">
+              <label>Дата выписки ЕГРН</label>
+              <input type="date" name="egrnDate" value="${L(w.egrnDate)}">
+            </div>
+            <div class="form-field">
+              <label>Материал стен здания</label>
+              <select name="wallMaterial">
+                <option value="панель" ${w.wallMaterial === "панель" ? "selected" : ""}>Панель</option>
+                <option value="кирпич" ${w.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
+                <option value="монолит" ${w.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label>Основание регистрации права</label>
+              <input type="text" name="basisDoc" value="${L(w.basisDoc)}" placeholder="Договор купли-продажи от ...">
+            </div>
+            <div class="form-field">
+              <label>Ограничения / обременения</label>
+              <input type="text" name="encumbrances" value="${L(w.encumbrances || "Не зарегистрировано")}">
+            </div>
+          </div>
+          <div class="form-grid-4">
+            <div class="form-field">
+              <label>Комнат</label>
+              <input type="number" min="1" max="10" name="rooms" value="${L(w.rooms || 1)}" required>
+            </div>
+            <div class="form-field">
+              <label>Общая площадь (м²)</label>
+              <input type="number" step="0.01" name="area" value="${L(w.area)}" required>
+            </div>
+            <div class="form-field">
+              <label>Этаж</label>
+              <input type="number" name="floor" value="${L(w.floor)}" required>
+            </div>
+            <div class="form-field">
+              <label>Этажность дома</label>
+              <input type="number" name="totalFloors" value="${L(w.totalFloors)}" required>
+            </div>
+          </div>
+        </section>
+
+        <!-- Шаг 3: Акт осмотра -->
+        <section class="obj-step-card">
+          <div class="obj-step-head">
+            <span class="obj-step-num">3</span>
+            <div>
+              <h4>Осмотр и состояние ${renderInfoBadge("Отделка, оснащение и формат проведения осмотра")}</h4>
+            </div>
+          </div>
+          <div class="form-grid-3" style="margin-bottom: 14px;">
+            <div class="form-field">
+              <label for="field-finish">Тип внутренней отделки</label>
+              <select name="finish" id="field-finish">
+                <option value="улучшенная" ${w.finish === "улучшенная" ? "selected" : ""}>Улучшенная (современный ремонт)</option>
+                <option value="простая" ${w.finish === "простая" ? "selected" : ""}>Простая (типовой ремонт)</option>
+                <option value="дизайнерская" ${w.finish === "дизайнерская" ? "selected" : ""}>Дизайнерская (высококачественная)</option>
+                <option value="черновая" ${w.finish === "черновая" ? "selected" : ""}>Без отделки (черновая)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="field-condition">Физическое состояние</label>
+              <select name="condition" id="field-condition">
+                <option value="хорошее" ${w.condition === "хорошее" ? "selected" : ""}>Хорошее (дефекты отсутствуют)</option>
+                <option value="отличное" ${w.condition === "отличное" ? "selected" : ""}>Отличное</option>
+                <option value="удовлетворительное" ${w.condition === "удовлетворительное" ? "selected" : ""}>Удовлетворительное</option>
+                <option value="требует ремонта" ${w.condition === "требует ремонта" ? "selected" : ""}>Требует ремонта</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Санузел</label>
+              <select name="bathroom">
+                <option value="Раздельный" ${(w.bathroom || "Раздельный") === "Раздельный" ? "selected" : ""}>Раздельный</option>
+                <option value="Совмещённый" ${w.bathroom === "Совмещённый" ? "selected" : ""}>Совмещённый</option>
+                <option value="Несколько" ${w.bathroom === "Несколько" ? "selected" : ""}>Несколько</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div class="form-field">
+              <label>Балкон / лоджия</label>
+              <select name="balcony">
+                <option value="да" ${(w.balcony || "да") !== "нет" ? "selected" : ""}>Есть</option>
+                <option value="нет" ${w.balcony === "нет" ? "selected" : ""}>Нет</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Мебель и техника</label>
+              <select name="furniture">
+                <option value="да" ${(w.furniture || "да") !== "нет" ? "selected" : ""}>Есть</option>
+                <option value="нет" ${w.furniture === "нет" ? "selected" : ""}>Нет</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Доступ при осмотре</label>
+              <select name="inspectionAccess">
+                <option value="provided" ${(w.inspectionAccess || "provided") === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
+                <option value="no_access" ${w.inspectionAccess === "no_access" ? "selected" : ""}>Дистанционно · по документам и фото (без доступа)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="case-inspection-date">Дата осмотра</label>
+              <input type="date" id="case-inspection-date" name="inspectionDate" value="${L(w.inspectionDate || "")}">
+            </div>
+          </div>
+        </section>
+
+        <!-- Дополнительно: дом и локальное окружение -->
+        <details class="obj-step-card obj-accordion">
+          <summary class="obj-accordion-summary">
+            <span class="obj-step-num">+</span>
+            <div style="flex: 1;">
+              <h4>Дополнительно: дом и локальное окружение</h4>
+              <p>ДомКлик, характеристики здания и инфраструктура в радиусе 1 км</p>
+            </div>
+            <span class="obj-accordion-chevron">${V("chevron-down")}</span>
+          </summary>
+          <div class="obj-accordion-body">
+            <div class="form-grid-3" style="margin-bottom: 14px;">
+              <div class="form-field">
+                <label>Ссылка на дом (ДомКлик)</label>
+                <input type="url" name="domclickUrl" value="${L(w.domclickUrl)}" placeholder="https://tolyatti.domclick.ru/building/...">
+              </div>
+              <div class="form-field">
+                <label>Год постройки</label>
+                <input type="text" name="buildYear" value="${L(w.buildYear)}" placeholder="1983">
+              </div>
+              <div class="form-field">
+                <label>Серия / тип дома</label>
+                <input type="text" name="series" value="${L(w.series)}" placeholder="121">
+              </div>
+            </div>
+            <div class="form-grid-2" style="margin-bottom: 14px;">
+              <div class="form-field">
+                <label>Детская площадка</label>
+                <select name="playground">
+                  <option value="" ${w.playground ? "" : "selected"}>Нет данных</option>
+                  <option value="да" ${w.playground === "да" ? "selected" : ""}>да</option>
+                  <option value="нет" ${w.playground === "нет" ? "selected" : ""}>нет</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Спортивная площадка</label>
+                <select name="sportsGround">
+                  <option value="" ${w.sportsGround ? "" : "selected"}>Нет данных</option>
+                  <option value="да" ${w.sportsGround === "да" ? "selected" : ""}>да</option>
+                  <option value="нет" ${w.sportsGround === "нет" ? "selected" : ""}>нет</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-3" style="margin-bottom: 14px;">
+              <div class="form-field">
+                <label>Защищённость подъезда (домофон)</label>
+                <input type="text" name="entranceSecurity" value="${L(w.entranceSecurity ?? "")}" placeholder="По материалам осмотра">
+              </div>
+              <div class="form-field">
+                <label>Парковка</label>
+                <input type="text" name="parking" value="${L(w.parking ?? "")}" placeholder="По материалам осмотра">
+              </div>
+              <div class="form-field">
+                <label>Расстояние до остановки</label>
+                <input type="text" name="stopDistance" value="${L(w.stopDistance ?? "")}" placeholder="Например, 190 м по прямой">
+              </div>
+            </div>
+            <div class="form-grid-2" style="margin-bottom: 14px;">
+              <div class="form-field">
+                <label>Класс жилья (Лейфер, разд. 9.2)</label>
+                <select name="housingClass">
+                  ${id(w.housingClass, ["массовое жилье советской постройки", "современное жилье эконом-класса", "жилье комфорт-класса", "жилье бизнес-класса", "жилье элитного класса"].map(N => [N, N]))}
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Газоснабжение / плита (табл. 8.3)</label>
+                <select name="gasSupply">
+                  ${id(w.gasSupply, [["автономное", "Газ (автономное)"], ["центральное", "Газ (центральное)"], ["отсутствует (электроплиты)", "Электроплиты (без газа)"]])}
+                </select>
+              </div>
+            </div>
+            <div class="form-field" style="margin-bottom: 14px;">
+              <label>Описание окружения и благоустройства</label>
+              <input type="text" name="envDesc" value="${L(w.envDesc ?? "")}" placeholder="Проверьте на месте или добавьте с карты">
+            </div>
+            <div class="form-field">
+              <label>Инфраструктура в пределах 1 км ${renderInfoBadge("Отметьте проверенные объекты. Без подтверждения в отчёте будет прочерк.")}</label>
+              <div class="infra-checks-grid">
+                ${[["school", "Школа"], ["kindergarten", "Детский сад"], ["bank", "Отделение банка"], ["services", "Служба быта"], ["retail", "Торговые предприятия"], ["pharmacy", "Аптека"]].map(([N, Q]) => {
+      const ct = w.infra && typeof w.infra[N] == "boolean" ? w.infra[N] : Hn[N];
+      return `
+                    <label class="infra-check-item">
+                      <input type="checkbox" name="infra_${N}" ${ct ? "checked" : ""}>
+                      <span>${Q}</span>
+                    </label>
+                  `;
+    }).join("")}
+              </div>
+            </div>
+          </div>
+        </details>
+      </form>
+
+      <!-- Шаг 4: Долевая собственность -->
+      <section class="obj-step-card">
+        <div class="obj-step-head" style="justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span class="obj-step-num">4</span>
+            <div>
+              <h4>Собственность и доли</h4>
+              <p>${A.length <= 1 && W ? "Единоличная собственность на всю квартиру" : "Распределение права собственности между владельцами"}</p>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            ${A.length > 1 ? `
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-equal-shares" title="Разделить 100% поровну на всех">
+                Поровну
+              </button>
+            ` : ""}
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-share">
+              ${V("plus")} Добавить собственника
+            </button>
+          </div>
+        </div>
+
+        ${(() => {
+      const N = Math.max(0, Math.min(100, Number(H.percent) || 0)),
+        Q = H.percent > 100.01,
+        ct = Q ? "is-err" : W ? "is-ok" : "is-warn",
+        ut = Math.max(0, 100 - H.percent).toFixed(1).replace(".", ","),
+        St = Q ? `Сумма долей превышает 100% (${H.percent.toFixed(1).replace(".", ",")}%)` : W ? A.length <= 1 ? "Единоличная собственность" : "Все доли распределены полностью" : `Распределено ${H.percent.toFixed(1).replace(".", ",")}% — осталось ${ut}%`,
+        gt = Q ? "Уменьшите доли" : W ? "100%" : `Остаток: ${_.num}/${_.den}`;
+      return `
+            <div class="share-status-panel ${ct}">
+              <div class="share-status-top">
+                <span class="share-status-title"><span class="share-status-dot"></span>${St}</span>
+                <span class="share-status-meta">${gt}</span>
+              </div>
+              <div class="share-progress-track">
+                <div class="share-progress-fill" style="width: ${Q ? 100 : N}%;"></div>
+              </div>
+            </div>
+          `;
+    })()}
+
+        <div class="shares-list">
+          ${A.map((N, Q) => {
+      const ct = ((Number(N.num) || 0) / Math.max(1, Number(N.den) || 1) * 100).toFixed(1).replace(".", ",");
+      return `
+              <div class="share-row">
+                <span class="share-idx">${Q + 1}</span>
+                <input type="text" data-share-holder="${Q}" value="${N.holder}" placeholder="ФИО собственника" class="share-holder-input">
+                <div class="share-fraction-box">
+                  <input type="number" min="0" data-share-num="${Q}" value="${N.num}" title="Числитель доли">
+                  <span>/</span>
+                  <input type="number" min="1" data-share-den="${Q}" value="${N.den}" title="Знаменатель доли">
+                </div>
+                <span class="share-pct">${ct}%</span>
+                <button type="button" class="btn btn-danger btn-sm" data-action="delete-share" data-index="${Q}" title="Удалить собственника" ${A.length <= 1 ? 'disabled style="opacity:0.4;pointer-events:none;"' : ""}>
+                  ${V("trash-2")}
+                </button>
+              </div>
+            `;
+    }).join("")}
+        </div>
+      </section>
+
+      <!-- Шаг 5: Фотографии и документы дела -->
+      <section class="obj-step-card">
+        <div class="obj-step-head" style="justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span class="obj-step-num">5</span>
+            <div>
+              <h4>Фотографии и документы ${renderInfoBadge("В приложение № 4 войдут выбранные фотографии. Оригиналы останутся в деле.")}</h4>
+            </div>
+          </div>
+          <div class="attachments-actions">
+            <button type="button" class="btn btn-primary btn-sm btn-camera-mobile" id="btn-camera-photos" title="Сделать фото объекта прямо на камеру телефона">
+              ${V("camera")} Снять на камеру
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
+              ${V("image-plus")} Добавить фото
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Заменят Рисунки 8.3–8.6 прямо внутри Word-отчёта">
+              ${V("map-pin")} Карты (8.2)
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-analog-shots" title="Вставятся в Приложение №3 к ссылкам аналогов">
+              ${V("camera")} Скрины аналогов
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-docs">
+              ${V("file-plus")} Добавить документ
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-visit" title="Создать задание для телефона или принять выбранные результаты осмотра">
+              ${V("camera")} Осмотр с телефона
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-case-transfer" title="Скачать дело целиком или принять файл с другого устройства">
+              ${V("arrow-left-right")} Перенести дело
+            </button>
+            <input type="file" id="input-camera-photos" accept="image/*" capture="environment" multiple hidden>
+            <input type="file" id="input-upload-photos" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-maps" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-analog-shots" accept="image/jpeg,image/png" multiple hidden>
+            <input type="file" id="input-upload-docs" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple hidden>
+          </div>
+        </div>
+        <div id="attachments-panel" data-case-id="${y.id}">
+          <div class="attachments-empty">Загрузка файлов…</div>
+        </div>
+      </section>
+    </div>
+  `;
+  }
+  function od(y, w, A, H) {
+    return `
+    <div class="analog-audit-card">
+      <div class="audit-card-top">
+        <div class="audit-card-title">
+          <div class="audit-tag">${V("calculator")} Формульный аудит расчёта (ФСО №7 + Лейфер)</div>
+          <h4>Аналог №${H}: ${L(y.address)}</h4>
+        </div>
+        <div class="audit-card-badge">
+          ${V("check-circle")} Верификация: Citizen / Excel (округление шагов до 0,01 ₽)
+        </div>
+      </div>
+
+      <div class="audit-steps-grid">
+        <!-- Шаг 1: Исходная цена 1 м² -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 1</div>
+          <div class="step-title">Исходная удельная цена</div>
+          <div class="step-math">
+            <code>Цена / S_общ = ${pe(w.price)} / ${ln(w.area)}</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.rawPricePerSqm)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.initialPricePerSqm)})</span>
+          </div>
+          <div class="step-note">Базовая цена предложения до внесения рыночных корректировок.</div>
+        </div>
+
+        <!-- Шаг 2: Торг -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 2</div>
+          <div class="step-title">Поправка на торг (ФСО №7)</div>
+          <div class="step-math">
+            <code>P₁ = P_исх × (1 + Торг%) = ${w.rawPricePerSqm.toFixed(2)} × (1 ${w.tradeAdj >= 0 ? "+" : "-"} ${(Math.abs(w.tradeAdj) / 100).toFixed(4)})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.pTrade)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.priceAfterTrade)})</span>
+          </div>
+          <div class="step-note">Скидка на уторгование ${We(w.tradeAdj)} по п. 11 ФСО №7 для открытого рынка.</div>
+        </div>
+
+        <!-- Шаг 3: Отделка -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 3</div>
+          <div class="step-title">Поправка на отделку (Лейфер)</div>
+          <div class="step-math">
+            <code>P₂ = P₁ × (1 + Отделка%) = ${w.pTrade.toFixed(2)} × (1 ${w.finishAdj >= 0 ? "+" : "-"} ${(Math.abs(w.finishAdj) / 100).toFixed(4)})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.pFinish)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.priceAfterFinish)})</span>
+          </div>
+          <div class="step-note">Объект: «${w.objFinish}» vs Аналог: «${w.analogFinish}» (${We(w.finishAdj)}, Лейфер).</div>
+        </div>
+
+        <!-- Шаг 4: Материал стен -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 4</div>
+          <div class="step-title">Поправка на материал стен (Лейфер)</div>
+          <div class="step-math">
+            <code>P₃ = P₂ × (1 + Стены%) = ${w.pFinish.toFixed(2)} × (1 ${w.wallAdj >= 0 ? "+" : "-"} ${(Math.abs(w.wallAdj) / 100).toFixed(4)})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.pWall)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.priceAfterWall)})</span>
+          </div>
+          <div class="step-note">Объект: «${w.objWallMaterial}» vs Аналог: «${w.analogWallMaterial}» (${We(w.wallAdj)}, Лейфер).</div>
+        </div>
+
+        <!-- Шаг 5: Этаж -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 5</div>
+          <div class="step-title">Поправка на этаж (Лейфер)</div>
+          <div class="step-math">
+            <code>P₄ = P₃ × (1 + Этаж%) = ${w.pWall.toFixed(2)} × (1 ${w.floorAdj >= 0 ? "+" : "-"} ${(Math.abs(w.floorAdj) / 100).toFixed(4)})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.pFloor)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.priceAfterFloor)})</span>
+          </div>
+          <div class="step-note">Объект: ${w.objFloor}/${w.objTotalFloors} эт. vs Аналог: ${w.analogFloor}/${w.analogTotalFloors} эт. (${We(w.floorAdj)}, Лейфер).</div>
+        </div>
+
+        <!-- Шаг 6: Масштаб -->
+        <div class="audit-step-card">
+          <div class="step-badge">Шаг 6</div>
+          <div class="step-title">Поправка на масштаб площади (Лейфер)</div>
+          <div class="step-math">
+            <code>K_s = (${w.analogArea} / ${w.objArea})^0,10 - 1 = ${We(w.areaAdj)}</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val">${er(w.pArea)}</span>
+            <span class="round-val">(в таблице: ${Ae(w.priceAfterArea)})</span>
+          </div>
+          <div class="step-note">Степенная функция масштабирования Лейфера для многоквартирных домов.</div>
+        </div>
+
+        <!-- Шаг 7: Вес в выборке -->
+        <div class="audit-step-card highlight">
+          <div class="step-badge">Шаг 7</div>
+          <div class="step-title">Взвешивание в выборке (wi)</div>
+          <div class="step-math">
+            <code>w = (Σk - ki) / ((N - 1) × Σk) = (${w.totalCorrections} - ${w.correctionsCount}) / (${(w.selectedCount - 1) * w.totalCorrections || 1})</code>
+          </div>
+          <div class="step-value">
+            <span class="exact-val" style="color: var(--primary);">${Ls(w.weight)}</span>
+            <span class="round-val">(поправок Ki = ${w.correctionsCount} из 5)</span>
+          </div>
+          <div class="step-note">Принцип обратных весов: чем меньше корректировок, тем выше вес аналога.</div>
+        </div>
+      </div>
+
+      <div class="audit-card-footer">
+        ${V("shield-check")} <span>Формулы сверены. Промежуточные результаты округлены до сотых по правилам финансовой математики. Оценщик может сверить результат на калькуляторе.</span>
+      </div>
+    </div>
+  `;
+  }
+  function cd(y) {
+    return y + " " + (y === 1 ? "поправка" : y > 1 && y < 5 ? "поправки" : "поправок");
+  }
+  function o4(y) {
+    return y ? `<strong data-value="${y.weight}">${Ls(y.weight)}</strong><span class="correction-total">${cd(y.correctionsCount)}</span>` : '<strong data-value="">—</strong><span class="correction-total"></span>';
+  }
+  function ld(y) {
+    const w = Wt(),
+      A = w?.analogs.find(dt => String(dt.id) === y);
+    if (!A) return;
+    const H = document.getElementById("modal-dialog"),
+      _ = w.objectData,
+      W = xe(_, w.analogs, _.tradeAdjustment),
+      N = W.rows.find(dt => dt.id === A.id),
+      Q = N?.audit || Os(A, _, _.tradeAdjustment, W.totalCorrections, W.selectedCount),
+      ct = qf(_, w.analogs).get(A.id),
+      ut = Vt(A.url),
+      St = [["Площадь", ln(A.area)], ["Этаж", (A.floor || "—") + " из " + (A.totalFloors || "—")], ["Отделка", A.finish], ["Материал стен", A.wallMaterial], ["Состояние", A.condition], ["Балкон", A.balcony], ["Мебель", A.furniture], ["Публикация", A.published], ["Источник", A.source], ["Сопоставимость", ct && ct.score + "%"]],
+      gt = [["Торг", Q.tradeAdj], ["Отделка", Q.finishAdj], ["Стены", Q.wallAdj], ["Этаж", Q.floorAdj], ["Площадь", Q.areaAdj]].map(([dt, lt]) => [dt, We(lt)]),
+      zt = dt => `<dl>${dt.map(([lt, At]) => `<div><dt>${lt}</dt><dd>${L(String(At ?? "—") || "—")}</dd></div>`).join("")}</dl>`;
+    H.innerHTML = `
+    <div class="modal-header">
+      <h3>Аналог № ${w.analogs.indexOf(A) + 1} · ${A.selected ? "В расчёте" : "Вне расчёта"}</h3>
+      <button class="btn btn-secondary" aria-label="Закрыть" id="modal-close">${Xt}</button>
+    </div>
+    <div class="analog-profile">
+      <h3>${L(A.address)}</h3>
+      <div class="analog-value">${pe(A.price)} <span>${Ae(Math.round(A.price / A.area))}</span></div>
+      ${zt(St)}
+      ${A.librarySnapshot ? `<h4>При переносе из базы</h4>
+        ${zt([["Цена предложения", pe(A.librarySnapshot.price)], ["Площадь", ln(A.librarySnapshot.area)], ["Зафиксировано", A.librarySnapshot.observedAt], ["Срез на дату", A.librarySnapshot.asOf]])}` : ""}
+      <h4>Поправки</h4>
+      ${zt(gt)}
+      ${N ? zt([["После поправок", Ae(N.finalAdjustedPrice)], ["Вес", Ls(N.weight)]]) : ""}
+      <footer>
+        ${ut ? `<a href="${L(ut)}" target="_blank" rel="noopener noreferrer">Открыть объявление</a>` : ""}
+        <button class="btn btn-secondary" id="profile-save-listing">Сохранить в базу</button>
+        <button class="btn btn-primary" id="profile-edit">Изменить аналог</button>
+      </footer>
+    </div>`, H.querySelector("#modal-close").onclick = () => H.close(), H.querySelector("#profile-save-listing").onclick = () => {
+      H.close(), Da(w.id, A);
+    }, H.querySelector("#profile-edit").onclick = () => {
+      H.close(), _r(A.id);
+    }, s(H);
+  }
+  function dd(y, w, A, H = "") {
+    A.length && (y.adjustmentHistory ??= [], y.adjustmentHistory.unshift({
+      date: new Date().toISOString(),
+      author: Za(ot.employeeId).name,
+      title: w,
+      changes: A,
+      reason: H.trim()
+    }));
+  }
+  function c4(y) {
+    return y.adjustmentHistory?.length ? `<details class="adjustment-history">
+    <summary>${V("history")} История поправок <span>${y.adjustmentHistory.length}</span>${V("chevron-down")}</summary>
+    <div>${y.adjustmentHistory.map(w => `<article>
+      <strong>${L(w.title)}</strong>
+      <span>${L(w.author)} · ${new Date(w.date).toLocaleString("ru-RU", {
+      dateStyle: "short",
+      timeStyle: "short"
+    })}</span>
+      <div>${w.changes.map(L).join(" · ")}</div>
+      ${w.reason ? `<div>${L(w.reason)}</div>` : ""}
+    </article>`).join("")}</div>
+  </details>` : "";
+  }
+  function l4(y, w) {
+    const A = y.objectData,
+      H = A.tradeAdjustment === void 0 ? w.rows[0]?.tradeAdjustment ?? -6 : A.tradeAdjustment,
+      _ = Number.isFinite(H) ? H : "",
+      W = _ === "" ? "не указан" : We(_),
+      N = y.analogs || [],
+      Q = calculatePrimaryMarketStats(N),
+      ct = N.filter(lt => lt.selected).length,
+      ut = N.length - ct,
+      St = buildCityOptions(N, []),
+      gt = St.length > 2 || St.length === 2 && St[1].count !== N.length || E !== "all",
+      zt = N.filter(lt => !E || E === "all" || E === "Все города" || an(lt.address).toLowerCase() === E.toLowerCase() || (lt.address || "").toLowerCase().includes(E.toLowerCase()) ? z === "selected" ? !!lt.selected : z === "primary" ? !lt.selected : !0 : !1),
+      dt = lt => new Intl.NumberFormat("ru-RU", {
+        maximumFractionDigits: 0
+      }).format(Math.round(lt || 0));
+    return `
+    <div class="panel analogs-panel">
+      <!-- Единая компактная панель управления -->
+      <div class="analogs-toolbar">
+        <div class="analogs-toolbar-filters">
+          <div class="analogs-seg" role="group" aria-label="Статус выборки">
+            <button type="button" class="analogs-seg-btn ${z === "all" ? "active" : ""}" data-analog-status="all">
+              Все <span>${N.length}</span>
+            </button>
+            <button type="button" class="analogs-seg-btn ${z === "selected" ? "active" : ""}" data-analog-status="selected">
+              В расчёте <span data-value="${ct}">${ct}</span>
+            </button>
+            <button type="button" class="analogs-seg-btn ${z === "primary" ? "active" : ""}" data-analog-status="primary">
+              Первичная <span data-value="${ut}">${ut}</span>
+            </button>
+          </div>
+          ${gt ? `
+            <div class="analogs-city-pills">
+              ${St.map(lt => `
+                  <button type="button" class="city-pill city-pill-sm ${lt.value === "all" && (E === "all" || E === "Все города") || E === lt.value ? "active" : ""}" data-city-filter="${L(lt.value)}">
+                    ${L(lt.name)} <span>${lt.count}</span>
+                  </button>
+                `).join("")}
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="analogs-toolbar-actions">
+          <div class="trade-bar" title="Поправка на торг к ценам предложений (можно ввести любое значение вручную)">
+            <label for="case-trade-input">Торг:</label>
+            <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(_) || 0))}">
+            <span class="trade-number-wrap">
+              <input type="number" id="case-trade-input" step="0.1" value="${_}" placeholder="—" aria-label="Поправка на торг в процентах">
+              <span>%</span>
+            </span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-select-analogs" title="Автоматически подобрать 3–5 лучших аналогов из выборки (ФСО №7, V ≤ 33%, без ИИ)" ${N.length < 3 ? "disabled" : ""}>
+            ${V("sliders-horizontal")} Подобрать лучшие
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-import-analogs-modal">
+            ${V("list-plus")} Импорт
+          </button>
+          <button class="btn btn-primary btn-sm" id="btn-add-analog-modal">
+            ${V("plus")} Аналог
+          </button>
+        </div>
+      </div>
+
+      ${c4(y)}
+      <div class="marketplace-search-bar" role="group" aria-label="Поиск и разбор объявлений">
+        <div class="marketplace-search-links">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-listing-market">${V("search")} Искать на площадках</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-listing-candidates">${V("inbox")} Кандидаты</button>
+        </div>
+        <span class="marketplace-search-params">Без адреса и данных клиента</span>
+      </div>
+
+      ${Q.count ? `<div class="analogs-summary-strip">
+        <div class="analogs-summary-metrics">
+          <span class="mobile-weight-info">Вес ${renderInfoBadge("Доля аналога в итоговой цене. Под весом указано число ненулевых поправок.")}</span>
+          <span>Выборка: <b>${Q.count}</b></span>
+          <span>1 м²: <b>${dt(Q.minPSqm)}–${dt(Q.maxPSqm)} ₽</b></span>
+          <span>Медиана: <b>${dt(Q.medianPSqm)} ₽/м²</b></span>
+          <span>Вариация: <b>${Q.count > 1 ? Math.round(Q.variationPct) + "%" : "—"}</b></span>
+        </div>
+        <details class="analogs-t16-details">
+          <summary>Табл. 16</summary>
+          <div class="analogs-t16-grid">
+            <div>
+              <b>Площадь, м²</b>
+              <span>Мин/Макс: ${dt(Q.minArea)} / ${dt(Q.maxArea)} · Мед: ${dt(Q.medianArea)}</span>
+            </div>
+            <div>
+              <b>Цена, ₽</b>
+              <span>Мин/Макс: ${dt(Q.minPrice)} / ${dt(Q.maxPrice)} · Мед: ${dt(Q.medianPrice)}</span>
+            </div>
+            <div>
+              <b>1 м², ₽</b>
+              <span>Средневзв: ${dt(Q.weightedPSqm)} · Среднее: ${dt(Q.meanPSqm)}</span>
+            </div>
+          </div>
+        </details>
+      </div>` : `<div class="analogs-summary-strip" role="status">${N.length ? "Нет предложений с ценой и площадью." : "В деле пока нет аналогов. В расчёт попадут только отмеченные предложения."}</div>`}
+
+      ${N.length ? `<div class="table-wrap analogs-table-wrap">
+        <table class="calc-table analogs-calc-table">
+          <thead>
+            <tr>
+              <th style="width: 44px; text-align: center;"></th>
+              <th class="analog-no">№</th>
+              <th>Объект</th>
+              <th>Цена</th>
+              <th>Торг</th>
+              <th>Отделка</th>
+              <th>Стены</th>
+              <th>Этаж</th>
+              <th title="Поправка на площадь (эффект масштаба по Лейферу)">Площадь</th>
+              <th>Итог 1 м²</th>
+              <th class="analog-weight-head">Вес ${renderInfoBadge("Вес показывает вклад аналога в итоговую цену. Под ним указано количество ненулевых поправок (Kᵢ). Чем их меньше, тем больше вес аналога.")}</th>
+              <th style="width: 112px; text-align: right;"></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${zt.map(lt => {
+      const At = N.indexOf(lt) + 1,
+        R = w.rows.find(ne => ne.id === lt.id),
+        vt = lt.selected,
+        $t = Math.round(lt.price / lt.area),
+        Tt = B.has(lt.id),
+        J = R && R.audit ? R.audit : Os(lt, A, A.tradeAdjustment, w.totalCorrections, w.selectedCount),
+        Pt = Nd(A, lt),
+        Ut = Vt(lt.url);
+      return `
+                <tr class="${vt ? "active-row" : "inactive-row"}" data-analog-row="${L(lt.id)}" tabindex="0" aria-label="Карточка аналога ${At}">
+                  <td style="text-align: center;">
+                    ${se({
+        attrs: `data-analog-toggle="${L(lt.id)}"`,
+        checked: vt,
+        title: "Включить аналог в расчёт"
+      })}
+                  </td>
+                  <td class="analog-no">${At}</td>
+                  <td>
+                    <div class="analog-desc">
+                      <div class="analog-address-row">
+                        <span class="analog-address"><span>${L(bn(lt.address))}</span></span>
+                        ${Ut ? `
+                          <a class="analog-inline-src" href="${L(Ut)}" target="_blank" rel="noopener noreferrer" title="Открыть объявление на ${L(lt.source || "сайте")}">
+                            ${L(lt.source || "Ссылка")}
+                          </a>
+                        ` : ""}
+                      </div>
+                      <div class="analog-meta">
+                        <span>${lt.area} м²</span>
+                        <span>·</span>
+                        <span>${lt.floor}/${lt.totalFloors} эт.</span>
+                        <span>·</span>
+                        <span>${L(lt.finish)}</span>
+                        ${Pt.status === "bad" ? `<span style="color: #dc2626; font-weight: 600;" title="${L(Pt.reasons.join("; "))}">· ⚠ ${L(Pt.reasons[0])}</span>` : ""}
+                      </div>
+                    </div>
+                  </td>
+                  <td class="price-cell" data-column="Цена">
+                    ${pe(lt.price)}
+                    <span class="price-sub">${Ae($t)}</span>
+                  </td>
+                  <td data-column="Торг">
+                    <span class="adj-chip neg">${W}</span>
+                  </td>
+                  <td data-column="Отделка">
+                    <button type="button" class="adj-chip adj-chip-btn ${J.finishAdj > 0 ? "pos" : J.finishAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="finishAdj" title="Нажмите, чтобы изменить поправку на отделку вручную">${We(J.finishAdj)}</button>
+                  </td>
+                  <td data-column="Стены">
+                    <button type="button" class="adj-chip adj-chip-btn ${J.wallAdj > 0 ? "pos" : J.wallAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="wallAdj" title="${L((lt.wallMaterial || A.wallMaterial || "панель") + " — нажмите для ручной правки")}">${We(J.wallAdj)}</button>
+                  </td>
+                  <td data-column="Этаж">
+                    <button type="button" class="adj-chip adj-chip-btn ${J.floorAdj > 0 ? "pos" : J.floorAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${We(J.floorAdj)}</button>
+                  </td>
+                  <td data-column="Площадь">
+                    <button type="button" class="adj-chip adj-chip-btn ${J.areaAdj > 0 ? "pos" : J.areaAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${We(J.areaAdj)}</button>
+                  </td>
+                  <td class="price-cell" style="color: var(--primary);" data-cell="adj-price" data-column="Итог 1 м²">
+                    <span data-value="${vt && R ? R.finalAdjustedPrice : ""}">${vt && R ? Ae(R.finalAdjustedPrice) : "—"}</span>
+                  </td>
+                  <td data-cell="weight" data-column="Вес">
+                    ${o4(vt && R)}
+                  </td>
+                  <td>
+                    <div class="analog-row-actions">
+                      <button type="button" class="btn-icon-subtle ${Tt ? "active" : ""}" data-action="toggle-audit" data-id="${L(lt.id)}" title="${Tt ? "Скрыть ход расчёта" : "Пошаговая сверка расчёта"}">${V(Tt ? "chevron-up" : "calculator")}</button>
+                      <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${L(lt.id)}" title="Редактировать">${V("pencil")}</button>
+                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${L(lt.id)}" title="Удалить">${V("x")}</button>
+                    </div>
+                  </td>
+                </tr>
+                ${Tt ? `
+                  <tr class="audit-drawer-row" data-audit-row="${L(lt.id)}">
+                    <td colspan="12">
+                      ${od(lt, J, A, At)}
+                    </td>
+                  </tr>
+                ` : ""}
+              `;
+    }).join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="analogs-footnote">
+        ${V("info")} Поправки Лейфера (торг ${W}, отделка, стены, этаж, площадь) · нажмите иконку калькулятора в строке для пошаговой сверки
+      </div>` : ""}
+    </div>
+  `;
+  }
+  function d4(y, w) {
+    const A = ef(y, w),
+      H = w.selectedCount ? A === null ? "Проверьте цены и площади перед сравнением." : w.selectedCount === 1 ? "По одному аналогу разброс не проверяется." : "" : "Для проверки выберите аналоги.";
+    return `
+    <div class="valuation-layout">
+      <div class="valuation-column">
+        <!-- Valuation Card -->
+        <div class="panel valuation-summary">
+          <h3>Рыночная стоимость ${renderInfoBadge("Итоговая стоимость объекта целиком, доля 100%.")}</h3>
+          <div class="valuation-amount">
+            ${w.total ? pe(w.total) : "—"}
+          </div>
+          <div class="valuation-meta">
+            <span>Удельная цена: <b>${w.pricePerSqm ? Ae(w.pricePerSqm) : "—"}</b></span>
+            <span>Аналогов в расчёте: <b>${w.selectedCount}</b></span>
+          </div>
+          <button type="button" id="btn-scenarios" class="btn btn-secondary" aria-haspopup="dialog">
+            ${V("columns-2")} Сравнить варианты
+          </button>
+        </div>
+
+        <!-- Shares Distribution -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Стоимость по долям ${renderInfoBadge("Таблица 12.5 отчёта. Рыночная стоимость права каждого владельца.")}</h3>
+            </div>
+          </div>
+
+          <div style="display: grid; gap: 10px;">
+            ${w.shares.map(_ => `
+              <div class="valuation-share">
+                <div>
+                  <strong style="font-size: 16px; color: var(--text-dark);">${L(_.holder)}</strong>
+                  <div style="font-size: 14px; color: var(--text-muted); margin-top: 2px;">
+                    Доля: <b>${_.shareFraction}</b> (${_.percentOfTotal}%)
+                  </div>
+                </div>
+                <div style="text-align: right;">
+                  <div style="font-size: 19px; font-weight: 700; color: var(--primary); font-variant-numeric: tabular-nums;">
+                    ${pe(_.rounded)}
+                  </div>
+                  <small style="font-size: 13px; color: var(--text-muted);">номинал: ${pe(_.nominal)}</small>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Variation Statistics -->
+      <div class="valuation-column valuation-quality">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Качество выборки ${renderInfoBadge("Таблица 22 отчёта")}</h3>
+            </div>
+          </div>
+
+          <div class="valuation-statistics">
+            <div class="valuation-row">
+              <span style="color: var(--text-muted);">Средняя цена (Pср)</span>
+              <b>${A !== null && Number.isFinite(w.meanPrice) ? Ae(w.meanPrice) : "—"}</b>
+            </div>
+            <div class="valuation-row">
+              <span style="color: var(--text-muted);">Стандартное отклонение (σ)</span>
+              <b>${A !== null && Number.isFinite(w.stdDev) ? `±${w.stdDev} ₽/м²` : "—"}</b>
+            </div>
+            <div class="valuation-row">
+              <span style="color: var(--text-muted);">Коэффициент вариации (V)</span>
+              <b style="font-size: 17px; color: ${H ? "var(--text-muted)" : w.variationPass ? "var(--positive)" : "var(--warning)"};">
+                ${A !== null ? A.toFixed(2).replace(".", ",") + "%" : "—"}
+              </b>
+            </div>
+            <div style="margin-top: 8px;">
+              ${H ? `
+                <div class="valuation-status">
+                  ${V("info")} ${H}
+                </div>
+              ` : w.variationPass ? `
+                <div class="valuation-status green">
+                  ${V("check-circle")} Допуск соблюдён: V ≤ 33% (выборка однородна)
+                </div>
+              ` : `
+                <div class="valuation-status amber">
+                  ${V("alert-triangle")} Внимание: V > 33%
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+
+        <div class="panel weights-rule">
+          <h4>Формула весов аналогов</h4>
+          <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 8px;">
+            Чем меньше поправок, тем больше вес аналога.
+          </p>
+          <code>
+            Вес = (ΣK − Kᵢ) / (ΣK × (N − 1))
+          </code>
+        </div>
+      </div>
+    </div>
+    <div data-scenarios-root></div>
+  `;
+  }
+  function h4(y, w) {
+    const A = y.objectData,
+      H = getPeriodicRefs(),
+      _ = Vr(y, H),
+      W = Po(A, y.analogs, {
+        periodicRefs: _
+      }),
+      N = A.reportTextOverrides && typeof A.reportTextOverrides == "object" ? A.reportTextOverrides : {},
+      Q = R => {
+        if (R.scope === "periodic") {
+          const vt = String(_[R.key] || "").trim(),
+            $t = String(H[R.key] || "").trim();
+          return !!(vt && vt !== $t);
+        }
+        return o1(A, R.key, W[R.key]);
+      },
+      ct = Kl.flatMap(R => R.items.map(vt => ({
+        ...vt,
+        groupId: R.id,
+        groupTitle: R.title
+      }))),
+      ut = ct.length,
+      St = ct.filter(R => Q(R)).length,
+      gt = ct.filter(R => R.scope !== "periodic" && Q(R)).length,
+      zt = ct.filter(R => !(Z !== "all" && R.groupId !== Z || nt && !Q(R))),
+      dt = A.valuationDate ? A.valuationDate.split("-").reverse().join(".") + "г." : "",
+      lt = [{
+        label: "+ Адрес",
+        val: A.address || ""
+      }, {
+        label: "+ Итог ₽",
+        kind: "total",
+        value: w.total,
+        val: w.total ? pe(w.total) : ""
+      }, {
+        label: "+ 1 м²",
+        kind: "pricePerSqm",
+        value: w.pricePerSqm,
+        val: w.pricePerSqm ? Ae(w.pricePerSqm) : ""
+      }, {
+        label: "+ Дата оценки",
+        kind: "valuationDate",
+        value: A.valuationDate,
+        val: dt
+      }].filter(R => R.val),
+      At = R => {
+        const vt = String(R || "").trim();
+        return vt ? vt.split(/\s+/).length : 0;
+      };
+    return `
+    <div class="rte-layout">
+      <aside class="rte-sidebar panel">
+        <div class="rte-sidebar-head">
+          <h4>Разделы отчёта</h4>
+          <span class="rte-edit-counter ${St > 0 ? "has-edits" : ""}">
+            ${St > 0 ? `Правок: ${St}` : "Автотекст"}
+          </span>
+        </div>
+
+        <nav class="rte-nav">
+          <button type="button" class="rte-nav-btn ${Z === "all" ? "active" : ""}" data-rte-group="all">
+            <span>Все разделы</span>
+            <small>${ut}</small>
+          </button>
+          ${Kl.map(R => {
+      const vt = R.items.filter($t => Q($t)).length;
+      return `
+              <button type="button" class="rte-nav-btn ${Z === R.id ? "active" : ""}" data-rte-group="${R.id}">
+                <span class="rte-nav-main">
+                  <strong>${L(R.title)}</strong>
+                  <em>${L(R.badge)}</em>
+                </span>
+                <small class="${vt ? "edited" : ""}">${vt ? `✎ ${vt}` : R.items.length}</small>
+              </button>
+            `;
+    }).join("")}
+        </nav>
+
+        <div class="rte-sidebar-tools">
+          <label class="rte-filter-check">
+            <input type="checkbox" id="rte-only-edited" ${nt ? "checked" : ""}>
+            <span>Только изменённые (${St})</span>
+          </label>
+
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-reset-all" ${gt === 0 ? "disabled" : ""} style="width: 100%; justify-content: center;">
+            ${V("rotate-ccw")} Сбросить правки дела
+          </button>
+
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-word-rte" style="width: 100%; justify-content: center;">
+            ${V("download")} Скачать Word (.docx)
+          </button>
+        </div>
+      </aside>
+
+      <div class="rte-canvas">
+        <div class="rte-intro-bar">
+          <div class="rte-intro-main">
+            ${V("file-pen-line")}
+            <div>
+              <strong>Тексты и справочники ${renderInfoBadge("Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) сразу попадают в чистовой .docx.")}</strong>
+            </div>
+          </div>
+          <span class="rte-autosave-badge" id="rte-autosave-badge" title="Кнопка сохранения не требуется — изменения записываются сразу при вводе">
+            ${V("check-circle-2")} <span data-rte-status>Сохранено автоматически</span>
+          </span>
+        </div>
+
+        ${zt.length === 0 ? `
+          <div class="panel rte-empty">
+            <p>В выбранной категории нет изменённых вручную разделов.</p>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-show-all">Показать все разделы</button>
+          </div>
+        ` : zt.map(R => {
+      const vt = R.scope === "periodic",
+        $t = vt ? H[R.key] || "" : W[R.key] || "",
+        Tt = Q(R),
+        J = vt ? String(_[R.key] ?? $t) : Tt ? N[R.key] : $t,
+        Pt = vt ? Math.max(2, Math.min(5, Math.ceil(J.length / 86) + 1)) : Math.max(3, Math.min(9, Math.ceil(J.length / 86) + 1));
+      return `
+            <article class="rte-card ${Tt ? "is-edited" : ""} ${vt ? "is-periodic" : ""}" data-rte-card="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}">
+              <div class="rte-card-head">
+                <div class="rte-card-title-wrap">
+                  <span class="rte-section-badge">${L(R.section)}</span>
+                  ${vt ? '<span class="rte-scope-pill" title="Правка действует только в этом деле">Справочник дела</span>' : ""}
+                  <h5>${L(R.title)}</h5>
+                  ${renderInfoBadge(R.hint)}
+                </div>
+                <div class="rte-card-status-wrap">
+                  <span class="rte-status-pill ${Tt ? "edited" : "auto"}" data-rte-pill="${R.key}">
+                    ${Tt ? "Изменено вручную" : vt ? "Из настроек" : "Автотекст"}
+                  </span>
+                  <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}" title="${vt ? "Взять значение из настроек" : "Вернуть исходный автотекст"}" ${Tt ? "" : 'style="display:none;"'}>
+                    ${V("rotate-ccw")}
+                  </button>
+                </div>
+              </div>
+
+              ${R.key === rs ? `
+                <div class="description-entry">
+                  <button type="button" data-description-open class="btn btn-secondary" aria-haspopup="dialog">${V("text-select")} Собрать описание</button>
+                  <span data-description-state hidden></span>
+                </div>` : ""}
+              <textarea class="rte-textarea" aria-label="${L(R.title)}" data-rte-key="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}" rows="${Pt}" spellcheck="true">${L(J)}</textarea>
+
+              <div data-rte-warning hidden role="alert">
+                <span data-rte-problem></span>
+                <button type="button" class="btn btn-secondary" data-rte-reload>Открыть сохранённую версию</button>
+              </div>
+              <div class="rte-card-foot">
+                <div class="rte-snippets">
+                  ${vt ? '<span class="rte-periodic-note">Только для этого дела</span>' : lt.map(Ut => `
+                    <button type="button" class="rte-snippet-btn" data-rte-insert-key="${R.key}" data-rte-insert-val="${L(Ut.val)}"
+                      data-rte-kind="${L(Ut.kind || "")}" data-rte-value="${L(Ut.value ?? "")}" title="Вставить в текст: ${L(Ut.val)}">
+                      ${Ut.label}
+                    </button>
+                  `).join("")}
+                </div>
+                <span class="rte-char-count" data-rte-count="${R.key}">
+                  ${J.length} симв. · ${At(J)} слов
+                </span>
+              </div>
+
+              ${Tt ? `
+                <details class="rte-diff-box">
+                  <summary>Сравнить с исходным автотекстом</summary>
+                  <div class="rte-diff-orig">${L($t)}</div>
+                </details>
+              ` : ""}
+            </article>
+          `;
+    }).join("")}
+      </div>
+    </div>
+    <div data-description-root></div>
+  `;
+  }
+  function p4(y, w) {
+    const A = y.objectData,
+      H = Za(A.appraiserId || y.assignedTo || A.appraiser),
+      _ = gc(y, H),
+      W = A.appraiserSnapshotAck ? [] : Z4(A.appraiserProfile, H),
+      N = evaluateCaseQuality(y, w, _),
+      Q = y.checklist || {
+        egrn: y.status === "Готов",
+        inspection: y.status === "Готов",
+        market: y.status === "Готов",
+        leifer: y.status === "Готов",
+        shares: y.status === "Готов"
+      };
+    [Q.egrn, Q.inspection, Q.market, Q.leifer, Q.shares].filter(Boolean).length;
+    const ct = (N.diagnostics || []).filter(dt => dt.severity === "error"),
+      ut = A.reportTextOverrides && typeof A.reportTextOverrides == "object" ? A.reportTextOverrides : {},
+      St = Object.values(ut).filter(dt => String(dt || "").trim().length > 0).length,
+      gt = `
+    <div class="report-subbar">
+      <div class="analogs-seg" role="group" aria-label="Режим вкладки Готовый документ">
+        <button type="button" class="analogs-seg-btn ${$ === "overview" ? "active" : ""}" data-report-subview="overview">
+          ${V("file-check-2")} <span class="report-tab-name">Обзор<span class="report-long-label"> и выгрузка</span></span>
+        </button>
+        <button type="button" class="analogs-seg-btn ${$ === "editor" ? "active" : ""}" data-report-subview="editor">
+          ${V("file-pen-line")} Редактор
+          ${St > 0 ? `<span class="report-edit-count" title="Изменено вручную: ${St}">${St}</span>` : ""}
+        </button>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="case-versions">${V("history")} Версии</button>
+
+    </div>
+    <div data-version-root></div>
+  `;
+    if ($ === "editor") return `${gt}${h4(y, w)}`;
+    Ms = {
+      item: y,
+      calculation: w,
+      profile: _
+    };
+    const zt = W.length ? `
+    <div class="appraiser-snapshot-banner" role="alert">
+      <div class="appraiser-snapshot-banner-info">
+        <strong>Реквизиты оценщика в этом деле (архив от ${L(A.appraiserProfile?.capturedAt || "даты отчёта")}) отличаются от текущих настроек:</strong>
+        <div style="margin-top: 4px;">
+          ${W.map(dt => `${L(dt.label)}: в деле «${L(dt.caseValue)}» → в настройках «${L(dt.currentValue)}»`).join(" · ")}
+        </div>
+      </div>
+      <div class="appraiser-snapshot-banner-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-keep-case-snapshot">Оставить данные дела</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-update-case-snapshot">Обновить на актуальные</button>
+      </div>
+    </div>
+  ` : "";
+    return `
+    ${gt}
+    ${zt}
+    <div class="report-tab-grid">
+      <div class="report-tab-col">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <h3>Отчёт об оценке ${L(Ee({
+      number: A.reportNumber
+    }))} ${renderInfoBadge(N.canMarkReady ? "Официальный документ ООО «РусОценка» по стандартам ФСО" : "Проект до прохождения проверки")}</h3>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
+                ${V("book-open")} Справочники
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
+                ${V("user-check")} Оценщик
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
+                ${V("printer")} PDF
+              </button>
+            </div>
+          </div>
+
+          <div class="document-preview">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <img src="/images/rusocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
+                <div>
+                  <strong style="color: var(--primary); font-size: 16.5px;">ООО «РусОценка»</strong><br>
+                  <span>Тольятти · ro63.ru</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="report-address">${L(A.address)}</div>
+            <p class="report-details">${L(A.propertyType)} · ${ln(A.area)} · КН ${L(A.cadastralNumber)}</p>
+
+            <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 18px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+              <div>
+                <div style="font-size: 14px; color: var(--text-muted);">Итоговая рыночная стоимость:</div>
+                <div style="font-size: 24px; font-weight: 750; color: var(--primary);">${pe(w.total)}</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 14px; color: var(--text-muted);">Цена за 1 кв.м:</div>
+                <div style="font-size: 19px; font-weight: 650; color: var(--text-dark);">${Ae(w.pricePerSqm)}</div>
+              </div>
+            </div>
+
+            <details class="document-contents">
+              <summary>Состав документа Word ${V("chevron-down")}</summary>
+              <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
+                <li>Титульный лист ООО «РусОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
+                <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || "Орлова Анна Александровна")}) и компании</li>
+                <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
+                <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
+                <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
+              </ul>
+            </details>
+          </div>
+        </div>
+
+        <!-- Выгрузка чистового отчёта Word, Excel и ZIP-пакета -->
+        <div class="panel report-export-box">
+          <div class="report-export-head">
+            <div>
+              <strong>${N.canMarkReady ? "Выгрузка официального отчёта" : "Выгрузка проекта"}</strong>
+            </div>
+          </div>
+
+          ${N.canMarkReady ? "" : `
+            <div class="report-draft-warn">
+              ${V("alert-triangle")}
+              <span><strong>Проверка ФСО: ${N.passedCount} из ${N.totalChecks}.</strong> При выгрузке файл будет помечен как <b>ПРОЕКТ</b>.</span>
+            </div>
+          `}
+
+          <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
+            ${V("download")} Скачать ${N.canMarkReady ? "официальный" : "проект"} Word (.docx)
+          </button>
+
+          <div class="report-export-secondary-row">
+            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar" title="Выгрузить расчёт Лейфера и статистику рынка в Excel (.xlsx) с живыми формулами">
+              ${V("file-spreadsheet")} Расчёт Excel (.xlsx)
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-zip-sidebar" title="Скачать архив: Word, Excel, оригиналы включённых фото, карты и документы">
+              ${V("archive")} Пакет дела (.zip)
+            </button>
+          </div>
+          <div data-excel-scenarios hidden></div>
+        </div>
+      </div>
+
+      <!-- Right Column: Полностью автоматический аудит отчёта (без ручных галочек) -->
+      <div class="report-tab-col">
+        <div class="checklist-panel unified-check-panel">
+          <div class="checklist-panel-header">
+            <div class="checklist-panel-title">
+              <h4>Контроль ФСО ${renderInfoBadge("Программа сама проверяет все реквизиты, логику дат, этажность, доли 100%, ссылки, дубли, разброс цен V ≤ 33% и полноту данных для Word.")}</h4>
+            </div>
+            <div class="checklist-status-badge ${N.canMarkReady ? "verified" : "pending"}">
+              ${V(N.canMarkReady ? "check-circle-2" : "shield-alert")}
+              <span>${N.canMarkReady ? `Пройдено ${N.passedCount} из ${N.totalChecks}` : `Ошибки: ${N.totalChecks - N.passedCount}`}</span>
+            </div>
+          </div>
+
+          <!-- 6 обязательных программных критериев ФСО -->
+          <div class="auto-audit-checks">
+            ${N.checks.map(dt => `
+              <div class="auto-audit-row ${dt.passed ? "ok" : "fail"}">
+                <span class="auto-audit-ico">${V(dt.passed ? "check-circle-2" : "x-circle")}</span>
+                <div class="auto-audit-body">
+                  <strong>${L(dt.label)}</strong>
+                  ${renderInfoBadge(L(dt.reason))}
+                </div>
+                ${!dt.passed && dt.targetTab ? `
+                  <button type="button" class="diag-fix-btn" data-diag-target="${L(dt.targetTab)}">
+                    Исправить →
+                  </button>
+                ` : ""}
+              </div>
+            `).join("")}
+          </div>
+
+          ${N.diagnostics.length ? `
+            <div class="unified-diag-block" data-quality-fallback>
+              <div class="unified-subhead">${ct.length ? "Ошибки и замечания" : "Рекомендации"}</div>
+              <div class="diag-list">
+                ${N.diagnostics.map(dt => `
+                  <div class="diag-item ${dt.severity}">
+                    <div class="diag-item-body">
+                      <div class="diag-item-title">${L(dt.title)}</div>
+                      <div class="diag-item-detail">${L(dt.detail)}</div>
+                    </div>
+                    ${dt.targetTab ? `
+                      <button type="button" class="diag-fix-btn" data-diag-target="${L(dt.targetTab)}">
+                        Исправить →
+                      </button>
+                    ` : ""}
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
+          <div data-quality-root></div>
+        </div>
+      </div>
+    </div>
+  `;
+  }
+  let xi = [],
+    xa = null;
+  function hd() {
+    const y = xa;
+    xa = null, y?.instance?.dispose(), pd();
+  }
+  function $i(y) {
+    if (xa?.caseId === y && xa.instance?.isBusy?.()) throw new Error("Сначала завершите обработку фотографий или отмените оставшуюся загрузку.");
+  }
+  function pd() {
+    xi.forEach(y => URL.revokeObjectURL(y)), xi = [];
+  }
+  function u4(y, w) {
+    const A = y.filter(ut => ut.kind === "map"),
+      H = y.filter(ut => ut.kind === "analog_screenshot"),
+      _ = y.filter(ut => ut.kind === "document"),
+      W = (ut, St, gt = null) => ut.length ? `
+    <div class="attachment-photo-grid">
+      ${ut.map((zt, dt) => {
+        const lt = URL.createObjectURL(zt.blob);
+        xi.push(lt);
+        const At = Yu(zt, w) ? "Обновите план · не в отчёте" : gt ? `${gt(dt)} · ${zt.name}` : zt.name;
+        return `
+          <figure class="attachment-photo">
+            <a href="${lt}" target="_blank" rel="noopener" title="Открыть изображение">
+              <img src="${lt}" alt="${L(zt.name)}" loading="lazy">
+            </a>
+            <figcaption title="${L(At)}">${L(At)}</figcaption>
+            <button type="button" class="attachment-delete" data-delete-attachment="${L(zt.id)}" title="Удалить файл">
+              ${V("x")}
+            </button>
+          </figure>
+        `;
+      }).join("")}
+    </div>
+  ` : St ? `<p class="attachments-empty">${St}</p>` : "",
+      N = A.length ? `<div style="margin-top:12px;"><div class="attachments-subhead">Карты раздела 8.2 (заменяют Рисунки 8.3–8.6 в Word)</div>${W(A, "", ut => `Рис. 8.${ut + 3}`)}</div>` : "",
+      Q = H.length ? `<div style="margin-top:12px;"><div class="attachments-subhead">Скриншоты аналогов (Приложение № 3)</div>${W(H, "", ut => `Аналог №${ut + 1}`)}</div>` : "",
+      ct = _.length ? `
+    <div class="attachment-doc-list">
+      ${_.map(ut => {
+        const St = URL.createObjectURL(ut.blob);
+        return xi.push(St), `
+          <div class="attachment-doc-row">
+            <a href="${St}" download="${L(ut.name)}" title="Скачать документ">
+              ${V("file-text")}
+              <span class="attachment-doc-info">
+                <strong>${L(ut.name)}</strong>
+                <small>${ro(ut.size)}</small>
+              </span>
+            </a>
+            <button type="button" class="attachment-delete attachment-delete-inline" data-delete-attachment="${L(ut.id)}" title="Удалить документ">
+              ${V("trash-2")}
+            </button>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  ` : '<p class="attachments-empty">Документы не добавлены. Приложите выписку ЕГРН и акт осмотра для Приложения № 2.</p>';
+    return N + Q + ct;
+  }
+  function lc(y) {
+    const w = document.getElementById("attachments-panel");
+    if (!w || w.dataset.caseId !== y) return;
+    xa?.panel !== w && (hd(), xa = {
+      caseId: y,
+      panel: w,
+      version: 0
+    });
+    const A = xa;
+    return A.ready = f4(A, ++A.version), A.ready;
+  }
+  async function f4(y, w) {
+    const {
+        caseId: A,
+        panel: H
+      } = y,
+      _ = () => xa === y && H.isConnected && Wt()?.id === A,
+      W = () => _() && y.version === w,
+      N = () => {
+        if (!_()) return;
+        const Q = EN([...y.others, ...y.photos]),
+          ct = H.querySelector(".attachments-summary");
+        ct.innerHTML = `
+      <span>${V("image")} Фото: <b>${y.photos.length}</b></span>
+      <span>${V("map-pin")} Карты 8.2: <b>${Q.maps}/4</b></span>
+      <span>${V("camera")} Скрины аналогов: <b>${Q.analogScreenshots}</b></span>
+      <span>${V("file-text")} Документы: <b>${Q.documents}</b></span>
+      <span>Объём: <b>${ro(Q.totalBytes)}</b></span>`;
+      };
+    try {
+      const Q = await tn(A),
+        ct = Q.some(St => St.mapBinding) ? await Ju(Pe(h, A)) : null;
+      if (!W()) return;
+      y.others = Q.filter(St => St.kind !== "photo"), y.photos = Q.filter(St => St.kind === "photo"), y.instance || (H.innerHTML = '<div class="attachments-summary"></div><div data-inspection-root></div><div data-attachment-others></div>'), N(), pd();
+      const ut = H.querySelector("[data-attachment-others]");
+      if (ut.innerHTML = u4(y.others, ct), ut.querySelectorAll("[data-delete-attachment]").forEach(St => {
+        St.addEventListener("click", async () => {
+          if (confirm("Удалить этот файл из дела?")) try {
+            if (await cN(St.dataset.deleteAttachment), !_()) return;
+            await lc(A), _e({
+              employeeId: ot.employeeId,
+              caseId: A,
+              actionType: "delete_attachment",
+              label: "Удалён файл дела"
+            }), toast("Файл удалён");
+          } catch (gt) {
+            console.error(gt), toast("Не удалось удалить файл: " + gt.message);
+          }
+        });
+      }), !y.instance) {
+        const {
+          mountInspectionUI: St
+        } = await (async () => {
+          const {
+            mountInspectionUI: gt
+          } = await import("./inspection-ui.js");
+          return {
+            mountInspectionUI: gt
+          };
+        })();
+        if (!W()) return;
+        y.instance = St(H.querySelector("[data-inspection-root]"), {
+          caseId: A,
+          isActive: _,
+          getCase: Wt,
+          getInspectionType: () => document.querySelector("#form-case-object [name=inspectionAccess]")?.value || Wt()?.objectData.inspectionAccess || "provided",
+          records: y.photos,
+          notify: gt => {
+            _() && toast(gt);
+          },
+          onChanged(gt) {
+            _() && (y.photos = gt, N());
+          }
+        });
+      }
+    } catch (Q) {
+      if (!W()) return;
+      if (console.error(Q), y.instance) return toast("Не удалось перечитать файлы: " + Q.message);
+      const ct = H.querySelector("[data-inspection-root]") || H;
+      ct.innerHTML = '<div class="attachments-error">Не удалось загрузить файлы: ' + L(Q.message) + "</div>";
+    }
+  }
+  async function m4(y, w) {
+    const A = xa;
+    if (!A || A.caseId !== w.id || (await A.ready, xa !== A || !A.panel.isConnected)) return;
+    if (!A.instance) return toast("Не удалось открыть альбом. Обновите страницу и повторите загрузку.");
+    const H = A.photos.length,
+      _ = ot.employeeId;
+    if (await A.instance.add(y), xa !== A) return;
+    const W = A.photos.length - H;
+    W > 0 && _e({
+      employeeId: _,
+      caseId: w.id,
+      caseNumber: w.number,
+      actionType: "upload_attachment",
+      label: "Добавлены фотографии объекта",
+      details: "Файлов: " + W
+    });
+  }
+  async function xs(y, w) {
+    const A = Wt();
+    if (!A || !y) return;
+    const H = Array.from(y.files || []);
+    if (y.value = "", !!H.length) try {
+      if (w === "photo") return await m4(H, A);
+      const {
+        added: _,
+        errors: W,
+        savedBytes: N = 0
+      } = await IN(A.id, H, w);
+      if (_) {
+        const Q = {
+            map: "Добавлены карты раздела 8.2",
+            analog_screenshot: "Добавлены скриншоты аналогов",
+            document: "Добавлены документы объекта"
+          },
+          ct = N > 20 * 1024 ? ` (сжато на ${ro(N)} для Word)` : "",
+          ut = {
+            map: `Добавлено карт (8.2): ${_}${ct}`,
+            analog_screenshot: `Добавлено скриншотов аналогов: ${_}${ct}`,
+            document: `Добавлено документов: ${_}`
+          };
+        _e({
+          employeeId: ot.employeeId,
+          caseId: A.id,
+          caseNumber: A.number,
+          actionType: "upload_attachment",
+          label: Q[w] || "Добавлены файлы объекта",
+          details: `Файлов: ${_}${ct}`
+        }), await lc(A.id), toast(ut[w] || `Добавлено файлов: ${_}`);
+      }
+      W.length && alert(`Не удалось добавить файлы:
+
+` + W.slice(0, 8).join(`
+`));
+    } catch (_) {
+      console.error(_), toast("Ошибка загрузки файлов: " + _.message);
+    }
+  }
+  function ud(y, w = !1) {
+    return $i(y.id), uc("Подготовка фотографий", async ({
+      signal: A,
+      onProgress: H
+    }) => {
+      const _ = await Ng(y.id, {
+          includeDocumentData: w,
+          signal: A,
+          onProgress: H
+        }),
+        W = await Xu(y, _);
+      return A.throwIfAborted(), W;
+    });
+  }
+  function dc(y) {
+    try {
+      return K1(y.objectData), !0;
+    } catch (w) {
+      return toast(w.message), !1;
+    }
+  }
+  async function fd() {
+    const y = Wt();
+    if (!y) return toast("Сначала выберите дело");
+    if (!dc(y)) return;
+    const w = structuredClone(y),
+      A = Za(w.objectData.appraiserId || w.assignedTo || w.objectData.appraiser),
+      H = [];
+    let _, W;
+    function N() {
+      clearTimeout(W), window.removeEventListener("afterprint", N), H.forEach(Q => URL.revokeObjectURL(Q)), _?.remove();
+    }
+    try {
+      const Q = await ud(w);
+      Q.omitSampleMaps && toast("Устаревший план не попадёт в печать. Обновите карту в аналогах.");
+      const ct = ({
+          data: gt,
+          ...zt
+        }) => {
+          const dt = URL.createObjectURL(new Blob([gt], {
+            type: zt.mime
+          }));
+          return H.push(dt), {
+            ...zt,
+            url: dt
+          };
+        },
+        ut = {
+          photos: (Q.reportPhotos ?? Q.photos).map(ct),
+          maps: Q.maps.map(ct),
+          documents: Q.documents
+        },
+        St = document.getElementById("print-root");
+      if (_ = document.createElement("div"), _.id = "print-root", _.innerHTML = renderPrintReport(w, A, ut), St ? St.replaceWith(_) : document.body.appendChild(_), await Promise.all([..._.querySelectorAll("img")].map(gt => gt.decode?.())), !_.isConnected) return N();
+      window.addEventListener("afterprint", N, {
+        once: !0
+      }), W = setTimeout(N, 6e4), window.print();
+    } catch (Q) {
+      N(), toast(Q?.name === "AbortError" ? "Печать отменена" : "Не удалось подготовить печать: " + Q.message);
+    }
+  }
+  const hc = new Set();
+  async function md(y, w, A, H) {
+    if (hc.has(y.id)) throw new Error("Выгрузка этого дела уже выполняется.");
+    hc.add(y.id);
+    try {
+      return await g4(y, w, A, H);
+    } finally {
+      hc.delete(y.id);
+    }
+  }
+  function gd(y, w) {
+    const A = Za(y.objectData.appraiserId || y.assignedTo || y.objectData.appraiser),
+      H = y.objectData.appraiserProfile ? null : Cd(A),
+      _ = H ? {
+        ...y,
+        objectData: {
+          ...y.objectData,
+          appraiserProfile: H
+        }
+      } : y,
+      W = gc(_, A),
+      N = getPeriodicRefs(),
+      Q = Su(_.objectData, _.analogs, {
+        periodicRefs: Vr(_, N)
+      }),
+      ct = w ?? xe(_.objectData, _.analogs, _.objectData.tradeAdjustment);
+    return {
+      snapshot: nb(_, N, W, ct, F().name, {
+        reportTexts: Q
+      }),
+      captured: H
+    };
+  }
+  async function g4(y, w, A, H) {
+    const {
+        snapshot: _,
+        captured: W
+      } = gd(y, w),
+      N = _.caseItem,
+      Q = await ud(N, !0),
+      ct = Q.omitSampleMaps ? "Файл выгружен без устаревшего плана. Обновите карту в аналогах." : "",
+      ut = {
+        attachments: Q,
+        periodicRefs: N.periodicRefs,
+        preserveHighlights: !1,
+        isDraft: A
+      };
+    let St;
+    H ? await exportReportPackage(N, _.profile, {
+      ...ut,
+      onWord: At => {
+        St = At;
+      }
+    }) : St = await exportApartmentReport(N.objectData, N.analogs, _.profile, ut);
+    const gt = h.find(At => At.id === y.id);
+    if (!gt) return {
+      attachments: Q,
+      warning: "Дело удалено во время выгрузки. Версия не сохранена."
+    };
+    const zt = W && !gt.objectData.appraiserProfile && gt.objectData.appraiserId === N.objectData.appraiserId && gt.assignedTo === N.assignedTo,
+      dt = !A && !gt.periodicRefs;
+    let lt = ct;
+    if ((zt || dt) && (gt === y && da(h, t.getItem(Re.CASES)) ? (zt && (gt.objectData.appraiserProfile = W), dt && (gt.periodicRefs = N.periodicRefs), h = Je(h, gt)) : lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны."), A) return {
+      attachments: Q,
+      warning: lt
+    };
+    try {
+      const {
+        reportPhotos: At,
+        ...R
+      } = Q;
+      await Jo(() => rb(_, St, R));
+    } catch (At) {
+      return console.error("Ошибка архива версий", At), {
+        attachments: Q,
+        warning: "Файл скачан, но версия не сохранена. Проверьте свободное место в браузере."
+      };
+    }
+    return {
+      attachments: Q,
+      warning: b ? "Версия в архиве. Сохранить изменения дела не удалось." : lt
+    };
+  }
+  function historyDialog(y, w) {
+    const A = document.getElementById("modal-dialog");
+    return A.innerHTML = `<div class="modal-header">
+    <h3>${L(y)}</h3>
+    <button class="btn btn-secondary btn-sm" aria-label="Закрыть" id="modal-close">${Xt}</button>
+  </div><div class="case-history">${w}</div>`, A.querySelector("#modal-close").onclick = () => A.close(), s(A), A;
+  }
+  const vd = y => new Date(y).toLocaleString("ru-RU", {
+    dateStyle: "short",
+    timeStyle: "short"
+  });
+  function b4(y) {
+    const w = y.objectData,
+      A = Object.entries(w.fieldSources || {}).filter(([_, W]) => W && (_ !== "infra" || W.source || W.confirmedKeys?.length)),
+      H = w.importHistory || [];
+    historyDialog("Источники и изменения", `
+    ${A.length ? "" : "<p>Для этого дела источники ещё не записаны.</p>"}
+    ${A.map(([_, W]) => `<article>
+      <strong>${L(W.label)}</strong>
+      <div>${L(jn(_, w[_], W) || "—")}</div>
+      <p>${L(W.source)} · ${vd(W.at)} · ${L(W.author)}</p>
+    </article>`).join("")}
+    ${H.length ? "<h3>История изменений</h3>" : ""}
+    ${H.map(_ => `<details>
+      <summary>${L(_.source)} · ${vd(_.at)}</summary>
+      <p>${L(_.author)} · Применено полей — ${_.applied}</p>
+      ${_.decisions.map(W => `<article>
+        <strong>${L(W.label)}</strong>
+        <div>${L(W.existingSource)} · ${L(W.existingValue ?? "—")}</div>
+        <div>${L(W.incomingSource)} · ${L(W.incomingValue ?? "—")}</div>
+        <p>${W.choice === "incoming" ? "Принято новое значение" : "Оставлено прежнее значение"}</p>
+      </article>`).join("")}
+    </details>`).join("")}`);
+  }
+  function bd(y, w, A = null) {
+    const H = Wt(),
+      _ = H?.analogs.find(ct => String(ct.id) === String(y));
+    if (!_ || !!_.selected === w) return;
+    const W = {
+      selected: _.selected,
+      updatedAt: H.updatedAt
+    };
+    if (_.selected = w, H.updatedAt = new Date().toISOString(), !sa(h).ok) {
+      _.selected = W.selected, H.updatedAt = W.updatedAt, A && (A.checked = !!W.selected);
+      return;
+    }
+    const N = xe(H.objectData, H.analogs, H.objectData.tradeAdjustment);
+    if (mn = N, ye?.instance?.update(Wn()), ye && Le === "split") return;
+    const Q = H.analogs.filter(ct => ct.selected).length;
+    if (Ri(document.querySelector('[data-analog-status="selected"] span'), Q, Math.round), Ri(document.querySelector('[data-analog-status="primary"] span'), H.analogs.length - Q, Math.round), H.analogs.forEach((ct, ut) => {
+      const St = document.querySelector(`[data-analog-row="${CSS.escape(String(ct.id))}"]`);
+      if (!St) return;
+      const gt = N.rows.find(vt => vt.id === ct.id),
+        zt = ct.selected;
+      St.classList.toggle("active-row", zt), St.classList.toggle("inactive-row", !zt);
+      const dt = zt && gt;
+      Ri(St.querySelector('[data-cell="adj-price"] span'), dt ? gt.finalAdjustedPrice : null, Ae), Ri(St.querySelector('[data-cell="weight"] strong'), dt ? gt.weight : null, Ls);
+      const lt = St.querySelector(".correction-total"),
+        At = dt ? cd(gt.correctionsCount) : "";
+      lt && lt.textContent !== At && (lt.textContent = At, ge() || lt.animate([{
+        opacity: 0
+      }, {
+        opacity: 1
+      }], {
+        duration: 480
+      }));
+      const R = document.querySelector(`[data-audit-row="${CSS.escape(String(ct.id))}"] td`);
+      if (R) {
+        const vt = gt && gt.audit ? gt.audit : Os(ct, H.objectData, H.objectData.tradeAdjustment, N.totalCorrections, N.selectedCount);
+        R.innerHTML = od(ct, vt, H.objectData, ut + 1), Sa({
+          icons: cn
+        });
+      }
+    }), A && z !== "all") {
+      const ct = A.closest("tr"),
+        ut = () => {
+          if (!ct.isConnected || _.selected === (z === "selected")) return;
+          const St = ct.nextElementSibling;
+          St?.hasAttribute("data-audit-row") && St.remove();
+          const gt = ct.nextElementSibling,
+            zt = gt?.getBoundingClientRect().top;
+          if (ct.remove(), !gt || ge()) return;
+          const dt = zt - gt.getBoundingClientRect().top;
+          for (let lt = gt; lt; lt = lt.nextElementSibling) lt.animate([{
+            translate: "0 " + dt + "px"
+          }, {
+            translate: "0 0"
+          }], {
+            duration: 360,
+            easing: "cubic-bezier(.22,.68,.26,1)"
+          });
+        };
+      ct.getAnimations().filter(St => St.id === "filter-exit").forEach(St => St.cancel()), _.selected !== (z === "selected") && (ge() ? ut() : ct.animate([{
+        opacity: 1
+      }, {
+        opacity: 0
+      }], {
+        id: "filter-exit",
+        delay: 300,
+        duration: 300,
+        fill: "forwards"
+      }).onfinish = ut);
+    }
+  }
+  function y4() {
+    let y = !1;
+    const w = document.getElementById("form-case-object"),
+      A = new Set();
+    function H(S) {
+      y = !0, S.target.name && A.add(S.target.name);
+    }
+    w?.addEventListener("input", H), w?.addEventListener("change", H), document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-listing-candidates")?.addEventListener("click", () => Da(f, null, "candidates")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
+      y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть карту?") || (document.getElementById("btn-save-obj").click(), b)) || gn("case", !0);
+    }), document.getElementById("btn-return-scenarios")?.addEventListener("click", bi), document.querySelectorAll("[data-map-mode]").forEach(S => S.addEventListener("click", () => {
+      Le !== S.dataset.mapMode && gn(S.dataset.mapMode);
+    })), document.querySelector("[data-version-source]")?.addEventListener("click", S => {
+      rn.source(S.currentTarget, () => y || document.querySelector("[data-rte-dirty]"));
+    }), document.getElementById("btn-case-sources")?.addEventListener("click", () => b4(Wt())), document.getElementById("btn-toggle-glass")?.addEventListener("click", S => {
+      S.stopPropagation(), Jt();
+    }), document.getElementById("btn-close-glass")?.addEventListener("click", () => {
+      Jt();
+    }), document.getElementById("range-blur")?.addEventListener("input", S => {
+      jt.blur = Number(S.target.value), It();
+      const j = document.getElementById("out-blur");
+      j && (j.textContent = `${jt.blur} px`);
+    }), document.getElementById("range-opacity")?.addEventListener("input", S => {
+      jt.opacity = Number(S.target.value), It();
+      const j = document.getElementById("out-opacity");
+      j && (j.textContent = `${Math.round(jt.opacity * 100)}%`);
+    }), document.getElementById("range-edge")?.addEventListener("input", S => {
+      jt.edge = Number(S.target.value), It();
+      const j = document.getElementById("out-edge");
+      j && (j.textContent = `${Math.round(jt.edge * 100)}%`);
+    }), document.getElementById("picker-tint")?.addEventListener("input", S => {
+      jt.tint = S.target.value, It();
+    }), document.querySelectorAll("[data-preset]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.preset;
+        j === "clear" ? jt = {
+          blur: 8,
+          opacity: .15,
+          saturation: 1.1,
+          edge: .8,
+          tint: "#ffffff"
+        } : j === "frosted" ? jt = {
+          blur: 22,
+          opacity: .35,
+          saturation: 1.25,
+          edge: .65,
+          tint: "#ffffff"
+        } : j === "solid" && (jt = {
+          blur: 32,
+          opacity: .85,
+          saturation: 1,
+          edge: .35,
+          tint: "#ffffff"
+        }), It(), Jt(), toast(`Применён стиль стекла: ${S.textContent}`);
+      });
+    }), document.getElementById("btn-reset-glass")?.addEventListener("click", () => {
+      jt = {
+        blur: 22,
+        opacity: .35,
+        saturation: 1.25,
+        edge: .65,
+        tint: "#ffffff"
+      }, It(), Jt(), toast("Свойства стекла сброшены по умолчанию");
+    });
+    function _() {
+      document.querySelectorAll("[data-point-idx]").forEach(S => {
+        S.addEventListener("mouseenter", () => {
+          const j = Number(S.dataset.pointIdx),
+            Y = fe(it)[j];
+          if (!Y) return;
+          document.querySelectorAll(".chart-html-dot.active").forEach(je => je.classList.remove("active")), S.classList.add("active");
+          const wt = document.getElementById("chart-pin-badge"),
+            Kt = document.getElementById("chart-crosshair-line"),
+            te = S.dataset.px,
+            re = S.dataset.py,
+            ce = S.dataset.cx;
+          wt && te && re && (wt.style.left = `${te}%`, wt.style.top = `${re}%`, wt.textContent = `${Y.price.toLocaleString("ru-RU")} ₽`), Kt && ce && (Kt.setAttribute("x1", ce), Kt.setAttribute("x2", ce));
+        });
+      });
+    }
+    _();
+    let W = null;
+    function N() {
+      const S = document.getElementById("dash-chart-slot");
+      if (!S) {
+        Jt({
+          animate: !1
+        });
+        return;
+      }
+      W && clearTimeout(W);
+      const j = ge();
+      j || (S.style.opacity = "0", S.style.transform = "translateY(3px)"), W = setTimeout(() => {
+        S.innerHTML = wa(it);
+        const U = document.getElementById("dash-market-delta-slot");
+        if (U) {
+          const Y = ae(it),
+            wt = h.flatMap(Kt => (Kt.analogs || []).filter(te => te.selected)).length;
+          U.innerHTML = Y.deltaPct != null ? `<span class="kpi-delta ${Y.deltaPct >= 0 ? "pos" : "neg"}">${Y.deltaPct >= 0 ? "+" : ""}${Y.deltaPct.toFixed(1).replace(".", ",")}%</span>` : `<span class="kpi-delta neutral">${wt ? `${wt} выбранных аналогов` : "Нет аналогов"}</span>`;
+        }
+        _(), requestAnimationFrame(() => {
+          S.style.opacity = "1", S.style.transform = "translateY(0)";
+        });
+      }, j ? 0 : 150);
+    }
+    document.querySelectorAll("[data-period]").forEach(S => {
+      S.addEventListener("click", () => {
+        it = S.dataset.period, document.querySelectorAll("[data-period]").forEach(U => U.classList.toggle("active", U === S));
+        const j = document.getElementById("dash-custom-dates");
+        j && j.classList.toggle("open", it === "custom"), N();
+      });
+    }), document.getElementById("dash-date-from")?.addEventListener("change", S => {
+      rt = S.target.value, N();
+    }), document.getElementById("dash-date-to")?.addEventListener("change", S => {
+      D = S.target.value, N();
+    }), document.querySelectorAll("[data-chart-view]").forEach(S => {
+      S.addEventListener("click", () => {
+        K = S.dataset.chartView, document.querySelectorAll("[data-chart-view]").forEach(j => j.classList.toggle("active", j === S)), N();
+      });
+    }), document.getElementById("btn-mobile-menu")?.addEventListener("click", () => {
+      kt(!T);
+    }), document.getElementById("btn-mobile-drawer-close")?.addEventListener("click", Lt), document.querySelectorAll('[data-mobile-menu="toggle"]').forEach(S => {
+      S.addEventListener("click", () => kt(!T));
+    }), document.querySelectorAll('[data-mobile-action="new-case"]').forEach(S => {
+      S.addEventListener("click", () => {
+        Lt(), yd();
+      });
+    });
+    const Q = document.querySelectorAll("[data-dash-filter]");
+    if (Q.length) {
+      const S = document.querySelectorAll("#dash-table-slot [data-case-row]"),
+        j = () => {
+          const U = new Set(h.filter(Y => P === "all" || (P === "pinned" ? Y.isPinned : Y.status === P)).map(Y => String(Y.id)));
+          S.forEach(Y => {
+            Y.hidden = !U.has(Y.dataset.caseRow);
+          }), document.getElementById("dash-table-count").textContent = String(U.size), Q.forEach(Y => {
+            const wt = Y.dataset.dashFilter === P;
+            Y.classList.toggle(Y.matches(".dash-filter-pill") ? "active" : "is-active", wt), Y.matches("button") && Y.setAttribute("aria-pressed", String(wt));
+          });
+        };
+      Q.forEach(U => U.addEventListener("click", () => {
+        const Y = U.dataset.dashFilter;
+        P = Y === P ? "all" : Y, j();
+      })), j();
+    }
+    document.getElementById("btn-sidebar-pin")?.addEventListener("click", S => {
+      S.stopPropagation(), O = !O, typeof t < "u" && t.setItem("rosocenka_sidebar_pinned", String(O));
+      const j = document.getElementById("app-sidebar");
+      j && (O ? (j.classList.add("is-pinned"), j.classList.add("is-expanded")) : (j.classList.remove("is-pinned"), j.classList.toggle("is-expanded", ft)));
+      const U = S.currentTarget;
+      U.classList.toggle("pinned", O), U.title = O ? "Открепить боковую панель" : "Закрепить боковую панель", U.innerHTML = V(O ? "pin-off" : "pin"), Sa({
+        icons: cn
+      }), toast(O ? "Боковая панель закреплена" : "Боковая панель откреплена");
+    });
+    const ct = () => {
+      const S = G.theme === "dark" ? "light" : "dark";
+      G = saveUserSettings({
+        theme: S
+      }), ht();
+      const j = S === "dark";
+      document.querySelectorAll("#btn-sidebar-theme-toggle, #btn-settings-theme-toggle").forEach(Y => {
+        Y.classList.toggle("is-dark", j), Y.setAttribute("aria-checked", String(j));
+        const wt = Y.querySelector(".theme-pill-label");
+        wt && (wt.textContent = j ? "Тёмная" : "Светлая");
+      });
+      const U = document.querySelector("#btn-settings-theme-toggle")?.closest(".settings-row")?.querySelector(".settings-row-info > span");
+      U && (U.textContent = j ? "Включена тёмная тема" : "Включена светлая тема");
+    };
+    document.getElementById("btn-sidebar-theme-toggle")?.addEventListener("click", ct), document.getElementById("btn-settings-theme-toggle")?.addEventListener("click", ct);
+    const ut = () => {
+      const S = document.getElementById("input-settings-new-city"),
+        j = String(S?.value || "").trim().replace(/^г\.?\s*/i, "");
+      if (!j) return;
+      const U = Array.isArray(G.customCities) ? G.customCities : [],
+        Y = Array.from(new Set([...U, j]));
+      G = saveUserSettings({
+        customCities: Y,
+        defaultCity: j
+      }), Jt({
+        animate: !1
+      }), toast(`Город «${j}» добавлен и выбран по умолчанию`);
+    };
+    document.getElementById("btn-settings-add-city")?.addEventListener("click", ut), document.getElementById("input-settings-new-city")?.addEventListener("keydown", S => {
+      S.key === "Enter" && (S.preventDefault(), ut());
+    }), document.querySelectorAll("[data-set-setting]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.setSetting,
+          U = S.dataset.setVal;
+        G = saveUserSettings({
+          [j]: U
+        }), ht(), Jt({
+          animate: !1
+        }), toast("Настройка сохранена");
+      });
+    }), document.querySelectorAll("[data-toggle-setting]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.toggleSetting;
+        if (j === "sidebarPinned") {
+          O = !O;
+          try {
+            t.setItem("rosocenka_sidebar_pinned", String(O));
+          } catch {}
+          G = saveUserSettings({
+            sidebarPinned: O
+          }), S.classList.toggle("on", O), S.setAttribute("aria-checked", String(O));
+          const Y = document.getElementById("app-sidebar");
+          Y && (Y.classList.toggle("is-pinned", O), Y.classList.toggle("is-expanded", O)), toast(O ? "Боковое меню закреплено" : "Боковое меню откреплено");
+          return;
+        }
+        const U = !G[j];
+        G = saveUserSettings({
+          [j]: U
+        }), S.classList.toggle("on", U), S.setAttribute("aria-checked", String(U)), ht(), toast("Настройка сохранена");
+      });
+    }), document.querySelectorAll("[data-select-setting]").forEach(S => {
+      S.addEventListener("change", () => {
+        const j = S.dataset.selectSetting,
+          U = S.value,
+          Y = j === "defaultTradeAdjustment" || j === "idleTimeoutSec" ? Number(U) : U;
+        G = saveUserSettings({
+          [j]: Y
+        }), ht(), toast("Параметр по умолчанию обновлён");
+      });
+    }), document.getElementById("settings-emp-select")?.addEventListener("change", S => {
+      ot = Ps({
+        role: "appraiser",
+        employeeId: S.target.value
+      }), Jt({
+        animate: !1
+      }), toast(`Специалист: ${F().name}`);
+    }), document.getElementById("btn-settings-periodic-refs")?.addEventListener("click", () => {
+      k4();
+    }), document.getElementById("btn-settings-edit-profile")?.addEventListener("click", () => {
+      Gn(ot.employeeId);
+    }), document.getElementById("btn-settings-export-backup")?.addEventListener("click", () => {
+      X1();
+    }), document.getElementById("btn-settings-import-backup")?.addEventListener("click", ad), document.getElementById("btn-settings-import-case")?.addEventListener("click", ed), document.getElementById("btn-visit")?.addEventListener("click", S => {
+      na.open(document.getElementById("page-container"), S.currentTarget, {
+        dirty: () => y
+      });
+    }), document.getElementById("btn-visit-mobile")?.addEventListener("click", S => {
+      const j = S.currentTarget.closest("details");
+      j.open = !1, na.open(document.getElementById("page-container"), j.querySelector("summary"), {
+        mobile: !0
+      });
+    }), document.getElementById("btn-case-transfer")?.addEventListener("click", () => {
+      const S = Wt();
+      S && e4(S);
+    }), document.getElementById("btn-settings-reset")?.addEventListener("click", () => {
+      if (confirm("Сбросить все персональные настройки интерфейса и параметров оценки?")) {
+        G = rR(), O = !!G.sidebarPinned;
+        try {
+          t.setItem("rosocenka_sidebar_pinned", String(O));
+        } catch {}
+        ht(), Jt({
+          animate: !1
+        }), toast("Настройки сброшены по умолчанию");
+      }
+    }), document.getElementById("btn-settings-reset-demo")?.addEventListener("click", () => {
+      const S = defaultCases().filter(Y => !Pe(h, Y.id));
+      if (!S.length) return toast("Все демонстрационные дела уже есть в реестре.");
+      if (!confirm("Добавить отсутствующие примеры (" + S.length + ")? Дела, правки, вложения и версии сохранятся.")) return;
+      if (!da(h, t.getItem(Re.CASES))) return toast("Реестр изменился. Обновите страницу перед добавлением примеров.");
+      const j = [...structuredClone(h), ...S],
+        U = sa(j);
+      if (!U.ok) return toast(U.error);
+      h = j, Jt({
+        animate: !1
+      }), toast("Добавлено демонстрационных дел: " + S.length);
+    }), document.querySelectorAll("[data-nav]").forEach(S => {
+      S.addEventListener("click", () => {
+        Lt();
+        const j = S.dataset.nav;
+        if (j !== v) {
+          if (j === "listings") return y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть базу?") || (document.getElementById("btn-save-obj").click(), b)) ? void 0 : Da(null);
+          $e(() => {
+            j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
+          });
+        }
+      });
+    }), document.querySelectorAll("[data-role-switch]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.roleSwitch;
+        if (j === ot.role) return;
+        const U = captureRole(),
+          Y = v;
+        if (j === "manager") ot = Ps({
+          role: "manager",
+          employeeId: "emp_anna"
+        });else {
+          const wt = ot.employeeId === "emp_anna" ? "emp_lyuda" : ot.employeeId;
+          ot = Ps({
+            role: "appraiser",
+            employeeId: wt
+          }), v === "control" && (v = "productivity");
+        }
+        Jt({
+          animate: Y !== v
+        }), U && Y === v && document.querySelector(".view-pane")?.animate([{
+          opacity: .74
+        }, {
+          opacity: 1
+        }], {
+          duration: 430,
+          easing: "ease-out"
+        }), PB(U), document.querySelector(`.role-pill[data-role-switch="${j}"]`)?.focus({
+          preventScroll: !0
+        });
+      });
+    }), document.getElementById("sidebar-emp-select")?.addEventListener("change", S => {
+      ot = Ps({
+        role: "appraiser",
+        employeeId: S.target.value
+      }), Jt({
+        animate: !0
+      }), toast(`Активный оценщик: ${F().shortName}`);
+    }), document.querySelectorAll("[data-prod-scope]").forEach(S => {
+      S.addEventListener("click", () => {
+        Rt = S.dataset.prodScope, gt();
+      });
+    }), document.getElementById("btn-prod-new-case")?.addEventListener("click", () => {
+      lt();
+    }), document.getElementById("btn-prod-edit-profile")?.addEventListener("click", () => {
+      Gn(ot.employeeId);
+    });
+    function St(S, j) {
+      if (j === "pct") return `${Math.round(S)}%`;
+      if (j === "dec2pct") return `${S.toFixed(2).replace(".", ",")}%`;
+      if (j === "min") return `${Math.round(S)} мин`;
+      if (j === "hm") {
+        if (S > 0 && S < 60) return "до 1 мин";
+        const U = Math.round(S / 60),
+          Y = Math.floor(U / 60),
+          wt = U % 60;
+        return Y > 0 ? `${Y}ч ${wt}м` : `${wt}м`;
+      }
+      return `${Math.round(S)}`;
+    }
+    function gt() {
+      if (ge()) return Jt({
+        animate: !1
+      });
+      const S = {};
+      document.querySelectorAll("[data-anim-key]").forEach(Y => {
+        const wt = parseFloat(Y.dataset.animVal);
+        Number.isNaN(wt) || (S[Y.dataset.animKey] = wt);
+      }), Jt({
+        animate: !1
+      });
+      const j = document.getElementById("control-body-slot");
+      j && (j.classList.remove("is-fading"), j.offsetWidth, j.classList.add("is-fading"));
+      const U = [];
+      if (document.querySelectorAll("[data-anim-key]").forEach(Y => {
+        const wt = Y.dataset.animKey,
+          Kt = parseFloat(Y.dataset.animVal);
+        if (Number.isNaN(Kt)) return;
+        const te = Object.prototype.hasOwnProperty.call(S, wt) ? S[wt] : 0;
+        Math.abs(Kt - te) < .001 || (U.push({
+          el: Y,
+          from: te,
+          to: Kt,
+          fmt: Y.dataset.animFmt || "int"
+        }), Y.classList.add("kpi-num-rolling"));
+      }), U.length > 0 && typeof requestAnimationFrame == "function") {
+        const wt = performance.now(),
+          Kt = te => {
+            const re = Math.min(1, (te - wt) / 520),
+              ce = 1 - Math.pow(1 - re, 3);
+            for (const je of U) {
+              const qa = je.from + (je.to - je.from) * ce;
+              je.el.textContent = St(qa, je.fmt);
+            }
+            if (re < 1) requestAnimationFrame(Kt);else for (const je of U) je.el.textContent = St(je.to, je.fmt), je.el.classList.remove("kpi-num-rolling");
+          };
+        requestAnimationFrame(Kt);
+      }
+    }
+    document.querySelectorAll("[data-ctrl-period]").forEach(S => {
+      S.addEventListener("click", () => {
+        if (X = S.dataset.ctrlPeriod, X !== "custom") {
+          const j = cc();
+          at = j.from, Bt = j.to;
+        }
+        gt();
+      });
+    }), document.getElementById("control-date-from")?.addEventListener("change", S => {
+      X = "custom", at = S.target.value, gt();
+    }), document.getElementById("control-date-to")?.addEventListener("change", S => {
+      X = "custom", Bt = S.target.value, gt();
+    }), document.querySelector("[data-examples]")?.addEventListener("click", () => {
+      Ft = !Ft, gt();
+    }), document.querySelector(".staff-expand")?.addEventListener("click", S => {
+      qt = !qt, S.currentTarget.setAttribute("aria-expanded", String(qt));
+    });
+    const zt = document.querySelector("[data-group-mode]");
+    function dt() {
+      zt.setAttribute("aria-pressed", String(pt)), document.querySelector(".staff-expand span").textContent = nd();
+      for (const ce of document.querySelectorAll("[data-ctrl-emp]")) {
+        const je = ce.dataset.ctrlEmp,
+          qa = je === "all" ? !yt.size : yt.has(je);
+        ce.setAttribute("aria-pressed", String(qa)), ce.classList.toggle("active", qa);
+      }
+      const S = document.getElementById("control-body-slot"),
+        j = window.scrollY,
+        U = S.querySelector(".control-table-wrap"),
+        Y = U.getBoundingClientRect().height,
+        wt = U.scrollLeft,
+        Kt = S.getBoundingClientRect().top + j;
+      S.style.minHeight = j ? Math.ceil(window.innerHeight + j - Kt) + "px" : "", S.innerHTML = rd(!0), Sa({
+        icons: cn
+      }), Jc(S);
+      const te = S.querySelector(".control-table-wrap");
+      te.scrollLeft = wt;
+      const re = te.getBoundingClientRect().height;
+      !ge() && Y !== re && te.animate([{
+        height: Y + "px",
+        overflowY: "hidden"
+      }, {
+        height: re + "px",
+        overflowY: "hidden"
+      }], {
+        duration: 430,
+        easing: "cubic-bezier(.22,.65,.25,1)"
+      }), S.querySelectorAll('[data-action="open-case"]').forEach(ce => {
+        ce.onclick = () => Ma(ce.dataset.id);
+      }), window.scrollY !== j && window.scrollTo({
+        top: j,
+        behavior: "instant"
+      }), ge() || (S.getAnimations().filter(ce => ce.id === "staff-change").forEach(ce => ce.cancel()), S.animate([{
+        opacity: .68
+      }, {
+        opacity: 1
+      }], {
+        id: "staff-change",
+        duration: 420,
+        easing: "ease-out"
+      }));
+    }
+    zt?.addEventListener("click", () => {
+      pt = !pt, !pt && yt.size > 1 ? (yt.clear(), dt()) : zt.setAttribute("aria-pressed", String(pt));
+    }), document.querySelectorAll("[data-ctrl-emp]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.ctrlEmp;
+        if (j === "all") yt.clear(), pt = !1;else if (pt) yt.delete(j) || yt.add(j);else {
+          const U = yt.has(j);
+          yt.clear(), U || yt.add(j);
+        }
+        dt();
+      });
+    }), document.getElementById("crumb-dashboard")?.addEventListener("click", S => {
+      S.preventDefault(), $e(() => {
+        v = "dashboard";
+      });
+    }), document.getElementById("crumb-cabinet")?.addEventListener("click", S => {
+      S.preventDefault(), $e(() => {
+        v = "cabinet";
+      });
+    }), document.querySelectorAll("[data-tab]").forEach(S => {
+      S.addEventListener("click", () => {
+        Lt();
+        const j = S.dataset.tab;
+        v === "case" && C === j || (v = "case", C = j, Jt());
+      });
+    }), document.getElementById("staff-add")?.addEventListener("submit", S => {
+      S.preventDefault();
+      try {
+        const j = QB(S.currentTarget.elements.namedItem("name").value);
+        Jt({
+          animate: !1
+        }), toast(j.shortName + " добавлен в команду");
+      } catch (j) {
+        toast(j.message);
+      }
+    });
+    const lt = () => {
+      Lt(), yd();
+    };
+    document.getElementById("btn-create-case-sidebar")?.addEventListener("click", lt), document.getElementById("btn-new-case-head")?.addEventListener("click", lt), document.getElementById("btn-open-workspace-backup")?.addEventListener("click", () => {
+      Lt(), v = "settings", Jt({
+        animate: !1
+      });
+      const S = document.querySelector("[data-workspace-backup]"),
+        j = S?.querySelector('[data-wb-action="create"]');
+      j?.focus({
+        preventScroll: !0
+      });
+      const U = S?.previousElementSibling;
+      U && window.innerHeight >= 720 ? U.scrollIntoView({
+        block: "start",
+        behavior: "instant"
+      }) : (j || S)?.scrollIntoView({
+        block: "center",
+        behavior: "instant"
+      });
+    }), document.getElementById("btn-export-backup")?.addEventListener("click", X1), document.getElementById("btn-import-backup")?.addEventListener("click", ad), document.getElementById("btn-empty-create")?.addEventListener("click", lt), document.getElementById("btn-hero-new")?.addEventListener("click", lt), document.getElementById("btn-top-new-case")?.addEventListener("click", lt);
+    const At = document.getElementById("search-cases-input");
+    At && At.addEventListener("input", S => {
+      x = S.target.value, Jt();
+      const j = document.getElementById("search-cases-input");
+      j && (j.focus(), j.setSelectionRange(j.value.length, j.value.length));
+    }), document.querySelectorAll("[data-filter]").forEach(S => {
+      S.addEventListener("click", () => {
+        Yt = S.dataset.filter, Jt();
+      });
+    }), document.querySelectorAll("[data-card-open-case]").forEach(S => {
+      S.addEventListener("keydown", j => {
+        j.target === S && j.key === "Enter" && S.click();
+      }), S.addEventListener("click", j => {
+        if (j.target.closest("button, a, input, select, label, [data-action]")) return;
+        const U = S.dataset.cardOpenCase;
+        U && Ma(U);
+      });
+    }), document.querySelectorAll("[data-action]").forEach(S => {
+      S.addEventListener("click", async j => {
+        const U = S.dataset.action,
+          Y = S.dataset.id;
+        if (U === "toggle-pin") {
+          j.stopPropagation(), h = ZB(h, Y);
+          const wt = Pe(h, Y),
+            Kt = !!(wt && wt.isPinned);
+          S.classList.toggle("pinned", Kt), S.title = Kt ? "Открепить" : "Закрепить", Kt && (S.classList.remove("is-bursting"), S.offsetWidth, S.classList.add("is-bursting"), Yv(S), setTimeout(() => S.classList.remove("is-bursting"), 450));
+          const te = document.querySelector('[data-dash-filter="pinned"] .filter-count');
+          te && (te.textContent = String(h.filter(re => re.isPinned).length)), toast(Kt ? `Дело ${Ee(wt)} закреплено на главной` : `Дело ${Ee(wt)} откреплено`), (P === "pinned" || v === "all-cases") && setTimeout(() => Jt({
+            animate: !1
+          }), 380);
+        } else if (U === "open-case") Ma(Y);else if (U === "delete-case") {
+          if (confirm("Вы уверены, что хотите удалить дело, все версии отчёта и вложения?")) {
+            if (h = KB(h, Y), h.some(Kt => Kt.id === Y)) return toast("Не удалось сохранить удаление дела");
+            const wt = await Promise.allSettled([ib(Y), lN(Y)]);
+            f === Y && (f = h[0] ? h[0].id : null, ka(f)), Jt(), toast(wt.some(Kt => Kt.status === "rejected") ? "Не удалось удалить все локальные файлы" : "Дело и его версии удалены");
+          }
+        } else if (U === "export-word") {
+          const wt = Pe(h, Y);
+          wt && (await vt(wt));
+        }
+      });
+    }), document.getElementById("btn-show-quality-gate")?.addEventListener("click", () => {
+      const S = Wt();
+      if (S) {
+        const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment),
+          U = evaluateCaseQuality(S, j);
+        sd(S, U, !1);
+      }
+    });
+    const R = document.getElementById("case-status-select");
+    R && R.addEventListener("change", S => {
+      const j = Wt();
+      if (!j) return;
+      const U = S.target.value,
+        Y = xe(j.objectData, j.analogs, j.objectData.tradeAdjustment),
+        wt = evaluateCaseQuality(j, Y);
+      if (U === "Готов" && !wt.canMarkReady) {
+        S.target.value = j.status, _e({
+          employeeId: ot.employeeId,
+          caseId: j.id,
+          caseNumber: j.number,
+          actionType: "status_blocked",
+          label: "Блокировка статуса «Готов»",
+          details: `Отклонено: ${wt.blockers.slice(0, 2).join("; ")}`,
+          isWarning: !0
+        }), sd(j, wt, !0);
+        return;
+      }
+      j.status = U, U === "Готов" && (j.progress = 100, _e({
+        employeeId: ot.employeeId,
+        caseId: j.id,
+        caseNumber: j.number,
+        actionType: "status_ready",
+        label: "Отчёт переведён в «Готов»",
+        details: `Пройдены все 6 критериев ФСО (100%, V = ${wt.variationCoeff != null ? wt.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"})`,
+        isWarning: !1
+      })), h = Je(h, j), Jt(), toast("Статус дела изменён: " + j.status);
+    }), document.getElementById("btn-top-print")?.addEventListener("click", fd), document.getElementById("btn-print-report-tab")?.addEventListener("click", fd);
+    async function vt(S) {
+      if (!S || !dc(S)) return;
+      const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
+      if (!Number.isFinite(j.total) || j.total <= 0) {
+        toast("Расчёт не сформирован: выберите аналоги на вкладке «Аналоги и поправки» и повторите экспорт.");
+        return;
+      }
+      const U = evaluateCaseQuality(S, j),
+        Y = !U.canMarkReady;
+      if (Y && G.warnBeforeDraftWord !== !1) {
+        const wt = U.blockers.map(te => `• ${te}`).join(`
+`);
+        if (!confirm(`Дело ${Ee(S)} не прошло полную проверку ФСО (${U.passedCount} из ${U.totalChecks}):
+
+${wt}
+
+Выгрузить черновой файл с пометкой ПРОЕКТ?`)) return;
+      }
+      toast(Y ? "Формирование черновика отчёта Word (ПРОЕКТ, .docx)..." : "Формирование чистового отчёта Word (.docx)...");
+      try {
+        const wt = await md(S, j, Y, !1),
+          {
+            attachments: Kt
+          } = wt,
+          te = (Kt?.photos?.length || 0) + (Kt?.documents?.length || 0);
+        if (_e({
+          employeeId: ot.employeeId,
+          caseId: S.id,
+          caseNumber: S.number,
+          actionType: "export_word",
+          draft: Y,
+          label: Y ? "Выгружен Word — ПРОЕКТ (.docx)" : "Выгружен официальный Word (.docx)",
+          details: `${Y ? "Черновик (ПРОЕКТ)" : "Чистовой отчёт"}, ФСО: ${U.score}%, аналогов: ${U.selectedCount}, вложений: ${te}`,
+          isWarning: Y
+        }), wt.warning) return toast(wt.warning);
+        toast(Y ? "Черновик отчёта Word (ПРОЕКТ) сформирован и загружен" : "Чистовой отчёт Word (.docx) сформирован и загружен");
+      } catch (wt) {
+        if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
+        console.error(wt), toast("Ошибка при формировании отчёта: " + wt.message);
+      }
+    }
+    const $t = async () => {
+      const S = Wt();
+      S && (await vt(S));
+    };
+    document.getElementById("btn-top-word")?.addEventListener("click", $t), document.getElementById("btn-export-word-sidebar")?.addEventListener("click", $t), document.getElementById("btn-export-word-rte")?.addEventListener("click", $t);
+    const Tt = async () => {
+      const S = Wt();
+      if (!S || !dc(S)) return;
+      const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
+      if (!Number.isFinite(j.total) || j.total <= 0) {
+        toast("Расчёт не сформирован: выберите аналоги перед выгрузкой пакета дела.");
+        return;
+      }
+      const Y = !evaluateCaseQuality(S, j).canMarkReady;
+      toast("Сборка полного пакета дела (.zip): Word + Excel + вложения…");
+      try {
+        const wt = await md(S, j, Y, !0),
+          {
+            attachments: Kt
+          } = wt,
+          te = (Kt?.photos?.length || 0) + (Kt?.maps?.length || 0) + (Kt?.analogScreenshots?.length || 0) + (Kt?.documents?.length || 0);
+        _e({
+          employeeId: ot.employeeId,
+          caseId: S.id,
+          caseNumber: S.number,
+          actionType: "export_zip_bundle",
+          label: "Выгружен пакет дела (.zip)",
+          details: `Word + Excel + вложений: ${te}`
+        }), toast(wt.warning || "Пакет дела (.zip) сформирован и загружен");
+      } catch (wt) {
+        if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
+        console.error(wt), toast("Ошибка при сборке пакета дела: " + wt.message);
+      }
+    };
+    document.getElementById("btn-export-zip-sidebar")?.addEventListener("click", Tt), document.getElementById("btn-keep-case-snapshot")?.addEventListener("click", () => {
+      const S = Wt();
+      S && (S.objectData.appraiserSnapshotAck = !0, h = Je(h, S), Jt({
+        animate: !1
+      }), toast("Сохранены архивные реквизиты дела"));
+    }), document.getElementById("btn-update-case-snapshot")?.addEventListener("click", () => {
+      const S = Wt();
+      if (!S) return;
+      const j = Za(S.objectData.appraiserId || S.assignedTo || S.objectData.appraiser),
+        U = Cd(j);
+      U && (S.objectData.appraiserProfile = U), delete S.objectData.appraiserSnapshotAck, h = Je(h, S), Jt({
+        animate: !1
+      }), toast("Реквизиты оценщика в деле обновлены на актуальные");
+    }), document.querySelectorAll("[data-report-subview]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.reportSubview === "editor" ? "editor" : "overview";
+        $ !== j && ($ = j, Jt({
+          animate: !1
+        }));
+      });
+    }), document.querySelectorAll("[data-rte-group]").forEach(S => {
+      S.addEventListener("click", () => {
+        Z = S.dataset.rteGroup || "all", Jt({
+          animate: !1
+        });
+      });
+    }), document.getElementById("rte-only-edited")?.addEventListener("change", S => {
+      nt = !!S.target.checked, Jt({
+        animate: !1
+      });
+    }), document.getElementById("btn-rte-show-all")?.addEventListener("click", () => {
+      Z = "all", nt = !1, Jt({
+        animate: !1
+      });
+    });
+    const J = Wt(),
+      Pt = ea();
+    function Ut(S) {
+      const j = _5(h, J, S, {
+        ...ta,
+        isCurrent: () => Pt && Pt === ea() && J === Wt() && v === "case" && C === "report" && $ === "editor"
+      });
+      return j.ok ? (h = j.cases, j) : (ys(j.error), null);
+    }
+    document.querySelectorAll("[data-rte-reload]").forEach(S => S.addEventListener("click", () => {
+      confirm("Открыть сохранённую версию? Несохранённый ввод будет потерян.") && (h = xn(), ot = getCurrentProfile(), h.some(j => j.id === f) || (v = "dashboard"), Jt({
+        animate: !1
+      }));
+    }));
+    const ne = (S, j, {
+      scope: U = "case",
+      insert: Y = null
+    } = {}) => {
+      const wt = J;
+      if (!wt || !S) return !1;
+      const Kt = document.querySelector(`[data-rte-key="${S}"]`);
+      Kt?.setAttribute("data-rte-dirty", "");
+      const te = String(j || "").trim(),
+        re = getPeriodicRefs(),
+        ce = Vr(wt, re),
+        je = U === "periodic" ? String(re[S] || "").trim() : Po(wt.objectData, wt.analogs, {
+          periodicRefs: ce
+        })[S],
+        qa = Ut({
+          key: S,
+          value: j,
+          autoText: je,
+          periodic: U === "periodic" ? ce : null,
+          insert: Y
+        });
+      if (!qa) return !1;
+      Kt?.removeAttribute("data-rte-dirty");
+      const Ir = Kt?.closest(".rte-card")?.querySelector("[data-rte-warning]");
+      Ir && (Ir.hidden = !0);
+      const Jn = qa.custom,
+        wd = document.querySelector(`[data-rte-card="${S}"]`);
+      wd && wd.classList.toggle("is-edited", Jn);
+      const ki = document.querySelector(`[data-rte-pill="${S}"]`);
+      ki && (ki.textContent = Jn ? "Изменено вручную" : U === "periodic" ? "Из настроек" : "Автотекст", ki.classList.toggle("edited", Jn), ki.classList.toggle("auto", !Jn)), S === rs && aa.update();
+      const xd = document.querySelector(`[data-rte-reset="${S}"]`);
+      xd && (xd.style.display = Jn ? "" : "none");
+      const $d = document.querySelector(`[data-rte-count="${S}"]`);
+      if ($d) {
+        const C4 = te ? te.split(/\s+/).length : 0;
+        $d.textContent = `${j.length} симв. · ${C4} слов`;
+      }
+      const Ai = document.getElementById("rte-autosave-badge");
+      Ai && (Ai.classList.remove("saving"), Ai.querySelector("[data-rte-status]").textContent = b ? "Не удалось сохранить" : "Сохранено автоматически", Ai.classList.toggle("error", !!b));
+      const Sd = document.getElementById("btn-rte-reset-all");
+      return Sd && (Sd.disabled = !document.querySelector('.rte-card[data-rte-scope="case"].is-edited')), !0;
+    };
+    document.querySelectorAll(".rte-textarea[data-rte-key]").forEach(S => {
+      let j = null;
+      const U = S.dataset.rteScope || "case",
+        Y = Wt();
+      let wt = S.value;
+      S.addEventListener("input", () => {
+        S.setAttribute("data-rte-dirty", "");
+        const Kt = S.dataset.rteKey,
+          te = S.value,
+          re = document.querySelector(`[data-rte-count="${Kt}"]`);
+        if (re) {
+          const je = te.trim() ? te.trim().split(/\s+/).length : 0;
+          re.textContent = `${te.length} симв. · ${je} слов`;
+        }
+        const ce = document.getElementById("rte-autosave-badge");
+        ce && (ce.classList.add("saving"), ce.querySelector("[data-rte-status]").textContent = "Сохранение…"), clearTimeout(j), j = setTimeout(() => {
+          Y === Wt() && S.isConnected && S.value === te && ne(Kt, te, {
+            scope: U
+          });
+        }, 350);
+      }), S.addEventListener("blur", () => {
+        clearTimeout(j), !(!S.isConnected || Y !== Wt() || S.value === wt && !S.hasAttribute("data-rte-dirty")) && ne(S.dataset.rteKey, S.value, {
+          scope: U
+        }) && (wt = S.value, _e({
+          employeeId: ot.employeeId,
+          caseId: Y.id,
+          caseNumber: Y.number,
+          actionType: "edit_report_text",
+          label: U === "periodic" ? "Обновлён справочник дела" : "Изменён текст отчёта",
+          details: S.closest(".rte-card")?.querySelector("h5")?.textContent || S.dataset.rteKey
+        }));
+      });
+    }), document.querySelectorAll("[data-rte-insert-key]").forEach(S => {
+      const j = S.dataset.rteInsertKey;
+      S.addEventListener("mousedown", U => {
+        U.button === 0 && document.activeElement?.dataset.rteKey === j && U.preventDefault();
+      }), S.addEventListener("click", () => {
+        const U = S.dataset.rteInsertVal || "",
+          Y = document.querySelector(`.rte-textarea[data-rte-key="${j}"]`);
+        if (!Y || !U) return;
+        const wt = Y.selectionStart ?? Y.value.length,
+          Kt = Y.selectionEnd ?? Y.value.length,
+          te = Y.value.slice(0, wt),
+          re = Y.value.slice(Kt),
+          ce = te && !/\s$/.test(te) ? " " : "",
+          je = re && !/^\s/.test(re) ? " " : "";
+        Y.value = `${te}${ce}${U}${je}${re}`;
+        const qa = te.length + ce.length + U.length;
+        Y.focus({
+          preventScroll: !0
+        }), Y.setSelectionRange(qa, qa);
+        const Ir = S.dataset.rteKind,
+          Jn = Ir === "valuationDate" ? S.dataset.rteValue : Number(S.dataset.rteValue);
+        ne(j, Y.value, {
+          scope: Y.dataset.rteScope || "case",
+          insert: Ir ? {
+            kind: Ir,
+            value: Jn,
+            text: U
+          } : null
+        });
+      });
+    }), document.querySelectorAll("[data-rte-reset]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.rteReset,
+          U = S.dataset.rteScope || "case",
+          Y = Wt();
+        if (!(!Y || !j)) {
+          if (U === "periodic") {
+            const wt = getPeriodicRefs();
+            if (!Ut({
+              key: j,
+              periodic: Vr(Y, wt),
+              autoText: wt[j]
+            })) return;
+            Jt({
+              animate: !1
+            }), toast("Поле обновлено из настроек");
+            return;
+          }
+          Ut({
+            key: j,
+            value: ""
+          }) && (Jt({
+            animate: !1
+          }), toast("Восстановлен исходный автотекст"));
+        }
+      });
+    }), document.getElementById("btn-rte-reset-all")?.addEventListener("click", () => {
+      Wt() && confirm("Сбросить все ручные правки текстов этого дела и вернуться к автотексту?") && Ut({
+        resetAll: !0
+      }) && (nt = !1, Jt({
+        animate: !1
+      }), toast("Все тексты возвращены к автотексту"));
+    });
+    const ie = document.getElementById("case-trade-slider"),
+      he = document.getElementById("case-trade-input");
+    function Be(S) {
+      const j = Wt(),
+        U = S.target.valueAsNumber;
+      if (!j) return;
+      const Y = j.objectData.tradeAdjustment;
+      if (!Number.isFinite(U)) {
+        S.target.value = Y === void 0 ? -6 : Number.isFinite(Y) ? Y : "";
+        return;
+      }
+      if (Y === U) return;
+      const Kt = `${Y === void 0 ? "по умолчанию" : Number.isFinite(Y) ? `${Y}%` : "требовалось уточнение"} → ${U}%`;
+      dd(j, "Торг", [Kt]), j.objectData.tradeAdjustment = U, h = Je(h, j), _e({
+        employeeId: ot.employeeId,
+        caseId: j.id,
+        caseNumber: j.number,
+        actionType: "edit_trade",
+        label: "Изменена поправка на торг",
+        details: Kt
+      }), Jt({
+        animate: !1
+      });
+    }
+    ie?.addEventListener("input", () => {
+      he && (he.value = ie.value);
+    }), ie?.addEventListener("change", Be), he?.addEventListener("change", Be), document.querySelectorAll("[data-city-filter]").forEach(S => {
+      S.addEventListener("click", () => {
+        E = S.dataset.cityFilter, Jt();
+      });
+    }), document.querySelectorAll("[data-analog-status]").forEach(S => {
+      S.addEventListener("click", () => {
+        z = S.dataset.analogStatus, Jt();
+      });
+    }), document.querySelectorAll('[data-action="toggle-audit"]').forEach(S => {
+      S.addEventListener("click", j => {
+        j.stopPropagation();
+        const U = S.dataset.id;
+        if (!B.has(U)) {
+          B.add(U);
+          const wt = Wt();
+          wt && _e({
+            employeeId: ot.employeeId,
+            caseId: wt.id,
+            caseNumber: wt.number,
+            actionType: "audit_formula",
+            label: "Сверка формул Лейфера",
+            details: "Раскрыт пошаговый формульный аудит аналога"
+          });
+        } else B.delete(U);
+        Jt();
+      });
+    }), document.querySelectorAll("[data-checklist-key]").forEach(S => {
+      S.addEventListener("change", j => {
+        const U = j.target.dataset.checklistKey,
+          Y = Wt();
+        if (!Y) return;
+        Y.checklist || (Y.checklist = {
+          egrn: !1,
+          inspection: !1,
+          market: !1,
+          leifer: !1,
+          shares: !1
+        }), Y.checklist[U] = j.target.checked, h = Je(h, Y), _e({
+          employeeId: ot.employeeId,
+          caseId: Y.id,
+          caseNumber: Y.number,
+          actionType: "checklist_update",
+          label: "Обновлён самоконтроль оценщика",
+          details: `Пройдено ${Object.values(Y.checklist).filter(Boolean).length} из 5 пунктов`
+        });
+        const wt = j.target.closest(".checklist-item");
+        wt && wt.classList.toggle("checked", j.target.checked);
+        const Kt = Object.values(Y.checklist).filter(Boolean).length,
+          te = Kt === 5,
+          re = document.getElementById("checklist-status-badge"),
+          ce = document.getElementById("checklist-status-text");
+        re && (re.classList.toggle("verified", te), re.classList.toggle("pending", !te)), ce && (ce.textContent = te ? "Отчёт полностью проверен (5 из 5)" : `Самоконтроль: пройдено ${Kt} из 5`), te && toast("Все 5 пунктов самоконтроля подтверждены! Отчёт готов.");
+      });
+    }), document.querySelectorAll("[data-analog-row]").forEach(S => {
+      S.addEventListener("click", j => {
+        !j.target.closest("button,a,input,label,select,[data-action]") && !window.getSelection()?.toString() && wi(S.dataset.analogRow);
+      }), S.addEventListener("keydown", j => {
+        j.target === S && (j.key === "Enter" || Le === "split" && j.key === " ") && (j.preventDefault(), wi(S.dataset.analogRow));
+      });
+    }), document.querySelectorAll("[data-analog-toggle]").forEach(S => {
+      S.addEventListener("change", () => bd(S.dataset.analogToggle, S.checked, S));
+    }), document.querySelectorAll("[data-map-open-analog]").forEach(S => {
+      S.addEventListener("click", () => ye?.instance?.openAnalog(S.dataset.mapOpenAnalog));
+    }), document.querySelectorAll('[data-action="edit-analog"]').forEach(S => {
+      S.addEventListener("click", () => _r(S.dataset.id, {
+        focusAdj: S.dataset.focusAdj || ""
+      }));
+    }), document.querySelectorAll('[data-action="delete-analog"]').forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.id,
+          U = Wt();
+        U && (U.analogs = U.analogs.filter(Y => Y.id !== j), h = Je(h, U), Jt(), toast("Аналог удалён из таблицы"));
+      });
+    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => x4()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
+      xa?.instance?.inspectionChanged?.();
+    }), document.getElementById("btn-camera-photos")?.addEventListener("click", () => {
+      document.getElementById("input-camera-photos")?.click();
+    }), document.getElementById("input-camera-photos")?.addEventListener("change", S => {
+      xs(S.target, "photo");
+    }), document.getElementById("btn-upload-photos")?.addEventListener("click", () => {
+      document.getElementById("input-upload-photos")?.click();
+    }), document.getElementById("btn-upload-maps")?.addEventListener("click", () => {
+      document.getElementById("input-upload-maps")?.click();
+    }), document.getElementById("btn-upload-analog-shots")?.addEventListener("click", () => {
+      document.getElementById("input-upload-analog-shots")?.click();
+    }), document.getElementById("btn-upload-docs")?.addEventListener("click", () => {
+      document.getElementById("input-upload-docs")?.click();
+    }), document.getElementById("input-upload-photos")?.addEventListener("change", S => {
+      xs(S.target, "photo");
+    }), document.getElementById("input-upload-maps")?.addEventListener("change", S => {
+      xs(S.target, "map");
+    }), document.getElementById("input-upload-analog-shots")?.addEventListener("change", S => {
+      xs(S.target, "analog_screenshot");
+    }), document.getElementById("input-upload-docs")?.addEventListener("change", S => {
+      xs(S.target, "document");
+    }), document.getElementById("btn-edit-appraiser-profile")?.addEventListener("click", () => {
+      const S = Wt(),
+        U = document.getElementById("case-appraiser-select")?.value || S?.objectData?.appraiserId || S?.assignedTo;
+      if (!Ga().some(Y => Y.id === U)) return toast("Сначала выберите оценщика по делу.");
+      Gn(U);
+    }), document.getElementById("btn-open-appraiser-profiles")?.addEventListener("click", () => {
+      Gn(yt.size === 1 ? [...yt][0] : ot.employeeId);
+    }), document.getElementById("btn-open-appraiser-profiles-tab")?.addEventListener("click", () => {
+      const S = Wt();
+      Gn(S?.objectData?.appraiserId || S?.assignedTo || "emp_anna");
+    }), document.getElementById("btn-open-periodic-refs-tab")?.addEventListener("click", () => {
+      $ = "editor", Z = "refs", nt = !1, Jt({
+        animate: !1
+      });
+    }), document.querySelectorAll("[data-diag-target]").forEach(S => {
+      S.addEventListener("click", () => {
+        const j = S.dataset.diagTarget,
+          U = Wt();
+        if (j === "appraiser") {
+          Gn(U?.objectData?.appraiserId || U?.assignedTo || "emp_anna");
+          return;
+        }
+        ["object", "analogs", "calculation", "report"].includes(j) && $e(() => {
+          C = j;
+        });
+      });
+    }), document.getElementById("case-appraiser-select")?.addEventListener("change", S => {
+      const j = Wt();
+      if (!j) return;
+      const U = Ga().find(Y => Y.id === S.target.value);
+      if (U && (U.id !== j.objectData.appraiserId || U.id !== j.assignedTo)) {
+        const Y = structuredClone(j.objectData);
+        delete j.objectData.appraiserProfile, delete j.objectData.appraiserSnapshotAck, j.objectData.appraiserId = U.id, j.objectData.appraiser = U.name, j.assignedTo = U.id, yn(Y, j.objectData, F().name), h = Je(h, j), Jt(), toast(`Оценщик по делу: ${U.name}`);
+      }
+    }), document.getElementById("btn-save-obj")?.addEventListener("click", () => {
+      const S = document.getElementById("form-case-object");
+      if (!S || !S.reportValidity()) return;
+      const j = new FormData(S),
+        U = Wt();
+      if (U) {
+        const Y = structuredClone(U.objectData);
+        U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || U.objectData.valuationDate, U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
+        const wt = Ga().find(te => te.id === j.get("appraiserId"));
+        wt && wt.id === U.objectData.appraiserId && (U.objectData.appraiser = wt.name), U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") || "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || 1, U.objectData.area = parseFloat(j.get("area")), U.objectData.floor = parseInt(j.get("floor"), 10), U.objectData.totalFloors = parseInt(j.get("totalFloors"), 10), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") || "Раздельный", U.objectData.balcony = j.get("balcony") || "да", U.objectData.furniture = j.get("furniture") || "да", U.objectData.inspectionAccess = j.get("inspectionAccess") || "provided";
+        const Kt = String(j.get("inspectionDate") || "").trim();
+        Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
+        for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
+        if (U.objectData.envDesc = String(j.get("envDesc") || "").trim(), U.objectData.infra = {}, Object.keys(Hn).forEach(te => {
+          U.objectData.infra[te] = !!S.querySelector(`[name="infra_${te}"]`)?.checked;
+        }), Y.appraiserId !== U.objectData.appraiserId && (delete U.objectData.appraiserProfile, delete U.objectData.appraiserSnapshotAck), yn(Y, U.objectData, F().name, {
+          editedFields: A
+        }), U.number = U.objectData.reportNumber, h = Je(h, U), _e({
+          employeeId: ot.employeeId,
+          caseId: U.id,
+          caseNumber: U.number,
+          actionType: "save_object",
+          label: "Сохранены параметры объекта",
+          details: `${U.objectData.address}, ${U.objectData.area} м²`
+        }), b || qn.saved()) return;
+        sn.repairing() ? sn.back() : Jt(), toast("Параметры объекта успешно сохранены");
+      }
+    }), document.getElementById("btn-add-share")?.addEventListener("click", () => {
+      const S = Wt(),
+        j = S && structuredClone(S.objectData);
+      if (S) {
+        S.objectData.shares || (S.objectData.shares = []);
+        const U = S.objectData.shares,
+          Y = mc(U);
+        if (Y.num > 0) U.push({
+          id: "s_" + Date.now(),
+          holder: "Новый собственник",
+          num: Y.num,
+          den: Y.den
+        });else {
+          U.push({
+            id: "s_" + Date.now(),
+            holder: "Новый собственник",
+            num: 1,
+            den: 1
+          });
+          const wt = U.length;
+          U.forEach(Kt => {
+            Kt.num = 1, Kt.den = wt;
+          });
+        }
+        yn(j, S.objectData, F().name), h = Je(h, S), Jt(), toast("Собственник добавлен, доли распределены на 100%");
+      }
+    }), document.getElementById("btn-equal-shares")?.addEventListener("click", () => {
+      const S = Wt(),
+        j = S && structuredClone(S.objectData);
+      if (S && S.objectData.shares && S.objectData.shares.length > 0) {
+        const U = S.objectData.shares.length;
+        S.objectData.shares.forEach(Y => {
+          Y.num = 1, Y.den = U;
+        }), yn(j, S.objectData, F().name), h = Je(h, S), Jt(), toast(`Единица разделена поровну (по 1/${U})`);
+      }
+    }), document.querySelectorAll('[data-action="delete-share"]').forEach(S => {
+      S.addEventListener("click", () => {
+        const j = parseInt(S.dataset.index),
+          U = Wt(),
+          Y = U && structuredClone(U.objectData);
+        if (U && U.objectData.shares && U.objectData.shares.length > 1) {
+          U.objectData.shares.splice(j, 1);
+          const wt = U.objectData.shares;
+          if (wt.length === 1) wt[0].num = 1, wt[0].den = 1;else {
+            const Kt = wt[0];
+            wt.every(re => re.num === Kt.num && re.den === Kt.den) && wt.forEach(re => {
+              re.num = 1, re.den = wt.length;
+            });
+          }
+          yn(Y, U.objectData, F().name), h = Je(h, U), Jt(), toast("Собственник удалён");
+        }
+      });
+    });
+    const ua = (S, j, U) => {
+      const Y = Wt(),
+        wt = Y && structuredClone(Y.objectData);
+      if (!Y || !Y.objectData.shares[S]) return;
+      const Kt = Y.objectData.shares,
+        te = Math.max(1, Math.round(U) || 1),
+        re = Math.max(0, Math.round(j) || 0),
+        ce = mc(Kt, S);
+      re * ce.den > ce.num * te ? (Kt[S].num = ce.num, Kt[S].den = ce.den, toast("Сумма долей не может превышать 100%. Установлен доступный остаток.")) : (Kt[S].num = re, Kt[S].den = te), yn(wt, Y.objectData, F().name), h = Je(h, Y), Jt();
+    };
+    document.querySelectorAll("[data-share-holder]").forEach(S => {
+      S.addEventListener("change", j => {
+        const U = parseInt(j.target.dataset.shareHolder),
+          Y = Wt(),
+          wt = Y && structuredClone(Y.objectData);
+        Y && Y.objectData.shares[U] && (Y.objectData.shares[U].holder = j.target.value, yn(wt, Y.objectData, F().name), h = Je(h, Y));
+      });
+    }), document.querySelectorAll("[data-share-num]").forEach(S => {
+      S.addEventListener("change", j => {
+        const U = parseInt(j.target.dataset.shareNum),
+          Y = Wt();
+        Y && Y.objectData.shares[U] && ua(U, parseInt(j.target.value), Y.objectData.shares[U].den);
+      });
+    }), document.querySelectorAll("[data-share-den]").forEach(S => {
+      S.addEventListener("change", j => {
+        const U = parseInt(j.target.dataset.shareDen),
+          Y = Wt();
+        Y && Y.objectData.shares[U] && ua(U, Y.objectData.shares[U].num, parseInt(j.target.value));
+      });
+    }), M4();
+  }
+  function M4() {
+    bt && (bt.disconnect(), bt = null);
+    const y = document.querySelectorAll(".reveal-on-scroll");
+    if (!y.length) return;
+    if (ge() || typeof IntersectionObserver > "u") {
+      y.forEach(A => A.classList.add("is-visible"));
+      return;
+    }
+    bt = new IntersectionObserver((A, H) => {
+      A.forEach(_ => {
+        _.isIntersecting && (_.target.classList.add("is-visible"), H.unobserve(_.target));
+      });
+    }, {
+      threshold: .08,
+      rootMargin: "0px 0px -30px 0px"
+    });
+    const w = A => {
+      typeof requestAnimationFrame == "function" ? requestAnimationFrame(() => A.classList.add("is-visible")) : A.classList.add("is-visible");
+    };
+    y.forEach(A => {
+      A.getBoundingClientRect().top < window.innerHeight * .94 ? w(A) : bt.observe(A);
+    });
+  }
+  function yd() {
+    const y = document.getElementById("modal-dialog"),
+      w = `24/${String(Date.now()).slice(-4)}-1`;
+    y.innerHTML = `
+    <div class="modal-header">
+      <h3>Новая оценка квартиры</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <form id="form-new-case" class="modal-form">
+      <details class="deal-import">
+        <summary>${V("clipboard-list")}<span>Вставить из Битрикс24</span>${V("chevron-down")}</summary>
+        <div>
+          <textarea rows="3" aria-label="Текст сделки Битрикс24" placeholder="Вставьте поля из карточки сделки, каждое с новой строки"></textarea>
+          <output aria-live="polite"></output>
+          <button type="button" class="btn btn-primary btn-sm" hidden>Перенести выбранное</button>
+        </div>
+      </details>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Номер отчёта / дела</label>
+          <input type="text" name="number" value="${w}" required>
+        </div>
+        <div class="form-group">
+          <label>Дата оценки</label>
+          <input type="date" name="valuationDate" value="${new Date().toISOString().slice(0, 10)}" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Адрес объекта оценки</label>
+        <input type="text" name="address" value="г. ${L(G.defaultCity || "Тольятти")}, " placeholder="г. Тольятти, ул. ..." required>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Кадастровый номер</label>
+          <input type="text" name="cadastralNumber" placeholder="63:09:..." required>
+        </div>
+        <div class="form-group">
+          <label>Общая площадь (м²)</label>
+          <input type="number" step="0.01" name="area" placeholder="54.0" required>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Количество комнат</label>
+          <select name="rooms">
+            <option value="1">1-комнатная</option>
+            <option value="2" selected>2-комнатная</option>
+            <option value="3">3-комнатная</option>
+            <option value="4">4-комнатная</option>
+            <option value="5">5-комнатная</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Этаж / Этажность</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0;">
+            <input type="number" name="floor" placeholder="Этаж" required>
+            <input type="number" name="totalFloors" placeholder="Всего" required>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Материал стен</label>
+          <select name="wallMaterial">
+            <option value="панель" ${(G.defaultWallMaterial || "панель") === "панель" ? "selected" : ""}>Панель</option>
+            <option value="кирпич" ${G.defaultWallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
+            <option value="монолит" ${G.defaultWallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Тип отделки</label>
+          <select name="finish">
+            <option value="улучшенная">Улучшенная</option>
+            <option value="простая">Простая</option>
+            <option value="дизайнерская">Дизайнерская</option>
+            <option value="черновая">Черновая</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="new-client">Заказчик оценки (ФИО)</label>
+          <input type="text" id="new-client" name="client" placeholder="Иванов Иван Иванович" required>
+        </div>
+        <div class="form-group">
+          <label for="new-owner">Ответственный</label>
+          <select id="new-owner" name="assignedTo">
+            ${Ga().map(A => `<option value="${L(A.id)}" ${A.id === ot.employeeId ? "selected" : ""}>${L(A.shortName)}</option>`).join("")}
+          </select>
+        </div>
+      </div>
+
+      <div class="sample-choice">
+        <input type="checkbox" id="check-include-sample-analogs" style="width: 16px; height: 16px; flex-shrink: 0;">
+        <label for="check-include-sample-analogs" style="cursor: pointer;">
+          Учебное дело с аналогами · вне рабочей статистики
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+        <button type="submit" class="btn btn-primary">Создать дело и открыть</button>
+      </div>
+    </form>
+  `, s(y), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), OB(y.querySelector("#form-new-case"), Ga()), y.querySelector("#form-new-case").onsubmit = A => {
+      A.preventDefault();
+      const H = new FormData(A.target),
+        _ = y.querySelector("#check-include-sample-analogs").checked,
+        W = createNewCase({
+          appraiser: Za(H.get("assignedTo")).name,
+          number: H.get("number"),
+          valuationDate: H.get("valuationDate"),
+          address: H.get("address"),
+          cadastralNumber: H.get("cadastralNumber"),
+          area: parseFloat(H.get("area")),
+          rooms: parseInt(H.get("rooms"), 10),
+          floor: parseInt(H.get("floor")),
+          totalFloors: parseInt(H.get("totalFloors")),
+          wallMaterial: H.get("wallMaterial"),
+          finish: H.get("finish"),
+          client: H.get("client"),
+          assignedTo: H.get("assignedTo"),
+          status: _ ? "В работе" : "Черновик",
+          analogs: _ ? defaultAnalogs() : []
+        });
+      _ || Object.assign(W.objectData, {
+        envDesc: "",
+        stopDistance: "",
+        parking: "",
+        entranceSecurity: "",
+        playground: "",
+        sportsGround: "",
+        infra: Object.fromEntries(Object.keys(Hn).map(N => [N, !1])),
+        fieldSources: {
+          ...W.objectData.fieldSources,
+          infra: {
+            confirmedKeys: []
+          }
+        }
+      }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
+      for (const N of A.target.querySelectorAll("[data-import-value]")) {
+        if (N.dataset.importValue !== N.value) continue;
+        const Q = {
+          number: "reportNumber",
+          assignedTo: "appraiser"
+        }[N.name] || N.name;
+        W.objectData.fieldSources ??= {}, W.objectData.fieldSources[Q] = {
+          label: N.dataset.importLabel,
+          source: "Битрикс24",
+          at: W.createdAt,
+          author: F().name
+        };
+      }
+      Ft = _, h.unshift(W), sa(h), _e({
+        employeeId: ot.employeeId,
+        caseId: W.id,
+        caseNumber: W.number,
+        actionType: "create_case",
+        label: "Создано новое дело",
+        details: `${W.objectData.address}, ${W.objectData.area} м²`
+      }), f = W.id, ka(f), v = "case", C = "object", y.close(), Jt(), toast(`Дело № ${W.number} успешно создано`);
+    };
+  }
+  function Md(y, w, A, H) {
+    const _ = LB({
+      active: () => y.open && y.contains(w) && v === "case" && A.id === f && Pe(h, A.id) === A,
+      busy: W => {
+        w.querySelector("[type=submit]").disabled = W;
+      },
+      progress: H
+    });
+    return y.addEventListener("close", _.cancel, {
+      once: !0
+    }), _;
+  }
+  function w4() {
+    const y = document.getElementById("modal-dialog"),
+      w = Wt();
+    if (!w) return;
+    y.classList.add("modal-add-analog"), y.addEventListener("close", () => y.classList.remove("modal-add-analog"), {
+      once: !0
+    }), y.innerHTML = `
+    <div class="modal-header">
+      <h3>Добавить аналог</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <form id="form-add-analog" class="modal-form">
+      <div class="form-group highlighted">
+        <label>Ссылка на объявление</label>
+        <div class="add-analog-url-row">
+          <input type="url" name="url" id="add-analog-url" placeholder="https://avito.ru/... или cian.ru/..." required style="flex: 1;">
+          <button type="button" class="btn btn-secondary" id="btn-parse-listing-url" style="white-space: nowrap;">Извлечь</button>
+        </div>
+        <div class="add-analog-quick-import">
+          <button type="button" class="btn btn-secondary" id="btn-paste-listing-clipboard" title="Вставить скопированный текст объявления или скриншот из буфера обмена">
+            ${V("clipboard")} Из буфера
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-upload-listing-file" title="Распознать один или несколько скриншотов объявления (.png/.jpg), сохранённые страницы (.html), PDF или DOCX">
+            ${V("image")} Скриншоты / Файлы
+          </button>
+          <input type="file" id="input-listing-file" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,image/*" multiple hidden>
+        </div>
+        <div id="add-analog-ocr-progress" class="add-analog-ocr-progress" role="status" style="display: none;"></div>
+        <details id="add-analog-text-details" class="add-analog-text-details">
+          <summary>Вставить текст объявления вручную</summary>
+          <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
+            <textarea id="add-analog-raw-text" rows="3" placeholder="Выделите на Авито/Циан/Домклик заголовок, цену, адрес и параметры (Ctrl+C) и вставьте сюда..."></textarea>
+            <button type="button" class="btn btn-secondary" id="btn-parse-listing-text" style="align-self: flex-start;">Распознать</button>
+          </div>
+        </details>
+      </div>
+      <div class="form-group">
+        <label>Адрес</label>
+        <input type="text" name="address" placeholder="г. Тольятти, ул. ..." required>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Цена, ₽</label>
+          <input type="number" name="price" placeholder="3600000" required>
+        </div>
+        <div class="form-group">
+          <label>Площадь, м²</label>
+          <input type="number" step="0.01" name="area" placeholder="68.0" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Этаж / Всего</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0;">
+            <input type="number" name="floor" placeholder="Этаж" value="3" required>
+            <input type="number" name="totalFloors" placeholder="Всего" value="5" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Отделка</label>
+          <select name="finish">
+            <option value="улучшенная">Улучшенная</option>
+            <option value="простая">Простая</option>
+            <option value="дизайнерская">Дизайнерская</option>
+            <option value="черновая">Черновая</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Стены</label>
+          <select name="wallMaterial">
+            <option value="панель" ${(w.objectData?.wallMaterial || "панель") === "панель" ? "selected" : ""}>Панель</option>
+            <option value="кирпич" ${w.objectData?.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
+            <option value="монолит" ${w.objectData?.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Дата</label>
+          <input type="text" name="published" value="текущий месяц" placeholder="декабрь 2026г.">
+        </div>
+      </div>
+      <div id="add-analog-comp-box" class="add-analog-comp-box" style="display: none;"></div>
+      <label class="add-analog-check">
+        <input type="checkbox" name="includeInLeifer">
+        <span>Включить в расчёт</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+        <button type="submit" class="btn btn-primary">Добавить</button>
+      </div>
+    </form>
+  `, s(y), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close();
+    const A = y.querySelector("#form-add-analog"),
+      H = y.querySelector("#add-analog-comp-box"),
+      _ = R => /^г\.\s*[А-ЯЁа-яё-]+,\s*$/i.test(String(R || "").trim()),
+      W = R => {
+        const vt = String(R || "").trim();
+        return vt ? /^https?:\/\//i.test(vt) ? vt : /^(?:www\.)?(?:avito|cian|domclick|volgainfo|realty\.yandex)\./i.test(vt) ? `https://${vt}` : vt : "";
+      },
+      N = (R, vt) => {
+        if (!R) return;
+        R.classList.toggle("field-missing", !!vt);
+        const $t = R.closest(".rc-select")?.querySelector(".rc-select-trigger");
+        $t && $t.classList.toggle("field-missing", !!vt);
+      },
+      Q = () => {
+        const R = {
+            address: A.querySelector('[name="address"]').value,
+            price: parseFloat(A.querySelector('[name="price"]').value),
+            area: parseFloat(A.querySelector('[name="area"]').value),
+            wallMaterial: A.querySelector('[name="wallMaterial"]').value,
+            url: A.querySelector('[name="url"]').value
+          },
+          vt = Nd(w.objectData, R);
+        H.style.display = "block", vt.status === "bad" ? (H.style.background = "#fef2f2", H.style.border = "1px solid #fecaca", H.style.color = "#991b1b") : vt.status === "warn" ? (H.style.background = "#fffbeb", H.style.border = "1px solid #fde68a", H.style.color = "#92400e") : (H.style.background = "#ecfdf5", H.style.border = "1px solid #a7f3d0", H.style.color = "#065f46"), H.innerHTML = vt.reasons.length ? `<strong>⚠</strong> ${vt.reasons.map($t => L($t)).join(" · ")}` : "<strong>✓</strong> Аналог сопоставим с объектом";
+      },
+      ct = R => {
+        const vt = A.querySelector('[name="url"]'),
+          $t = A.querySelector('[name="address"]'),
+          Tt = A.querySelector('[name="price"]'),
+          J = A.querySelector('[name="area"]'),
+          Pt = A.querySelector('[name="floor"]'),
+          Ut = A.querySelector('[name="totalFloors"]'),
+          ne = A.querySelector('[name="wallMaterial"]'),
+          ie = A.querySelector('[name="finish"]');
+        R.url && (!vt.value || W(vt.value) === R.url) && (vt.value = R.url);
+        const he = !!(R.address && !_(R.address)),
+          Be = String($t.value || "").trim();
+        if (R.address && (he || !Be || _(Be)) && ($t.value = R.address), R.price && (Tt.value = R.price), R.area && (J.value = R.area), R.floor && (Pt.value = R.floor), R.totalFloors && (Ut.value = R.totalFloors), R.wallMaterial && (ne.value = R.wallMaterial, ne.dispatchEvent(new Event("change"))), R.finish && (ie.value = R.finish, ie.dispatchEvent(new Event("change"))), R.published) {
+          const j = A.querySelector('[name="published"]');
+          j && (j.value = R.published);
+        }
+        const ua = !String($t.value || "").trim() || _($t.value);
+        N(vt, !String(vt.value || "").trim()), N($t, ua), N(Tt, !Tt.value), N(J, !J.value), N(Pt, !R.floor), N(Ut, !R.totalFloors), N(ie, !R.finish), N(ne, !R.wallMaterial), R.area || R.price || R.floor || R.totalFloors || R.wallMaterial || R.finish || he || R.city || toast("Не удалось распознать параметры — заполните подсвеченные поля"), Q();
+      },
+      ut = y.querySelector("#add-analog-ocr-progress"),
+      gt = Md(y, A, w, R => {
+        if (ut) {
+          if (!R) {
+            ut.style.display = "none", ut.innerHTML = "";
+            return;
+          }
+          ut.style.display = "block", ut.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
+        <span>${L(R.stage || "Распознавание…")}</span>
+        <span>${Number(R.pct) || 0}%</span>
+      </div>
+      <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
+        <div style="height:100%;width:${Number(R.pct) || 0}%;background:#2563eb;transition:width .2s ease;"></div>
+      </div>
+    `;
+        }
+      });
+    A.addEventListener("input", R => {
+      R.isTrusted && R.target.type !== "file" && gt.reading && gt.cancel();
+    });
+    const zt = async R => {
+        const vt = W(A.querySelector('[name="url"]').value),
+          $t = await gt.read(R, (Ut, ne, ie, he) => uu(Ut, yc, {
+            url: vt,
+            onProgress: ne,
+            signal: ie,
+            kind: he
+          }));
+        if (!$t || !gt.active()) return;
+        const Tt = jB($t.results);
+        if (Tt.length) {
+          ut.textContent = "Не совпадают данные: " + Tt.join(", ") + ". Поля не изменены. Добавьте эти файлы в «Кандидаты», чтобы сравнить их.", ut.style.display = "block";
+          return;
+        }
+        const J = {};
+        for (const Ut of $t.results) for (const ne of ["url", "address", "price", "area", "rooms", "floor", "totalFloors", "wallMaterial", "finish", "published"]) Ut[ne] && (!J[ne] || ne === "address" && _(J.address)) && (J[ne] = Ut[ne]);
+        const Pt = $t.results.map(Ut => Ut.rawText).filter(Boolean).join(`
+
+`);
+        Pt && (A.querySelector("#add-analog-raw-text").value = Pt), $t.results.length && ct(J), $t.failed.length && (ut.textContent = fu($t), ut.style.display = "block");
+      },
+      dt = R => zt(R ? [R] : []),
+      lt = () => {
+        const R = A.querySelector('[name="url"]'),
+          vt = W(R.value);
+        vt && vt !== R.value && (R.value = vt);
+        const $t = y.querySelector("#add-analog-raw-text")?.value || "";
+        ct(Ta({
+          url: vt,
+          text: $t
+        }));
+      };
+    y.querySelector("#btn-parse-listing-url").onclick = lt, y.querySelector("#add-analog-url").addEventListener("keydown", R => {
+      R.key === "Enter" && (R.preventDefault(), lt());
+    }), y.querySelector("#btn-parse-listing-text").onclick = () => {
+      const R = W(A.querySelector('[name="url"]').value),
+        vt = y.querySelector("#add-analog-raw-text").value;
+      ct(Ta({
+        url: R,
+        text: vt
+      }));
+    }, y.querySelector("#btn-upload-listing-file")?.addEventListener("click", () => {
+      y.querySelector("#input-listing-file")?.click();
+    }), y.querySelector("#input-listing-file")?.addEventListener("change", R => {
+      R.target.files?.length && zt(R.target.files), R.target.value = "";
+    }), y.querySelector("#btn-paste-listing-clipboard")?.addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard?.read) {
+          try {
+            const R = await navigator.clipboard.read();
+            if (!gt.active()) return;
+            for (const vt of R) {
+              const $t = vt.types.find(Tt => Tt.startsWith("image/"));
+              if ($t) {
+                const Tt = await vt.getType($t);
+                if (!gt.active()) return;
+                await dt(new File([Tt], "clipboard.png", {
+                  type: $t
+                }));
+                return;
+              }
+            }
+          } catch {}
+          if (!gt.active()) return;
+        }
+        if (navigator.clipboard?.readText) {
+          const R = await navigator.clipboard.readText();
+          if (!gt.active()) return;
+          if (R && R.trim()) {
+            const vt = y.querySelector("#add-analog-raw-text");
+            vt && (vt.value = R);
+            const $t = W(A.querySelector('[name="url"]').value);
+            ct(Ta({
+              url: $t,
+              text: R
+            }));
+            return;
+          }
+        }
+        y.querySelector("#add-analog-text-details").open = !0, y.querySelector("#add-analog-raw-text")?.focus(), toast("Нажмите Ctrl+V, чтобы вставить текст или скриншот объявления");
+      } catch {
+        if (!gt.active()) return;
+        y.querySelector("#add-analog-text-details").open = !0, y.querySelector("#add-analog-raw-text")?.focus(), toast("Браузер ограничил доступ к буферу — нажмите Ctrl+V прямо здесь");
+      }
+    });
+    const At = R => {
+      const $t = [...(R.clipboardData?.items || [])].find(Tt => Tt.type.startsWith("image/"));
+      if ($t) {
+        R.preventDefault();
+        const Tt = $t.getAsFile();
+        Tt && dt(Tt);
+      }
+    };
+    y.addEventListener("paste", At), y.addEventListener("close", () => y.removeEventListener("paste", At), {
+      once: !0
+    }), ["url", "address", "price", "area", "floor", "totalFloors", "finish", "wallMaterial"].forEach(R => {
+      const vt = A.querySelector(`[name="${R}"]`);
+      if (!vt) return;
+      const $t = () => {
+        if (R === "address") {
+          const Tt = String(vt.value || "").trim();
+          Tt && !_(Tt) && N(vt, !1);
+        } else String(vt.value || "").trim() && N(vt, !1);
+        ["address", "price", "area", "wallMaterial", "url"].includes(R) && Q();
+      };
+      vt.addEventListener("input", $t), vt.addEventListener("change", $t);
+    }), y.querySelector("#form-add-analog").onsubmit = R => {
+      if (R.preventDefault(), !gt.active()) return toast("Дело изменилось в другой вкладке. Откройте форму заново.");
+      if (gt.reading) return toast("Дождитесь окончания распознавания.");
+      const vt = new FormData(R.target),
+        $t = (vt.get("url") || "").trim();
+      let Tt = "Открытый рынок";
+      $t.includes("avito") ? Tt = "Авито" : $t.includes("cian") ? Tt = "Циан" : $t.includes("volga") ? Tt = "Волга-Инфо" : $t.includes("domclick") && (Tt = "ДомКлик");
+      const J = parseFloat(vt.get("price")),
+        Pt = parseFloat(vt.get("area")),
+        Ut = parseInt(vt.get("floor"), 10),
+        ne = parseInt(vt.get("totalFloors"), 10),
+        ie = w.objectData,
+        he = vt.get("finish"),
+        Be = vt.get("wallMaterial") || ie.wallMaterial || "панель",
+        ua = String(vt.get("published") || "текущий месяц").trim(),
+        S = vt.get("includeInLeifer") === "on",
+        j = {
+          id: "a_" + Date.now(),
+          number: w.analogs.length + 1,
+          selected: S,
+          address: vt.get("address"),
+          price: J,
+          area: Pt,
+          floor: Ut,
+          totalFloors: ne,
+          wallMaterial: Be,
+          finish: he,
+          condition: "хорошее",
+          balcony: "да",
+          furniture: "да",
+          source: Tt,
+          url: $t,
+          published: ua,
+          floorAdj: kn(ie.floor, ie.totalFloors, Ut, ne),
+          finishAdj: An(ie.finish, he),
+          wallAdj: Cn(ie.wallMaterial, Be),
+          areaAdj: En(ie.area, Pt)
+        },
+        U = Er(w, [...w.analogs, j]);
+      if (!U.ok) return toast(U.error);
+      _e({
+        employeeId: ot.employeeId,
+        caseId: w.id,
+        caseNumber: w.number,
+        actionType: "add_analog",
+        label: `Добавлен аналог (${Tt})`,
+        details: `${j.address}, ${pe(j.price)}`
+      }), y.close(), Jt(), toast(S ? "Аналог добавлен в расчёт Лейфера" : "Предложение добавлено в первичную выборку");
+    };
+  }
+  function x4() {
+    const y = document.getElementById("modal-dialog"),
+      w = Wt();
+    if (!w) return;
+    y.classList.add("modal-add-analog"), y.addEventListener("close", () => y.classList.remove("modal-add-analog"), {
+      once: !0
+    }), y.innerHTML = `
+    <div class="modal-header">
+      <h3>Импорт аналогов</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <form id="form-import-analogs" class="modal-form">
+      <div class="form-group highlighted">
+        <label>Загрузите файлы или вставьте объявления</label>
+        <div class="add-analog-quick-import" style="margin-top: 4px;">
+          <button type="button" class="btn btn-secondary" id="btn-import-analogs-files" title="Можно выбрать сразу несколько скриншотов, HTML-страниц, PDF, DOCX или TXT/CSV">
+            ${V("upload")} Выбрать файлы (можно несколько)
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-import-analogs-clipboard" title="Вставить скопированный список объявлений или скриншот">
+            ${V("clipboard")} Из буфера
+          </button>
+          <input type="file" id="import-analogs-files" accept=".png,.jpg,.jpeg,.webp,.html,.htm,.pdf,.docx,.txt,.csv,image/*" multiple hidden>
+        </div>
+        <div id="import-analogs-progress" class="add-analog-ocr-progress" role="status" style="display: none;"></div>
+      </div>
+      <div class="form-group">
+        <label>Текст объявлений, ссылки или строки из Excel</label>
+        <textarea name="rawList" id="import-raw-list" rows="6" placeholder="Карточки объявлений (через пустую строку), ссылки или строки Excel:&#10;г. Тольятти, ул. Юбилейная, д. 10 ; 67,5 ; 3/9 ; 3650000 ; https://..."></textarea>
+      </div>
+      <label class="add-analog-check">
+        <input type="checkbox" name="includeInLeifer">
+        <span>Сразу включить в расчёт</span>
+      </label>
+      <div id="import-preview-box" class="bulk-import-preview">
+        Загрузите файлы выше или вставьте объявления — программа проверит дубли и рассчитает схожесть…
+      </div>
+      <div class="modal-actions" style="margin-top: 8px;">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+        <button type="submit" class="btn btn-primary" id="btn-submit-import">Импортировать выбранные</button>
+      </div>
+    </form>
+  `, s(y);
+    const A = y.querySelector("#import-raw-list"),
+      H = y.querySelector("#import-preview-box"),
+      _ = y.querySelector("#import-analogs-progress");
+    let W = null;
+    const N = new Set(),
+      Q = dt => {
+        if (_) {
+          if (!dt) {
+            _.style.display = "none", _.innerHTML = "";
+            return;
+          }
+          _.style.display = "block", _.innerHTML = `
+      <div style="display:flex;justify-content:space-between;font-weight:600;margin-bottom:4px;">
+        <span>${L(dt.stage || "Обработка файлов…")}</span>
+        <span>${Number(dt.pct) || 0}%</span>
+      </div>
+      <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden;">
+        <div style="height:100%;width:${Number(dt.pct) || 0}%;background:#2563eb;transition:width .2s ease;"></div>
+      </div>
+    `;
+        }
+      },
+      ct = dt => {
+        const lt = [],
+          At = [];
+        dt.rooms && At.push(`${dt.rooms}-к. квартира`), dt.area && At.push(`${dt.area} м²`), dt.floor && dt.totalFloors && At.push(`${dt.floor}/${dt.totalFloors} эт.`), At.length && lt.push(At.join(", ")), dt.price && lt.push(`${dt.price} ₽`), dt.address && lt.push(`Адрес: ${dt.address}`);
+        const R = [];
+        return dt.wallMaterial && R.push(`Тип дома: ${dt.wallMaterial}`), dt.finish && R.push(`Ремонт: ${dt.finish}`), dt.balcony && R.push(dt.balcony === "да" ? "есть балкон" : "без балкона"), R.length && lt.push(R.join(", ")), dt.url && lt.push(dt.url), lt.length >= 2 ? lt.join(`
+`) : dt.rawText || lt.join(`
+`);
+      },
+      ut = Md(y, A.form, w, Q),
+      St = async dt => {
+        const lt = await ut.read(dt, async (At, R, vt, $t) => {
+          if ($t === "text") return (await At.text()).trim();
+          const Tt = await uu(At, yc, {
+            onProgress: R,
+            signal: vt,
+            kind: $t
+          });
+          return Tt && ct(Tt).trim();
+        });
+        !lt || !ut.active() || (lt.results.length && (A.value = [A.value.trim(), ...lt.results].filter(Boolean).join(`
+
+`), zt()), _.textContent = fu(lt), _.style.display = "block");
+      };
+    y.querySelector("#btn-import-analogs-files")?.addEventListener("click", () => {
+      y.querySelector("#import-analogs-files")?.click();
+    }), y.querySelector("#import-analogs-files")?.addEventListener("change", dt => {
+      dt.target.files?.length && St(dt.target.files), dt.target.value = "";
+    }), y.querySelector("#btn-import-analogs-clipboard")?.addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard?.read) {
+          try {
+            const dt = await navigator.clipboard.read();
+            if (!ut.active()) return;
+            const lt = [];
+            for (const At of dt) {
+              const R = At.types.find(vt => vt.startsWith("image/"));
+              if (R) {
+                const vt = await At.getType(R);
+                if (!ut.active()) return;
+                lt.push(new File([vt], "clipboard.png", {
+                  type: R
+                }));
+              }
+            }
+            if (lt.length) {
+              await St(lt);
+              return;
+            }
+          } catch {}
+          if (!ut.active()) return;
+        }
+        if (navigator.clipboard?.readText) {
+          const dt = (await navigator.clipboard.readText()).trim();
+          if (!ut.active()) return;
+          if (dt) {
+            const lt = A.value.trim();
+            A.value = lt ? `${lt}
+
+${dt}` : dt, zt();
+            return;
+          }
+        }
+        A.focus(), toast("Нажмите Ctrl+V, чтобы вставить объявления или скриншот");
+      } catch {
+        if (!ut.active()) return;
+        A.focus(), toast("Нажмите Ctrl+V прямо в поле ниже");
+      }
+    });
+    const gt = dt => {
+      const lt = [...(dt.clipboardData?.items || [])].filter(At => At.type.startsWith("image/")).map(At => At.getAsFile()).filter(Boolean);
+      lt.length && (dt.preventDefault(), St(lt));
+    };
+    y.addEventListener("paste", gt), y.addEventListener("close", () => y.removeEventListener("paste", gt), {
+      once: !0
+    });
+    const zt = () => {
+      const dt = ml(A.value, w.objectData, w.analogs);
+      if (W = dt, N.clear(), dt.items.forEach(At => {
+        At.valid && At.recommended && N.add(At.index);
+      }), !dt.items.length) {
+        H.innerHTML = "Вставьте объявления или таблицу выше — программа сразу проверит дубли и рассчитает схожесть…";
+        return;
+      }
+      const lt = {
+        tabular: "Таблица Excel/CSV",
+        urls: "Список ссылок",
+        cards: "Карточки объявлений"
+      };
+      H.innerHTML = `
+      <div class="bulk-import-stats">
+        <span>Режим: <b>${lt[dt.mode] || "Авто"}</b></span>
+        <span>Найдено: <b>${dt.stats.total}</b></span>
+        <span style="color: var(--success, #16a34a);">Подходят: <b>${dt.stats.recommended}</b></span>
+        ${dt.stats.duplicates ? `<span style="color: #d97706;">Дублей: <b>${dt.stats.duplicates}</b></span>` : ""}
+        ${dt.stats.outliers ? `<span style="color: #dc2626;">Проблемных: <b>${dt.stats.outliers}</b></span>` : ""}
+      </div>
+      <table class="bulk-import-table">
+        <thead>
+          <tr>
+            <th style="width: 28px; text-align: center;">✓</th>
+            <th>Объект</th>
+            <th>Пл. / Эт.</th>
+            <th>Цена</th>
+            <th style="width: 66px;">Схож.</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${dt.items.map(At => {
+        if (!At.valid) return `
+                <tr class="bulk-row-invalid">
+                  <td style="text-align: center;">—</td>
+                  <td colspan="4">${L(At.raw || "Пустой блок")}</td>
+                  <td><span class="bulk-status-bad">${L(At.reason)}</span></td>
+                </tr>
+              `;
+        const R = At.scoring,
+          vt = N.has(At.index);
+        let $t = '<span class="bulk-status-ok">Подходит</span>';
+        return At.duplicateOf === "case" ? $t = '<span class="bulk-status-dup">Дубль (уже в деле)</span>' : At.duplicateOf === "batch" ? $t = '<span class="bulk-status-dup">Дубль в списке</span>' : R && !R.isEligible ? $t = `<span class="bulk-status-bad" title="${L(R.blockers.join("; "))}">⚠ ${L(R.blockers[0])}</span>` : R && R.score < 55 && ($t = '<span class="bulk-status-warn">Низкая схожесть</span>'), `
+              <tr class="${At.duplicateOf || R && !R.isEligible ? "bulk-row-muted" : ""}">
+                <td style="text-align: center;">
+                  <input type="checkbox" class="bulk-item-check" data-bulk-idx="${At.index}" ${vt ? "checked" : ""}>
+                </td>
+                <td>
+                  <div class="bulk-addr">${L(At.address || "Без адреса")}</div>
+                  ${At.source ? `<small style="color: var(--text-muted);">${L(At.source)}</small>` : ""}
+                </td>
+                <td>${At.area} м² · ${At.floor}/${At.totalFloors}</td>
+                <td>${pe(At.price)}</td>
+                <td>
+                  ${R ? `<span class="score-pill score-${R.grade}" title="${L(R.tooltipText)}">${R.score}%</span>` : "—"}
+                </td>
+                <td>${$t}</td>
+              </tr>
+            `;
+      }).join("")}
+        </tbody>
+      </table>
+    `, H.querySelectorAll(".bulk-item-check").forEach(At => {
+        At.addEventListener("change", () => {
+          const R = Number(At.dataset.bulkIdx);
+          At.checked ? N.add(R) : N.delete(R);
+        });
+      });
+    };
+    A.addEventListener("input", zt), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#form-import-analogs").onsubmit = dt => {
+      if (dt.preventDefault(), !ut.active()) return toast("Дело изменилось в другой вкладке. Откройте форму заново.");
+      if (ut.reading) return toast("Дождитесь окончания распознавания.");
+      const At = (W || ml(A.value, w.objectData, w.analogs)).items.filter(Ut => Ut.valid && N.has(Ut.index));
+      if (!At.length) {
+        toast("Нет выбранных корректных объявлений для импорта");
+        return;
+      }
+      const vt = new FormData(dt.target).get("includeInLeifer") === "on",
+        $t = w.objectData,
+        Tt = Date.now(),
+        J = At.map((Ut, ne) => {
+          const ie = Ut.wallMaterial || $t.wallMaterial || "панель",
+            he = Ut.finish || $t.finish || "улучшенная";
+          return {
+            id: `a_${Tt}_${ne}`,
+            number: w.analogs.length + ne + 1,
+            selected: vt,
+            address: Ut.address,
+            price: Ut.price,
+            area: Ut.area,
+            rooms: Ut.rooms || $t.rooms || null,
+            floor: Ut.floor,
+            totalFloors: Ut.totalFloors,
+            wallMaterial: ie,
+            finish: he,
+            condition: "хорошее",
+            balcony: Ut.balcony || "да",
+            furniture: "да",
+            source: Ut.source,
+            url: Ut.url,
+            published: "текущий месяц",
+            floorAdj: kn($t.floor, $t.totalFloors, Ut.floor, Ut.totalFloors),
+            finishAdj: An($t.finish, he),
+            wallAdj: Cn($t.wallMaterial, ie),
+            areaAdj: En($t.area, Ut.area),
+            note: `Импортировано списком (схожесть ${Ut.scoring ? Ut.scoring.score + "%" : "—"}).`
+          };
+        }),
+        Pt = Er(w, [...w.analogs, ...J]);
+      if (!Pt.ok) return toast(Pt.error);
+      _e({
+        employeeId: ot.employeeId,
+        caseId: w.id,
+        caseNumber: w.number,
+        actionType: "import_analogs",
+        label: `Импортировано ${At.length} предл. в выборку`,
+        details: vt ? "Включены в расчёт Лейфера" : "Добавлены в первичную выборку"
+      }), y.close(), Jt(), toast(`Импортировано предложений: ${At.length}`);
+    };
+  }
+  function $4() {
+    const y = document.getElementById("modal-dialog"),
+      w = Wt();
+    if (!w) return;
+    let A = "auto";
+    const H = () => {
+      const _ = R5(w.objectData, w.analogs || [], {
+          targetCount: A
+        }),
+        W = Q => `${Number(Q || 0).toFixed(1).replace(".", ",")}%`;
+      y.innerHTML = `
+      <div class="modal-header">
+        <h3>Автоподбор лучших аналогов</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+      </div>
+      <div class="modal-form">
+        <div class="auto-select-controls">
+          <span class="auto-select-label">Размер выборки в расчёте:</span>
+          <div class="analogs-seg" role="group">
+            ${[{
+        val: "auto",
+        label: "Авто (3–5)"
+      }, {
+        val: 3,
+        label: "3 аналога"
+      }, {
+        val: 4,
+        label: "4 аналога"
+      }, {
+        val: 5,
+        label: "5 аналогов"
+      }].map(Q => `
+              <button type="button" class="analogs-seg-btn ${String(A) === String(Q.val) ? "active" : ""}" data-target-k="${Q.val}">
+                ${Q.label}
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        ${_.ok ? `
+          <div class="auto-select-compare">
+            <div class="auto-compare-card">
+              <div class="auto-compare-title">Было</div>
+              <div class="auto-compare-row"><span>Аналогов в расчёте</span><b>${_.before.count}</b></div>
+              <div class="auto-compare-row"><span>Вариация V</span><b class="${_.before.variationPct > 33 ? "text-danger" : ""}">${W(_.before.variationPct)}</b></div>
+              <div class="auto-compare-row"><span>Средняя схожесть</span><b>${_.before.avgScore}%</b></div>
+              <div class="auto-compare-row"><span>Стоимость (100%)</span><b>${_.before.total ? pe(_.before.total) : "—"}</b></div>
+            </div>
+            <div class="auto-compare-arrow">${V("arrow-right")}</div>
+            <div class="auto-compare-card auto-compare-after">
+              <div class="auto-compare-title">Станет ${_.withinFso ? '<span class="fso-ok-pill">V ≤ 33%</span>' : '<span class="fso-warn-pill">V > 33%</span>'}</div>
+              <div class="auto-compare-row"><span>Аналогов в расчёте</span><b>${_.after.count}</b></div>
+              <div class="auto-compare-row"><span>Вариация V</span><b class="${_.after.variationPct <= 33 ? "text-success" : "text-danger"}">${W(_.after.variationPct)}</b></div>
+              <div class="auto-compare-row"><span>Средняя схожесть</span><b class="text-success">${_.after.avgScore}%</b></div>
+              <div class="auto-compare-row"><span>Стоимость (100%)</span><b>${pe(_.after.total)}</b></div>
+            </div>
+          </div>
+
+          <div class="auto-select-list-title">Выбранные аналоги (${_.selectedAnalogs.length}):</div>
+          <div class="auto-select-list">
+            ${_.selectedAnalogs.map((Q, ct) => `
+              <div class="auto-select-item">
+                <span class="score-pill score-${Q.grade}">${Q.score}%</span>
+                <div class="auto-select-item-body">
+                  <div class="auto-select-item-addr">${ct + 1}. ${L(Q.analog.address)}</div>
+                  <div class="auto-select-item-meta">
+                    ${Q.analog.area} м² · ${Q.analog.floor}/${Q.analog.totalFloors} эт. · ${pe(Q.analog.price)} · ${L(Q.reasons.join(" · "))}
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+
+          ${_.excludedReasons.length ? `
+            <details class="auto-select-excluded">
+              <summary>Автоматически отсеяны (${_.excludedReasons.length})</summary>
+              <ul>
+                ${_.excludedReasons.map(Q => `
+                  <li><b>${L(Q.analog.address || "Без адреса")}</b> — ${L(Q.reason)}</li>
+                `).join("")}
+              </ul>
+            </details>
+          ` : ""}
+        ` : `
+          <div class="auto-select-error">
+            ${V("alert-triangle")} <span>${L(_.reason)}</span>
+          </div>
+        `}
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+          <button type="button" class="btn btn-primary" id="btn-apply-auto-select" ${_.ok ? "" : "disabled"}>
+            ${V("check")} Применить выборку
+          </button>
+        </div>
+      </div>
+    `, Sa({
+        icons: cn
+      }), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelectorAll("[data-target-k]").forEach(Q => {
+        Q.addEventListener("click", () => {
+          const ct = Q.dataset.targetK;
+          A = ct === "auto" ? "auto" : Number(ct), H();
+        });
+      });
+      const N = y.querySelector("#btn-apply-auto-select");
+      N && _.ok && N.addEventListener("click", () => {
+        const Q = new Set(_.after.ids);
+        w.analogs.forEach(ct => {
+          ct.selected = Q.has(ct.id);
+        }), h = Je(h, w), _e({
+          employeeId: ot.employeeId,
+          caseId: w.id,
+          caseNumber: w.number,
+          actionType: "auto_select_analogs",
+          label: `Автоподбор: выбрано ${_.after.count} аналогов (V=${_.after.variationPct}%)`,
+          details: `Средняя схожесть ${_.after.avgScore}%, итого ${pe(_.after.total)}`
+        }), y.close(), Jt(), toast(`Выбрано ${_.after.count} лучших аналогов (V = ${_.after.variationPct}%, схожесть ${_.after.avgScore}%)`);
+      });
+    };
+    H(), s(y);
+  }
+  function Gn(y = "emp_anna") {
+    const w = document.getElementById("modal-dialog");
+    let A = y || "emp_anna";
+    const H = () => {
+      const _ = Ga(),
+        W = _.find(N => N.id === A) || _[0];
+      A = W.id, w.innerHTML = `
+      <div class="modal-header">
+        <h3>Реквизиты оценщика (Таблица 7 отчёта)</h3>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+      </div>
+      <form id="form-appraiser-profile" class="modal-form">
+        <div class="form-group">
+          <label>Сотрудник</label>
+          <select id="modal-appraiser-emp-select" name="employeeId">
+            ${_.map(N => `<option value="${N.id}" ${N.id === W.id ? "selected" : ""}>${N.name} (${N.roleLabel})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Название СРО</label>
+          <input type="text" name="sroName" value="${L(W.sroName)}" placeholder="СРО «Деловой Союз Оценщиков»">
+        </div>
+        <div class="form-group">
+          <label>Сведения о членстве и свидетельство СРО</label>
+          <textarea name="sroCert" rows="2" placeholder="Является членом ... Свидетельство №...">${L(W.sroCert)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Квалификационный аттестат</label>
+          <textarea name="qualAttest" rows="2" placeholder="Квалификационный аттестат №...">${L(W.qualAttest)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Образование, диплом, повышение квалификации</label>
+          <textarea name="education" rows="3" placeholder="ВУЗ, диплом о профессиональной переподготовке...">${L(W.education)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Страхование гражданской ответственности оценщика</label>
+          <textarea name="insurance" rows="2" placeholder="Полис страхования №...">${L(W.insurance)}</textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Стаж в оценочной деятельности</label>
+            <input type="text" name="experience" value="${L(W.experience)}" placeholder="с 2015 года">
+          </div>
+          <div class="form-group">
+            <label>Контактный телефон</label>
+            <input type="text" name="phone" value="${L(W.phone)}" placeholder="8 (900) 000 00 00">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Электронная почта</label>
+            <input type="email" name="email" value="${L(W.email)}" placeholder="name@example.ru">
+          </div>
+          <div class="form-group">
+            <label>СНИЛС</label>
+            <input type="text" name="snils" value="${L(W.snils)}" placeholder="000-000-000 00">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Почтовый адрес</label>
+          <input type="text" name="mailAddress" value="${L(W.mailAddress)}" placeholder="Самарская область, г. Тольятти, ...">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Закрыть</button>
+          <button type="submit" class="btn btn-primary">Сохранить реквизиты</button>
+        </div>
+      </form>
+    `, w.querySelector("#modal-close").onclick = () => w.close(), w.querySelector("#modal-cancel").onclick = () => w.close(), w.querySelector("#modal-appraiser-emp-select").onchange = N => {
+        A = N.target.value, H();
+      }, w.querySelector("#form-appraiser-profile").onsubmit = N => {
+        N.preventDefault();
+        const Q = new FormData(N.target);
+        saveAppraiserProfileOverride(A, {
+          sroName: String(Q.get("sroName") || "").trim(),
+          sroCert: String(Q.get("sroCert") || "").trim(),
+          qualAttest: String(Q.get("qualAttest") || "").trim(),
+          education: String(Q.get("education") || "").trim(),
+          insurance: String(Q.get("insurance") || "").trim(),
+          experience: String(Q.get("experience") || "").trim(),
+          phone: String(Q.get("phone") || "").trim(),
+          email: String(Q.get("email") || "").trim(),
+          snils: String(Q.get("snils") || "").trim(),
+          mailAddress: String(Q.get("mailAddress") || "").trim()
+        }), w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
+      };
+    };
+    H(), s(w);
+  }
+  function _r(y, {
+    focusAdj: w = ""
+  } = {}) {
+    const A = document.getElementById("modal-dialog"),
+      H = Wt();
+    if (!H) return;
+    const _ = (H.analogs || []).find(lt => lt.id === y);
+    if (!_) return;
+    const W = H.objectData,
+      N = An(W.finish, _.finish),
+      Q = Cn(W.wallMaterial, _.wallMaterial),
+      ct = kn(W.floor, W.totalFloors, _.floor, _.totalFloors),
+      ut = En(W.area, _.area),
+      St = Number.isFinite(_.finishAdj) ? _.finishAdj : N,
+      gt = Number.isFinite(_.wallAdj) ? _.wallAdj : Q,
+      zt = Number.isFinite(_.floorAdj) ? _.floorAdj : ct,
+      dt = Number.isFinite(_.areaAdj) ? _.areaAdj : ut;
+    if (A.innerHTML = `
+    <div class="modal-header">
+      <h3>Редактировать аналог</h3>
+      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+    </div>
+    <form id="form-edit-analog" class="modal-form" data-review-analog-id="${L(_.id)}">
+      <div class="form-group">
+        <label>Адрес предложения (аналога)</label>
+        <input type="text" name="address" value="${L(_.address)}" required>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Цена предложения (руб.)</label>
+          <input type="number" name="price" value="${L(_.price)}" required>
+        </div>
+        <div class="form-group">
+          <label>Площадь (м²)</label>
+          <input type="number" step="0.01" name="area" value="${L(_.area)}" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Этаж / Этажность</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0;">
+            <input type="number" name="floor" value="${L(_.floor)}" required>
+            <input type="number" name="totalFloors" value="${L(_.totalFloors)}" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Отделка</label>
+          <select name="finish">
+            ${_.finish ? "" : '<option value="" selected>Не указано</option>'}
+            <option value="улучшенная" ${_.finish === "улучшенная" ? "selected" : ""}>Улучшенная</option>
+            <option value="простая" ${_.finish === "простая" ? "selected" : ""}>Простая</option>
+            <option value="дизайнерская" ${_.finish === "дизайнерская" ? "selected" : ""}>Дизайнерская</option>
+            <option value="черновая" ${_.finish === "черновая" ? "selected" : ""}>Черновая</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Материал стен</label>
+          <select name="wallMaterial">
+            ${_.wallMaterial ? "" : '<option value="" selected>Не указано</option>'}
+            <option value="панель" ${_.wallMaterial === "панель" ? "selected" : ""}>Панель</option>
+            <option value="кирпич" ${_.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
+            <option value="монолит" ${_.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Состояние</label>
+          <select name="condition">
+            ${_.condition ? "" : '<option value="" selected>Не указано</option>'}
+            <option value="хорошее" ${_.condition === "хорошее" ? "selected" : ""}>Хорошее</option>
+            <option value="отличное" ${_.condition === "отличное" ? "selected" : ""}>Отличное</option>
+            <option value="требует ремонта" ${_.condition === "требует ремонта" ? "selected" : ""}>Требует ремонта</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Балкон / лоджия</label>
+          <select name="balcony">
+            ${_.balcony ? "" : '<option value="" selected>Не указано</option>'}
+            <option value="да" ${_.balcony === "да" ? "selected" : ""}>Есть</option>
+            <option value="нет" ${_.balcony === "нет" ? "selected" : ""}>Нет</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Мебель</label>
+          <select name="furniture">
+            ${_.furniture ? "" : '<option value="" selected>Не указано</option>'}
+            <option value="да" ${_.furniture === "да" ? "selected" : ""}>Есть</option>
+            <option value="нет" ${_.furniture === "нет" ? "selected" : ""}>Нет</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Ссылка на объявление</label>
+          <input type="url" name="url" value="${L(_.url)}" placeholder="https://...">
+        </div>
+        <div class="form-group">
+          <label>Дата публикации</label>
+          <input type="text" name="published" value="${L(_.published || "")}" placeholder="август 2026г.">
+        </div>
+      </div>
+      <div class="form-group highlighted review-adjustments">
+        <div class="adj-reset-row">
+          <strong>Ручные поправки, %</strong>
+          <button type="button" class="btn-link-reset" id="btn-reset-leifer-adj">Сбросить на авторасчёт по Лейферу</button>
+        </div>
+        <div class="review-adjustment-grid">
+          ${[["finishAdj", "Отделка", St], ["wallAdj", "Стены", gt], ["floorAdj", "Этаж", zt], ["areaAdj", "Площадь", dt]].map(([lt, At, R]) => `<div>
+            <label for="edit-${lt}"${lt === "areaAdj" ? ' title="Степенная поправка Лейфера на площадь объекта"' : ""}>${At}</label>
+            <input id="edit-${lt}" type="number" step="0.01" name="${lt}" value="${L(R)}" required>
+          </div>`).join("")}
+        </div>
+      </div>
+      <div class="form-group" id="adj-note" hidden>
+        <label for="adj-reason">Пояснение к поправкам</label>
+        <input name="reason" id="adj-reason" maxlength="400" placeholder="Необязательно">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить изменения</button>
+      </div>
+    </form>
+  `, s(A), w) {
+      const lt = A.querySelector(`#form-edit-analog [name="${w}"]`);
+      lt && setTimeout(() => {
+        lt.focus(), lt.select?.();
+      }, 40);
+    }
+    A.querySelector("#modal-close").onclick = () => A.close(), A.querySelector("#modal-cancel").onclick = () => A.close(), Kz(A.querySelector("#form-edit-analog")), A.querySelector("#btn-reset-leifer-adj").onclick = () => {
+      const lt = A.querySelector("#form-edit-analog"),
+        At = parseFloat(lt.querySelector('[name="area"]').value) || _.area,
+        R = parseInt(lt.querySelector('[name="floor"]').value, 10) || _.floor,
+        vt = parseInt(lt.querySelector('[name="totalFloors"]').value, 10) || _.totalFloors,
+        $t = lt.querySelector('[name="finish"]').value || _.finish,
+        Tt = lt.querySelector('[name="wallMaterial"]').value || _.wallMaterial;
+      lt.querySelector('[name="finishAdj"]').value = An(W.finish, $t), lt.querySelector('[name="wallAdj"]').value = Cn(W.wallMaterial, Tt), lt.querySelector('[name="floorAdj"]').value = kn(W.floor, W.totalFloors, R, vt), lt.querySelector('[name="areaAdj"]').value = En(W.area, At), toast("Поправки сброшены на расчёт по Лейферу");
+    }, A.querySelector("#form-edit-analog").onsubmit = lt => {
+      if (lt.preventDefault(), !sn.isCurrent(H)) {
+        toast("Дело изменилось в другой вкладке. Откройте актуальный аналог заново.");
+        return;
+      }
+      const At = new FormData(lt.target),
+        R = String(At.get("url") || "").trim();
+      let vt = _.source || "Открытый рынок";
+      R.includes("avito") ? vt = "Авито" : R.includes("cian") ? vt = "Циан" : R.includes("volga") ? vt = "Волга-Инфо" : R.includes("domclick") && (vt = "ДомКлик");
+      const $t = _.price;
+      _.address = String(At.get("address") || "").trim(), _.price = parseFloat(At.get("price")), _.area = parseFloat(At.get("area")), _.floor = parseInt(At.get("floor"), 10), _.totalFloors = parseInt(At.get("totalFloors"), 10), _.finish = At.get("finish"), _.wallMaterial = At.get("wallMaterial"), _.condition = At.get("condition"), _.balcony = At.get("balcony"), _.furniture = At.get("furniture"), _.url = R, _.source = R ? vt : _.source, _.published = String(At.get("published") || "").trim();
+      const Tt = {
+          finishAdj: St,
+          wallAdj: gt,
+          floorAdj: zt,
+          areaAdj: dt
+        },
+        J = parseFloat(At.get("finishAdj")),
+        Pt = parseFloat(At.get("wallAdj")),
+        Ut = parseFloat(At.get("floorAdj")),
+        ne = parseFloat(At.get("areaAdj"));
+      _.finishAdj = Number.isFinite(J) ? J : An(W.finish, _.finish), _.wallAdj = Number.isFinite(Pt) ? Pt : Cn(W.wallMaterial, _.wallMaterial), _.floorAdj = Number.isFinite(Ut) ? Ut : kn(W.floor, W.totalFloors, _.floor, _.totalFloors), _.areaAdj = Number.isFinite(ne) ? ne : En(W.area, _.area);
+      const ie = Object.entries({
+        finishAdj: "Отделка",
+        wallAdj: "Стены",
+        floorAdj: "Этаж",
+        areaAdj: "Площадь"
+      }).filter(([he]) => Tt[he] !== _[he]).map(([he, Be]) => `${Be} · ${Tt[he] == null ? "авто" : Tt[he] + "%"} → ${_[he]}%`);
+      _.price !== $t && ie.unshift("Цена · " + pe($t) + " → " + pe(_.price)), dd(H, bn(_.address || "") || "Аналог", ie, At.get("reason") || ""), h = Je(h, H), _e({
+        employeeId: ot.employeeId,
+        caseId: H.id,
+        caseNumber: H.number,
+        actionType: "edit_analog",
+        label: `Изменён аналог №${_.number || ""}`,
+        details: [_.address, pe(_.price), ...ie].join(" · ")
+      }), A.close(), ye?.instance && ye.key === "case:" + H.id && (Le === "case" || Le === "split") ? (mn = xe(H.objectData, H.analogs, H.objectData.tradeAdjustment), ye.instance.update(Wn())) : Jt(), toast("Аналог и поправки обновлены");
+    };
+  }
+  function S4() {
+    const y = document.getElementById("modal-dialog"),
+      w = Wt();
+    if (!w) return;
+    let A = null,
+      H = null,
+      _ = null,
+      W = !1,
+      N = "",
+      Q = "Новый документ",
+      ct = "",
+      ut = {};
+    const St = () => {
+        if (ut = {}, !A?.ok || !A?.data) return;
+        const R = detectDocumentConflicts(w.objectData, A.data, {
+          existingSource: "Текущие данные дела",
+          incomingSource: Q
+        });
+        for (const vt of R) ut[vt.field] = "";
+      },
+      gt = () => {
+        _ && (_.getTracks().forEach(R => {
+          try {
+            R.stop();
+          } catch {}
+        }), _ = null), W = !1;
+      };
+    y.classList.add("modal-add-analog"), y.addEventListener("close", () => {
+      gt(), y.classList.remove("modal-add-analog");
+    }, {
+      once: !0
+    });
+    const zt = async R => {
+        if (R) {
+          gt(), H = {
+            stage: `Чтение ${R.name || "снимка"}…`,
+            pct: 6
+          }, lt();
+          try {
+            ct = R.name || "", Q = R.name || A?.sourceFormat || "Загруженный файл", A = await Nf(R, R.name || "photo.jpg", {
+              onProgress: vt => {
+                H = vt, lt();
+              }
+            }), A?.sourceFormat && (Q = `${R.name || "файл"} (${A.sourceFormat})`), St();
+          } catch (vt) {
+            A = {
+              ok: !1,
+              data: {},
+              fieldsCount: 0,
+              error: `Ошибка чтения файла: ${vt.message}`
+            };
+          } finally {
+            H = null;
+          }
+          lt();
+        }
+      },
+      dt = async () => {
+        if (N = "", !navigator.mediaDevices?.getUserMedia) {
+          y.querySelector("#egrn-camera-input")?.click();
+          return;
+        }
+        try {
+          _ = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: {
+                ideal: "environment"
+              },
+              width: {
+                ideal: 1920
+              },
+              height: {
+                ideal: 1080
+              }
+            },
+            audio: !1
+          }), W = !0, lt();
+          const R = y.querySelector("#live-camera-video");
+          R && _ && (R.srcObject = _, await R.play().catch(() => {}));
+        } catch (R) {
+          gt(), N = R?.name === "NotAllowedError" ? "Доступ к камере запрещён в браузере. Разрешите камеру или выберите фото файлом." : "Камера не найдена или занята другим приложением. Можно выбрать фото файлом.", lt();
+        }
+      },
+      lt = () => {
+        const R = A?.data || {},
+          vt = [R.cadastralNumber && ["Кадастровый номер", R.cadastralNumber], R.address && ["Адрес", R.address], R.rooms && ["Комнат", String(R.rooms)], R.area && ["Общая площадь", `${R.area} м²`], R.livingArea && ["Жилая площадь", `${R.livingArea} м²`], R.kitchenArea && ["Кухня", `${R.kitchenArea} м²`], R.floor && ["Этаж", R.totalFloors ? `${R.floor} / ${R.totalFloors}` : String(R.floor)], !R.floor && R.totalFloors && ["Этажность дома", String(R.totalFloors)], R.buildYear && ["Год постройки", String(R.buildYear)], R.wallMaterial && ["Материал стен", R.wallMaterial], R.finish && ["Отделка", R.finish], R.balcony && ["Балкон / лоджия", R.balcony === "да" ? "Есть" : "Нет"], R.bathroom && ["Санузел", R.bathroom], R.ceilingHeight && ["Высота потолков", `${R.ceilingHeight} м`], R.egrnDate && ["Дата документа", R.egrnDate], R.client && ["Заказчик / собственник", R.client], R.shares?.length && ["Доли собственности", R.shares.map($t => `${$t.holder} (${$t.num}/${$t.den})`).join("; ")], R.basisDoc && ["Документ-основание", R.basisDoc], R.encumbrances && ["Обременения", R.encumbrances], R.purpose && ["Цель оценки", R.purpose]].filter(Boolean);
+        y.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3>Импорт данных объекта</h3>
+          <p style="font-size: 15px; color: var(--text-muted); margin-top: 3px;">
+            ЕГРН · Техпаспорт БТИ · Договор / ДДУ · Заявка клиента · Скриншот (Ctrl+V)
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+      </div>
+      <div class="modal-form" style="gap: 14px;">
+        <div class="form-group highlighted">
+          <label>Выберите способ загрузки</label>
+          <div class="add-analog-quick-import" style="margin-top: 4px;">
+            <button type="button" class="btn btn-secondary" id="btn-egrn-choose-file">
+              ${V("upload")} Выбрать файл
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-egrn-camera">
+              ${V("camera")} Сфотографировать
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-egrn-clipboard">
+              ${V("clipboard")} Из буфера
+            </button>
+            <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+            <input type="file" id="egrn-camera-input" accept="image/*" capture="environment" hidden>
+          </div>
+          ${N ? `<div style="margin-top: 8px; color: #b45309; font-size: 14.5px; font-weight: 500;">${L(N)}</div>` : ""}
+        </div>
+
+        ${W ? `
+          <div class="live-camera-box">
+            <video id="live-camera-video" autoplay playsinline muted></video>
+            <div class="live-camera-actions">
+              <button type="button" class="btn btn-primary" id="btn-capture-shot">${V("camera")} Сделать снимок</button>
+              <button type="button" class="btn btn-secondary" id="btn-cancel-camera">Закрыть камеру</button>
+            </div>
+          </div>
+        ` : ""}
+
+        ${H ? `
+          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600;">
+              <span>${L(H.stage)}</span>
+              <span>${H.pct}%</span>
+            </div>
+            <div style="height: 6px; border-radius: 999px; background: var(--border); overflow: hidden;">
+              <div style="height: 100%; width: ${H.pct}%; background: #2563eb; transition: width 0.2s ease;"></div>
+            </div>
+          </div>
+        ` : ""}
+
+        <div class="form-group">
+          <label>Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
+          <textarea id="egrn-text-input" rows="4" placeholder="Вставьте текст из ЕГРН, техпаспорта БТИ, договора купли-продажи, сообщения клиента из WhatsApp/Telegram или ссылку...">${L(A?.rawText || "")}</textarea>
+          <button type="button" class="btn btn-secondary" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
+            Распознать текст
+          </button>
+        </div>
+
+        ${A && !H ? vt.length ? (() => {
+          const $t = detectDocumentConflicts(w.objectData, R, {
+            existingSource: "Текущие данные дела",
+            incomingSource: Q
+          });
+          return `
+            <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
+              <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
+                Распознано полей: ${vt.length} (${L(A.sourceFormat || (A.format === "xml" ? "XML" : "текст"))})
+              </div>
+              <div style="display: grid; gap: 6px;">
+                ${vt.map(([Tt, J]) => `<div><span style="color: var(--text-muted);">${L(Tt)}:</span> <b>${L(J)}</b></div>`).join("")}
+              </div>
+            </div>
+            ${$t.length ? `
+              <div class="egrn-conflicts-box" role="alert">
+                <div style="font-weight: 700; margin-bottom: 6px;">
+                  Выберите верные значения · ${$t.length}
+                </div>
+                ${$t.map(Tt => {
+            const J = ut[Tt.field];
+            return `
+                    <div class="egrn-conflict-item">
+                      <div><b>${L(Tt.label)}</b></div>
+                      <div class="egrn-conflict-options">
+                        <label class="egrn-conflict-opt">
+                          <input type="radio" name="egrn-cf-${L(Tt.field)}" data-conflict-field="${L(Tt.field)}" value="existing" ${J === "existing" ? "checked" : ""}>
+                          <span>${L(Tt.existingSource)}: <b>${L(String(Tt.existingValue))}</b></span>
+                        </label>
+                        <label class="egrn-conflict-opt">
+                          <input type="radio" name="egrn-cf-${L(Tt.field)}" data-conflict-field="${L(Tt.field)}" value="incoming" ${J === "incoming" ? "checked" : ""}>
+                          <span>${L(Tt.incomingSource)}: <b>${L(String(Tt.incomingValue))}</b></span>
+                        </label>
+                      </div>
+                    </div>
+                  `;
+          }).join("")}
+              </div>
+            ` : ""}
+          `;
+        })() : `
+          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+            ${L(A.error || "Не удалось распознать данные. Попробуйте другой файл или вставьте текст вручную.")}
+          </div>
+        ` : ""}
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+          <button type="button" class="btn btn-primary" id="btn-apply-egrn" ${!vt.length || H || Object.values(ut).includes("") ? "disabled" : ""}>
+            Подставить в объект
+          </button>
+        </div>
+      </div>
+    `, typeof Sa == "function" && Sa({
+          icons: cn
+        }), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
+          y.querySelector("#egrn-file-input")?.click();
+        }), y.querySelector("#egrn-file-input").onchange = $t => {
+          const Tt = $t.target.files?.[0];
+          Tt && zt(Tt);
+        }, y.querySelector("#btn-egrn-camera")?.addEventListener("click", dt), y.querySelector("#egrn-camera-input").onchange = $t => {
+          const Tt = $t.target.files?.[0];
+          Tt && zt(Tt);
+        }, y.querySelector("#btn-cancel-camera")?.addEventListener("click", () => {
+          gt(), lt();
+        }), y.querySelector("#btn-capture-shot")?.addEventListener("click", async () => {
+          const $t = y.querySelector("#live-camera-video");
+          if (!$t || !$t.videoWidth) return;
+          const Tt = document.createElement("canvas");
+          Tt.width = $t.videoWidth, Tt.height = $t.videoHeight, Tt.getContext("2d").drawImage($t, 0, 0), Tt.toBlob(J => {
+            J && zt(new File([J], "camera_doc.jpg", {
+              type: "image/jpeg"
+            }));
+          }, "image/jpeg", .92);
+        }), y.querySelector("#btn-egrn-clipboard")?.addEventListener("click", async () => {
+          try {
+            if (navigator.clipboard?.read) try {
+              const $t = await navigator.clipboard.read();
+              for (const Tt of $t) {
+                const J = Tt.types.find(Pt => Pt.startsWith("image/"));
+                if (J) {
+                  const Pt = await Tt.getType(J);
+                  await zt(new File([Pt], "clipboard.png", {
+                    type: J
+                  }));
+                  return;
+                }
+              }
+            } catch {}
+            if (navigator.clipboard?.readText) {
+              const $t = await navigator.clipboard.readText();
+              if ($t && $t.trim()) {
+                ct = "", Q = "Буфер обмена", A = {
+                  ...Sn($t),
+                  rawText: $t,
+                  sourceFormat: "буфер обмена"
+                }, St(), lt();
+                return;
+              }
+            }
+            y.querySelector("#egrn-text-input")?.focus(), toast("Нажмите Ctrl+V, чтобы вставить текст или скриншот");
+          } catch {
+            y.querySelector("#egrn-text-input")?.focus(), toast("Браузер ограничил доступ к буферу — нажмите Ctrl+V в поле ниже");
+          }
+        }), y.querySelectorAll("[data-conflict-field]").forEach($t => {
+          $t.addEventListener("change", () => {
+            ut[$t.dataset.conflictField] = $t.value, y.querySelector("#btn-apply-egrn").disabled = Object.values(ut).includes("");
+          });
+        }), y.querySelector("#btn-parse-egrn-text").onclick = () => {
+          const $t = y.querySelector("#egrn-text-input").value;
+          ct = "", Q = "Вставленный текст", A = {
+            ...Sn($t),
+            rawText: $t,
+            sourceFormat: "текст"
+          }, St(), lt();
+        }, y.querySelector("#btn-apply-egrn")?.addEventListener("click", () => {
+          if (!A?.ok) return;
+          const $t = A.data;
+          let Tt;
+          try {
+            if (!sn.isCurrent(w)) throw new Error("Дело изменилось. Откройте документ заново.");
+            const J = structuredClone(w);
+            Tt = V5(J.objectData, $t, Q, ut, F().name, void 0, {
+              rawText: A.rawText,
+              fileName: ct
+            }), J.updatedAt = new Date().toISOString();
+            const Pt = h.map(ne => ne === w ? J : ne),
+              Ut = sa(Pt);
+            if (!Ut.ok) throw new Error(Ut.error);
+            h = Pt;
+          } catch (J) {
+            const Pt = y.querySelector("[data-document-error]") || document.createElement("p");
+            Pt.dataset.documentError = "", Pt.setAttribute("role", "alert"), Pt.className = "notice", Pt.textContent = J?.message || "Не удалось обновить поля объекта.", y.querySelector("#btn-apply-egrn").parentElement.before(Pt), Pt.scrollIntoView({
+              block: "nearest"
+            });
+            return;
+          }
+          _e({
+            employeeId: ot.employeeId,
+            caseId: w.id,
+            caseNumber: w.number,
+            actionType: "save_object",
+            label: "Импортированы данные объекта",
+            details: `Заполнено полей: ${Tt}`
+          }), y.close(), Jt(), toast(`Подставлено полей: ${Tt}`);
+        });
+      },
+      At = R => {
+        const $t = [...(R.clipboardData?.items || [])].find(Tt => Tt.type.startsWith("image/"));
+        if ($t) {
+          R.preventDefault();
+          const Tt = $t.getAsFile();
+          Tt && zt(Tt);
+        }
+      };
+    y.addEventListener("paste", At), y.addEventListener("close", () => y.removeEventListener("paste", At), {
+      once: !0
+    }), lt(), s(y);
+  }
+  function k4() {
+    const y = document.getElementById("modal-dialog"),
+      w = Wt(),
+      A = an(w?.objectData?.address) || "Тольятти";
+    let H = getPeriodicRefs();
+    const _ = [...new Set(["Тольятти", "Самара", "Сызрань", "Новокуйбышевск", "Жигулёвск", A, ...Object.keys(H.cityOverviews || {})])];
+    let W = _.includes(A) ? A : "Тольятти";
+    const N = () => {
+      const Q = H.cityOverviews?.[W] || "";
+      y.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <h3>Справочники отчёта (зелёная зона)</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-top: 2px;">
+            Общие данные для дел без сохранённой копии справочников
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
+      </div>
+      <form id="form-periodic-refs" class="modal-form">
+        <div class="form-group">
+          <label>Период макроэкономического обзора РФ (Раздел 9.1.1)</label>
+          <input type="text" name="macroPeriod" value="${L(H.macroPeriod)}" placeholder="в июле 2026 года" required>
+        </div>
+        <div class="form-group">
+          <label>Полис страхования ответственности ООО «РусОценка» (Таблица 3.3)</label>
+          <textarea name="companyPolicy" rows="3" required>${L(H.companyPolicy)}</textarea>
+        </div>
+        <div class="form-group">
+          <label>Актуальная ссылка на статистику корректировок statrielt.ru</label>
+          <input type="url" name="statrieltUrl" value="${L(H.statrieltUrl)}" placeholder="https://statrielt.ru/..." required>
+        </div>
+        <div class="form-group highlighted">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px;">
+            <label style="margin: 0;">Обзор рынка города (Раздел 9.3)</label>
+            <select id="periodic-city-select" style="width: auto; padding: 4px 10px; font-size: 13.5px;">
+              ${_.map(ct => `<option value="${L(ct)}" ${ct === W ? "selected" : ""}>${L(ct)}</option>`).join("")}
+            </select>
+          </div>
+          <textarea name="cityOverview" rows="4" placeholder="Оставьте пустым для Тольятти, чтобы сохранить полный текст из мастер-шаблона">${L(Q)}</textarea>
+          <small style="color: var(--text-muted); font-size: 12.5px; margin-top: 4px; display: block;">
+            Для нетольяттинских дел заголовок и вводный обзор Раздела 9.3 автоматически подстраиваются под город объекта.
+          </small>
+        </div>
+        <div class="modal-actions" style="justify-content: space-between;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-periodic">Сбросить к стандарту</button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
+            <button type="submit" class="btn btn-primary">Сохранить справочники</button>
+          </div>
+        </div>
+      </form>
+    `, y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#periodic-city-select").onchange = ct => {
+        const ut = y.querySelector("#form-periodic-refs");
+        H = {
+          ...H,
+          macroPeriod: ut.querySelector('[name="macroPeriod"]').value,
+          companyPolicy: ut.querySelector('[name="companyPolicy"]').value,
+          statrieltUrl: ut.querySelector('[name="statrieltUrl"]').value,
+          cityOverviews: {
+            ...H.cityOverviews,
+            [W]: ut.querySelector('[name="cityOverview"]').value
+          }
+        }, W = ct.target.value, N();
+      }, y.querySelector("#btn-reset-periodic").onclick = () => {
+        confirm("Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?") && (H = eR(), N(), toast("Справочники зелёной зоны сброшены"));
+      }, y.querySelector("#form-periodic-refs").onsubmit = ct => {
+        ct.preventDefault();
+        const ut = new FormData(ct.target);
+        savePeriodicRefs({
+          macroPeriod: String(ut.get("macroPeriod") || "").trim(),
+          companyPolicy: String(ut.get("companyPolicy") || "").trim(),
+          statrieltUrl: String(ut.get("statrieltUrl") || "").trim(),
+          cityOverviews: {
+            ...H.cityOverviews,
+            [W]: String(ut.get("cityOverview") || "").trim()
+          }
+        }), y.close(), toast("Справочники зелёной зоны сохранены");
+      };
+    };
+    N(), s(y);
+  }
+  let Kn;
+  function Si(y = Date.now()) {
+    if (!e() || a?.isOpen()) {
+      Kn = {
+        focused: !1,
+        at: y
+      };
+      return;
+    }
+    const w = document.visibilityState === "visible" && document.hasFocus(),
+      A = v === "case" ? f : null,
+      H = Ft && ["control", "productivity"].includes(v),
+      _ = ot.employeeId,
+      W = Kn;
+    if (Kn = {
+      employeeId: _,
+      caseId: A,
+      focused: w && !H,
+      at: y
+    }, !W?.focused || y <= W.at || y - W.at > 15e3) return;
+    const N = Math.max(0, Math.min(y, ee + 45e3) - W.at);
+    yu(W.employeeId, !0, N / 1e3, W.caseId), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId);
+  }
+  function setupActivityTracker() {
+    const y = () => {
+      const w = Date.now();
+      w - ee >= 45e3 && Si(w), ee = w;
+    };
+    for (const w of ["keydown", "pointerdown", "input", "scroll", "pointermove"]) window.addEventListener(w, y, {
+      passive: !0
+    });
+    for (const w of ["focus", "blur", "pagehide", "pageshow", "visibilitychange"]) window.addEventListener(w, () => {
+      Si(), Kn.focused && y();
+    });
+    setInterval(() => {
+      if (!e() || a?.isOpen()) return;
+      Si();
+      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < 45e3,
+        A = document.getElementById("sidebar-live-time");
+      if (A) {
+        const H = F(),
+          _ = Te(new Date()),
+          N = getActivityStore().timeByDayEmp?.[_]?.[H.id] || {
+            activeSec: 0
+          },
+          Q = ot.role === "manager" ? "Руководитель" : "Оценщик";
+        A.textContent = `${Q} · ${Et(N.activeSec)}${w ? "" : " (пауза)"}`;
+      }
+    }, 5e3);
+  }
+  window.addEventListener("rusocenka:cases-saved", y => {
+    if (na.isWriting()) return;
+    b = null, g = y.detail?.at || new Date().toISOString();
+    const w = document.getElementById("save-status-badge"),
+      A = document.getElementById("save-status-text");
+    w && (w.classList.remove("save-error"), w.title = "Все изменения автоматически сохраняются на этом устройстве"), A && (A.textContent = `Сохранено в ${Gt(g)}`);
+  }), window.addEventListener("rusocenka:cases-save-error", y => {
+    if (na.isWriting()) return;
+    b = y.detail?.message || "Ошибка сохранения в хранилище браузера";
+    const w = document.getElementById("save-status-badge"),
+      A = document.getElementById("save-status-text");
+    w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
+  }), window.addEventListener("storage", y => {
+    if (!(!y.key || !e() || ![Re.CASES, Re.PROFILE, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
+      if (document.querySelector("[data-rte-dirty]")) {
+        ys(lr);
+        return;
+      }
+      if (!(y.key === Fn(Re.CASES) && sn.invalidate())) {
+        if (k?.instance && y.key === Fn(Re.CASES)) k.instance.invalidate(), k.instance.refresh();else if (ja?.instance?.isOpen() && f === ja.caseId && y.key === Fn(Re.CASES)) {
+          ja.dirty = !0, ja.instance.refresh();
+          return;
+        } else Jt({
+          animate: !1
+        });
+        toast("Данные синхронизированы с другой вкладкой");
+      }
+    }
+  }), setupActivityTracker(), Jt(), n.start();
+}
+
+export { mountWorkspace };

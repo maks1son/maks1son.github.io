@@ -1,5 +1,5 @@
 import "../map/report-map.css";
-import { cm as ge, cj as be, ct as ye } from "./main.js";
+import { tn as ge, Wa as be, IN as ye } from "./attachments.js";
 import { m as q, c as fe, f as we, i as ke, s as Me, e as w, a as ve, z as Se } from "./controller.js";
 import { c as Pe, m as Te } from "./renderer-scene.js";
 import "./gis.js";

@@ -1,5 +1,6 @@
 import "./description-ui.css";
-import { bA as re, bB as ie, bC as Y, i as ce, e as v, bD as oe, bE as de, g as le } from "./main.js";
+import { x5 as re, bf as ie, _f as Y, a5 as oe, S5 as de } from "./documents.js";
+import { He as ce, Mt as v, li as le } from "./queue.js";
 function ue(e, t) {
   const c = !!(t.detached && t.manualText),
     p = re(e, t.entries).map(n => ({

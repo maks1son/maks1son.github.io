@@ -1,5 +1,7 @@
 import "./listing-supply.css";
-import { cv as z, cw as j, cx as U, aN as h, aR as $, aQ as k, e as y, i as W } from "./main.js"; /* empty css                       */
+import { an as z } from "./quality.js";
+import { Bq as j, Rq as U } from "./documents.js";
+import { Ie as h, Ec as $, Ua as k, Mt as y, He as W } from "./queue.js"; /* empty css                       */
 const N = t => String(t ?? "").trim().toLowerCase().replace(/^г(?:ород|\.)\s*/u, "").replace(/ё/gu, "е"),
   K = new Map(j.map(t => [N(t), t])),
   A = t => K.get(N(t)) || "",

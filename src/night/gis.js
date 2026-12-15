@@ -1,5 +1,5 @@
-import { by as D, bz as U } from "./main.js";
-import { aa as tt } from "./main.js";
+import { Ed as D, Oq as U } from "./documents.js";
+import { ya as tt } from "./documents.js";
 const E = {
     file: "togliatti-26313d4ec081.bin",
     bytes: 4312727,
