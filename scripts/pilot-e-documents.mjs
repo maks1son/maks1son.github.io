@@ -69,8 +69,10 @@ export async function assertDocumentPair(item,word,excel,{draft=false}={}) {
     assert.equal(cell(col+"11").text,row.address);
     assert.equal(sheetCell(offers,"A"+(i+4)).value,numbers[i]);
     assert.equal(sheetCell(adjustments,"A"+(i*5+4)).value,numbers[i]);
-    assert.equal(sheetCell(adjustments,"D"+(i*5+7)).text.includes("Вручную"),
-      Number.isFinite(item.analogs[numbers[i]-1].floorAdj));
+    for (const [delta,key] of [[5,"finishAdj"],[6,"wallAdj"],[7,"floorAdj"],[8,"areaAdj"]]) {
+      assert.equal(sheetCell(adjustments,"D"+(i*5+delta)).text.includes("Вручную"),
+        Number.isFinite(item.analogs[numbers[i]-1][key]),"Источник поправки в Excel: "+key);
+    }
     for (const [r,v] of [[12,row.price],[13,row.area],[14,row.rawPricePerSqm],[15,row.tradeAdjustment/100],
       [16,row.audit.pTrade],[17,row.finishAdj/100],[18,row.audit.pFinish],[19,row.wallAdj/100],
       [20,row.audit.pWall],[21,row.floorAdj/100],[22,row.audit.pFloor],[23,row.areaAdj/100],

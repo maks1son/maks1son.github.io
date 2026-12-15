@@ -1,4 +1,5 @@
 const G = 402653184;
+export const MAX_WORKSPACE_PART_BYTES = 96 * 1024 ** 2;
 const R = new TextEncoder(),
   q = new TextDecoder("utf-8", {
     fatal: !0,
@@ -45,7 +46,7 @@ async function K(t, e) {
   return e?.throwIfAborted(), s(t instanceof Blob && t.size <= 402653184, I), N(await t.arrayBuffer(), e);
 }
 async function Z(t, e) {
-  e?.throwIfAborted(), s(t instanceof Blob && t.size <= 100663296, I);
+  e?.throwIfAborted(), s(t instanceof Blob && t.size <= MAX_WORKSPACE_PART_BYTES, I);
   const n = new Uint8Array(await t.arrayBuffer());
   return {
     blob: t,
@@ -162,7 +163,7 @@ async function Y(t, {
     s(o <= 84 && (H.test(y) || y === "visit.json") && !A.has(y)), s(b !== 0 || y === "manifest.json"), A.add(y);
     const B = g(w, i + 24),
       S = g(w, i + 16);
-    s(B <= (b ? 100663296 : 4194304), I);
+    s(B <= (b ? MAX_WORKSPACE_PART_BYTES : 4194304), I);
     const m = {
       name: y,
       offset: l,
