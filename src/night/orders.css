@@ -131,6 +131,10 @@
 .or-hub .or-table .or-main { display: block; padding: 0; border-top: 0; box-shadow: none; min-height: 40px; }
 .or-hub .or-table tr:is(:hover,.or-selected) td { background: var(--or-soft); }
 .or-hub .or-table .or-cell-label { display: none; }
+/* Обозначения состояния и заголовки не дробятся в правой части узкой таблицы.
+   Введённые пользователем длинные адреса и заказчики по-прежнему переносятся. */
+.or-hub .or-table :is([data-or-col="status"], th[data-or-col]) { overflow-wrap: normal; }
+.or-hub .or-table td[data-or-col="employee"] { min-width: 9ch; }
 .or-hub .or-hint { display: block; min-height:32px; font-size:var(--pilot-small,15px); color:var(--primary); text-align:left; }
 .or-hub .or-hint:hover { text-decoration: underline; }
 .or-hub .or-panel { position: sticky; top: 82px; max-height: calc(100dvh - 106px); overflow-y: auto; scroll-padding-block: 12px; }

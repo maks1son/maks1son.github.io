@@ -142,13 +142,13 @@ function table(items, state, ctx) {
   };
   return `<div class="or-table-wrap"><table class="or-table">
     <thead><tr><th class="or-select-col"><input type="checkbox" data-or-all aria-label="Выбрать видимые строки" ${items.every(r => state.checked.has(r.id)) ? 'checked' : ''}></th>
-      <th>Адрес и номер</th><th>Срок</th>${extra.map(([,label]) => `<th>${label}</th>`).join('')}</tr></thead>
+      <th>Адрес и номер</th><th>Срок</th>${extra.map(([key,label]) => `<th data-or-col="${key}">${label}</th>`).join('')}</tr></thead>
     <tbody>${items.map(row => `<tr class="${row.id === state.selected ? 'or-selected' : ''}">
       <td class="or-select-col"><input type="checkbox" aria-label="Выбрать № ${esc(row.number)}" data-or-check="${esc(row.id)}" ${state.checked.has(row.id) ? 'checked' : ''}></td>
       <td><button type="button" class="or-row or-main" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">
         <strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.source)}${row.priority === 'Срочный' ? ' · Срочный' : ''}</small>
       </button></td>
-      <td>${statusDate(row,state.today,state.now)}<button type="button" class="or-hint" data-order-action="inspect" data-id="${esc(row.id)}" aria-label="Открыть заказ № ${esc(row.number)}: ${nextAction(row,ctx.profile.employeeId)}">${nextAction(row,ctx.profile.employeeId)} →</button></td>${extra.map(([key,label])=>`<td><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
+      <td>${statusDate(row,state.today,state.now)}<button type="button" class="or-hint" data-order-action="inspect" data-id="${esc(row.id)}" aria-label="Открыть заказ № ${esc(row.number)}: ${nextAction(row,ctx.profile.employeeId)}">${nextAction(row,ctx.profile.employeeId)} →</button></td>${extra.map(([key,label])=>`<td data-or-col="${key}"><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
     </tr>`).join('')}</tbody></table></div>`;
 }
 const card = (row, state) => `<button type="button" class="or-card" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">

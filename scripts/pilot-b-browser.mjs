@@ -93,6 +93,14 @@ try {
   await a.locator('[data-order-action=take]').waitFor();
   assert.equal((await read(a)).length,1);
   assert.equal((await read(a))[0].dueAt,'2026-12-31T05:30:00.000Z');
+  await a.setViewportSize({width:1290,height:768});
+  const header = a.locator('th[data-or-col=employee]');
+  await header.waitFor();
+  assert.equal(await header.evaluate(el=>{
+    const range=document.createRange(); range.selectNodeContents(el);
+    return range.getClientRects().length;
+  }),1);
+  await a.setViewportSize({width:1366,height:768});
   const b = await tab('two');
   await action(b,'view');
   await action(a,'take');
