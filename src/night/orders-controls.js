@@ -33,7 +33,7 @@ export function showIssue(root, ctx, error) {
   target.hidden = false;
   target.scrollIntoView({ block:'nearest' });
 }
-export function listen(root, ctx, render, click) {
+export function listen(root, ctx, render, click, {watchStorage = true} = {}) {
   const life = new AbortController();
   const options = { signal: life.signal };
   let busy = false, changed = false;
@@ -78,10 +78,11 @@ export function listen(root, ctx, render, click) {
     if (details) { details.open = false; details.querySelector('summary')?.focus(); }
     else run('back');
   }, options);
-  window.addEventListener('storage', event => {
+  if (watchStorage) window.addEventListener('storage', event => {
     if (event.key?.endsWith(ORDER_KEY)) refresh();
   }, options);
   const dispose = () => life.abort();
   dispose.signal = life.signal;
+  dispose.refresh = refresh;
   return dispose;
 }

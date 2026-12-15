@@ -10,8 +10,7 @@ const eq = (a,b) => !!norm(a) && norm(a) === norm(b);
 const uuid = () => crypto.randomUUID();
 const lockName = 'rusocenka:orders:write:v1';
 
-export function orderData(storage) {
-  const raw = storage.getItem(ORDER_KEY);
+export function readOrderData(raw) {
   if (raw == null) return { version: 1, orders: [], tasks: [], preferences: {}, alerts: [] };
   try {
     const data = JSON.parse(raw);
@@ -23,6 +22,7 @@ export function orderData(storage) {
   } catch { /* Не заменять повреждённый или более новый реестр пустым. */ }
   throw new Error('Не удалось прочитать реестр заказов. Восстановите проверенную копию. Данные не перезаписаны.');
 }
+export const orderData = storage => readOrderData(storage.getItem(ORDER_KEY));
 export const listOrders = storage => orderData(storage).orders;
 export const employeeName = (id, ctx) => {
   const person = ctx.employees?.find(e => e.id === id);
@@ -32,11 +32,12 @@ const fail = message => { throw new Error(message); };
 const actor = ctx => ctx.profile?.employeeId || fail('Выберите сотрудника.');
 export const instant = ctx => new Date(ctx.now?.() ?? Date.now()).toISOString();
 
-export async function writeOrders(ctx, change) {
+export async function writeOrders(ctx, change, persist = () => true) {
   const perform = async () => {
     const storage = ctx.storage;
     const data = orderData(storage);
     const result = await change(data, actor(ctx), instant(ctx));
+    if (!persist(result)) return result;
     try {
       storage.setItem(ORDER_KEY, JSON.stringify(data));
     } catch (error) {
