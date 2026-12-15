@@ -38,7 +38,8 @@ try {
   const a=await ctx.newPage();
   await a.clock.install({time:new Date(start-60000)});
   await a.clock.pauseAt(new Date(start));
-  await ctx.addInitScript(({data,key})=>{
+  await ctx.addInitScript(({data,key,origin})=>{
+    if (location.origin !== origin) return;
     if (!localStorage.getItem('rosocenka_initialized_v2')) {
       localStorage.setItem('rosocenka_initialized_v2','1');
       localStorage.setItem('rosocenka_cases_v4','[]');
@@ -51,12 +52,12 @@ try {
       if(name===key && this===localStorage) orderWrites++;
       return original.call(this,name,value);
     };
-  },{data:seed,key});
+  },{data:seed,key,origin:url.origin});
   await a.goto(url.href); await a.bringToFront();
   const badge=p=>p.locator('#app-sidebar [data-pilot-bell] [data-unread]').textContent();
   const bell=p=>p.locator('#app-sidebar [data-pilot-bell] .nav-icon').click();
   const panel=p=>p.locator('dialog.pilot-alerts .or-hub');
-  const notice=(page,title)=>panel(page).getByText(title,{exact:true});
+  const notice=(page,title)=>panel(page).locator('.or-notice').getByText(title,{exact:true});
   await a.locator('#app-sidebar [data-pilot-bell] [data-unread]').waitFor({state:'attached'});
   assert.equal(await badge(a),'');
   await bell(a); await panel(a).getByText('Здесь пока нет уведомлений.').waitFor();
