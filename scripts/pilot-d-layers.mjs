@@ -95,7 +95,8 @@ try {
         const input=document.createElement('input'); input.type='checkbox';input.dataset.analogToggle=row.id;
         article.append(input);rows.append(article);
       }
-      const data={mode,cases:mode==='city'?[]:[activeCase],activeCase:mode==='city'?null:activeCase};
+      const sample={...activeCase,id:'example_map',number:'Демо',objectData:{...objectData,templateExample:true}};
+      const data={mode,cases:mode==='city'?[sample]:[activeCase,sample],activeCase:mode==='city'?null:activeCase};
       state.data=data;
       state.map=createMap(host,data,{
         getOrders:async()=>{state.calls++;return orders},openOrder:id=>state.opened.push(id),
@@ -107,6 +108,8 @@ try {
   },{controller:asset('controller'),gis:asset('gis')});
   await loaded();
   ok((await page.evaluate(()=>state.calls))===0,'До включения слоя запросов заказов нет');
+  await click('list');
+  ok(await page.locator('.pm-list [data-map-point]').count()===0,'Городская карта и список не подмешивают объекты встроенного учебного дела');
   await click('layers');
   const orders=page.locator('.pm-tools input[value=order]');
   ok(!await orders.isChecked(),'Слой заказов выключен по умолчанию');

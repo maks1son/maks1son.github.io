@@ -118,6 +118,9 @@ test('Д · история различает дату наблюдения и �
   const [childOffer]=filterListings([row],{source:'Авито'}).rows;
   assert.equal(childOffer.price,5200000);
   assert.equal(childOffer.sourceListingId,child.id);
+  const [byURL]=filterListings([row],{query:other.url}).rows;
+  assert.equal(byURL.price,5200000);
+  assert.equal(byURL.sourceListingId,child.id);
   const plan=await planListingBatch({id:'deal',objectData:subject,analogs:[]},[childOffer]);
   assert.equal(plan.count,1);
   assert.equal(plan.copies[0].listingId,child.id);
@@ -164,4 +167,44 @@ test('Д · при равных условиях порядок стабилен
   assert.ok(!partial.recommended);
   const dup=order([rich,{...rich,id:'two'}]);
   assert.ok(dup.every(r=>!r.recommended && r.warnings.some(w=>w.includes('ID источника'))));
+});
+
+test('Д · учебные примеры не меняют рабочий подбор, историю, дубли или статистику', async()=>{
+  const {defaultCases}=await import('../src/night/cases.js');
+  const {indexCaseListings}=await import('../src/night/listing-migration.js');
+  const input=[];
+  const cases=defaultCases();
+  await indexCaseListings(cases,{versions:false,repo:{
+    beginIndex:async()=>({token:'test',checkpoints:new Map()}),
+    finishIndex:async()=>0,
+    save:async items=>{input.push(...items);return counts()}
+  }});
+  assert.equal(input.length,cases.reduce((count,row)=>count+row.analogs.length,0));
+  assert.ok(input.length>0 && input.every(r=>r.demo));
+  const idx=index([]), summary=counts(), usages=[];
+  const read=()=>rows([...idx.byId.values()],usages);
+  apply(idx,input.map(row=>prepare(row,{migration:true})),new Set(),summary,usages);
+  const examples=read();
+  assert.ok(examples.length>0 && examples.every(row=>row.demo && !row.manual));
+  assert.equal(filterListings(examples).total,0);
+  assert.deepEqual(filterListings(examples,{},subject).rows,[]);
+  const training=filterListings(examples,{examples:true},subject);
+  assert.equal(training.total,examples.length);
+  assert.ok(training.rows.every(r=>r.demo && !r.recommended && r.similarity==null));
+  const target={id:'working',objectData:subject,analogs:[]};
+  const guarded=await planListingBatch(target,training.rows.slice(0,1));
+  assert.equal(guarded.count,0);
+  assert.match(guarded.rows[0].warnings[0],/Учебный пример/);
+  const same=examples.find(r=>r.sourceKey && r.price && r.area);
+  const candidate=normalize({...same,observedAt:'2026-03-16'});
+  assert.equal(preview([candidate],examples)[0].kind,'different');
+  const fresh=counts();
+  apply(idx,[prepare(candidate)],new Set(),fresh,usages);
+  assert.equal(fresh.added,1);
+  assert.notEqual(fresh.ids[0],same.id);
+  const all=read();
+  assert.equal(all.length,examples.length+1);
+  assert.equal(filterListings(all,{examples:true}).rows.length,examples.length);
+  assert.deepEqual(filterListings(all).rows.map(r=>r.id),fresh.ids);
+  assert.deepEqual(filterListings(all,{query:'Без совпадений'}).excluded.query,1);
 });

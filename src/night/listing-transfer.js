@@ -1,4 +1,4 @@
-import { Xq as W, vo as z, bl as M, u1 as P, Yq as X } from "./listings.js";
+import { isExampleListing, Xq as W, vo as z, bl as M, u1 as P, Yq as X } from "./listings.js";
 import { Nn as Y, D4 as _, readLocation as q } from "./common.js";
 import { ya as Z } from "./documents.js";
 const T = n => typeof n == "string" && /^[a-z0-9._-]{1,140}$/i.test(n),
@@ -76,6 +76,7 @@ function sn(n, r, s, t, i) {
     status: "blocked",
     warnings: [e]
   });
+  if (isExampleListing(n)) return g("Учебный пример нельзя переносить в дело. Выберите предложение из рабочей базы.");
   if (!T(n?.id) || !T(n.observationId) || n.priceKind !== "offer") return g("Нет подтверждённого наблюдения цены предложения.");
   if (!s || !L(r.objectData.valuationDate)) return g("Уточните дату оценки.");
   const l = L(n.observedAt),
@@ -187,7 +188,7 @@ const w = "Данные изменились. Проверьте выборку 
     error: n
   }),
   x = n => n?.message || "Не удалось сохранить выборку. Проверьте доступное место.",
-  H = n => JSON.stringify([n.id, n.observationId, n.priceKind, n.observedAt, n.publishedAt, n.published, n.source, n.url, n.mapLocation, ...E.map(([r]) => n[r]), n.linkedIds, n.mergedIds, n.usages]);
+  H = n => JSON.stringify([n.id, isExampleListing(n), n.observationId, n.priceKind, n.observedAt, n.publishedAt, n.published, n.source, n.url, n.mapLocation, ...E.map(([r]) => n[r]), n.linkedIds, n.mergedIds, n.usages]);
 function ln({
   readCase: n,
   readListings: r,

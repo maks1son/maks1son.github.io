@@ -1,5 +1,7 @@
 import "./controller.css";
 import { orderLayer } from "./map-order-layer.js";
+import { cr as isSampleCaseId } from "./activity.js";
+const isSampleCase = item => !!item?.objectData?.templateExample || isSampleCaseId(item?.id);
 import { workspaceStorage as yt } from "./storage.js";
 import { createElement as An, Check as wn, ChevronDown as kn, MoreHorizontal as Cn, Info as xn, FileImage as Sn, MapPinPlus as Mn, Maximize as In, Map as Vt, LocateFixed as En, Minus as Ln, Plus as Pn, List as On, X as Gt, SquareDashed as Tn, Pentagon as Dn, Radius as qn, Scan as jn, Layers3 as Bn, SlidersHorizontal as Zt, Search as zn, ArrowLeft as Nn, Route as Rn, Waves as Fn, Trees as _n, Store as Hn, Cross as Wn, Baby as Kn, GraduationCap as Un, Bus as $n, Building2 as Yt, Layers2 as Vn, MapPinned as Gn, ChartNoAxesColumn as Zn, Archive as Yn, FileCheck as Xn, Folder as Jn } from "lucide";
 import { Va as Qn, zq as Xt, u1 as zt, f1 as Nt, s3 as Rt, Kq as ss, Uq as Ot, K5 as on, Wq as ct, qd as as, Gq as rn, vl as os, Wo as ls, Z5 as ds, qq as Ct, Zq as ps, Jq as fs, Yq as Jt } from "./listings.js";
@@ -1058,8 +1060,12 @@ function Rs({
 }) {
   const a = new Map();
   for (const o of s) (!a.has(o.caseId) || o.id > a.get(o.caseId).id) && a.set(o.caseId, o);
+  // The city and a working case never get seed cases or their versions.
+  // An explicitly opened training case gets only training data.
+  const training = !!t && e.some(row=>row.id === t && isSampleCase(row));
   const p = [];
   for (const o of e) {
+    if (isSampleCase(o) !== training) continue;
     const l = t === o.id,
       g = a.get(o.id),
       h = r.get(o.id);
@@ -1073,7 +1079,9 @@ function Rs({
       calculation: l ? c : null,
       completed: g
     });
-    g && i.push(Ns(g, n)), l || r.set(o.id, {
+    if (g) i.push(Ns(g, n));
+    if (training) for (const point of i) point.demo = true;
+    l || r.set(o.id, {
       c: o,
       updatedAt: o.updatedAt,
       geo: n,
@@ -1118,6 +1126,7 @@ function Fs({
         kind: "analog",
         analogId: o.id,
         library: !0,
+        demo: !!o.demo,
         listingId: o.id,
         picked: l,
         current: l,
@@ -1291,7 +1300,7 @@ function Gs(e, {
   const h = E("summary", "pm-as-toggle"),
     i = c === "price" ? "Районы" : c === "density" ? "Плотность" : "",
     b = E("span", "pm-as-count");
-  b.append(E("span", "pm-as-label", r ? "С ценой" : _s[a]), E("b", "", At.format(p.count)));
+  b.append(E("span", "pm-as-label", t.some(point=>point.demo) ? "Учебные цены" : r ? "С ценой" : _s[a]), E("b", "", At.format(p.count)));
   const A = E("span", "pm-as-value");
   p.count ? A.append(E("span", "pm-as-label", "Медиана"), E("strong", "", Te(p.median))) : A.append(E("span", "pm-as-empty", t.length ? "Нет цен" : "Выборка пуста")), h.append(b, A);
   const x = [i, Ot[a], "Цен без повторов: " + p.count, p.count ? "Медиана: " + Te(p.median) : "Нет цен", "Показатели и легенда"].filter(Boolean).join(". ");
@@ -1337,6 +1346,9 @@ function control(e, t, n = "pm-btn") {
   return s.type = "button", s.addEventListener("click", t), s;
 }
 function fn(e) {
+  return (e.demo ? "Учебный пример · " : "") + pointLabel(e);
+}
+function pointLabel(e) {
   switch (e.kind) {
     case "subject":
       return "Объект оценки";

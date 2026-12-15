@@ -1,7 +1,7 @@
 import "./listing-workspace.css";
 import { listingRepository as Ms } from "./listing-repository.js";
 import { indexCaseListings as In } from "./listing-migration.js";
-import { br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
+import { isExampleListing, br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
 import { ya as ze, p1 as Us } from "./documents.js";
 import { Nn as Vs, readLocation as Lt, Me as Jt, j4 as Un, en as ns } from "./common.js";
 import { Ie as q, Fe as j, Mt as D, Ka as Gt, gs as $t, os as xt, M1 as es, ko as ts, va as Ke, Ua as se, Ec as Se, He as ss, Rn as Dn, Zs as fe, Gs as kt, dU as Sn, li as On, ag as Cs, lU as mt, QV as En, uU as qn, bU as Tn, pU as Bn, wU as Rn, MU as jn, yU as Nn, hU as Kn, fU as Hn, gU as zn, vU as _n, mU as Vn } from "./queue.js";
@@ -87,6 +87,7 @@ function Ct(e) {
 function as(e, t, s, r) {
   const o = {
     ...r.row,
+    ...(isExampleListing(e) ? {demo:true} : {}),
     id: Ne(e.id),
     observationId: Ne(t.observationId || t.id),
     sourceListingId: Ne(t.sourceListingId || e.id),
@@ -251,7 +252,12 @@ function nn(e, t = !1) {
   return o => s.has(o) ? r(o) : "";
 }
 function It(e = [], t = {}, s = {}, r = null, inScope = null) {
-  const o = s?.objectData || s || {},
+  // Choose one dataset before ranking, counting exclusions or building
+  // groups. Examples never change the statistics of a working selection.
+  const examples = t.examples === true;
+  if (examples) e = e.filter(isExampleListing);
+  else if (e.some(isExampleListing)) e = e.filter(row=>!isExampleListing(row));
+  const o = examples ? {} : s?.objectData || s || {},
     a = !!(o.address || o.area || o.valuationDate),
     {
       asOf: d,
@@ -289,6 +295,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     O = ze(Vs(o.address)),
     C = Zs(o, r, O),
     x = cr(t.query),
+    queryKey = /^https?:\/\//i.test(String(t.query || "").trim()) ? xn(t.query.trim()) : "",
     S = be(),
     K = Ls(t.district),
     _ = Ce(t.areaMin),
@@ -307,9 +314,10 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
   let relationLookup;
   for (const N of e) {
     let candidate = N;
-    if (t.source) {
-      const offers = rs(N).filter(item=>item && Ct(item).row.source===t.source);
-      if (!offers.length) {h.source++;continue}
+    if (t.source || queryKey && N.mergedIds?.length) {
+      const offers = rs(N).filter(item=>item && (!t.source || Ct(item).row.source===t.source)
+        && (!queryKey || Ct(item).row.sourceKey===queryKey));
+      if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
       candidate={...N, observations:offers};
     }
     const J = Qs(candidate, w, S);
@@ -825,7 +833,7 @@ function Rs({
   scope: s,
   canUndo: r
 }) {
-  const o = s ? ls(s) : "Локальная база",
+  const o = t.examples ? "Учебные примеры" : s ? ls(s) : "Локальная база",
     a = _e({
       ...t,
       asOf: t.asOf ? e.asOf : ""
@@ -841,7 +849,7 @@ function Rs({
        ${s?.area ? q("save-area", "Сохранить область", "bookmark", "ls-secondary") : U("Выделите контур, радиус или видимую часть карты, чтобы сохранить область.")}
        ${q("regions", "Мои области", "folder", "ls-link")}
      </div>
-     ${U("Это накопленные предложения, не весь рынок и не цены сделок.")}
+     ${U(t.examples ? "Здесь только учебные данные. Они не влияют на рабочие цены." : "Это накопленные предложения, не весь рынок и не цены сделок.")}
   </div>`;
 }
 function xr(e) {
@@ -1366,7 +1374,8 @@ function Fr(e, t) {
     b,
     A,
     $ = p()?.objectData?.valuationDate,
-    E = f && t.lastTransfer?.(f) || null;
+    E = f && t.lastTransfer?.(f) || null,
+    working = null, exampleCount = 0;
   e.classList.add("ls-library"), e.innerHTML = `${Sn(r, f, u.query)}
     <div class="ls-status" data-ls-status role="status" aria-live="polite"></div>
     <div class="ls-alert" data-ls-error role="alert"></div>
@@ -1439,9 +1448,9 @@ function Fr(e, t) {
         scope: C,
         filters: u,
         records: x,
-        subject: K,
+        subject: working ? {} : K,
         rows: Ee,
-        valuationDate: p()?.objectData?.valuationDate,
+        valuationDate: working ? "" : p()?.objectData?.valuationDate,
         active: M
       }),
       applyState({
@@ -1473,7 +1482,35 @@ function Fr(e, t) {
     signal: c
   });
   function dt() {
-    v("context").innerHTML = En(r, f), v("sort").innerHTML = qn(u, !!f), Ue();
+    v("context").innerHTML = En(r, f), v("sort").innerHTML = qn(u, !!f && !working), Ue();
+  }
+  // Suspend the working selection (including checkmarks, filters and area)
+  // instead of mixing sample listings into a live selection or analytics.
+  function showExamples() {
+    clearTimeout(pe); pe=null;
+    le.reset(); mapFocus=null;
+    if (working) {
+      ({u,g,C,O}=working);
+      working=null;
+      for (const id of g) if (!S.has(id) || isExampleListing(S.get(id))) g.delete(id);
+    } else {
+      working={u,g,C,O};
+      u={...Vt(null),examples:true};
+      g=new Set(); C=null; O=0;
+    }
+    Q.value=u.query || "";
+    dt(); Fe();
+    W("examples")?.focus({preventScroll:true});
+  }
+  function exampleSwitch() {
+    const holder=v("examples");
+    const training=!!working;
+    if (holder.dataset.count===String(exampleCount) && e.dataset.lsExamples===String(training)) return;
+    e.dataset.lsExamples=String(training);
+    holder.dataset.count=String(exampleCount);
+    holder.innerHTML=training
+      ? '<strong class="ls-example-tag">Учебные примеры</strong>'+q("examples","К рабочей базе","back","ls-link")
+      : exampleCount ? q("examples","Учебные примеры · "+j(exampleCount),"","ls-link",'title="Открыть примеры отдельно, без влияния на подбор и статистику"') : "";
   }
   function Ue() {
     e.dataset.lsView = h, e.dataset.lsAnalytics = String(M), ot.hidden = !M, v("summary").hidden = M, document.activeElement !== Q && !pe && (Q.value = u.query || ""), v("chips").innerHTML = Bn(u, C) + (h === "map" && u.query ? q("remove-filter", u.query, "close", "ls-chip ls-query-chip", 'data-ls-key="query" aria-label="Снять ограничение по тексту"') : "");
@@ -1483,12 +1520,12 @@ function Fr(e, t) {
     W("filters").setAttribute("aria-pressed", String(!!(v("chips").textContent || u.asOf && !f)));
   }
   function ps() {
-    if (v("shortage").innerHTML = zn(ke || {
-      pricedCount: 0
-    }, u, C), !x.length) {
+    if (!_.total) {
+      v("shortage").replaceChildren();
       v("summary").replaceChildren();
       return;
     }
+    v("shortage").innerHTML = zn(ke || {pricedCount: 0}, u, C);
     const expansion = _.radiusPreview;
     if (expansion?.target && !M) {
       const text = "При радиусе " + j(expansion.target) + " м: ещё " + j(expansion.additional) + (expansion.unknown ? " · без точной привязки: " + j(expansion.unknown) : "");
@@ -1514,7 +1551,7 @@ function Fr(e, t) {
     const n = g.size;
     let i = 0;
     for (const m of g) re.has(m) || i++;
-    const l = Tn(n, i, !!f, E);
+    const l = Tn(n, i, !!f, working ? null : E, !!working);
     it !== l && (it = l, Ae.innerHTML = l, Ae.hidden = !l);
   }
   function ms(n, i = "[data-ls-action=detail]") {
@@ -1528,7 +1565,7 @@ function Fr(e, t) {
     const n = document.activeElement,
       i = n?.closest("[data-ls-row]")?.dataset.lsRow;
     if (!H.length) {
-      v("list").innerHTML = _n(x.length, _.excluded, !!f), i && Q.focus({
+      v("list").innerHTML = _n(_.total, _.excluded, !!f && !working), i && Q.focus({
         preventScroll: !0
       });
       return;
@@ -1536,7 +1573,7 @@ function Fr(e, t) {
     const l = Math.ceil(H.length / zt);
     O = Math.max(0, Math.min(l - 1, O));
     const m = H.slice(O * zt, (O + 1) * zt);
-    v("list").innerHTML = `<ol role="list">${m.map(y => Vn(y, g.has(y.id), !!f, Ot.get(y.id))).join("")}</ol>
+    v("list").innerHTML = `<ol role="list">${m.map(y => Vn(y, g.has(y.id), !!f && !working, Ot.get(y.id))).join("")}</ol>
        ${l > 1 ? '<nav class="ls-pages" aria-label="Страницы">' + fe("prev", "Предыдущая страница", "prev", O ? "" : "disabled") + "<span>" + (O + 1) + " из " + l + "</span>" + fe("next", "Следующая страница", "next", O + 1 === l ? "disabled" : "") + "</nav>" : ""}`, i && !ms(i, n.matches("input") ? "input" : "button") && Q.focus({
       preventScroll: !0
     });
@@ -1545,8 +1582,9 @@ function Fr(e, t) {
     Ee = [];
   const Ot = new Map();
   function Et() {
+    exampleSwitch();
     if (M) Ee = _.rows.some(n => n.future) ? _.rows.filter(n => !n.future) : _.rows, ke = is(Ee, C?.area, {
-      asOf: K.valuationDate,
+      asOf: working ? "" : K.valuationDate,
       filters: u
     }), ke.excludedFuture = _.rows.length - Ee.length, H = ke.visible;else {
       Ee = _.rows;
@@ -1572,7 +1610,7 @@ function Fr(e, t) {
       onAnalytics: () => ke?.count ? le.showBreakdown() : le.showOverview(),
       rows: Ee,
       selectedIds: [...g],
-      caseId: f,
+      caseId: working ? null : f,
       scope: C,
       asOf: Je(),
       onBack: () => hs("list"),
@@ -1638,7 +1676,7 @@ function Fr(e, t) {
     n && (O = 0), oe = void 0, _ = It(x, u, K, null, inScope), Et(), Be();
   }
   function ft(n) {
-    if (!S.has(n)) return;
+    if (!S.has(n) || isExampleListing(S.get(n)) !== !!working) return;
     g.has(n) ? g.delete(n) : g.add(n), ct = n;
     const i = L('[data-ls-toggle="' + CSS.escape(n) + '"]');
     i && (i.checked = g.has(n)), We(), Be();
@@ -1647,6 +1685,7 @@ function Fr(e, t) {
   function gs(n = !1) {
     const i = [...g].map(y => S.get(y)).filter(Boolean),
       l = new Map(It(i, {
+        examples:!!working,
         asOf: Je()
       }, K).rows.map(y => [y.id, y]));
     // If a merged card is filtered by source, preserve the displayed offer.
@@ -1673,6 +1712,7 @@ function Fr(e, t) {
     }, C = null), E = f && t.lastTransfer?.(f) || null, dt(), $e(!1, !0);
   }
   async function on() {
+    if (working) showExamples();
     const n = p(),
       i = n?.objectData?.valuationDate;
     let l = "";
@@ -1729,8 +1769,9 @@ function Fr(e, t) {
         Y(z);
       }
       n && v("status").textContent === "Проверяем адреса…" && Y(""), x = B.rows, K = B.objectData || k, S = new Map(x.map(z => [z.id, z]));
+      exampleCount = x.reduce((count,row)=>count+Number(isExampleListing(row)),0);
       const F = g.size;
-      for (const z of g) S.has(z) || g.delete(z);
+      for (const z of g) if (!S.has(z) || isExampleListing(S.get(z))!==!!working) g.delete(z);
       if (F !== g.size && Y("Некоторые выбранные объявления удалены. Проверьте подборку."), f && !p()) throw new Error("Дело больше недоступно. Выберите другое.");
       Fe(i), ce && (ce = !1, v("case").disabled = W("candidates").disabled = W("add").disabled = W("backup").disabled = !1, h === "list" && Ge > 0 && window.scrollTo({
         top: Ge,
@@ -1747,8 +1788,8 @@ function Fr(e, t) {
   }
   function cn() {
     const n = new Set(Br);
-    for (const i of x) i.district && n.add(i.district);
-    u.district && n.add(u.district), G("filters", "Фильтры", Hn(u, p(), _.excluded, [...n]) + q("market", "Искать на площадках", "search", "ls-link ls-market-from-filters"), q("clear-filters", "Сбросить", "", "ls-link") + ue("apply-filters", "Применить"));
+    for (const i of x) if (isExampleListing(i)===!!working && i.district) n.add(i.district);
+    u.district && n.add(u.district), G("filters", "Фильтры", Hn(u, working ? null : p(), _.excluded, [...n]) + q("market", "Искать на площадках", "search", "ls-link ls-market-from-filters"), q("clear-filters", "Сбросить", "", "ls-link") + ue("apply-filters", "Применить"));
   }
   function ln() {
     const n = L("#ls-filters");
@@ -1756,12 +1797,13 @@ function Fr(e, t) {
     const i = {
       query: u.query,
       sort: u.sort,
+      examples: !!working,
       ...Qt(_t(n))
     };
     ["asOf", "from", "to"].some(l => (i[l] || "") !== (u[l] || "")) && le.checkpoint(), u = i, I.close(), Ue(), Fe(!0);
   }
   function bs(n) {
-    (!n && (C?.area || u.from || u.to || u.asOf) || ["scope", "period", "asOf"].includes(n)) && le.checkpoint(), n ? n === "scope" ? C = null : Kn(u, n) : (C = null, u = Vt(p())), I.open && I.close(), dt(), Fe(!0);
+    (!n && (C?.area || u.from || u.to || u.asOf) || ["scope", "period", "asOf"].includes(n)) && le.checkpoint(), n ? n === "scope" ? C = null : Kn(u, n) : (C = null, u = working ? {...Vt(null),examples:true} : Vt(p())), I.open && I.close(), dt(), Fe(!0);
   }
   function openOriginal() {
     const byId = t.initialListingId && (S.get(t.initialListingId) || x.find(row=>row.mergedIds?.includes(t.initialListingId)));
@@ -1779,12 +1821,12 @@ function Fr(e, t) {
     const usage = original && l?.usages?.find(use=>use.caseId===f && use.analogId===a?.analogId && !use.versionId);
     const exact = original && l?.observations?.find(item=>item.id===(t.initialObservationId || usage?.observationId));
     const m = original ? (exact ? as(l,exact,Ys(exact,true),Ct(exact)) : tr(l,"",t.initialListingId) || tr(l)) :
-      _.rows.find(B => B.id === n) || i && l && It([l], {asOf: Je()}, K).rows[0];
+      _.rows.find(B => B.id === n) || i && l && It([l], {asOf: Je(), examples:!!working}, K).rows[0];
     if (i && !m) throw new Error("В базе есть запись, но на выбранную дату её значения не подтверждены. Проверьте её без привязки к делу.");
     if (!l || !m) throw new Error("Запись больше не видна в выборке. Обновите список.");
     X = n;
     currentOffer = m;
-    const y = f && t.getTransferDiff?.(f, {
+    const y = f && !m.demo && t.getTransferDiff?.(f, {
         ...m,
         usages: l.usages
       }),
@@ -1795,7 +1837,7 @@ function Fr(e, t) {
       m.coordinates && re.has(n) ? q("show-on-map","Показать на карте","city","ls-link",kt(n)) : "";
     const primary = original ? ue("open-analog","Вернуться в дело","back",kt(a.analogId)) : ue("select-detail", k ? "Снять выбор" : "Выбрать", k ? "close" : "check");
     G("detail", original ? "Исходное объявление" : "Объявление", caption + Nn(m, l, sr(l), k, y, S, Je()) + materials, q("close", "Закрыть", "", "ls-secondary") + primary, {
-      controls: m.observationId ? fe("correct", "Исправить поля объявления", "edit", 'data-ls-id="' + D(m.observationId) + '"') : ""
+      controls: !m.demo && m.observationId ? fe("correct", "Исправить поля объявления", "edit", 'data-ls-id="' + D(m.observationId) + '"') : ""
     });
   }
   function Ft() {
@@ -1823,8 +1865,8 @@ function Fr(e, t) {
         top: n.scrollTop,
         behavior: "instant"
       };
-    comparing = i.length===2 ? { ids:i.map(row=>row.id), expected:i.map(row=>relationToken(S.get(row.id))) } : null;
-    G("compare", "Сравнение", (comparing ? duplicateActions(i) : "") + jn(l, i), q("close", "К подборке", "back", "ls-secondary") + ue("transfer", l ? "Добавить в дело" : "Выбрать дело", "plus"), {
+    comparing = !working && i.length===2 ? { ids:i.map(row=>row.id), expected:i.map(row=>relationToken(S.get(row.id))) } : null;
+    G("compare", "Сравнение", (comparing ? duplicateActions(i) : "") + jn(working ? null : l, i), q("close", "К подборке", "back", "ls-secondary") + (working ? "" : ue("transfer", l ? "Добавить в дело" : "Выбрать дело", "plus")), {
       wide: !0,
       controls: m
     });
@@ -1855,6 +1897,7 @@ function Fr(e, t) {
     },merge?"Объявления объединены. Чтобы отменить, откройте карточку и выберите «Разъединить».":"Карточки связаны. В статистике они учитываются один раз.");
   }
   async function vs() {
+    if (working) throw new Error("Для переноса выберите предложения в рабочей базе.");
     if (!f) {
       if (!r.length) {
         G("choose", "Выберите дело", "<p>Пока нет дел. Создайте дело и откройте «Подобрать из базы».</p>", q("close", "К подборке", "back", "ls-secondary"));
@@ -2167,6 +2210,8 @@ function Fr(e, t) {
       lsKey: y
     } = n.dataset;
     switch (i) {
+      case "examples":
+        return showExamples();
       case "market":
       case "candidates":
         return ks(i);
@@ -2239,6 +2284,7 @@ function Fr(e, t) {
         if (comparing) return pt(()=>s.unlink(...comparing.ids),"Связь между объявлениями отменена.");
         return;
       case "coverage":
+        if (working) return G("coverage","Учебная выборка",U("Здесь показаны только встроенные примеры. Их нельзя переносить в дело. Они не влияют на цены, подбор и статистику рабочей базы."),q("close","Понятно","","ls-secondary"));
         return G("coverage", "Как читать выборку", '<div class="ls-stack"><p>Здесь только ваши сохранённые предложения, а не весь рынок. Медиана рассчитана по ценам за м² с известной общей ценой и площадью.</p><p>По связанным объявлениям учитывается одна последняя известная цена на выбранную дату. Если координаты неизвестны, объявление видно только в списке.</p><p>Период показывает даты наблюдений. Во время подбора неподтверждённые на дату оценки цены исключены. Обычная прокрутка карты не меняет выборку.</p></div>', q("close", "Понятно", "", "ls-secondary"));
       case "next":
         return As(1);
@@ -2408,14 +2454,14 @@ function Fr(e, t) {
       c.aborted || (Ie = {
         caseId: f,
         valuationDate: p()?.objectData?.valuationDate,
-        selected: g,
-        filters: u,
-        scope: C,
+        selected: working?.g ?? g,
+        filters: working?.u ?? u,
+        scope: working ? working.C : C,
         analytics: M,
         scroll: h === "list" ? window.scrollY : Ge,
-        page: O,
+        page: working?.O ?? O,
         view: h
-      }, d.abort(), ds.disconnect(), lt.disconnect(), b?.dispose(), le.dispose(), clearTimeout(pe), kn?.(), I.setBusy(!1), I.close(), fs(), T?.dispose(), e.classList.remove("ls-library"), delete e.dataset.lsView, delete e.dataset.lsAnalytics, e.replaceChildren());
+      }, d.abort(), ds.disconnect(), lt.disconnect(), b?.dispose(), le.dispose(), clearTimeout(pe), kn?.(), I.setBusy(!1), I.close(), fs(), T?.dispose(), e.classList.remove("ls-library"), delete e.dataset.lsView, delete e.dataset.lsAnalytics, delete e.dataset.lsExamples, e.replaceChildren());
     }
   };
 }
@@ -2527,7 +2573,7 @@ function Nr(e, t, {
     analytics: !!a.analytics,
     restoreKey: a.restoreKey,
     caseId: a.caseId || null,
-    objectData: s(a.caseId)?.objectData,
+    objectData: a.caseId ? s(a.caseId)?.objectData : null,
     canGoBack: !!a.onBack
   });
   function O(x, S, K) {

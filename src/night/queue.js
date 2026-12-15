@@ -688,7 +688,7 @@ function dU(t, e, a) {
        ${Ie("list", "Список", "list")}${Ie("map", "Карта", "city")}${Ie("analytics", "Аналитика", "chart")}
      </div>
    </div>
-   <div class="ls-subbar"><div data-ls-context>${QV(t, e)}</div><div data-ls-date></div><div data-ls-sort></div></div>
+   <div class="ls-subbar"><div data-ls-context>${QV(t, e)}</div><div data-ls-date></div><div data-ls-examples></div><div data-ls-sort></div></div>
    <div data-ls-chips class="ls-chips"></div>`;
 }
 const w1 = {
@@ -780,7 +780,7 @@ function mU(t, e, a, n) {
   return `<li class="ls-row" data-ls-row="${Mt(t.id)}">
     <label class="ls-check"><input type="checkbox" data-ls-toggle="${Mt(t.id)}" aria-label="Выбрать: ${Mt(i + ", " + Il(t))}"${e ? " checked" : ""}></label>
     <button class="ls-row-open" type="button" data-ls-action="detail" ${Gs(t.id)}>
-      <span class="ls-main-cell"><strong>${Mt(i)}</strong><span class="ls-muted ls-params">${Il(t)}</span>
+      <span class="ls-main-cell"><strong>${t.demo ? '<span class="ls-example-tag">Учебный пример</span> ' : ""}${Mt(i)}</strong><span class="ls-muted ls-params">${Il(t)}</span>
       ${t.recommended ? '<span class="ls-recommend">Рекомендован · '+Fe(t.similarity)+'/100</span>' : ""}
       ${t.future ? '<span class="ls-warning">Дата в будущем. Цена исключена из статистики.</span>' : ""}
       ${l ? '<span class="ls-warning">Неполная запись</span>' : ""}
@@ -809,14 +809,14 @@ function vU(t, e, a) {
     ${t ? sg(e, a) + Ie("clear-filters", "Сбросить фильтры", "", "ls-secondary") : Ie("add", "Добавить объявления", "plus", "ls-primary")}
   </div>`;
 }
-function bU(t, e, a, n) {
+function bU(t, e, a, n, readOnly = false) {
   const r = n ? Ie("undo", "Отменить перенос", "undo", "ls-link") : "";
   if (!t) return n ? `<span class="ls-done" role="status">В дело добавлено: ${Fe(n.count)}</span>${r}${Ie("to-case", "К делу", "open", "ls-primary")}` : "";
   const s = e ? " · вне выборки: " + Fe(e) : "";
   return `<div class="ls-selected">${Zs("clear", "Снять выделение", "close")}
     <span aria-label="Выбрано: ${Fe(t)}${s}"><span class="ls-selected-word">Выбрано: </span><strong>${Fe(t)}</strong>${s}</span></div>
     <div class="ls-actions">${Ie("compare", "Сравнить", "compare", "ls-secondary")}
-    ${Ie("transfer", a ? "Добавить в дело" : "Выбрать дело", "plus", "ls-primary")}</div>`;
+    ${readOnly ? "" : Ie("transfer", a ? "Добавить в дело" : "Выбрать дело", "plus", "ls-primary")}</div>`;
 }
 function ig(t, e = !1) {
   return t?.existingId ? `<div class="ls-stack ls-diff">
@@ -849,9 +849,10 @@ function yU(t, e, a, n, r, s, i = "") {
          ${g.priceChangedAt ? '<span class="ls-small">Цена изменилась: '+va(g.priceChangedAt)+'</span>' : ""}
          ${k ? '<span class="ls-muted ls-small">' + Mt(k) + "</span>" : ""}</div>
        <div>${I ? '<span class="ls-muted">Было '+os(g.previousPrice)+'</span>' : ""}<strong>${os(g.price)}</strong><span class="ls-muted">${ko(g)}</span>${I ? '<span class="ls-price-delta">' + I + "</span>" : ""}</div>
-       ${Zs("correct", "Исправить ввод" + (Ka(g) ? " от " + va(Ka(g)) : ""), "edit", Gs(g.observationId || g.id))}</li>`;
+       ${t.demo ? "" : Zs("correct", "Исправить ввод" + (Ka(g) ? " от " + va(Ka(g)) : ""), "edit", Gs(g.observationId || g.id))}</li>`;
     }).join("");
   return `<div class="ls-stack"><div class="ls-hero">
+      ${t.demo ? '<span class="ls-example-tag">Учебный пример · только для просмотра</span>' : ""}
       <span class="ls-muted">${Mt(t.address || "Адрес не указан")}</span>
       <strong>${os(t.price)}</strong><span>${ko(t)} · ${Il(t)}</span></div>
     ${Number.isFinite(t.similarity) ? '<details class="ls-score"><summary>'+(t.recommended ? "Рекомендован · " : "")+'Сходство: '+Fe(t.similarity)+'/100</summary>'+Qa("Локация до 30, площадь 20, комнаты 15, стены 10, этаж и этажность 8, отделка и состояние 6, год и серия дома 6, давность и полнота 5. Пропуски не дают баллов. Рекомендуются до пяти разных объектов от 65 баллов с известным расстоянием, заполненными основными полями и ценой не старше 90 дней, без стоп-факторов. Это подсказка, а не поправка.")+"</details>" : ""}
@@ -859,7 +860,7 @@ function yU(t, e, a, n, r, s, i = "") {
     ${ng([["Цена на", va(Ka(t))], ["Публикация", va(t.publishedAt) === "—" ? t.published : va(t.publishedAt)], ["Площадь", M1(t.area)], ["Комнат", t.studio?"Студия":Fe(t.rooms)], ["Скриншот", t.hasScreenshot?"Есть":t.hasHistoricalScreenshot?"Есть на другую дату":"Нет отметки"], ...(t.livingArea?[["Жилая площадь",M1(t.livingArea)]]:[]), ...(t.kitchenArea?[["Кухня",M1(t.kitchenArea)]]:[]), ["Этаж", Fe(t.floor) + " / " + Fe(t.totalFloors)], ...m.filter(([, g]) => !!g), ...(Number.isFinite(t.distance) ? [["По прямой", eg(t.distance)]] : [])])}
     ${h.length ? Qa("Нет данных: " + h.join(", ") + ".") : ""}
     ${ig(r)}
-    <div class="ls-row-title"><h3>История цены</h3>${Ie("record", "Новая цена", "plus", "ls-link")}</div>
+    <div class="ls-row-title"><h3>История цены</h3>${t.demo ? "" : Ie("record", "Новая цена", "plus", "ls-link")}</div>
     ${Qa("Указана дата фиксации. Разница рассчитана только в пределах одного объявления. Снятие публикации не подтверждает продажу.")}
     <ol class="ls-history">${f}</ol>
     <div class="ls-origin"><h3>Источник</h3><div>${c}</div><p>ID: ${Mt(t.id)}</p>
@@ -873,7 +874,7 @@ function yU(t, e, a, n, r, s, i = "") {
       v = e.mergedIds?.includes(g);
     return '<div class="ls-row-title"><span>' + Mt(b ? gs(b.address) : g) + "</span>" + Ie("unlink", v ? "Разъединить" : "Убрать связь", "undo", "ls-link", Gs(g)) + "</div>";
   }).join("") + "</div>" : ""}
-    <div>${Ie("delete", "Удалить из базы", "", "ls-link ls-danger")}</div>
+    <div>${t.demo ? "" : Ie("delete", "Удалить из базы", "", "ls-link ls-danger")}</div>
     </div>`;
 }
 const eO = [["Адрес", t => gs(t.address)], ["По прямой, м / км", t => eg(t.distance)], ["Дата", t => va(t.valuationDate || Ka(t))], ["Комнат", t => t.studio?"Студия":Fe(t.rooms)], ["Площадь, м²", t => M1(t.area)], ["Этаж / этажность", t => Fe(t.floor) + " / " + Fe(t.totalFloors)], ["Стены", t => t.wallMaterial], ["Серия", t=>t.series], ["Год", t=>t.yearBuilt || t.buildYear], ["Состояние", t => t.condition], ["Отделка", t => t.finish], ["Балкон", t => t.balcony], ["Мебель", t => t.furniture], ["Предложение, ₽", t => os(t.price)], ["Ставка, ₽/м²", t => ko(t)], ["Источник", t => t.source], ["Идентификатор",t=>t.sourceKey], ["Скриншот",t=>t.hasScreenshot?"Есть":t.hasHistoricalScreenshot?"Есть на другую дату":"Нет отметки"], ["Сходство",t=>Number.isFinite(t.similarity)?Fe(t.similarity)+"/100":""]];
