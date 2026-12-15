@@ -62,6 +62,16 @@ try {
       const first=await repo.list({reuse:true});
       ok(Object.isFrozen(first[0].observations.at(-1).imageHashes),'Нельзя изменить хеш снимка в общем кэше');
       const [parent]=second.ids;
+      const mergedRow={...other,decision:'merge',targetId:parent};
+      const mergedOpts={captureReceipts:true,operationId:'join-1'};
+      const imported=await repo.save([mergedRow],mergedOpts);
+      const replayed=await repo.save([mergedRow],mergedOpts);
+      ok(imported.ids[0]===parent && imported.sourceIds[0]!==parent && imported.sourceIds[0]===replayed.sourceIds[0] && imported.receipts[0].id===imported.sourceIds[0],
+        "Импорт со слиянием различает ID видимой карточки и публикации, включая повтор");
+      const mergedCard=(await repo.list())[0];
+      ok(mergedCard.mergedIds[0]===imported.sourceIds[0],"Квитанция относится именно к дочерней публикации");
+      const undoJoin=await repo.rollbackImport(imported.receipts);
+      ok(undoJoin.removed===1 && !(await repo.list())[0].mergedIds.length,"Безопасная отмена добавления с объединением");
       const child=(await repo.save([{...other,caseId:'case2',analogId:'analog2'}])).ids[0];
       await repo.save([{...update,caseId:'case1',analogId:'analog1'}]);
       ok((await repo.rollbackImport(again.receipts)).kept===1,'Отмена после использования в деле запрещена');

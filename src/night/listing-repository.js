@@ -346,11 +346,12 @@ async function Y(e, n, s, a, u, capture = false, operation = null) {
     f = new Set(o),
     y = [];
   const before = capture ? structuredClone(p.byId) : null;
+  if (capture) h.sourceIds=[];
   he(p, n, f, h, y, a, u);
   if (capture) {
     h.receipts = [];
     if (p.touched.size && !y.length) {
-      const id = h.ids[0], token = crypto.randomUUID();
+      const id = h.sourceIds[0], token = crypto.randomUUID();
       const changes = await Promise.all([...p.touched].map(async id => ({
         id, before: before.get(id) || null, after: recordState(p.byId.get(id)), usages: await usageState(v, id)
       })));
@@ -411,7 +412,12 @@ function Oe({
       i = captureReceipts ? 1 : ve(p),
       k = !f && t.some(w => w?.targetBatchIndex != null) ? new Map() : null,
       b = new Date().toISOString();
-    if (captureReceipts) y.receipts = [];
+    if (captureReceipts) {
+      y.receipts = [];
+      // ids refer to visible cards. sourceIds keep evidence attached to the
+      // concrete source even after joining and then undoing the join.
+      y.sourceIds = [];
+    }
     if (f && !t.length) return z(o), s.write(w => Y(w, [], f));
     try {
       for (let w = 0; w < t.length; w += i) {
@@ -426,7 +432,10 @@ function Oe({
             checkpoint: A === t.length && f.checkpoint
           },
           re = await s.write(J => Y(J, S, V, k, w, captureReceipts, operation));
-        if (captureReceipts) y.receipts.push(...re.receipts);
+        if (captureReceipts) {
+          y.receipts.push(...re.receipts);
+          y.sourceIds.push(...(re.sourceIds || re.ids));
+        }
         pe(y, re), d?.({
           processed: A,
           total: t.length

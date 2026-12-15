@@ -101,7 +101,7 @@ const subject = {address:'Тольятти, ул. Победы, 43',area:51,room
   finish:'простая',buildYear:'1983',series:'121',coordinates:[49.402,53.51],valuationDate:'2026-03-26'};
 const rich = {...sample,id:'one',wallMaterial:'кирпич',finish:'простая',yearBuilt:1984,series:'121',
   coordinates:[49.4,53.51],hasScreenshot:true};
-test('Д · история различает дату наблюдения и изменения цены, публикации не смешиваются',()=>{
+test('Д · история различает дату наблюдения и изменения цены, публикации не смешиваются',async()=>{
   const state=populate([rich,{...rich,observedAt:'2026-03-24',priceChangedAt:'2026-03-19',price:4750000},
     {...other,observedAt:'2026-03-20',price:5200000}]);
   const [parent,child]=[...state.idx.byId.values()];
@@ -118,6 +118,11 @@ test('Д · история различает дату наблюдения и �
   const [childOffer]=filterListings([row],{source:'Авито'}).rows;
   assert.equal(childOffer.price,5200000);
   assert.equal(childOffer.sourceListingId,child.id);
+  const plan=await planListingBatch({id:'deal',objectData:subject,analogs:[]},[childOffer]);
+  assert.equal(plan.count,1);
+  assert.equal(plan.copies[0].listingId,child.id);
+  assert.equal(plan.copies[0].libraryListingId,child.id);
+  assert.equal(plan.copies[0].libraryObservationId,childOffer.observationId);
 });
 test('Д · жёсткие фильтры считают исключения; расширение радиуса учитывает пропуски и границы зоны',()=>{
   const far={...rich,id:'two',url:other.url,coordinates:[49.397,53.51]};

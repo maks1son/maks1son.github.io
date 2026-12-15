@@ -77,8 +77,11 @@ try {
     const original=CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText=function(value,...args){
       if(this.canvas.closest?.('.pm-viewport,.pm-report-inner') || this.canvas.width===2304) {
-        const transform=this.getTransform();
-        state.texts.push({label:String(value).replace(/\s/g,' '),x:args[0],y:args[1],width:this.canvas.width,scale:transform.a,report:this.canvas.width===2304});
+        const transform=this.getTransform(), rect=this.canvas.getBoundingClientRect();
+        const point=transform.transformPoint({x:args[0],y:args[1]});
+        const clientX=rect.left+point.x*rect.width/this.canvas.width;
+        const clientY=rect.top+point.y*rect.height/this.canvas.height;
+        state.texts.push({label:String(value).replace(/\s/g,' '),x:args[0],y:args[1],clientX,clientY,width:this.canvas.width,scale:transform.a,report:this.canvas.width===2304});
         if(state.texts.length>5000) state.texts.splice(0,2000);
       }
       return original.call(this,value,...args)
@@ -140,20 +143,35 @@ try {
   const totals=await page.evaluate(()=>state.texts.filter(t=>/\d ₽$/.test(t.label)));
   proof.totals=totals.map(t=>t.label).slice(-8);
   ok(totals.length>0,'Подписи предложения в ₽ за квартиру');
-  await click('closePanel');
+  await page.evaluate(()=>{state.texts=[]});
+  await click('closePanel'); await frames();
+  // Click the actual painted price tag, not a hard-coded screen coordinate.
+  const mark=await page.evaluate(()=>state.texts.findLast(t=>t.label==='4 275 000 ₽'));
+  ok(mark && !mark.report,'На холсте есть подпись второго аналога');
+  proof.hit={label:mark.label,x:mark.clientX,y:mark.clientY};
+  await page.mouse.click(mark.clientX,mark.clientY);
+  await frames();
+  ok(await page.locator('[data-analog-row="analog2"]').getAttribute('aria-current')==='true','Щелчок по нарисованной цене №2 выделяет нужную строку');
   const atPoint=await move(()=>page.evaluate(()=>state.map.openAnalog('analog2')));
   await page.locator('.pm-details [data-map-toggle="analog2"]').waitFor();
   ok(await page.locator('[data-analog-row="analog2"]').getAttribute('aria-current')==='true','Карта выделяет строку таблицы');
   ok((await text('.pm-details')).includes('по прямой') || (await text('.pm-details')).includes('По прямой'),'Расстояние по прямой в карточке');
   await saved('case-price');
+  const resized=await move(()=>page.locator('.pm-panel').evaluate(panel=>{
+    panel.style.setProperty('max-width','none','important');
+    panel.style.setProperty('width','490px','important');
+  }));
+  const anchorDelta=Math.hypot(...atPoint.anchor.map((v,i)=>resized.anchor[i]-v));
+  proof.resize={old:atPoint.padding,new:resized.padding,anchorDelta};
+  ok(Math.abs(resized.padding.left-atPoint.padding.left)>20 && anchorDelta<1e-7,'Ширина настоящей панели меняется без сдвига выбранного дома');
   await page.locator('.pm-details [data-map-toggle="analog2"]').uncheck();
   await frames();
   const afterExclusion=await current();
   ok(!await page.locator('[data-analog-toggle="analog2"]').isChecked(),'Исключение обновляет таблицу');
-  ok(JSON.stringify(afterExclusion.camera)===JSON.stringify(atPoint.camera),'Исключение не сбрасывает камеру');
+  ok(JSON.stringify(afterExclusion.camera)===JSON.stringify(resized.camera),'Исключение не сбрасывает камеру');
   await page.locator('.pm-details [data-map-toggle="analog2"]').check();
   await frames();
-  ok(JSON.stringify((await current()).camera)===JSON.stringify(atPoint.camera),'Возврат аналога не сбрасывает камеру');
+  ok(JSON.stringify((await current()).camera)===JSON.stringify(resized.camera),'Возврат аналога не сбрасывает камеру');
   await page.locator('.pm-details [data-map-toggle="analog2"]').uncheck();
   await frames();
   proof.toggles=await page.evaluate(()=>state.toggles);
