@@ -1,6 +1,6 @@
 import { Ku, Se } from "./common.js";
 import { normalizeObjectData, defaultCases } from "./cases.js";
-import { workspaceStorage } from "./storage.js";
+import { workspaceStorage, Fn } from "./storage.js";
 import { countReport } from "../workMetrics.js";
 
 const O1 = "rosocenka_cases_v4",
@@ -172,33 +172,35 @@ function KB(t, e) {
   const a = t.filter(n => n.id !== e);
   return sa(a, t).ok ? a : t;
 }
-function getCurrentProfile() {
-  const t = {
-    role: "manager",
-    employeeId: "emp_anna"
-  };
-  try {
-    if (Ke()) {
-      const e = workspaceStorage().getItem(N1);
-      if (e) {
-        const a = JSON.parse(e);
-        if (a && (a.role === "manager" || a.role === "appraiser")) {
-          const n = Se.find(r => r.id === a.employeeId);
-          return {
-            role: a.role,
-            employeeId: n ? n.id : a.role === "manager" ? "emp_anna" : "emp_lyuda"
-          };
-        }
-      }
-    }
-  } catch {}
-  return t;
+// The local selector is not authentication. Each open tab retains its operator;
+// the stored preference only seeds a new tab in the current workspace generation.
+const tabProfiles = new Map();
+function selectOperator(profile) {
+  const role = profile?.role === "appraiser" ? "appraiser" : "manager";
+  const employee = Se.find(person => person.id === profile?.employeeId && person.role === role);
+  return { role, employeeId:employee?.id || (role === "manager" ? "emp_anna" : "emp_lyuda") };
 }
-function Ps(t) {
+function cacheOperator(profile) {
+  const key = Fn(N1);
+  tabProfiles.set(key, profile);
+  try { window.sessionStorage.setItem(key, JSON.stringify(profile)); } catch {}
+  return { ...profile };
+}
+function getCurrentProfile() {
+  if (!Ke()) return selectOperator();
   try {
-    Ke() && workspaceStorage().setItem(N1, JSON.stringify(t));
-  } catch {}
-  return t;
+    const key = Fn(N1);
+    if (tabProfiles.has(key)) return { ...tabProfiles.get(key) };
+    let current;
+    try { current = JSON.parse(window.sessionStorage.getItem(key)); } catch {}
+    return cacheOperator(selectOperator(current || JSON.parse(workspaceStorage().getItem(N1))));
+  } catch { return selectOperator(); }
+}
+function Ps(value) {
+  const profile = selectOperator(value);
+  if (!Ke()) return profile;
+  try { workspaceStorage().setItem(N1, JSON.stringify(profile)); } catch {}
+  return cacheOperator(profile);
 }
 function demoActivity(t = new Date()) {
   const e = (p, u = 10, m = 0) => new Date(t.getFullYear(), t.getMonth(), t.getDate() - p, u, m, 0),

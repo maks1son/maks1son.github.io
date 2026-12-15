@@ -1,3 +1,4 @@
+import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
@@ -14,8 +15,8 @@ import { ib, Jo } from "./queue.js";
 import { gO, rN } from "./notes.js";
 import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
-import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, OB, gu, qB, vu, WB } from "./transfer.js";
-import { Re, Te, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
+import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
+import { Re, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
 import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, restoreWorkspaceBackup, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
@@ -38,7 +39,7 @@ function mountWorkspace({
     }), y.showModal();
   }
   const i = "rosocenka_nav_state_v1",
-    c = new Set(["dashboard", "orders", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
+    c = new Set(["dashboard", "orders", "import", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
     l = new Set(["object", "analogs", "calculation", "report"]),
     d = new Set(["overview", "editor"]);
   function p() {
@@ -82,8 +83,8 @@ function mountWorkspace({
     z = "all",
     P = "all",
     K = "chart",
-    rt = `${new Date().getFullYear()}-01-01`,
-    D = Te(new Date()),
+    rt = `${samaraDay().slice(0, 4)}-01-01`,
+    D = samaraDay(),
     G = getUserSettings(),
     $ = m?.reportSubView && d.has(m.reportSubView) ? m.reportSubView : "overview",
     Z = "all",
@@ -101,8 +102,8 @@ function mountWorkspace({
   ht();
   let ot = getCurrentProfile(),
     X = "today",
-    at = Te(new Date()),
-    Bt = Te(new Date());
+    at = samaraDay(),
+    Bt = samaraDay();
   const yt = new Set(),
     st = y => !yt.size || yt.has(y);
   let Ft = !1,
@@ -162,7 +163,7 @@ function mountWorkspace({
   }
   function Gt(y) {
     const w = new Date(y);
-    return Number.isNaN(w.getTime()) ? "" : `${String(w.getHours()).padStart(2, "0")}:${String(w.getMinutes()).padStart(2, "0")}`;
+    return Number.isNaN(w.getTime()) ? "" : w.toLocaleTimeString("ru-RU", {timeZone:"Europe/Samara", hour:"2-digit", minute:"2-digit"});
   }
   let jt = {
       blur: 22,
@@ -248,6 +249,9 @@ function mountWorkspace({
   const pilot = createPilotHost({
     storage: t,
     profile: () => ot,
+    author: () => F().name,
+    period: cc,
+    employeeIds: () => [...yt],
     employees: () => Se,
     cases: () => h,
     settings: () => G,
@@ -709,6 +713,7 @@ function mountWorkspace({
         caseId: M,
         initialAnalog: W?.analog,
         initialAction: W?.action,
+        openImport: () => _() && pilot.openImport(),
         isActive: _,
         setContext(N) {
           _() && (M = N, N && (f = N, ka(N)), u());
@@ -799,7 +804,7 @@ function mountWorkspace({
     const w = F(),
       A = ot.role === "manager",
       H = Se.filter(Q => Q.role === "appraiser"),
-      _ = Te(new Date()),
+      _ = samaraDay(),
       N = getActivityStore().timeByDayEmp?.[_]?.[w.id] || {
         activeSec: 0
       };
@@ -847,6 +852,11 @@ function mountWorkspace({
       <button type="button" class="nav-item ${v === "listings" ? "active" : ""}" data-nav="listings" title="База аналогов">
         <span class="nav-icon">${V("library-big")}</span>
         <span class="nav-label">База аналогов</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "import" ? "active" : ""}" data-nav="import" title="Импорт">
+        <span class="nav-icon">${V("clipboard-paste")}</span>
+        <span class="nav-label">Импорт</span>
       </button>
 
       <button type="button" class="nav-item ${v === "map" ? "active" : ""}" data-nav="map" title="Карта">
@@ -1081,7 +1091,7 @@ function mountWorkspace({
     return w ? "№ " + w : "без номера";
   }
   function Wv(y) {
-    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
+    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Импорт" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
   }
   function Zv(y) {
     return v === "case" && y ? `
@@ -1146,10 +1156,10 @@ function mountWorkspace({
       <div class="breadcrumb">
         ${v === "dashboard" ? `
           <strong>Главная страница</strong>
-        ` : v === "orders" ? `
+        ` : v === "orders" || v === "import" ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
-          <strong>Заказы</strong>
+          <strong>${L(Wv(y))}</strong>
         ` : v === "cabinet" ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -1196,7 +1206,7 @@ function mountWorkspace({
         <button class="btn btn-primary btn-sm" id="btn-top-word">
           ${V("file-text")} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
         </button>
-      ` : v === "orders" ? "" : `
+      ` : v === "orders" || v === "import" ? "" : `
         <button class="btn btn-primary btn-sm" id="btn-top-new-case">
           ${V("plus")} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
         </button>
@@ -1252,7 +1262,7 @@ function mountWorkspace({
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
-      ${v === "dashboard" ? Xv() : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
+      ${v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
     </div>
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
@@ -1855,7 +1865,7 @@ function mountWorkspace({
       }),
       A = URL.createObjectURL(w),
       H = document.createElement("a"),
-      _ = new Date().toISOString().slice(0, 10);
+      _ = samaraDay();
     H.href = A, H.download = `rusocenka-backup-${_}.json`, document.body.appendChild(H), H.click(), document.body.removeChild(H), setTimeout(() => URL.revokeObjectURL(A), 1e3), _e({
       employeeId: ot.employeeId,
       actionType: "export_backup",
@@ -3910,6 +3920,7 @@ ${N}
       ${N ? zt([["После поправок", Ae(N.finalAdjustedPrice)], ["Вес", Ls(N.weight)]]) : ""}
       <footer>
         ${ut ? `<a href="${L(ut)}" target="_blank" rel="noopener noreferrer">Открыть объявление</a>` : ""}
+        ${A.libraryListingId || A.librarySnapshot?.listingId || ut ? '<button type="button" class="btn btn-secondary" id="profile-original">Источник и история</button>' : ""}
         <button class="btn btn-secondary" id="profile-save-listing">Сохранить в базу</button>
         <button class="btn btn-primary" id="profile-edit">Изменить аналог</button>
       </footer>
@@ -3917,7 +3928,9 @@ ${N}
       H.close(), Da(w.id, A);
     }, H.querySelector("#profile-edit").onclick = () => {
       H.close(), _r(A.id);
-    }, s(H);
+    }, H.querySelector("#profile-original")?.addEventListener("click", () => {
+      H.close(), Da(w.id, A, "source");
+    }), s(H);
   }
   function dd(y, w, A, H = "") {
     A.length && (y.adjustmentHistory ??= [], y.adjustmentHistory.unshift({
@@ -5372,10 +5385,11 @@ ${N}
         Lt();
         const j = S.dataset.nav;
         if (j !== v) {
-          if (j === "orders") {
-            if (leaveObject()) pilot.openOrders();
+          if (j === "orders" || j === "import") {
+            if (leaveObject()) j === "orders" ? pilot.openOrders() : pilot.openImport();
             return;
           }
+          if (j !== "listings" && !leaveObject()) return;
           if (j === "listings") return y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть базу?") || (document.getElementById("btn-save-obj").click(), b)) ? void 0 : Da(null);
           $e(() => {
             j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
@@ -5385,7 +5399,7 @@ ${N}
     }), document.querySelectorAll("[data-role-switch]").forEach(S => {
       S.addEventListener("click", () => {
         const j = S.dataset.roleSwitch;
-        if (j === ot.role) return;
+        if (j === ot.role || !leaveObject()) return;
         const U = captureRole(),
           Y = v;
         if (j === "manager") ot = Ps({
@@ -5412,6 +5426,7 @@ ${N}
         });
       });
     }), document.getElementById("sidebar-emp-select")?.addEventListener("change", S => {
+      if (!leaveObject()) { S.target.value = ot.employeeId; return; }
       ot = Ps({
         role: "appraiser",
         employeeId: S.target.value
@@ -6243,14 +6258,10 @@ ${wt}
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
     </div>
     <form id="form-new-case" class="modal-form">
-      <details class="deal-import">
-        <summary>${V("clipboard-list")}<span>Вставить из Битрикс24</span>${V("chevron-down")}</summary>
-        <div>
-          <textarea rows="3" aria-label="Текст сделки Битрикс24" placeholder="Вставьте поля из карточки сделки, каждое с новой строки"></textarea>
-          <output aria-live="polite"></output>
-          <button type="button" class="btn btn-primary btn-sm" hidden>Перенести выбранное</button>
-        </div>
-      </details>
+      <div class="pilot-deal">
+        <button type="button" class="btn btn-secondary btn-sm" data-paste-case>${V("clipboard-paste")} Вставить из Битрикс24</button>
+        <output role="status" data-deal-note></output>
+      </div>
       <div class="form-row">
         <div class="form-group">
           <label>Номер отчёта / дела</label>
@@ -6258,7 +6269,7 @@ ${wt}
         </div>
         <div class="form-group">
           <label>Дата оценки</label>
-          <input type="date" name="valuationDate" value="${new Date().toISOString().slice(0, 10)}" required>
+          <input type="date" name="valuationDate" value="${samaraDay()}" required>
         </div>
       </div>
 
@@ -6343,14 +6354,28 @@ ${wt}
         <button type="submit" class="btn btn-primary">Создать дело и открыть</button>
       </div>
     </form>
-  `, s(y), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), OB(y.querySelector("#form-new-case"), Ga()), y.querySelector("#form-new-case").onsubmit = A => {
+  `, s(y), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close();
+    const applyDeal = bindCaseDeal(y.querySelector("#form-new-case"), pilot.context(), item => {
+      const updated = h.map(row => row.id === item.id ? item : row);
+      const saved = sa(updated, h);
+      if (!saved.ok) throw new Error(saved.error);
+      h = updated;
+      _e({ employeeId:ot.employeeId, caseId:item.id, caseNumber:item.number, actionType:"save_object",
+        label:"Обновлены подтверждённые поля сделки", details:"Битрикс24" });
+    });
+    y.querySelector("#form-new-case").onsubmit = A => {
       A.preventDefault();
       const H = new FormData(A.target),
-        _ = y.querySelector("#check-include-sample-analogs").checked,
-        W = createNewCase({
+        _ = y.querySelector("#check-include-sample-analogs").checked;
+      if (Number(H.get("floor")) > Number(H.get("totalFloors")) || Number(H.get("floor")) < 1 || !(Number(H.get("area")) > 0)) {
+        y.querySelector("[data-deal-note]").textContent = "Проверьте площадь, этаж и этажность.";
+        return;
+      }
+      let W = createNewCase({
           appraiser: Za(H.get("assignedTo")).name,
           number: H.get("number"),
           valuationDate: H.get("valuationDate"),
+          reportDate: samaraDay(),
           address: H.get("address"),
           cadastralNumber: H.get("cadastralNumber"),
           area: parseFloat(H.get("area")),
@@ -6379,18 +6404,10 @@ ${wt}
           }
         }
       }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
-      for (const N of A.target.querySelectorAll("[data-import-value]")) {
-        if (N.dataset.importValue !== N.value) continue;
-        const Q = {
-          number: "reportNumber",
-          assignedTo: "appraiser"
-        }[N.name] || N.name;
-        W.objectData.fieldSources ??= {}, W.objectData.fieldSources[Q] = {
-          label: N.dataset.importLabel,
-          source: "Битрикс24",
-          at: W.createdAt,
-          author: F().name
-        };
+      try { W = applyDeal(W); }
+      catch (error) {
+        y.querySelector("[data-deal-note]").textContent = error.message;
+        return;
       }
       const next = [W, ...h];
       const saved = sa(next, h);
@@ -7805,7 +7822,7 @@ ${dt}` : dt, zt();
         A = document.getElementById("sidebar-live-time");
       if (A) {
         const H = F(),
-          _ = Te(new Date()),
+          _ = samaraDay(),
           N = getActivityStore().timeByDayEmp?.[_]?.[H.id] || {
             activeSec: 0
           },
@@ -7880,9 +7897,10 @@ ${dt}` : dt, zt();
       A = document.getElementById("save-status-text");
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
+    if (y.key === Fn(Re.PROFILE)) return;
     const draft = document.querySelector('#form-case-object[data-dirty="true"]');
     if (draft && y.key === Fn(Re.CASES) && e()) return warnStaleCase(draft);
-    if (!(!y.key || !e() || ![Re.CASES, Re.PROFILE, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
+    if (!(!y.key || !e() || ![Re.CASES, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
       if (document.querySelector("[data-rte-dirty]")) {
         ys(lr);
         return;

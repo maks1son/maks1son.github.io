@@ -34,11 +34,19 @@ export function createPilotHost(host) {
     const profile = host.profile();
     const storage = host.storage;
     const ctx = {
-      storage, profile, employees: host.employees(), cases: host.cases().filter(item => !cr(item.id)),
+      storage, profile, author:host.author(), period:host.period(), employeeIds: host.employeeIds(), employees: host.employees(), cases: host.cases().filter(item => !cr(item.id)),
       caseId: host.caseId(), icons: host.icons, notify: host.notify,
       refresh: host.refresh, openCase: host.openCase, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
-      importOrder: fields => importOrder(fields, ctx),
+      importOrder: fields => {
+        if (!host.ready() || host.profile().employeeId !== profile.employeeId) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
+        return importOrder(fields, ctx);
+      },
+      openImport,
+      async pasteDeal(initial, extra = {}) {
+        const { pasteDeal } = await import('./import-ui.js');
+        return pasteDeal(initial, {...ctx, ...extra});
+      },
       async createCase(order, existingCaseId) {
         if (!host.ready() || host.profile().employeeId !== profile.employeeId || order.employeeId !== profile.employeeId) {
           throw new Error('Профиль изменился. Проверьте заказ ещё раз.');
@@ -61,6 +69,11 @@ export function createPilotHost(host) {
     };
     return ctx;
   }
+  function openImport() {
+    if (!host.ready()) return;
+    if (dialog?.open) dialog.close();
+    host.navigate('import');
+  }
   function openOrders(orderId, options = {}) {
     if (!host.ready()) return;
     if (dialog?.open) dialog.close();
@@ -72,7 +85,8 @@ export function createPilotHost(host) {
     const slots = root.querySelectorAll('[data-pilot-section]');
     if (!slots.length) return;
     const ctx = context();
-    const ui = await import('./orders-ui.js').catch(error => {
+    const load = slots[0].dataset.pilotSection === 'import' ? import('./import-ui.js') : import('./orders-ui.js');
+    const ui = await load.catch(error => {
       if (id === generation) for (const slot of slots) showPanelError(slot, error, host.refresh);
     });
     if (!ui || id !== generation || !root.isConnected) return;
@@ -80,7 +94,7 @@ export function createPilotHost(host) {
       if (!slot.isConnected) continue;
       try {
         const name = slot.dataset.pilotSection;
-        const mount = { orders: ui.mountOrders, mine: ui.mountMyWork, analytics: ui.mountOrdersAnalytics }[name];
+        const mount = { import:ui.mountImport, orders: ui.mountOrders, mine: ui.mountMyWork, analytics: ui.mountOrdersAnalytics }[name];
         const cleanup = mount(slot, ctx, orderFocus);
         if (name === 'orders') orderFocus = {};
         if (typeof cleanup === 'function') disposers.push(cleanup);
@@ -116,7 +130,7 @@ export function createPilotHost(host) {
     }
   }
   return {
-    attach, dispose, context, openOrders, showNotifications,
+    attach, dispose, context, openOrders, openImport, showNotifications,
     getOrders: async () => publicOrderPoints(listOrders(host.storage)),
   };
 }

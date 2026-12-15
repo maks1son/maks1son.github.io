@@ -18,7 +18,7 @@ const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 't
   json: 'application/json', webmanifest: 'application/manifest+json', woff2: 'font/woff2', jpg: 'image/jpeg',
   png: 'image/png', txt: 'text/plain; charset=utf-8',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
-const VIEWS = new Set(['dashboard', 'orders', 'cabinet', 'map', 'listings', 'case', 'control', 'productivity', 'settings']);
+const VIEWS = new Set(['dashboard', 'orders', 'import', 'cabinet', 'map', 'listings', 'case', 'control', 'productivity', 'settings']);
 const TABS = new Set(['object', 'analogs', 'calculation', 'report']);
 const BAD = 'Не удалось проверить файлы программы. Подключитесь к локальному серверу и повторите подготовку.';
 const BUSY = 'Закройте другие вкладки программы и повторите.';

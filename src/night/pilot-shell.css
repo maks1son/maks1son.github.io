@@ -13,6 +13,9 @@
     background: var(--primary); color: #fff; padding: 1px 5px;
     font: 600 11px/1.35 var(--font-sans); font-variant-numeric: tabular-nums;
   }
+  .pilot-deal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .pilot-deal output { display: block; font-size: .9rem; color: var(--text-body); overflow-wrap: anywhere; }
+  .pilot-deal output:empty { display: none; }
   .pilot-alerts .pilot-head { margin-bottom: 12px; }
   .pilot-alerts [data-alert-list] { min-width: 0; overflow-wrap: anywhere; }
   #app [data-pilot-section] { min-width: 0; }
