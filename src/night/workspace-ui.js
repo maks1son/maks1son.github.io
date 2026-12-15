@@ -7068,7 +7068,7 @@ ${wt}
       gt = Number.isFinite(_.wallAdj) ? _.wallAdj : Q,
       zt = Number.isFinite(_.floorAdj) ? _.floorAdj : ct,
       dt = Number.isFinite(_.areaAdj) ? _.areaAdj : ut;
-    if (A.innerHTML = `
+    A.innerHTML = `
     <div class="modal-header">
       <h3>Редактировать аналог</h3>
       <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
@@ -7177,15 +7177,16 @@ ${wt}
         <button type="submit" class="btn btn-primary">Сохранить изменения</button>
       </div>
     </form>
-  `, s(A), w) {
-      const lt = A.querySelector(`#form-edit-analog [name="${w}"]`);
-      lt && setTimeout(() => {
-        lt.focus(), lt.select?.();
-      }, 40);
-    }
+  `;
+    s(A);
     const form = A.querySelector("#form-edit-analog");
     const readOverrides = bindAdjustmentModes(form, W, _);
     Kz(form);
+    const initialField = w ? form.elements.namedItem(w) : null;
+    if (initialField instanceof HTMLInputElement) {
+      initialField.focus({preventScroll:true});
+      initialField.select?.();
+    }
     A.querySelector("#modal-close").onclick = () => A.close();
     A.querySelector("#modal-cancel").onclick = () => A.close();
     form.onsubmit = lt => {
