@@ -1,0 +1,163 @@
+// Изолированная проверка модуля заказов и Web Locks. Не заменяет проход полной оболочки.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createServer } from 'vite';
+import { resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const artifacts = resolve(process.env.QA_DIR || 'artifacts/orders');
+await mkdir(artifacts,{ recursive:true });
+await mkdir('artifacts/orders',{recursive:true});
+const server = await createServer({
+  configFile:false, root:process.cwd(),
+  server:{ host:'127.0.0.1', port:58487, hmr:false },
+  cacheDir:'artifacts/orders/.vite',
+});
+let browser;
+try {
+  await writeFile('artifacts/orders/order-module-test.html',`<!doctype html>
+      <html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      </head><body><div id="app"><div style="width:100%;padding:12px;min-width:0"><nav>
+      <button id="orders">Заказы</button> <button id="my">Моя работа</button>
+      <button id="notifications">Уведомления</button> <button id="metrics">Аналитика</button></nav>
+      <main id="subject"></main><p id="result"></p></div></div><script type="module">
+      import '/src/styles.css';
+      import '/src/night/finish.css';
+      import { mountOrders, mountMyWork, mountNotifications, mountOrdersAnalytics } from '/src/night/orders-ui.js';
+      import { workspaceStorage, requestWorkspace } from '/src/night/storage.js';
+      import { createIcons, icons } from 'lucide';
+      await requestWorkspace();
+      const root=document.querySelector('#subject'), result=document.querySelector('#result');
+      const ctx = {
+        storage:workspaceStorage(), profile:{ employeeId:new URLSearchParams(location.search).get('actor'), role:'appraiser' },
+        employees:[{id:'one',name:'Ольга'},{id:'two',name:'Ирина'}],
+        cases:[{id:'case-2',number:'Д-2',assignedTo:'one',objectData:{address:'Синтетический объект'}}],
+        icons:()=>createIcons({icons}), now:()=> '2026-12-30T20:01:00Z',
+        openOrders:id=>mount(mountOrders,{orderId:id}),
+        pasteDeal:async() => ({address:'Площадь Свободы, 1',source:'Битрикс24',externalId:'1234',area:51,rooms:2}),
+        async createCase(row,existing){
+          const id=existing||'case-' + row.id;
+          ctx.cases.push({id,number:row.number,orderId:row.id,assignedTo:row.employeeId});
+          return id;
+        },
+        openCase(id){result.textContent='Дело: '+id;},
+        notify(message){result.textContent=message;}
+      };
+      window.addEventListener('storage',e=>{
+        if(e.key!=='rusocenka_orders_v1') return;
+        for(const row of JSON.parse(e.newValue).orders) {
+          if(row.caseId && !ctx.cases.some(c=>c.id===row.caseId)) ctx.cases.push({id:row.caseId,number:row.number,orderId:row.id,assignedTo:row.employeeId});
+        }
+      });
+      let cleanup;
+      function mount(fn,opts) {cleanup?.(); cleanup=fn(root,ctx,opts);}
+      document.querySelector('#orders').onclick=()=>mount(mountOrders);
+      document.querySelector('#my').onclick=()=>mount(mountMyWork);
+      document.querySelector('#notifications').onclick=()=>mount(mountNotifications);
+      document.querySelector('#metrics').onclick=()=>mount(mountOrdersAnalytics);
+      mount(mountOrders);
+      </script></body></html>`);
+  await server.listen();
+  browser = await chromium.launch({ headless:true });
+  const context = await browser.newContext({ timezoneId:'America/New_York',viewport:{width:1366,height:768} });
+  const errors = [];
+  const url = server.resolvedUrls.local[0] + 'artifacts/orders/order-module-test.html';
+  async function tab(actor) {
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    page.on('pageerror',error => errors.push(error.message));
+    page.on('console',msg => { if(msg.type() === 'error') errors.push(msg.text()); });
+    await page.goto(url + '?actor=' + actor);
+    try { await page.locator('[data-order-action=create]').waitFor(); }
+    catch (error) { console.error(errors); throw error; }
+    return page;
+  }
+  const action = (page,type) => page.locator('[data-order-action="'+type+'"]').first().click();
+  const post = (page,type) => page.locator('form[data-order-form="'+type+'"] button[type=submit]').first().click();
+  const read = page => page.evaluate(() => JSON.parse(localStorage.getItem('rusocenka_orders_v1')).orders);
+  const a = await tab('one');
+  await action(a,'create');
+  const form = a.locator('[data-order-form=save]');
+  await form.locator('[name=address]').fill('Тольятти, улица Синтетическая, дом 5');
+  await form.locator('[name=dueDate]').fill('2026-12-31');
+  await a.locator('[data-or-search]').fill('Синтетическая');
+  await a.locator('button[data-id=board]').click();
+  assert.match(await form.locator('[name=address]').inputValue(),/Синтетическая/);
+  await a.locator('button[data-id=list]').click();
+  await post(a,'save');
+  await a.locator('[data-order-action=take]').waitFor();
+  assert.equal((await read(a)).length,1);
+  const b = await tab('two');
+  await action(b,'view');
+  await action(a,'take');
+  await a.locator('[data-order-action=create-case]').waitFor();
+  await b.getByText('В работе · Ольга',{exact:true}).waitFor();
+  await a.screenshot({path:resolve(artifacts,'b-order.png')});
+  await action(a,'create-case');
+  await a.locator('#result').getByText(/Дело: case-/).waitFor();
+  await a.locator('#orders').click(); await action(a,'view');
+  await a.locator('[data-order-action=open]').waitFor();
+  await a.locator('[data-or-section=files] > summary').click();
+  const received = Buffer.from('%PDF-1.5\n%synthetic\n%%EOF');
+  await a.locator('input[type=file]').setInputFiles({ name:'Проверка.pdf',mimeType:'application/pdf',buffer:received });
+  await post(a,'file');
+  const [download] = await Promise.all([a.waitForEvent('download'),action(a,'download')]);
+  const chunks = [];
+  for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+  assert.deepEqual(Buffer.concat(chunks),received);
+  const offer = async () => {
+    await a.locator('[data-or-section=actions] > summary').click();
+    await a.getByText('Передать коллеге',{exact:true}).click();
+    await a.locator('[data-order-form=offer] [name=to]').selectOption('two');
+    await post(a,'offer');
+    await b.locator('[data-order-action=accept]').waitFor();
+  };
+  await offer();
+  await b.locator('[data-or-response]').fill('Занята');
+  await action(b,'decline');
+  await a.locator('[data-or-section=actions]').waitFor({state:'attached'});
+  assert.equal((await read(a))[0].employeeId,'one');
+  await offer();
+  await action(b,'accept');
+  await b.getByText('В работе · Ирина',{exact:true}).waitFor();
+  assert.equal((await read(a))[0].employeeId,'two');
+  await b.locator('#notifications').click();
+  await b.getByText('Срок сегодня · Новое',{exact:true}).waitFor();
+  await action(b,'read-all');
+  await b.getByText('Входящие · 0',{exact:true}).waitFor();
+  await b.locator('#my').click();
+  await b.locator('[data-or-tasks] > summary').click();
+  await b.locator('[data-order-form=task] [name=title]').fill('Собрать пакет');
+  await post(b,'task');
+  await action(b,'task-done');
+  await b.getByText('Выполненные · 1',{exact:true}).waitFor();
+  await b.locator('#metrics').click();
+  await b.locator('details.or-metrics > summary').click();
+  await b.getByText('Поступило',{exact:true}).waitFor();
+  await b.locator('#orders').click();
+  await b.setViewportSize({width:360,height:800});
+  await b.screenshot({path:resolve(artifacts,'b-list-mobile.png')});
+  await b.locator('[data-order-action=mode][data-id=calendar]').click();
+  await b.locator('.or-calendar').waitFor();
+  await b.screenshot({path:resolve(artifacts,'b-calendar-mobile.png')});
+  assert.equal(await b.locator('.or-hub').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+  await b.locator('[data-order-action=mode][data-id=list]').click();
+  await action(b,'view');
+  await b.locator('[data-or-title]').waitFor();
+  await b.screenshot({path:resolve(artifacts,'b-card-mobile.png')});
+  assert.equal(await b.locator('.or-hub').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+  await action(b,'back');
+  await action(b,'create'); await action(b,'paste'); await post(b,'save');
+  await b.locator('[data-order-action=take]').waitFor();
+  await action(b,'back'); await action(b,'create'); await action(b,'paste'); await post(b,'save');
+  await b.getByText('Открыть существующий заказ',{exact:true}).waitFor();
+  await post(b,'save');
+  await b.locator('[data-order-action=take]').waitFor();
+  assert.equal((await read(a)).length,2);
+  assert.deepEqual(errors,[]);
+  console.log('Две вкладки: заказ, дело, вложение, передача с отказом, уведомления, задача, аналитика, календарь и повтор сделки — OK.');
+} finally {
+  await browser?.close();
+  await server.close();
+}

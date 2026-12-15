@@ -3,7 +3,8 @@ import { samaraDay, validDay, activeOrder } from './orders-time.js';
 export const ORDER_KEY = 'rusocenka_orders_v1';
 export const priorities = ['Обычный', 'Повышенный', 'Срочный'];
 const textFields = ['number', 'source', 'externalId', 'url', 'customer', 'address', 'propertyType',
-  'purpose', 'dueDate', 'receivedDate', 'comment', 'phone', 'email', 'suggestedEmployee', 'priority', 'importKey'];
+  'purpose', 'dueDate', 'receivedDate', 'comment', 'phone', 'email', 'suggestedEmployee', 'priority', 'importKey',
+  'rooms', 'room', 'floor', 'totalFloors', 'area', 'cadastralNumber', 'valuationDate', 'wallMaterial'];
 const norm = value => String(value ?? '').normalize('NFC').trim().toLowerCase().replaceAll('ё', 'е').replace(/\s+/g, ' ');
 const eq = (a,b) => !!norm(a) && norm(a) === norm(b);
 const uuid = () => crypto.randomUUID();
@@ -36,6 +37,7 @@ export async function writeOrders(ctx, change) {
     const result = await change(data, actor(ctx), instant(ctx));
     try {
       storage.setItem(ORDER_KEY, JSON.stringify(data));
+      globalThis.window?.dispatchEvent?.(new CustomEvent("rusocenka:orders-changed"));
     } catch (error) {
       if (error?.name === 'QuotaExceededError') fail('Не хватает места для записи заказов. Сделайте копию и освободите место. Реестр не заменён.');
       throw error;
@@ -48,7 +50,7 @@ export async function writeOrders(ctx, change) {
   return perform();
 }
 
-function fieldsOf(fields) {
+export function fieldsOf(fields) {
   const result = {};
   for (const key of textFields) {
     if (!Object.hasOwn(fields, key)) continue;
@@ -56,7 +58,7 @@ function fieldsOf(fields) {
     if (value.length > (key === 'comment' ? 10000 : 2048)) fail('Поле слишком длинное. Уточните данные заказа.');
     result[key] = value;
   }
-  for (const key of ['receivedDate','dueDate']) {
+  for (const key of ['receivedDate','dueDate','valuationDate']) {
     if (result[key] && !validDay(result[key])) fail('Проверьте календарную дату.');
   }
   if (result.priority && !priorities.includes(result.priority)) fail('Проверьте приоритет.');
@@ -65,6 +67,7 @@ function fieldsOf(fields) {
     try { source = new URL(result.url); } catch { fail('Проверьте ссылку на сделку.'); }
     if (!['https:', 'http:'].includes(source.protocol) || source.username || source.password) fail('Укажите обычную ссылку http или https без пароля.');
   }
+  if (!result.rooms && result.room) result.rooms = result.room;
   return result;
 }
 
@@ -172,5 +175,16 @@ export function makeOrderCase(id, revision, existingCaseId, ctx) {
     if (existingCaseId && data.orders.some(o => o.caseId === existingCaseId)) fail('Это дело уже связано с другим заказом.');
     const caseId = await ctx.createCase(structuredClone(row), existingCaseId || undefined);
     return link(data, row, caseId, employeeId, at);
+  });
+}
+
+export function reportOrderError(ctx, type, message, caseId = null) {
+  if (!['save-error', 'export-error'].includes(type)) throw new Error('Неизвестный тип ошибки.');
+  return writeOrders(ctx, (data, employeeId, at) => {
+    const detail = String(message ?? '').trim().slice(0, 400);
+    if (data.alerts.some(a => a.caseId === caseId && a.type === type && a.employeeId === employeeId
+      && a.message === detail && samaraDay(a.at) === samaraDay(at))) return;
+    data.alerts.unshift({ id: uuid(), type, employeeId, at, caseId, message: detail });
+    if (data.alerts.length > 200) data.alerts.length = 200;
   });
 }
