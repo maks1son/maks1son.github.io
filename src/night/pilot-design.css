@@ -185,3 +185,12 @@
     transition: visibility 0s linear 300ms, opacity 90ms ease-out 300ms, transform 110ms ease-out 280ms;
   }
 }
+@media screen and (min-width: 901px) {
+  /* display:none при раскрытии переключателя отменяет CSS-переход.
+     Оставляем невидимую подпись вне потока и не раздвигаем кнопку. */
+  #app #app-sidebar:not(.is-pinned, .is-expanded) .theme-pill-label {
+    display: block;
+    position: absolute;
+    visibility: hidden;
+  }
+}
