@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBitrix, consumeDealEvent, cleanUrl, matchOrder, parseDate, parseDeadline } from '../src/night/import-deal.js';
+import { parseBitrix, consumeDealEvent, cleanUrl, matchOrder, findDealMatches, dealFieldSource, parseDate, parseDeadline } from '../src/night/import-deal.js';
 import { parseOffer, splitOffers, identifySource, normalizeField, money, decideField, combineEvidence, reviewIssues } from '../src/night/import-listing.js';
 
 test('C · Битрикс24: поля в произвольном порядке, ссылка, шаблон, спорные/многострочные значения', () => {
@@ -37,6 +37,17 @@ test('C · Битрикс24: поля в произвольном порядке
   const order = { id: 'existing', externalId: '1122', source: 'Битрикс24', revision: 3 };
   assert.equal(matchOrder([order], data.values), order);
   assert.equal(matchOrder([order, { ...order, id: 'other' }], data.values), null);
+  const linked = { ...order, id: 'linked', url: data.values.url, externalId: 'other' };
+  assert.deepEqual(findDealMatches([order, linked], data.values), [order, linked]);
+  assert.equal(matchOrder([{ ...order, importKey: 'example' }], { importKey: 'example' }).id, 'existing');
+  assert.equal(matchOrder([{ ...order, number: '42' }], { number: '42' }), null);
+  const item = data.options.propertyType[0], at = '2026-12-15T00:00:00Z';
+  assert.deepEqual(dealFieldSource('propertyType', item, 'студия', at), {
+    kind: 'bitrix', label: 'Тип квартиры', at, decision: 'accepted', via: 'template'
+  });
+  assert.equal(dealFieldSource('propertyType', item, 'квартира', at).kind, 'manual');
+  assert.equal(data.options.externalId[0].via, 'text');
+  assert.equal(parseBitrix('https://example.invalid/crm/deal/details/895/').options.externalId[0].via, 'link');
 });
 
 test('C · время из CRM приводится к Самаре, неоднозначное время не подставляется', () => {

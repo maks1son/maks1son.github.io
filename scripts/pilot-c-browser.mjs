@@ -75,10 +75,19 @@ try {
   assert.equal(deal.externalId, '813');
   assert.equal(deal.employeeId, undefined);
   assert.equal(deal.dueDate, '2026-12-15');
-  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 51\nСрок: 31.12.2026 23:45 МСК');
+  assert.equal(deal.fieldSources.address.kind, 'bitrix');
+  assert.equal(deal.fieldSources.address.label, 'Адрес');
+  assert.equal(Object.hasOwn(deal.fieldSources.address, 'raw'), false);
+  await text.fill('ID сделки: 813\nАдрес: Тольятти, ул. Победы, 51\nСрок: 31.12.2026 23:45 МСК\nИдентификатор проекта: Учебное назначение');
   await action('deal').click();
   assert.equal(await page.locator('dialog [data-field=address] [type=checkbox]').isChecked(), false);
-  await page.locator('dialog [data-field=address] [type=checkbox]').check();
+  const pasted = page.locator('dialog[open]');
+  await pasted.locator('[name=address]').fill('Тольятти, ул. Победы, 53');
+  await pasted.locator('[data-alias]').selectOption('purpose');
+  await pasted.locator('[name=purpose]').waitFor();
+  await pasted.locator('[data-field=purpose] [type=checkbox]').check();
+  assert.equal(await pasted.locator('[name=address]').inputValue(), 'Тольятти, ул. Победы, 53');
+  assert.equal(await pasted.locator('[data-field=address] [type=checkbox]').isChecked(), true);
   assert.equal(await page.locator('dialog [data-field=dueDate] [type=checkbox]').isChecked(), false);
   await page.locator('dialog [data-pick=dueDate]').selectOption({ index: 1 });
   await page.locator('dialog [type=submit]').click();
@@ -86,6 +95,26 @@ try {
   assert.equal((await result()).expectedRevision, 1);
   assert.equal((await result()).dueDate, '2027-01-01');
   assert.equal((await result()).dueAt, '2026-12-31T20:45:00.000Z');
+  assert.equal((await result()).address, 'Тольятти, ул. Победы, 53');
+  assert.equal((await result()).fieldSources.address.kind, 'manual');
+  assert.equal((await result()).fieldSources.purpose.via, 'template');
+  assert.equal((await result()).fieldSources.dueAt.kind, 'bitrix');
+  const noId = 'Адрес: Тольятти, ул. Учебная, 19\nНазначение оценки: учебное';
+  await text.fill(noId);
+  await action('deal').click();
+  await page.locator('dialog[open] [type=submit]').click();
+  await page.waitForFunction(() => document.getElementById('result').textContent.includes('Учебная, 19'));
+  assert.equal((await result()).updateOrderId, undefined);
+  const fingerprint = (await result()).importKey;
+  await text.fill(noId);
+  await action('deal').click();
+  await page.locator('[data-deal-match]').filter({ hasText: 'Сделка уже есть' }).waitFor();
+  await page.locator('dialog[open] [type=submit]').click();
+  await page.waitForFunction(() => document.getElementById('result').textContent.includes('updateOrderId'));
+  assert.equal((await result()).updateOrderId, 'one');
+  assert.equal((await result()).importKey, fingerprint);
+  assert.deepEqual((await result()).fieldSources, {});
+  assert.equal((await result()).address, undefined);
   console.log('Битрикс24: вставка, повтор, обновление после выбора, отсутствие назначения — OK');
   const texts = ['Тольятти, Жигулёвская улица, 4\n2-комн., 51 м², 3/14, 4 100 000 ₽\nhttps://tolyatti.cian.ru/sale/flat/7654321/',
     'Тольятти, Ставропольская улица, 90\n1-комн., 45 м², 4/9, 3,75 млн',

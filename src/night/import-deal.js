@@ -107,20 +107,20 @@ export function parseBitrix(text, template = {}) {
   }
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const unknown = [], options = {}, values = {}, rejected = [];
-  function add(key, raw, label) {
+  function add(key, raw, label, via = 'text') {
     if (key === 'floor' && /^\d+\s*(?:\/|из)\s*\d+$/iu.test(raw)) {
       const [floor, max] = raw.split(/\s*(?:\/|из)\s*/iu);
-      add('floor', floor, label); add('totalFloors', max, label); return;
+      add('floor', floor, label, via); add('totalFloors', max, label, via); return;
     }
     if (!raw || !Object.hasOwn(dealLabels, key)) return;
     const value = cleanDealValue(key, raw);
     const list = options[key] ??= [];
     const dueAt = key === 'dueDate' ? parseDeadline(raw)?.dueAt : undefined;
     if (!list.some(item => item.value === value && item.dueAt === dueAt && (value !== '' || raw === item.raw)))
-      list.push({ value, raw, label, ...(dueAt ? { dueAt } : {}) });
+      list.push({ value, raw, label, via, ...(dueAt ? { dueAt } : {}) });
     if (key === 'url' && value) {
       const id = new URL(value).pathname.match(/\/deal\/(?:details|show)\/(\d+)(?:\/|$)/i)?.[1];
-      if (id) add('externalId', id, label);
+      if (id) add('externalId', id, label, 'link');
     }
   }
   let pending;
@@ -129,7 +129,7 @@ export function parseBitrix(text, template = {}) {
     const { key, label, parts } = pending;
     const raw = parts.join(key === 'comment' ? '\n' : ' ').trim();
     if (raw && !key) unknown.push({ label, raw });
-    else if (raw) add(key, raw, label);
+    else if (raw) add(key, raw, label, aliases.has(norm(label)) ? 'text' : 'template');
     pending = null;
   }
   for (const untrimmed of lines) {
@@ -137,7 +137,7 @@ export function parseBitrix(text, template = {}) {
     if (!line) continue;
     if (ignored.test(line)) { flush(); continue; }
     if (/^https?:\/\/\S+$/i.test(line)) {
-      flush(); add('url', line, 'Ссылка'); continue;
+      flush(); add('url', line, 'Ссылка', 'link'); continue;
     }
     const heading = line.match(/^(?:сделка|deal)\s*(?:№|#|id)?\s*(\d+)(?=$|\s|:)/iu);
     if (heading) { flush(); add('externalId', heading[1], 'Сделка'); continue; }
@@ -162,13 +162,25 @@ export function parseBitrix(text, template = {}) {
   return { values, options, rejected, unknown };
 }
 
-export function matchOrder(orders, fields) {
-  const matches = (orders || []).filter(order =>
-    (fields.url && order.url && cleanUrl(order.url) === fields.url) ||
+export function findDealMatches(orders, fields) {
+  const url = cleanUrl(fields.url);
+  return (orders || []).filter(order =>
+    (url && order.url && cleanUrl(order.url) === url) ||
+    (fields.importKey && order.importKey === fields.importKey) ||
     (order.source === 'Битрикс24' && (
-      fields.externalId ? String(order.externalId) === fields.externalId :
-        (fields.number && order.number === fields.number) || (fields.importKey && order.importKey === fields.importKey))));
+      (fields.externalId && String(order.externalId) === String(fields.externalId)) ||
+      (!fields.externalId && !order.externalId && fields.number && order.number === fields.number))));
+}
+export function matchOrder(orders, fields) {
+  const matches = findDealMatches(orders, fields);
   return matches.length === 1 ? matches[0] : null;
+}
+
+// Do not duplicate names, addresses, contact data or the whole pasted card.
+export function dealFieldSource(key, choice, value, at) {
+  const corrected = !choice || choice.value !== value;
+  return { kind: corrected ? 'manual' : 'bitrix', label: choice?.label || dealLabels[key], at,
+    decision: corrected ? 'corrected' : 'accepted', via: choice?.via || 'text' };
 }
 
 // Чистый адаптер изменений CRM. Никаких запросов к Битрикс24 или изменений полномочий.
