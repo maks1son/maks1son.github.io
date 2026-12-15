@@ -6146,6 +6146,7 @@ ${wt}
       const S = Wt(),
         U = document.getElementById("case-appraiser-select")?.value || S?.objectData?.appraiserId || S?.assignedTo;
       if (!Ga().some(Y => Y.id === U)) return toast("Сначала выберите оценщика по делу.");
+      if (!leaveObject()) return;
       Gn(U);
     }), document.getElementById("btn-open-appraiser-profiles")?.addEventListener("click", () => {
       Gn(yt.size === 1 ? [...yt][0] : ot.employeeId);
@@ -6168,14 +6169,6 @@ ${wt}
           C = j;
         });
       });
-    }), document.getElementById("case-appraiser-select")?.addEventListener("change", S => {
-      const j = Wt();
-      if (!j) return;
-      const U = Ga().find(Y => Y.id === S.target.value);
-      if (U && (U.id !== j.objectData.appraiserId || U.id !== j.assignedTo)) {
-        const Y = structuredClone(j.objectData);
-        delete j.objectData.appraiserProfile, delete j.objectData.appraiserSnapshotAck, j.objectData.appraiserId = U.id, j.objectData.appraiser = U.name, j.assignedTo = U.id, yn(Y, j.objectData, F().name), h = Je(h, j), Jt(), toast(`Оценщик по делу: ${U.name}`);
-      }
     }), document.getElementById("btn-save-obj")?.addEventListener("click", () => {
       const S = document.getElementById("form-case-object");
       if (!S || !S.reportValidity()) return;
@@ -6186,7 +6179,14 @@ ${wt}
         const Y = structuredClone(U.objectData);
         U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || U.objectData.valuationDate, U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
         const wt = Ga().find(te => te.id === j.get("appraiserId"));
-        wt && wt.id === U.objectData.appraiserId && (U.objectData.appraiser = wt.name), U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "Раздельный", U.objectData.balcony = j.get("balcony") ?? "да", U.objectData.furniture = j.get("furniture") ?? "да", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "provided";
+        if (wt) {
+          U.objectData.appraiser = wt.name;
+          if (A.has("appraiserId")) {
+            U.objectData.appraiserId = wt.id;
+            U.assignedTo = wt.id;
+          }
+        }
+        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "Раздельный", U.objectData.balcony = j.get("balcony") ?? "да", U.objectData.furniture = j.get("furniture") ?? "да", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "provided";
         const Kt = String(j.get("inspectionDate") || "").trim();
         Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
         for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
@@ -7686,7 +7686,7 @@ ${wt}
           if (entry.check) field.checked = entry.value;
           else field.value = entry.value;
           field.dispatchEvent(new Event("input", { bubbles:true }));
-          if (field.dataset.rcEnhanced && field.name !== "appraiserId") field.dispatchEvent(new Event("change", { bubbles:true }));
+          if (field.dataset.rcEnhanced) field.dispatchEvent(new Event("change", { bubbles:true }));
         }
         if (keep.length) toast("Ввод перенесён. Проверьте и сохраните изменения.");
       };
@@ -7714,7 +7714,11 @@ ${wt}
       return;
     }
     const draft = document.querySelector('#form-case-object[data-dirty="true"]');
-    if (draft && y.key === Fn(Re.CASES) && e()) return warnStaleCase(draft);
+    if (draft && e()) {
+      if (y.key === Fn(Re.CASES)) return warnStaleCase(draft);
+      if ([Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key))
+        return toast("Реквизиты или справочник изменены в другой вкладке. Ваш ввод сохранён на экране.");
+    }
     if (!(!y.key || !e() || ![Re.CASES, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
       if (document.querySelector("[data-rte-dirty]")) {
         ys(lr);
