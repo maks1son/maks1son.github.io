@@ -578,14 +578,16 @@ function Xc({
   size: e,
   sha256: a,
   categories: n,
-  warnings = []
+  warnings = [],
+  format = "workspace-zip"
 }) {
   return Object.freeze({
     createdAt: t,
     size: e,
     sha256: a,
     categories: Vv(n),
-    warnings: Object.freeze([...warnings])
+    warnings: Object.freeze([...warnings]),
+    format
   });
 }
 function aq(t) {
@@ -664,15 +666,20 @@ function aq(t) {
   }
   function l(u, m) {
     return s(m, async (h, f) => {
-      const g = await t.readWorkspacePackage(u, h);
+      const legacy = await t.legacyWorkspaceInput(u);
+      const g = legacy
+        ? await t.readLegacyWorkspaceInput(u, await t.readWorkspaceSnapshot(h), h)
+        : await t.readWorkspacePackage(u, h);
       return f(), Xc(g);
     });
   }
   function d(u, m, previous = false) {
     return s(m, async (h, f) => {
-      const g = previous ? await t.readPreviousWorkspace(h) : await t.readWorkspacePackage(u, h);
+      const legacy = !previous && await t.legacyWorkspaceInput(u);
+      const archive = previous ? await t.readPreviousWorkspace(h) : legacy ? null : await t.readWorkspacePackage(u, h);
       f();
       const b = await t.readWorkspaceSnapshot(h);
+      const g = archive ?? await t.readLegacyWorkspaceInput(u, b, h);
       f();
       const v = await t.compareWorkspaces(b, g.snapshot, h);
       f();
@@ -747,9 +754,10 @@ function rq(t, {
   const d = () => !r && t.isConnected && a(),
     p = h => async (...f) => {
       const g = i;
-      c ??= Promise.all([(() => import("./workspace-databases.js"))(), (() => import("./workspace-package.js"))()]).then(([v, M]) => l = aq({
+      c ??= Promise.all([import("./workspace-databases.js"), import("./workspace-package.js"), import("./workspace-legacy.js")]).then(([v, M, legacy]) => l = aq({
         ...v,
         ...M,
+        ...legacy,
         isCurrent: d,
         download: nq,
         estimate: () => navigator.storage?.estimate?.()
@@ -782,6 +790,7 @@ function rq(t, {
     });
   return {
     isOpen: () => s || m.isOpen(),
+    pickLegacy: () => d() && m.pickLegacy(),
     invalidate() {
       return r || !s && !m.isOpen() ? !1 : (u(), m.invalidate(), !0);
     },

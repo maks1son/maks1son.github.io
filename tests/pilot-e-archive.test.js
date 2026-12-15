@@ -16,7 +16,7 @@ import {ORDER_KEY, IMPORT_TEMPLATE_KEY, diagnoseWorkspaceLinks} from "../src/nig
 
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 function snapshot(pilot = true) {
-  const cases = [{id:"case1",number:"У-10",objectData:{area:51.5},analogs:[]}];
+  const cases = [{id:"case1",number:"У-10",objectData:{area:51.5},analogs:[],...(pilot ? {orderId:"o1"} : {})}];
   const local = {rosocenka_cases_v4:JSON.stringify(cases),rosocenka_initialized_v2:"1"};
   if (pilot) {
     local[ORDER_KEY] = JSON.stringify({version:1,orders:[{id:"o1",caseId:"case1",employeeId:"e1",revision:1,events:[]}],
