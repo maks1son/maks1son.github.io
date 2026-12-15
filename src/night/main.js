@@ -12,6 +12,8 @@ import '../work.css';
 import '../map/workspace.css';
 import "./layout.css";
 import "./finish.css";
+import "./pilot-shell.css";
+import "./pilot-design.css";
 import { workspaceGenerationKey, isCurrentWorkspace, workspaceStorage, requestWorkspace } from "./storage.js";
 import { startWorkspace } from "./controls.js";
 import { mountWorkspace } from "./workspace-ui.js";

@@ -1,0 +1,40 @@
+@media screen {
+  #app .pilot-bell {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    width: 40px; height: 40px; flex: none; padding: 0;
+    border-radius: 12px; color: var(--text-body); background: transparent;
+  }
+  #app .pilot-bell:hover { background: var(--primary-light); color: var(--primary); }
+  #app .pilot-bell svg { width: 21px; height: 21px; }
+  #app #pilot-notifications .nav-icon { position: relative; }
+  #app #pilot-notifications [data-unread]:not(:empty) { top: -8px; right: -9px; }
+  #app [data-pilot-bell] [data-unread]:not(:empty) {
+    position: absolute; top: -2px; right: -3px; border-radius: 16px;
+    background: var(--primary); color: #fff; padding: 1px 5px;
+    font: 600 11px/1.35 var(--font-sans); font-variant-numeric: tabular-nums;
+  }
+  .pilot-alerts .pilot-head { margin-bottom: 12px; }
+  .pilot-alerts [data-alert-list] { min-width: 0; overflow-wrap: anywhere; }
+  #app [data-pilot-section] { min-width: 0; }
+  #app [data-pilot-section]:not([data-pilot-section="orders"]) { margin-block: 0 16px; }
+  #app .pilot-case-link {
+    display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    margin-block-end: 14px; padding: 12px 16px; border: 1px solid var(--border);
+    border-radius: 14px; background: var(--bg-card); color: var(--text-body);
+    font-size: .92rem; flex-wrap: wrap;
+  }
+  #app .pilot-case-link span { flex: 1 1 200px; min-width: 0; }
+  #app .pilot-case-link .btn { flex: 0 0 auto; }
+  #app [data-stale-case] { border-inline-start: 4px solid var(--amber); }
+  #app :is(.pilot-bell, .pilot-case-link button):focus-visible {
+    outline: 2px solid var(--primary); outline-offset: 3px;
+  }
+  @media (max-width: 900px) {
+    #app .mobile-bottom-nav:has([data-nav="orders"]) {
+      grid-template-columns: 1fr .95fr 1.07fr 1.27fr .84fr .8fr;
+    }
+    #app .pilot-bell { width: 36px; height: 40px; }
+    #app .app-topbar .topbar-right { gap: 6px; }
+    #app .app-sidebar.is-mobile-open .sidebar-nav { overflow-y: auto; overscroll-behavior: contain; }
+  }
+}

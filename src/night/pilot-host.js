@@ -1,0 +1,122 @@
+import { planOrderLink, publicOrderPoints } from './case-order.js';
+import { listOrders, importOrder } from './orders.js';
+import { cr } from './activity.js';
+import { da } from './common.js';
+
+function showPanelError(root, error, retry) {
+  const panel = document.createElement('div');
+  panel.className = 'pilot-sheet';
+  panel.setAttribute('role', 'alert');
+  const message = document.createElement('p');
+  message.textContent = error?.message || 'Не удалось открыть раздел. Данные не заменены.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pilot-btn';
+  button.textContent = 'Повторить';
+  button.onclick = retry;
+  panel.append(message, button);
+  root.replaceChildren(panel);
+}
+
+/** Keep all closures instance-local. Late module loads cannot write into another screen. */
+export function createPilotHost(host) {
+  let disposers = [];
+  let generation = 0;
+  let orderFocus = {};
+  let dialog = null;
+
+  function dispose() {
+    generation++;
+    if (dialog?.open) dialog.close();
+    for (const disposePanel of disposers.splice(0)) disposePanel?.();
+  }
+  function context() {
+    const profile = host.profile();
+    const storage = host.storage;
+    const ctx = {
+      storage, profile, employees: host.employees(), cases: host.cases().filter(item => !cr(item.id)),
+      caseId: host.caseId(), icons: host.icons, notify: host.notify,
+      refresh: host.refresh, openCase: host.openCase, openListings: host.openListings,
+      openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
+      importOrder: fields => importOrder(fields, ctx),
+      async createCase(order, existingCaseId) {
+        if (!host.ready() || host.profile().employeeId !== profile.employeeId || order.employeeId !== profile.employeeId) {
+          throw new Error('Профиль изменился. Проверьте заказ ещё раз.');
+        }
+        const cases = host.cases();
+        const plan = planOrderLink(cases, order, existingCaseId, {
+          author: host.employees().find(person => person.id === profile.employeeId)?.name,
+          settings: host.settings(),
+        });
+        if (plan.differences.length) {
+          const lines = plan.differences.map(({ label, saved, incoming }) => label + ': «' + saved + '» в деле, «' + incoming + '» в заказе.');
+          if (!confirm('Есть расхождения. Связать записи, оставив значения дела без изменений?\n\n' + lines.join('\n'))) {
+            throw new Error('Связь не создана. Проверьте выбранное дело.');
+          }
+        }
+        if (!da(cases, host.read())) throw new Error('Дела изменились в другой вкладке. Откройте свежий реестр.');
+        if (plan.changed) host.commit(plan, profile.employeeId);
+        return plan.item.id;
+      },
+    };
+    return ctx;
+  }
+  function openOrders(orderId, options = {}) {
+    if (!host.ready()) return;
+    if (dialog?.open) dialog.close();
+    orderFocus = { orderId, ...options };
+    host.navigate('orders');
+  }
+  async function attach(root) {
+    const id = generation;
+    const slots = root.querySelectorAll('[data-pilot-section]');
+    if (!slots.length) return;
+    const ctx = context();
+    const ui = await import('./orders-ui.js').catch(error => {
+      if (id === generation) for (const slot of slots) showPanelError(slot, error, host.refresh);
+    });
+    if (!ui || id !== generation || !root.isConnected) return;
+    for (const slot of slots) {
+      if (!slot.isConnected) continue;
+      try {
+        const name = slot.dataset.pilotSection;
+        const mount = { orders: ui.mountOrders, mine: ui.mountMyWork, analytics: ui.mountOrdersAnalytics }[name];
+        const cleanup = mount(slot, ctx, orderFocus);
+        if (name === 'orders') orderFocus = {};
+        if (typeof cleanup === 'function') disposers.push(cleanup);
+      } catch (error) {
+        showPanelError(slot, error, host.refresh);
+      }
+    }
+  }
+
+  async function showNotifications(trigger) {
+    if (!host.ready() || dialog?.open) return;
+    const panel = document.createElement('dialog');
+    dialog = panel;
+    panel.className = 'pilot-sheet pilot-alerts';
+    panel.setAttribute('aria-labelledby', 'pilot-alerts-title');
+    panel.innerHTML = '<header class="pilot-head"><h2 class="pilot-title" id="pilot-alerts-title">Уведомления</h2><button class="pilot-btn" type="button" autofocus>Закрыть</button></header><div data-alert-list role="region" aria-label="События"><p role="status">Загрузка событий…</p></div>';
+    const slot = panel.querySelector('[data-alert-list]');
+    let cleanup;
+    panel.querySelector('button').onclick = () => panel.close();
+    panel.addEventListener('close', () => {
+      cleanup?.();
+      panel.remove();
+      if (dialog === panel) dialog = null;
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(panel);
+    panel.showModal();
+    try {
+      const { mountNotifications } = await import('./orders-ui.js');
+      if (panel.open) cleanup = mountNotifications(slot, context());
+    } catch (error) {
+      if (panel.open) showPanelError(slot, error, () => { panel.close(); showNotifications(trigger); });
+    }
+  }
+  return {
+    attach, dispose, context, openOrders, showNotifications,
+    getOrders: async () => publicOrderPoints(listOrders(host.storage)),
+  };
+}

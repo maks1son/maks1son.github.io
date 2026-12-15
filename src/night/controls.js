@@ -268,8 +268,37 @@ function Zz(t = document) {
     });
   }));
 }
+function labelFields(root) {
+  const selector = 'input:not([type=hidden]), textarea, select';
+  for (const field of root.querySelectorAll(selector)) {
+    if (field.hasAttribute("aria-label") || field.hasAttribute("aria-labelledby") || field.labels?.length) continue;
+    const group = field.closest(".form-field,.form-group,.settings-row");
+    const label = group?.querySelector(":scope > label, :scope > .settings-row-info > strong");
+    const title = field.getAttribute("title");
+    if (label) {
+      const copy = label.cloneNode(true);
+      for (const hint of copy.querySelectorAll(".info-tip-wrap,svg,button")) hint.remove();
+      const names = group.querySelectorAll(selector);
+      const suffix = names.length > 1 ? " · " + (field.placeholder || Array.from(names).indexOf(field)+1) : "";
+      if (copy.textContent.trim()) field.setAttribute("aria-label", copy.textContent.trim() + suffix);
+    } else if (title) field.setAttribute("aria-label", title);
+  }
+}
 function Jc(t = document) {
+  labelFields(t);
   zz(t), Uz(t), Zz(t);
+  for (const trigger of t.querySelectorAll(".rc-select-trigger,.rc-date-trigger")) {
+    const field = trigger.parentElement.querySelector("input,select");
+    const label = field?.getAttribute("aria-label") || field?.labels?.[0]?.textContent?.trim() || field?.title;
+    if (label) {
+      const sync = () => trigger.setAttribute("aria-label", label + ": " + trigger.textContent.trim());
+      sync();
+      if (!field.dataset.labelSync) {
+        field.dataset.labelSync = "true";
+        field.addEventListener("change", sync);
+      }
+    }
+  }
 }
 const Hu = [["table", "Таблица"], ["case", "Карта"], ["split", "Рядом"]];
 function Gz(t = "table") {

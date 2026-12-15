@@ -1,3 +1,5 @@
+import { createPilotHost } from "./pilot-host.js";
+import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
 import { icons as cn, createIcons as Sa } from "lucide";
@@ -36,7 +38,7 @@ function mountWorkspace({
     }), y.showModal();
   }
   const i = "rosocenka_nav_state_v1",
-    c = new Set(["dashboard", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
+    c = new Set(["dashboard", "orders", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
     l = new Set(["object", "analogs", "calculation", "report"]),
     d = new Set(["overview", "editor"]);
   function p() {
@@ -132,11 +134,21 @@ function mountWorkspace({
   function tt() {
     return typeof window < "u" && window.innerWidth <= 900;
   }
+  function syncDrawer() {
+    const sidebar = document.getElementById("app-sidebar");
+    const open = tt() && T;
+    if (sidebar) sidebar.inert = tt() && !open;
+    for (const layer of document.querySelectorAll("#app > .app-main, #mobile-bottom-nav")) layer.inert = open;
+    document.getElementById("btn-mobile-menu")?.setAttribute("aria-expanded", String(open));
+  }
   function kt(y) {
     if (T = !!y, typeof document > "u") return;
     const w = document.getElementById("app-sidebar"),
       A = document.getElementById("mobile-sidebar-backdrop");
     w && w.classList.toggle("is-mobile-open", T), A && A.classList.toggle("is-open", T), document.body.classList.toggle("mobile-drawer-lock", T);
+    syncDrawer();
+    if (T) document.getElementById("btn-mobile-drawer-close")?.focus({ preventScroll: true });
+    else if (tt()) document.getElementById("btn-mobile-menu")?.focus({ preventScroll: true });
   }
   function Lt() {
     T && kt(!1);
@@ -233,6 +245,38 @@ function mountWorkspace({
   function Ma(y) {
     f = y, ka(y), v = "case", C = "object", Jt();
   }
+  const pilot = createPilotHost({
+    storage: t,
+    profile: () => ot,
+    employees: () => Se,
+    cases: () => h,
+    settings: () => G,
+    caseId: () => f,
+    icons: () => Sa({ icons: cn }),
+    notify: toast,
+    ready: () => e() && !a?.isOpen() && !!ea(),
+    read: () => t.getItem(Re.CASES),
+    refresh: () => Jt({ animate: false }),
+    openCase(id, tab = "object") {
+      if (!Pe(h, id)) return toast("Дело недоступно в этом рабочем месте. Проверьте архив.");
+      f = id; ka(f); v = "case"; C = l.has(tab) ? tab : "object"; Ft = cr(id);
+      Jt();
+    },
+    openListings: id => Da(id),
+    openMap: () => { v = "map"; Jt(); },
+    navigate(view) { Lt(); v = view; Jt(); },
+    commit(plan, employeeId) {
+      const saved = sa(plan.cases, h);
+      if (!saved.ok) throw new Error(saved.error);
+      h = plan.cases;
+      _e({
+        employeeId, caseId: plan.item.id, caseNumber: plan.item.number,
+        actionType: plan.created ? "create_case" : "link_order",
+        label: plan.created ? "Создано дело из заказа" : "Дело связано с заказом",
+        details: plan.item.objectData.address || "Адрес ещё не указан"
+      });
+    }
+  });
   const ta = {
     read: () => t.getItem(Re.CASES),
     restore: y => t.setItem(Re.CASES, y),
@@ -513,7 +557,7 @@ function mountWorkspace({
     if (w(_) === !1) return !1;
     A === "environment" && yn(H.objectData, _.objectData, F().name), _.updatedAt = new Date().toISOString();
     const W = h.map(N => N === H ? _ : N);
-    return sa(W).ok ? (h = W, A === "copy" ? Jt({
+    return sa(W, h).ok ? (h = W, A === "copy" ? Jt({
       animate: !1
     }) : ye?.instance?.update(Wn()), !0) : !1;
   }
@@ -546,6 +590,8 @@ function mountWorkspace({
       const N = Ue && Ue.caseId === f && !Ue.visited ? Ue : null;
       _.instance = W(w, Wn(), {
         openCase: Ma,
+        getOrders: pilot.getOrders,
+        openOrder: pilot.openOrders,
         editAnalog: _r,
         toggle: bd,
         save: Ar,
@@ -723,9 +769,20 @@ function mountWorkspace({
     }, {
       passive: !0
     }), window.matchMedia("(max-width: 900px)").addEventListener("change", () => {
-      w(y.matches(":hover")), !tt() && T && kt(!1);
+      w(y.matches(":hover")), !tt() && T && kt(!1), syncDrawer();
     }), document.addEventListener("keydown", _ => {
-      _.key === "Escape" && T && Lt();
+      if (!T || document.querySelector("dialog[open]")) return;
+      if (_.key === "Escape") { _.preventDefault(); Lt(); return; }
+      if (_.key === "Tab") {
+        const stops = [...y.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]')]
+          .filter(node => node.tabIndex >= 0 && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+        if (!stops.length) return;
+        const first = stops[0], last = stops.at(-1);
+        if (_.shiftKey && document.activeElement === first || !_.shiftKey && document.activeElement === last) {
+          _.preventDefault();
+          (_.shiftKey ? last : first).focus();
+        }
+      }
     });
   }
   function F() {
@@ -770,6 +827,16 @@ function mountWorkspace({
       <button class="nav-item ${v === "dashboard" ? "active" : ""}" data-nav="dashboard" title="Главная">
         <span class="nav-icon">${V("layout-dashboard")}</span>
         <span class="nav-label">Главная</span>
+      </button>
+
+      <button type="button" class="nav-item ${v === "orders" ? "active" : ""}" data-nav="orders" title="Заказы">
+        <span class="nav-icon">${V("clipboard-list")}</span>
+        <span class="nav-label">Заказы</span>
+      </button>
+
+      <button type="button" class="nav-item" id="pilot-notifications" data-pilot-bell aria-haspopup="dialog" aria-label="Уведомления" title="Уведомления">
+        <span class="nav-icon">${V("bell")}<span data-unread aria-hidden="true"></span></span>
+        <span class="nav-label">Уведомления</span>
       </button>
 
       <button type="button" class="nav-item ${v === "cabinet" ? "active" : ""}" data-nav="all-cases" title="Мои дела">
@@ -1014,10 +1081,9 @@ function mountWorkspace({
     return w ? "№ " + w : "без номера";
   }
   function Wv(y) {
-    return v === "dashboard" ? "РусОценка" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
+    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
   }
   function Zv(y) {
-    const w = ot.role === "manager";
     return v === "case" && y ? `
       <button type="button" class="mobile-bnav-btn ${C === "object" ? "active" : ""}" data-tab="object">
         ${V("home")}
@@ -1044,6 +1110,10 @@ function mountWorkspace({
       ${V("layout-dashboard")}
       <span>Главная</span>
     </button>
+    <button type="button" class="mobile-bnav-btn ${v === "orders" ? "active" : ""}" data-nav="orders">
+      ${V("clipboard-list")}
+      <span>Заказы</span>
+    </button>
     <button type="button" class="mobile-bnav-btn ${v === "cabinet" ? "active" : ""}" data-nav="all-cases">
       ${V("folder-open")}
       <span>Мои дела</span>
@@ -1056,12 +1126,7 @@ function mountWorkspace({
       <span class="mobile-bnav-plus">${V("plus")}</span>
       <span>Новое</span>
     </button>
-    ${w ? `
-      <button type="button" class="mobile-bnav-btn ${v === "control" ? "active" : ""}" data-nav="control">
-        ${V("bar-chart-3")}
-        <span>Команда</span>
-      </button>
-    ` : ""}
+
     <button type="button" class="mobile-bnav-btn" data-mobile-menu="toggle">
       ${V("menu")}
       <span>Меню</span>
@@ -1076,11 +1141,15 @@ function mountWorkspace({
       </button>
       <div class="mobile-topbar-title">
         <strong>${L(Wv(y))}</strong>
-        ${v === "case" && y ? `<span>${L(y.objectData.rooms)}-к. · ${ln(y.objectData.area)}</span>` : ""}
+        ${v === "case" && y ? `<span>${L(y.objectData.rooms)}-к. · ${y.objectData.area ? ln(y.objectData.area) : "Площадь не указана"}</span>` : ""}
       </div>
       <div class="breadcrumb">
         ${v === "dashboard" ? `
           <strong>Главная страница</strong>
+        ` : v === "orders" ? `
+          <a href="#" id="crumb-dashboard">Главная</a>
+          <span>/</span>
+          <strong>Заказы</strong>
         ` : v === "cabinet" ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -1117,6 +1186,9 @@ function mountWorkspace({
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="pilot-bell" data-pilot-bell aria-haspopup="dialog" aria-label="Уведомления" title="Уведомления">
+        ${V("bell")}<span data-unread aria-hidden="true"></span>
+      </button>
       ${v === "case" && y ? `
         <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
           ${V("printer")} <span class="btn-label-desktop">Печать / PDF</span>
@@ -1124,7 +1196,7 @@ function mountWorkspace({
         <button class="btn btn-primary btn-sm" id="btn-top-word">
           ${V("file-text")} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
         </button>
-      ` : `
+      ` : v === "orders" ? "" : `
         <button class="btn btn-primary btn-sm" id="btn-top-new-case">
           ${V("plus")} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
         </button>
@@ -1134,7 +1206,7 @@ function mountWorkspace({
   }
   function Jt(y = {}) {
     if (!e() || a?.isOpen()) return;
-    Si(), ba();
+    Si(), ba(), pilot.dispose();
     const w = document.getElementById("app");
     let A = document.getElementById("app-sidebar"),
       H = document.getElementById("app-topbar"),
@@ -1180,12 +1252,12 @@ function mountWorkspace({
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
-      ${v === "dashboard" ? Xv() : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
+      ${v === "dashboard" ? Xv() : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
     </div>
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
       icons: cn
-    }), y4(), Jc(w), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
+    }), y4(), Jc(w), syncDrawer(), pilot.attach(_), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
     const dt = _.querySelector("[data-workspace-backup]");
     dt && (a = rq(dt, {
       mount: bq,
@@ -1226,8 +1298,8 @@ function mountWorkspace({
   function Kv(y) {
     const w = xe(y.objectData, y.analogs, y.objectData.tradeAdjustment),
       A = y.status === "Готов" ? "ready" : y.status === "В работе" ? "in-progress" : "draft",
-      H = w.total ? pe(w.total) : pe(Math.round(y.objectData.area * 47e3 / 1e3) * 1e3),
-      _ = w.pricePerSqm ? Ae(w.pricePerSqm) : "~47 000 ₽/м²",
+      H = w.total ? pe(w.total) : "Нет расчёта",
+      _ = w.pricePerSqm ? Ae(w.pricePerSqm) : "—",
       W = bn(y.objectData.address);
     return `
     <div tabindex="0" class="case-card ${y.isPinned ? "is-pinned-card" : ""}" data-card-open-case="${y.id}">
@@ -1240,11 +1312,11 @@ function mountWorkspace({
           <span class="badge-status ${A}">${y.status}</span>
           <span class="case-date-tag">${y.objectData.valuationDate}</span>
         </div>
-        <div class="case-addr">${W}</div>
+        <div class="case-addr">${L(W || "Адрес не указан")}</div>
         <div class="case-tags">
-          <span class="case-tag">${ln(y.objectData.area)}</span>
-          <span class="case-tag">${y.objectData.floor}/${y.objectData.totalFloors} эт.</span>
-          <span class="case-tag">${y.objectData.client}</span>
+          <span class="case-tag">${y.objectData.area ? ln(y.objectData.area) : "Площадь не указана"}</span>
+          <span class="case-tag">${y.objectData.floor ?? "—"}/${y.objectData.totalFloors ?? "—"} эт.</span>
+          <span class="case-tag">${L(y.objectData.client || "Без заказчика")}</span>
         </div>
       </div>
 
@@ -1554,7 +1626,7 @@ function mountWorkspace({
     }].map(J => `
             <button type="button" class="dash-filter-pill ${P === J.id ? "active" : ""}" data-dash-filter="${J.id}">
               ${J.dot ? `<span class="filter-dot" style="background: ${J.dot};"></span>` : ""}
-              <span>${J.label}</span>
+              <span>${L(J.label)}</span>
               <span class="filter-count">${J.count}</span>
             </button>
           `).join("")}
@@ -2097,25 +2169,22 @@ ${N}
     }), y.click();
   }
   function cc() {
-    const y = new Date(),
-      w = Te(y);
+    const w = samaraDay();
     if (X === "today") return {
       from: w,
       to: w,
       label: "Сегодня"
     };
     if (X === "week") {
-      const _ = new Date(y.getFullYear(), y.getMonth(), y.getDate() - 6);
       return {
-        from: Te(_),
+        from: shiftDay(w, -6),
         to: w,
         label: "За последние 7 дней"
       };
     }
     if (X === "month") {
-      const _ = new Date(y.getFullYear(), y.getMonth(), y.getDate() - 29);
       return {
-        from: Te(_),
+        from: shiftDay(w, -29),
         to: w,
         label: "За последние 30 дней"
       };
@@ -2175,7 +2244,7 @@ ${N}
         };
       }),
       N = (w.events || []).filter(J => {
-        const Pt = Te(new Date(J.timestamp));
+        const Pt = samaraDay(J.timestamp);
         return Pt >= A && Pt <= H;
       }),
       Q = N.filter(J => st(J.employeeId)),
@@ -2406,7 +2475,7 @@ ${N}
                       <span class="status-pill ${J.status === "Готов" ? "ready" : J.status === "В работе" ? "work" : "draft"}">${J.status}</span>
                       <span style="font-size: 12px; color: var(--text-muted);">· ${Ut.shortName}</span>
                     </div>
-                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">${bn(J.objectData.address)}</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">${L(bn(J.objectData.address))}</div>
                   </div>
                   <div style="display: flex; align-items: center; gap: 8px;">
                     <span class="quality-pill ${Pt.canMarkReady ? "ok" : "warn"}" style="cursor: default;">
@@ -2449,8 +2518,8 @@ ${N}
                   <div class="timeline-time">${ne}</div>
                   <div class="timeline-body">
                     <div class="timeline-title">
-                      <strong>${Pt.shortName}</strong> · <span>${J.label}</span>
-                      ${J.caseNumber && J.caseNumber !== "—" ? `<span class="timeline-case">№ ${J.caseNumber}</span>` : ""}
+                      <strong>${Pt.shortName}</strong> · <span>${L(J.label)}</span>
+                      ${J.caseNumber && J.caseNumber !== "—" ? `<span class="timeline-case">№ ${L(J.caseNumber)}</span>` : ""}
                     </div>
                     ${J.details ? `<div class="timeline-desc">${L(J.details)}</div>` : ""}
                   </div>
@@ -2508,6 +2577,7 @@ ${N}
         `).join("")}
       </div>
 
+      ${Ft ? "" : '<div data-pilot-section="analytics"></div>'}
       <div id="control-body-slot" class="control-body-slot">
         ${Tt}
       </div>
@@ -2606,7 +2676,7 @@ ${N}
       Tt = zt + dt,
       J = Tt > 0 ? Math.round(zt / Tt * 100) : 0,
       Pt = (w.events || []).filter(S => {
-        const j = Te(new Date(S.timestamp));
+        const j = samaraDay(S.timestamp);
         return gt(S.employeeId) && j >= A && j <= H;
       }),
       Ut = N.length ? Math.round(N.reduce((S, j) => S + j.quality.score, 0) / N.length) : null,
@@ -2661,6 +2731,7 @@ ${N}
         </button>
       </div>
 
+      ${Ft ? "" : '<div data-pilot-section="mine"></div>'}
       <div data-workday-search></div>
       <div class="prod-scope-bar">
         <div class="city-filter-bar" role="group" aria-label="Область дел">
@@ -3191,7 +3262,7 @@ ${N}
           <div data-workspace-backup></div>
           <div class="settings-lite-label">
             <strong>Перенос дел</strong>
-            <span>JSON реестра не включает файлы, выпуски и личные заметки.</span>
+            <span>Заказы, очередь, шаблоны импорта, вложения, версии и заметки переносит только полный архив, не JSON реестра.</span>
           </div>
           <div class="settings-action-bar" style="flex-wrap: wrap; gap: 10px;">
             <button type="button" class="btn btn-secondary" id="btn-settings-export-backup">
@@ -3244,6 +3315,11 @@ ${N}
       </div>
     </div>
 
+    ${y.orderId ? `<div class="pilot-case-link">
+      <button type="button" id="pilot-back-order" class="btn btn-secondary btn-sm">${V("clipboard-list")} К заказу</button>
+      ${y.fromOrder && !evaluateCaseQuality(y, w).checks.find(check => check.key === "objectComplete")?.passed
+        ? '<span>Черновик можно сохранить сейчас. Перед выпуском заполните недостающие данные объекта.</span>' : ""}
+    </div>` : ""}
     <div data-review-root></div>
     <!-- Active Tab Body with smooth slide-fade entrance -->
     <div class="case-tab-pane" data-tab-pane="${C}" id="case-tab-pane">
@@ -3369,6 +3445,7 @@ ${N}
             <div class="form-field">
               <label>Материал стен здания</label>
               <select name="wallMaterial">
+                ${!w.wallMaterial ? '<option value="" selected>Не указано</option>' : ""}
                 <option value="панель" ${w.wallMaterial === "панель" ? "selected" : ""}>Панель</option>
                 <option value="кирпич" ${w.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
                 <option value="монолит" ${w.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
@@ -3382,13 +3459,13 @@ ${N}
             </div>
             <div class="form-field">
               <label>Ограничения / обременения</label>
-              <input type="text" name="encumbrances" value="${L(w.encumbrances || "Не зарегистрировано")}">
+              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "Не зарегистрировано")}">
             </div>
           </div>
           <div class="form-grid-4">
             <div class="form-field">
               <label>Комнат</label>
-              <input type="number" min="1" max="10" name="rooms" value="${L(w.rooms || 1)}" required>
+              <input type="number" min="1" max="10" name="rooms" value="${L(w.rooms ?? "")}" required>
             </div>
             <div class="form-field">
               <label>Общая площадь (м²)</label>
@@ -3417,6 +3494,7 @@ ${N}
             <div class="form-field">
               <label for="field-finish">Тип внутренней отделки</label>
               <select name="finish" id="field-finish">
+                ${!w.finish ? '<option value="" selected>Не указано</option>' : ""}
                 <option value="улучшенная" ${w.finish === "улучшенная" ? "selected" : ""}>Улучшенная (современный ремонт)</option>
                 <option value="простая" ${w.finish === "простая" ? "selected" : ""}>Простая (типовой ремонт)</option>
                 <option value="дизайнерская" ${w.finish === "дизайнерская" ? "selected" : ""}>Дизайнерская (высококачественная)</option>
@@ -3426,6 +3504,7 @@ ${N}
             <div class="form-field">
               <label for="field-condition">Физическое состояние</label>
               <select name="condition" id="field-condition">
+                ${!w.condition ? '<option value="" selected>Не указано</option>' : ""}
                 <option value="хорошее" ${w.condition === "хорошее" ? "selected" : ""}>Хорошее (дефекты отсутствуют)</option>
                 <option value="отличное" ${w.condition === "отличное" ? "selected" : ""}>Отличное</option>
                 <option value="удовлетворительное" ${w.condition === "удовлетворительное" ? "selected" : ""}>Удовлетворительное</option>
@@ -3435,7 +3514,8 @@ ${N}
             <div class="form-field">
               <label>Санузел</label>
               <select name="bathroom">
-                <option value="Раздельный" ${(w.bathroom || "Раздельный") === "Раздельный" ? "selected" : ""}>Раздельный</option>
+                ${!w.bathroom ? '<option value="" selected>Не указано</option>' : ""}
+                <option value="Раздельный" ${(w.bathroom ?? "Раздельный") === "Раздельный" ? "selected" : ""}>Раздельный</option>
                 <option value="Совмещённый" ${w.bathroom === "Совмещённый" ? "selected" : ""}>Совмещённый</option>
                 <option value="Несколько" ${w.bathroom === "Несколько" ? "selected" : ""}>Несколько</option>
               </select>
@@ -3445,21 +3525,24 @@ ${N}
             <div class="form-field">
               <label>Балкон / лоджия</label>
               <select name="balcony">
-                <option value="да" ${(w.balcony || "да") !== "нет" ? "selected" : ""}>Есть</option>
+                ${!w.balcony ? '<option value="" selected>Не указано</option>' : ""}
+                <option value="да" ${w.balcony === "да" ? "selected" : ""}>Есть</option>
                 <option value="нет" ${w.balcony === "нет" ? "selected" : ""}>Нет</option>
               </select>
             </div>
             <div class="form-field">
               <label>Мебель и техника</label>
               <select name="furniture">
-                <option value="да" ${(w.furniture || "да") !== "нет" ? "selected" : ""}>Есть</option>
+                ${!w.furniture ? '<option value="" selected>Не указано</option>' : ""}
+                <option value="да" ${w.furniture === "да" ? "selected" : ""}>Есть</option>
                 <option value="нет" ${w.furniture === "нет" ? "selected" : ""}>Нет</option>
               </select>
             </div>
             <div class="form-field">
               <label>Доступ при осмотре</label>
               <select name="inspectionAccess">
-                <option value="provided" ${(w.inspectionAccess || "provided") === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
+                ${!w.inspectionAccess ? '<option value="" selected>Не указано</option>' : ""}
+                <option value="provided" ${(w.inspectionAccess ?? "provided") === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
                 <option value="no_access" ${w.inspectionAccess === "no_access" ? "selected" : ""}>Дистанционно · по документам и фото (без доступа)</option>
               </select>
             </div>
@@ -3904,7 +3987,7 @@ ${N}
         <div class="analogs-toolbar-actions">
           <div class="trade-bar" title="Поправка на торг к ценам предложений (можно ввести любое значение вручную)">
             <label for="case-trade-input">Торг:</label>
-            <input type="range" id="case-trade-slider" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(_) || 0))}">
+            <input type="range" id="case-trade-slider" aria-label="Поправка на торг в процентах" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(_) || 0))}">
             <span class="trade-number-wrap">
               <input type="number" id="case-trade-input" step="0.1" value="${_}" placeholder="—" aria-label="Поправка на торг в процентах">
               <span>%</span>
@@ -4862,12 +4945,11 @@ ${N}
         preserveHighlights: !1,
         isDraft: A
       };
-    let St;
+    let St, issuedExcel;
     H ? await exportReportPackage(N, _.profile, {
       ...ut,
-      onWord: At => {
-        St = At;
-      }
+      onWord: At => { St = At; },
+      onExcel: file => { issuedExcel = file; }
     }) : St = await exportApartmentReport(N.objectData, N.analogs, _.profile, ut);
     const gt = h.find(At => At.id === y.id);
     if (!gt) return {
@@ -4886,7 +4968,7 @@ ${N}
         reportPhotos: At,
         ...R
       } = Q;
-      await Jo(() => rb(_, St, R));
+      await Jo(() => rb(_, St, R, { excel: issuedExcel }));
     } catch (At) {
       return console.error("Ошибка архива версий", At), {
         attachments: Q,
@@ -5006,8 +5088,23 @@ ${N}
     let y = !1;
     const w = document.getElementById("form-case-object"),
       A = new Set();
+    if (w && Wt()?.fromOrder) {
+      for (const field of w.querySelectorAll("[required]")) {
+        if (!["reportNumber", "valuationDate", "reportDate"].includes(field.name)) field.required = false;
+      }
+    }
+    const leaveObject = () => {
+      if (!y) return true;
+      if (!w.reportValidity() || !confirm("Сохранить изменения объекта перед переходом?")) return false;
+      document.getElementById("btn-save-obj").click();
+      return !b;
+    };
+    document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
+    document.getElementById("pilot-back-order")?.addEventListener("click", () => {
+      if (leaveObject()) pilot.openOrders(Wt()?.orderId);
+    });
     function H(S) {
-      y = !0, S.target.name && A.add(S.target.name);
+      y = !0, w.dataset.dirty = "true", S.target.name && A.add(S.target.name);
     }
     w?.addEventListener("input", H), w?.addEventListener("change", H), document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-listing-candidates")?.addEventListener("click", () => Da(f, null, "candidates")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
       y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть карту?") || (document.getElementById("btn-save-obj").click(), b)) || gn("case", !0);
@@ -5275,6 +5372,10 @@ ${N}
         Lt();
         const j = S.dataset.nav;
         if (j !== v) {
+          if (j === "orders") {
+            if (leaveObject()) pilot.openOrders();
+            return;
+          }
           if (j === "listings") return y && (!w.reportValidity() || !confirm("Сохранить изменения объекта и открыть базу?") || (document.getElementById("btn-save-obj").click(), b)) ? void 0 : Da(null);
           $e(() => {
             j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
@@ -5641,6 +5742,7 @@ ${wt}
           caseId: S.id,
           caseNumber: S.number,
           actionType: "export_zip_bundle",
+          draft: Y,
           label: "Выгружен пакет дела (.zip)",
           details: `Word + Excel + вложений: ${te}`
         }), toast(wt.warning || "Пакет дела (.zip) сформирован и загружен");
@@ -5993,28 +6095,36 @@ ${wt}
     }), document.getElementById("btn-save-obj")?.addEventListener("click", () => {
       const S = document.getElementById("form-case-object");
       if (!S || !S.reportValidity()) return;
+      if (!da(h, t.getItem(Re.CASES))) return warnStaleCase(S);
       const j = new FormData(S),
-        U = Wt();
+        U = structuredClone(Wt());
       if (U) {
         const Y = structuredClone(U.objectData);
         U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || U.objectData.valuationDate, U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
         const wt = Ga().find(te => te.id === j.get("appraiserId"));
-        wt && wt.id === U.objectData.appraiserId && (U.objectData.appraiser = wt.name), U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") || "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || 1, U.objectData.area = parseFloat(j.get("area")), U.objectData.floor = parseInt(j.get("floor"), 10), U.objectData.totalFloors = parseInt(j.get("totalFloors"), 10), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") || "Раздельный", U.objectData.balcony = j.get("balcony") || "да", U.objectData.furniture = j.get("furniture") || "да", U.objectData.inspectionAccess = j.get("inspectionAccess") || "provided";
+        wt && wt.id === U.objectData.appraiserId && (U.objectData.appraiser = wt.name), U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "Раздельный", U.objectData.balcony = j.get("balcony") ?? "да", U.objectData.furniture = j.get("furniture") ?? "да", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "provided";
         const Kt = String(j.get("inspectionDate") || "").trim();
         Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
         for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
-        if (U.objectData.envDesc = String(j.get("envDesc") || "").trim(), U.objectData.infra = {}, Object.keys(Hn).forEach(te => {
+        U.objectData.envDesc = String(j.get("envDesc") || "").trim(), U.objectData.infra = {}, Object.keys(Hn).forEach(te => {
           U.objectData.infra[te] = !!S.querySelector(`[name="infra_${te}"]`)?.checked;
         }), Y.appraiserId !== U.objectData.appraiserId && (delete U.objectData.appraiserProfile, delete U.objectData.appraiserSnapshotAck), yn(Y, U.objectData, F().name, {
           editedFields: A
-        }), U.number = U.objectData.reportNumber, h = Je(h, U), _e({
+        }), U.number = U.objectData.reportNumber;
+        U.updatedAt = new Date().toISOString();
+        U.revision = (U.revision || 0) + 1;
+        const next = h.map(item => item.id === U.id ? U : item);
+        if (!sa(next, h).ok) return;
+        h = next;
+        _e({
           employeeId: ot.employeeId,
           caseId: U.id,
           caseNumber: U.number,
           actionType: "save_object",
           label: "Сохранены параметры объекта",
-          details: `${U.objectData.address}, ${U.objectData.area} м²`
-        }), b || qn.saved()) return;
+          details: [U.objectData.address, U.objectData.area && U.objectData.area + " м²"].filter(Boolean).join(", ")
+        });
+        if (b || qn.saved()) return;
         sn.repairing() ? sn.back() : Jt(), toast("Параметры объекта успешно сохранены");
       }
     }), document.getElementById("btn-add-share")?.addEventListener("click", () => {
@@ -6282,7 +6392,10 @@ ${wt}
           author: F().name
         };
       }
-      Ft = _, h.unshift(W), sa(h), _e({
+      const next = [W, ...h];
+      const saved = sa(next, h);
+      if (!saved.ok) return toast(saved.error);
+      Ft = _, h = next, _e({
         employeeId: ot.employeeId,
         caseId: W.id,
         caseNumber: W.number,
@@ -7672,7 +7785,7 @@ ${dt}` : dt, zt();
       at: y
     }, !W?.focused || y <= W.at || y - W.at > 15e3) return;
     const N = Math.max(0, Math.min(y, ee + 45e3) - W.at);
-    yu(W.employeeId, !0, N / 1e3, W.caseId), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId);
+    yu(W.employeeId, !0, N / 1e3, W.caseId, W.at), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId, W.at + N);
   }
   function setupActivityTracker() {
     const y = () => {
@@ -7701,6 +7814,59 @@ ${dt}` : dt, zt();
       }
     }, 5e3);
   }
+  function warnStaleCase(form) {
+    b = "Дело изменено в другой вкладке. Запись остановлена.";
+    if (document.querySelector("[data-stale-case]")) return toast(b);
+    const warning = document.createElement("section");
+    warning.className = "pilot-case-link";
+    warning.setAttribute("role", "alert");
+    warning.setAttribute("data-stale-case", "");
+    warning.innerHTML = '<span>Дела изменены в другой вкладке. Ваш ввод остался на экране. Можно сверить его с сохранёнными данными перед перезагрузкой.</span><button type="button" class="btn btn-secondary btn-sm">Сверить изменения</button>';
+    warning.querySelector("button").onclick = () => {
+      const raw = t.getItem(Re.CASES);
+      let fresh;
+      try { fresh = JSON.parse(raw)?.find(item => item.id === f); } catch {}
+      const changes = [];
+      for (const field of form.elements) {
+        if (!field.name || !field.matches("input,textarea,select") || field.type === "file") continue;
+        const check = field.type === "checkbox";
+        const value = check ? field.checked : field.value;
+        const saved = data => field.name.startsWith("infra_") ? !!data?.infra?.[field.name.slice(6)] : String(data?.[field.name] ?? "");
+        const was = saved(Wt()?.objectData), now = saved(fresh?.objectData);
+        if (value !== was && value !== now) changes.push({
+          name:field.name, label:field.getAttribute("aria-label") || field.name,
+          was, value, now, check
+        });
+      }
+      const dlg = historyDialog("Сверка с другой вкладкой", (fresh ? "<p>Отметьте свой ввод, чтобы перенести его в свежую форму. Сохраните после проверки.</p>" : "<p>Дело больше недоступно. Скопируйте нужные значения перед обновлением.</p>") +
+        changes.map(({label, value, was, now}, index) => `<article>
+          <label><input type="checkbox" data-merge="${index}" ${!fresh ? "disabled" : was === now ? "checked" : ""}> ${L(label)}</label>
+          <p>Ваш ввод: ${L(value)} · Сохранено: ${L(now)}</p>
+        </article>`).join("") +
+        '<button type="button" class="btn btn-primary" data-merge-apply>Открыть свежую форму</button>');
+      dlg.querySelector("[data-merge-apply]").onclick = () => {
+        if (t.getItem(Re.CASES) !== raw) { dlg.close(); return toast("Данные изменились ещё раз. Повторите сверку."); }
+        const keep = [...dlg.querySelectorAll("[data-merge]:checked")].map(el => changes[Number(el.dataset.merge)]);
+        if (changes.length > keep.length && !confirm("Неотмеченные изменения не перенесутся. Продолжить?")) return;
+        dlg.close(); h = xn(); ot = getCurrentProfile(); b = null;
+        if (!Pe(h,f)) { v = "cabinet"; f = h[0]?.id || null; }
+        Jt({ animate:false });
+        const updated = document.getElementById("form-case-object");
+        if (!updated) return;
+        for (const entry of keep) {
+          const field = updated.elements.namedItem(entry.name);
+          if (!field) continue;
+          if (entry.check) field.checked = entry.value;
+          else field.value = entry.value;
+          field.dispatchEvent(new Event("input", { bubbles:true }));
+          if (field.dataset.rcEnhanced && field.name !== "appraiserId") field.dispatchEvent(new Event("change", { bubbles:true }));
+        }
+        if (keep.length) toast("Ввод перенесён. Проверьте и сохраните изменения.");
+      };
+    };
+    form.before(warning);
+    toast(b);
+  }
   window.addEventListener("rusocenka:cases-saved", y => {
     if (na.isWriting()) return;
     b = null, g = y.detail?.at || new Date().toISOString();
@@ -7714,6 +7880,8 @@ ${dt}` : dt, zt();
       A = document.getElementById("save-status-text");
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
+    const draft = document.querySelector('#form-case-object[data-dirty="true"]');
+    if (draft && y.key === Fn(Re.CASES) && e()) return warnStaleCase(draft);
     if (!(!y.key || !e() || ![Re.CASES, Re.PROFILE, Re.APPRAISER_PROFILES, Re.PERIODIC_REFS].map(Fn).includes(y.key)) && (h = xn(), ot = getCurrentProfile(), f && !h.some(A => A.id === f) && (f = h[0] ? h[0].id : null, ka(f), !f && v === "case" && (v = "dashboard")), r?.invalidate(), !(na.invalidate() || a?.invalidate() || bs.invalidate() || qn.invalidate() || rn.invalidate() || aa.invalidate()))) {
       if (document.querySelector("[data-rte-dirty]")) {
         ys(lr);

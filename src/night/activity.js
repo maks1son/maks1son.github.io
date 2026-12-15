@@ -45,23 +45,31 @@ function Te(t = new Date()) {
     r = String(e.getDate()).padStart(2, "0");
   return `${a}-${n}-${r}`;
 }
+// Remember the exact persisted revision for each array, even if a later read
+// for export or a second window observes a more recent registry.
+const caseBases = new WeakMap();
+function markCases(cases, raw) {
+  caseBases.set(cases, raw);
+  return cases;
+}
 function xn() {
   if (!Ke()) return defaultCases();
   try {
     const t = workspaceStorage().getItem(O1),
       e = workspaceStorage().getItem(Us) === "1";
     if (t === null) {
-      if (e) return [];
-      const r = defaultCases();
+      if (e) return markCases([], null);
+      const r = markCases(defaultCases(), null);
       return sa(r), r;
     }
     const a = JSON.parse(t);
     if (!Array.isArray(a)) throw new Error("Повреждённый формат реестра дел в localStorage");
+    markCases(a, t);
     if (a.length === 0) {
       if (!e) try {
         workspaceStorage().setItem(Us, "1");
       } catch {}
-      return [];
+      return a;
     }
     let n = Ku(a);
     if (a.forEach(r => {
@@ -87,10 +95,10 @@ function xn() {
       detail: {
         message: e
       }
-    })), [];
+    })), markCases([], undefined);
   }
 }
-function sa(t) {
+function sa(t, from = t) {
   try {
     if (!Ke()) {
       const a = "Хранилище браузера (localStorage) недоступно";
@@ -104,7 +112,18 @@ function sa(t) {
       };
     }
     const e = new Date().toISOString();
-    return Ku(t), workspaceStorage().setItem(O1, JSON.stringify(t)), workspaceStorage().setItem(Us, "1"), typeof window.dispatchEvent == "function" && typeof CustomEvent == "function" && window.dispatchEvent(new CustomEvent("rusocenka:cases-saved", {
+    const io = workspaceStorage();
+    const before = io.getItem(O1);
+    if (caseBases.has(from) && (caseBases.get(from) === undefined || caseBases.get(from) !== before)) {
+      throw new Error("Список дел изменился или повреждён. Обновите данные перед сохранением. Новая версия не перезаписана.");
+    }
+    Ku(t);
+    const raw = JSON.stringify(t);
+    if (io.getItem(Us) !== "1") io.setItem(Us, "1");
+    if (io.getItem(O1) !== before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+    io.setItem(O1, raw);
+    markCases(t, raw);
+    return typeof window.dispatchEvent == "function" && typeof CustomEvent == "function" && window.dispatchEvent(new CustomEvent("rusocenka:cases-saved", {
       detail: {
         at: e
       }
@@ -151,7 +170,7 @@ function Je(t, e) {
 }
 function KB(t, e) {
   const a = t.filter(n => n.id !== e);
-  return sa(a).ok ? a : t;
+  return sa(a, t).ok ? a : t;
 }
 function getCurrentProfile() {
   const t = {

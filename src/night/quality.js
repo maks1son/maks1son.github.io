@@ -14,7 +14,7 @@ function evaluateCaseQuality(t, e, a = null) {
     h = Number(n.area),
     f = Number(n.floor),
     g = Number(n.totalFloors),
-    b = Number(n.rooms || 1),
+    b = Number(t.fromOrder ? n.rooms : n.rooms || 1),
     v = h >= 10 && h <= 500 && f >= 1 && f <= g && g <= 60 && b >= 1 && b <= 10,
     M = d && p && u && m && v,
     k = [],
@@ -27,6 +27,7 @@ function evaluateCaseQuality(t, e, a = null) {
       Dt = new Date().getFullYear() + 3;
     (!Number.isFinite(xt) || xt < 1850 || xt > Dt) && k.push(`Некорректный год постройки дома («${n.buildYear}»)`);
   }
+  if (t.fromOrder && (!n.wallMaterial || !n.finish)) k.push("Уточните материал стен и отделку объекта до выпуска отчёта");
   const z = n.tradeAdjustment != null ? Number(n.tradeAdjustment) : -6;
   (!Number.isFinite(z) || z > 0 || z < -25) && k.push(`Поправка на торг (${z}%) выходит за разумные пределы от −25% до 0%`);
   const P = s.filter(xt => {
