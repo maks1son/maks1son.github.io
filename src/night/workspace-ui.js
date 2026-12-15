@@ -786,10 +786,27 @@ function mountWorkspace({
     Le === "split" ? ye?.instance?.selectAnalog(y) : ld(y);
   }
   function setupSidebarEvents(y) {
-    function w(_) {
-      ft = _ && !tt(), y.classList.toggle("is-expanded", O || ft);
+    let pointerOpen = false, keyboardOpen = false, returnFocus = null, restoringFocus = false;
+    function syncRail() {
+      ft = !tt() && (pointerOpen || keyboardOpen);
+      y.classList.toggle("is-expanded", O || ft);
     }
-    y.addEventListener("mouseenter", () => w(!0)), y.addEventListener("mouseleave", () => w(!1));
+    y.addEventListener("mouseenter", () => { pointerOpen = true; syncRail(); });
+    y.addEventListener("mouseleave", () => { pointerOpen = false; syncRail(); });
+    // Desktop labels are clipped until the rail opens. Keyboard focus on a
+    // permanent rail control must expose the same actions as a pointer.
+    y.addEventListener("focusin", event => {
+      if (tt() || restoringFocus || !event.target.matches(":focus-visible")) return;
+      if (!keyboardOpen) returnFocus = event.target;
+      keyboardOpen = true;
+      syncRail();
+    });
+    y.addEventListener("focusout", event => {
+      if (y.contains(event.relatedTarget) || restoringFocus) return;
+      keyboardOpen = false;
+      returnFocus = null;
+      syncRail();
+    });
     let A = null,
       H = null;
     y.addEventListener("touchstart", _ => {
@@ -804,9 +821,27 @@ function mountWorkspace({
     }, {
       passive: !0
     }), window.matchMedia("(max-width: 900px)").addEventListener("change", () => {
-      w(y.matches(":hover")), !tt() && T && kt(!1), syncDrawer();
+      pointerOpen = y.matches(":hover");
+      keyboardOpen = false;
+      returnFocus = null;
+      syncRail();
+      if (!tt() && T) kt(!1);
+      syncDrawer();
     }), document.addEventListener("keydown", _ => {
-      if (!T || document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (!tt() && !O && ft && _.key === "Escape" && y.contains(document.activeElement)) {
+        const anchor = returnFocus?.isConnected && !returnFocus.closest(".sidebar-role-box,.btn-sidebar-pin")
+          ? returnFocus : y.querySelector("[data-nav='orders']");
+        restoringFocus = true;
+        pointerOpen = keyboardOpen = false;
+        returnFocus = null;
+        anchor?.focus({ preventScroll: true });
+        syncRail();
+        restoringFocus = false;
+        _.preventDefault();
+        return;
+      }
+      if (!T) return;
       if (_.key === "Escape") { _.preventDefault(); Lt(); return; }
       if (_.key === "Tab") {
         const stops = [...y.querySelectorAll('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]')]

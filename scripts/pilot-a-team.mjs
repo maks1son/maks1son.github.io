@@ -46,7 +46,17 @@ try {
   assert.equal(await a.evaluate(()=>new Date().getFullYear()),2026);
   assert.match(await a.locator('.or-panel').innerText(),/Сегодня/);
   b = await ctx.newPage(); await b.goto(url);
-  await b.locator('#app-sidebar').hover(); await b.locator('[data-role-switch=appraiser]').click();
+  // The desktop rail is an expanded layout clipped to its visible strip.
+  // Hover a real icon in that strip, never the outer box's clipped center.
+  await b.mouse.move(650,440);
+  await b.waitForFunction(() => {
+    const rail = document.getElementById('app-sidebar');
+    if (!rail || rail.classList.contains('is-expanded') || !document.querySelector('.or-list')) return false;
+    const rect = rail.getBoundingClientRect();
+    return !rail.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  });
+  await b.locator('#app-sidebar [data-nav=orders] .nav-icon').hover();
+  await b.locator('[data-role-switch=appraiser]').click();
   if (!await b.locator('[data-or-title]').isVisible()) await click(b,'view');
   await b.locator('[data-or-title]').waitFor();
   const offer = async () => {
@@ -112,6 +122,34 @@ try {
   await b.locator('#form-case-object [name=area]').fill('56');
   await b.locator('#btn-save-obj').click();
   assert.equal((await persisted()).objectData.area,56);
+
+  // The same local profile has two unprivileged tabs, not two server users.
+  const aCase = new URL(url);
+  aCase.searchParams.set('view','case');
+  aCase.searchParams.set('case',id);
+  await a.goto(aCase.href);
+  await a.waitForSelector('#form-case-object');
+  await b.locator('#form-case-object [name=area]').fill('63');
+  await a.locator('#form-case-object [name=area]').fill('57');
+  await a.locator('#btn-save-obj').click();
+  await b.locator('[data-stale-case]').waitFor();
+  await b.locator('#btn-save-obj').click();
+  assert.equal((await persisted()).objectData.area,57);
+  assert.equal(await b.locator('#form-case-object [name=area]').inputValue(),'63');
+  await b.getByRole('button',{name:'Сверить изменения'}).click();
+  const branch = b.locator('dialog[open]').filter({hasText:'Сверка с другой вкладкой'});
+  const area = branch.locator('article').filter({hasText:/63.*57/});
+  await area.waitFor();
+  assert.equal(await area.locator('input').isChecked(),false);
+  await shot(b,'team-conflict');
+  await area.locator('input').check();
+  await branch.getByRole('button',{name:'Открыть свежую форму'}).click();
+  assert.equal(await b.locator('#form-case-object [name=area]').inputValue(),'63');
+  assert.equal((await persisted()).objectData.area,57);
+  await b.locator('#form-case-object [name=area]').fill('56');
+  await b.locator('#btn-save-obj').click();
+  assert.equal((await persisted()).objectData.area,56);
+  console.log('PASS №2 конфликт: сохранённое 57, независимый ввод 63, явный выбор после сравнения без автоматической перезаписи.');
   await b.evaluate(()=>{
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem=function(key,value) {

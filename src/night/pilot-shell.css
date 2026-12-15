@@ -32,6 +32,12 @@
   #app :is(.pilot-bell, .pilot-case-link button):focus-visible {
     outline: 2px solid var(--primary); outline-offset: 3px;
   }
+  @media (min-width: 901px) {
+    #app #app-sidebar:not(.is-expanded,.is-pinned) #btn-sidebar-pin {
+      visibility: hidden;
+      pointer-events: none;
+    }
+  }
   @media (max-width: 900px) {
     #app .mobile-bottom-nav:has([data-nav="orders"]) {
       grid-template-columns: 1fr .95fr 1.07fr 1.27fr .84fr .8fr;
