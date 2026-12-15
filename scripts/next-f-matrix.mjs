@@ -33,6 +33,8 @@ async function navigate(page,id){
     await page.locator('#app-sidebar [data-nav="'+id+'"] .nav-icon').click();
     if(await opener.isVisible()) await page.locator('#app-sidebar.is-mobile-open').waitFor({state:'hidden'});
   }
+  const {width,height}=page.viewportSize();
+  await page.mouse.move(width-22,height-18);
   await settle(page);
 }
 async function theme(page,value){
@@ -101,7 +103,10 @@ async function geometry(locator){
           }
         }
       }
-      return {name:n,contrast:contrast(blend(rgba(computed.color),styles),styles),clipped,words,
+      const cx=r.x+r.width/2,cy=r.y+r.height/2;
+      const hit=cx>0&&cx<innerWidth&&cy>0&&cy<innerHeight?document.elementFromPoint(cx,cy):null;
+      const blocker=hit&&!el.contains(hit)&&!hit.contains(el)?(hit.id||hit.className||hit.tagName):null;
+      return {name:n,contrast:contrast(blend(rgba(computed.color),styles),styles),clipped,words,blocker,
         box:[r.x,r.y,r.width,r.height].map(Math.round),
         key:el.id||el.getAttribute('data-imp-action')||el.getAttribute('data-order-action')||''};
     });
@@ -186,7 +191,7 @@ await browserCheck(async(browser,meta)=>{
           await p.keyboard.press('Tab');
           const state=await geometry(panel);
           width(state);
-          assert.ok(state.actions.some(r=>r.key==='open'&&r.contrast>=4.5),'Акцент основного действия различим');
+          assert.ok(state.actions.some(r=>r.key==='open'&&r.contrast>=4.5&&!r.blocker),'Акцент основного действия различим');
           await shot(p,key+'-order-open');
           await p.keyboard.press('Escape');
           await panel.waitFor({state:'hidden'});
@@ -220,7 +225,17 @@ await browserCheck(async(browser,meta)=>{
           await open.waitFor();
           const area=open.locator('[data-key=area]');
           await area.waitFor();
-          assert.match(await area.innerText(),/Выберите значение|59[,.]6|54/);
+          const areaProof=await area.innerText();
+          const seen=(await area.locator('input').inputValue())+' / '+areaProof;
+          assert.match(seen,/59[,.]6/);
+          assert.match(seen,/54/);
+          if(process.env.NEXT_F_EXPECT_FRAGMENTS==='1'){
+            const current=await area.locator('[data-proof=current] q').innerText();
+            const alternative=await area.locator('[data-proof=alternative] q').first().innerText();
+            assert.ok(current!==alternative);
+            assert.match(current+' / '+alternative,/59[,.]6/);
+            assert.match(current+' / '+alternative,/54/);
+          }
           const measured=await geometry(open);
           width(measured);
           await p.keyboard.press('Tab');
@@ -230,7 +245,7 @@ await browserCheck(async(browser,meta)=>{
           await open.waitFor({state:'hidden'});
           const box=await geometry(p.locator('.imp-page'));
           width(box);
-          return {measured,box};
+          return {measured,box,areaProof};
         });
         await save('next-f-matrix.json',result);
       }
