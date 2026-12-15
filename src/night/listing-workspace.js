@@ -201,9 +201,9 @@ function cr(e) {
   const s = ze(t);
   if (s.key && /[а-я]/iu.test(s.key) && (s.number || s.type || s.district)) {
     const o = s.key.split(" ");
-    return ({
-      house: a
-    }) => (!s.number || a.number === s.number) && (!s.type || !a.type || a.type === s.type || s.type === "пр" && ["проспект", "проезд"].includes(a.type)) && (!s.district || s.district === a.district) && o.every(d => a.key.includes(d));
+    const matches=({house:a}) => (!s.number || a.number === s.number) && (!s.type || !a.type || a.type === s.type || s.type === "пр" && ["проспект", "проезд"].includes(a.type)) && (!s.district || s.district === a.district) && o.every(d => a.key.includes(d));
+    matches.houseNumber=s.number;
+    return matches;
   }
   if (/^(?:(?:д|дом)\.?\s*)?№?\s*\d{1,4}(?:[а-яa-z]|[/,\s-].*|к\d+)?$/iu.test(t)) {
     const o = ze("улица Поиска, " + t).number;
@@ -251,12 +251,58 @@ function nn(e, t = !1) {
   }
   return o => s.has(o) ? r(o) : "";
 }
+const querySnapshots=new WeakSet(), queryDatasets=new WeakMap(), houseIndexes=new WeakMap(), relationIndexes=new WeakMap();
+function isQuerySnapshot(rows) {
+  if(querySnapshots.has(rows)) return true;
+  if(!Object.isFrozen(rows) || !rows.every(row=>Object.isFrozen(row) &&
+    (!row?.observations||Object.isFrozen(row.observations)&&row.observations.every(Object.isFrozen)))) return false;
+  querySnapshots.add(rows);
+  return true;
+}
+function chooseDataset(rows,examples) {
+  if(!isQuerySnapshot(rows))
+    return examples ? rows.filter(isExampleListing) : rows.some(isExampleListing) ? rows.filter(row=>!isExampleListing(row)) : rows;
+  let datasets=queryDatasets.get(rows);
+  if(!datasets){
+    datasets=[[],[]];
+    for(const row of rows) datasets[Number(isExampleListing(row))].push(row);
+    for(const dataset of datasets) querySnapshots.add(dataset);
+    queryDatasets.set(rows,datasets);
+  }
+  return datasets[Number(examples)];
+}
+const houseIndexKey=(cutoff,today)=>cutoff+"|"+today;
+const emptyHouseIndex=key=>({key,invalidDates:0,houses:new Map()});
+function rememberHouse(index,row,picked,offer) {
+  const number=offer.house.number;
+  if(!number) return;
+  if(!index.houses.has(number)) index.houses.set(number,[]);
+  index.houses.get(number).push({row,picked,offer});
+}
+function indexHouseNumbers(rows,cutoff,today) {
+  const key=houseIndexKey(cutoff,today);
+  const previous=houseIndexes.get(rows);
+  if(previous?.key===key) return previous;
+  const index=emptyHouseIndex(key);
+  for(const row of rows){
+    const picked=Qs(row,cutoff,today);
+    if(!picked){index.invalidDates++;continue;}
+    rememberHouse(index,row,picked,Ct(picked.event));
+  }
+  houseIndexes.set(rows,index);
+  return index;
+}
+function relationsFor(rows) {
+  if(!querySnapshots.has(rows)) return nn(rows);
+  let relations=relationIndexes.get(rows);
+  if(!relations) relationIndexes.set(rows,relations=nn(rows));
+  return relations;
+}
 function It(e = [], t = {}, s = {}, r = null, inScope = null) {
   // Choose one dataset before ranking, counting exclusions or building
   // groups. Examples never change the statistics of a working selection.
   const examples = t.examples === true;
-  if (examples) e = e.filter(isExampleListing);
-  else if (e.some(isExampleListing)) e = e.filter(row=>!isExampleListing(row));
+  e=chooseDataset(e,examples);
   const o = examples ? {} : s?.objectData || s || {},
     a = !!(o.address || o.area || o.valuationDate),
     {
@@ -312,7 +358,19 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     ie = [],
     me = new Map();
   let relationLookup;
-  for (const N of e) {
+  const cacheable=querySnapshots.has(e) && !t.source && !queryKey;
+  const index=cacheable && x?.houseNumber ? indexHouseNumbers(e,w,S) : null,
+    subset=index?.houses.get(x.houseNumber) || [];
+  const key=houseIndexKey(w,S);
+  // Fill the address buckets during the ordinary first pass; a first search
+  // then need not pay for another full historical-period scan.
+  const warm=cacheable && !x && e.length>500 && houseIndexes.get(e)?.key!==key ? emptyHouseIndex(key) : null;
+  if(index) {
+    h[p && w===p ? "period" : "asOf"]=index.invalidDates;
+    h.query=e.length-index.invalidDates-subset.length;
+  }
+  for (const result of index?subset:e) {
+    const N=index?result.row:result;
     let candidate = N;
     if (t.source || queryKey && N.mergedIds?.length) {
       const offers = rs(N).filter(item=>item && (!t.source || Ct(item).row.source===t.source)
@@ -320,8 +378,9 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
       if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
       candidate={...N, observations:offers};
     }
-    const J = Qs(candidate, w, S);
+    const J = index ? result.picked : Qs(candidate, w, S);
     if (!J) {
+      if(warm) warm.invalidDates++;
       p && w === p ? ++h.period : ++h.asOf;
       continue;
     }
@@ -329,8 +388,9 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
         event: ye,
         day: ve
       } = J,
-      ce = Ct(ye),
+      ce = index ? result.offer : Ct(ye),
       Z = ce.row;
+    if(warm) rememberHouse(warm,N,J,ce);
     if (x && !x(ce, N)) {
       ++h.query;
       continue;
@@ -376,7 +436,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
       continue;
     }
     const R = as(N, ye, ve, ce),
-      b = (relationLookup ??= nn(e))(R.id);
+      b = (relationLookup ??= relationsFor(e))(R.id);
     if (screenshotInHistory) R.hasHistoricalScreenshot=true;
     if (b && (R.relationId = b), R.distance = ee, R.ageDays = null, R.coordinates = te.coordinates ? [...te.coordinates] : null, R.district = te.district, a) {
       or(R, o, O, ce.house, atDate);
@@ -384,6 +444,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     } else R.reasons = [], R.warnings = [];
     J.future ? (R.future = !0, R.warnings.unshift("дата в будущем, цена исключена из статистики")) : J.hasFuture && R.warnings.unshift("в истории есть дата в будущем"), ie.push(R);
   }
+  if(warm) houseIndexes.set(e,warm);
   if (a) ir(ie,o,me);
   if (["price", "pricePerSqm", "area", "distance"].includes(M)) ie.sort((N,J)=>(N[M]??Infinity)-(J[M]??Infinity)||byId(N,J));
   else if (M!=="match" || !a) ie.sort((N,J)=>!!N.future-!!J.future || (N.date===J.date ? byId(N,J) : N.date<J.date ? 1 : -1));
@@ -2533,13 +2594,14 @@ async function Rr(e, t, {
     }
     performance.now() - c > 12 && (await new Promise(w => setTimeout(w, 0)), c = performance.now());
   }
-  return s?.throwIfAborted?.(), Object.isFrozen(e) && _s.set(e, {
-    geo: o,
-    rows: d
-  }), {
-    rows: d,
-    objectData: vt(t, o)
-  };
+  s?.throwIfAborted?.();
+  if (Object.isFrozen(e)) {
+    // All enriched snapshots returned by this cache are read-only to the
+    // workspace. A repository revision produces a new array and new index.
+    querySnapshots.add(d);
+    _s.set(e,{geo:o, rows:d});
+  }
+  return {rows:d,objectData:vt(t,o)};
 }
 function jr(e, t) {
   if (!e || e.type === "polygon" && e.vertices?.length < 3) return null;

@@ -1144,16 +1144,60 @@ function E3(t, e, a) {
 }
 const isExampleListing = row => !!(row?.demo && !row.manual);
 export { isExampleListing };
+const previewRevisions=new WeakSet(), reusedPreview=new WeakSet(), sourceIndex=new WeakMap();
+// Only the repository can guarantee that sourceKey and the observation
+// history are normalized, complete and immutable for this exact revision.
+export function markListingPreviewRevision(rows) {
+  previewRevisions.add(rows);
+  return rows;
+}
+function previewAddress(offer) {
+  if(!offer.area || !offer.address) return "";
+  const house=ya(offer.address);
+  return house.key && house.number ? [house.key,house.number,offer.area].join("|") : "";
+}
+function previewSourceRows(rows,offers,keys) {
+  if(!previewRevisions.has(rows) || offers.some(row=>!row.sourceKey)) return rows;
+  // Do not pay a whole-library indexing cost on the first preview.
+  if(!reusedPreview.has(rows)) {
+    reusedPreview.add(rows);
+    return rows;
+  }
+  let index=sourceIndex.get(rows);
+  if(!index){
+    index=new Map();
+    function add(key,position){
+      if(!key)return;
+      if(!index.has(key))index.set(key,[]);
+      const bucket=index.get(key);
+      if(bucket.at(-1)!==position)bucket.push(position);
+    }
+    for(const [position,row] of rows.entries()){
+      if(isExampleListing(row))continue;
+      add(row.sourceKey,position);
+      if(row.observations?.length>1||!row.address&&row.observations?.length)
+        for(const offer of row.observations) add(offer?.sourceKey,position);
+    }
+    sourceIndex.set(rows,index);
+  }
+  // With a candidate card for every exact source, the normal algorithm
+  // always uses its source branch. If even one source is missing, keep
+  // full weak/evidence matching for the entire batch.
+  const positions=new Set();
+  for(const key of keys){
+    const hits=index.get(key);
+    if(!hits)return rows;
+    for(const position of hits)positions.add(position);
+  }
+  return [...positions].sort((a,b)=>a-b).map(position=>rows[position]);
+}
 function aU(t = [], e = []) {
+  if(!t.length)return [];
   const fingerprints = new Map();
   const a = Qf(),
     n = new Map(),
     r = new Map();
-  function s(u) {
-    if (!u.area || !u.address) return "";
-    const m = ya(u.address);
-    return m.key && m.number ? [m.key, m.number, u.area].join("|") : "";
-  }
+  const s=previewAddress;
   function i(u, m) {
     for (const key of evidenceKeys(u)) if (!fingerprints.has(key)) fingerprints.set(key, {row:u,id:m});
     const h = s(u);
@@ -1177,7 +1221,8 @@ function aU(t = [], e = []) {
     d = new Set(c.map(u => u.area).filter(Boolean)),
     p = new Set(c.map(s).filter(Boolean)),
     wantedEvidence = new Set(c.flatMap(evidenceKeys));
-  for (const u of e) {
+  const rows=previewSourceRows(e,c,l);
+  for (const u of rows) {
     // Training data must not suppress, update or join an actual import.
     if (isExampleListing(u)) continue;
     if (u.observations?.length > 1 || !u.address && u.observations?.length) for (const h of u.observations) h && (l.has(h.sourceKey ?? vo(h)) || wantedEvidence.size && evidenceKeys(h).some(key=>wantedEvidence.has(key))) && i(Ia(h), u.id);

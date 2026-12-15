@@ -768,7 +768,7 @@ function Ke({
     title: a
   };
 }
-function Fe(t, r, i, e, c, s, l, u, m, w) {
+function Fe(t, r, i, e, c, s, l, u, m, w, textWidth) {
   const a = e.factor,
     M = "650 " + Math.max(16, Math.round(15.5 * a)) + "px " + e.font,
     b = "600 " + Math.max(14, Math.round(13.5 * a)) + "px " + e.font,
@@ -839,10 +839,10 @@ function Fe(t, r, i, e, c, s, l, u, m, w) {
       const v = mt && (L.current !== !1 || L.recommended || nt || !n) ? String(L.number ?? "А") : "",
         T = !mt || !!v,
         D = nt && N ? Math.round(g * .78) : 0,
-        x = N ? Math.max(g, Math.ceil(t.measureText(N).width) + 10) + D : 0,
-        W = n ? Math.ceil(t.measureText(n).width) : 0;
+        x = N ? Math.max(g, textWidth(t,M,N) + 10) + D : 0,
+        W = n ? textWidth(t,M,n) : 0;
       let F = T ? g : 0;
-      v && !U && (t.font = b, F = Math.max(g, Math.ceil(t.measureText(v).width) + 9), t.font = M);
+      if(v && !U) F=Math.max(g,textWidth(t,b,v)+9);
       let V = 2 * y + F + (T && n ? o : 0) + W + (N ? x + o : 0);
       const ht = m.get(L.id);
       if (U || (tt = Tt(c, h, q, R, V, k, !1, G ? d : null, G, ht)), !tt && P.isSubject && F && n && !U && (V -= F + o, F = 0, tt = Tt(c, h, q, R, V, k, !1, null, G, 3)), !tt && nt && v && n && (V -= W + o, n = "", tt = Tt(c, h, q, R, V, k, !1, null, G)), !tt && N && (U = !0, V = Math.max(k, x + 9), tt = Tt(c, h, q, R, V, k, !0, null, G, ht)), tt) {
@@ -1023,7 +1023,20 @@ function qe(t) {
     p = null;
   const M = new Map(),
     b = new Map(),
-    k = {};
+    k = {},
+    widths = new Map();
+  function textWidth(ctx,font,text) {
+    const key=font+"|"+text;
+    let value=widths.get(key);
+    if(value!==undefined) return value;
+    const previous=ctx.font;
+    if(previous!==font) ctx.font=font;
+    value=Math.ceil(ctx.measureText(text).width);
+    if(previous!==font) ctx.font=previous;
+    if(widths.size>=4096) widths.clear();
+    widths.set(key,value);
+    return value;
+  }
   function heat(S, I, d, f) {
     if (d.heatmap !== "density") return;
     const A = d.densityPoints ?? d.points;
@@ -1060,7 +1073,7 @@ function qe(t) {
       groups: Le(e, I, d.selectedId, f.factor)
     }), S.save(), S.textAlign = "center", S.textBaseline = "middle", heat(S, I, d, f), drawArea(S, I, d, f, B, a, k);
     const z = Ne(S, I, d, f, B);
-    z && a.push(z), Fe(S, p.groups, I, f, B, a, E, d.priceContext, b, r);
+    z && a.push(z), Fe(S, p.groups, I, f, B, a, E, d.priceContext, b, r, textWidth);
     const Z = z ? A.filter(H => !H.house || H.buildingId !== z.data.id) : A;
     M.size > 4096 && M.clear(), le(S, I, f, t, B, Z, () => Re(S, I, d, f, t, B, a), M), S.restore();
   }
@@ -1068,11 +1081,12 @@ function qe(t) {
     return a.find(d => Math.abs(d.x - S) <= d.hw && Math.abs(d.y - I) <= d.hh);
   }
   function h() {
-    r.reset(), e = l = a = [], i = s = p = null, M.clear(), b.clear(), k.points = null, m && (m.canvas.width = m.canvas.height = 1), m = w = u = null;
+    r.reset(), e = l = a = [], i = s = p = null, M.clear(), b.clear(), widths.clear(), k.points = null, m && (m.canvas.width = m.canvas.height = 1), m = w = u = null;
   }
   return {
     draw: y,
     hit: o,
+    resetFonts(){widths.clear();M.clear();r.reset()},
     destroy: h
   };
 }
@@ -1667,6 +1681,7 @@ function Je(t, {
       ut = N(),
       vt = J - R,
       Pt = J - K;
+    ot.viewportBox = {x:vt-2,y:Pt-2,width:C+4,height:z+4};
     ot.screen = {
       left: vt + (ut.left || 0),
       right: vt + C - (ut.right || 0),
@@ -1688,10 +1703,20 @@ function Je(t, {
     try {
       const yt = g.draw(p, ot, E, B, X, Dt, O),
         Wt = j < G && !h.matches ? Math.sin(Math.PI * (G - j) / 260) : 0;
-      y.draw(p, ot, lt ? {
-        ...E,
-        ...lt
-      } : E, B, yt, Wt), o.update(Y, B, E.knownHeightsOnly);
+      const visibleOnly=g.visibleOnly();
+      if(visibleOnly) {
+        // The clipped turn frame cannot be translated to reveal its bleed.
+        // The first subsequent pan will repaint the ordinary full backing.
+        P=null;
+        p.save();
+        p.beginPath();
+        p.rect(vt-2,Pt-2,C+4,z+4);
+        p.clip();
+      }
+      try {
+        y.draw(p, ot, lt ? {...E,...lt} : E, B, yt, Wt);
+      }finally{if(visibleOnly)p.restore()}
+      o.update(Y, B, E.knownHeightsOnly);
     } catch (yt) {
       if (f.pitch && I) {
         planOnly();
@@ -1834,7 +1859,7 @@ function Je(t, {
     signal: b
   });
   function Xt() {
-    b.aborted || (g.reset(), V());
+    b.aborted || (y.resetFonts(), g.reset(), V());
   }
   document.fonts?.ready.then(Xt), document.fonts?.addEventListener?.("loadingdone", Xt, {
     signal: b
