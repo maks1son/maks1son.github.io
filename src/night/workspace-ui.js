@@ -19,7 +19,7 @@ import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
 import { Re, xn, sa, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
-import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, restoreWorkspaceBackup, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
+import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
 import { bq } from "./backup.js";
@@ -1863,7 +1863,7 @@ function mountWorkspace({
               ${V("upload")}
               <span>
                 <strong>Загрузить JSON</strong>
-                <small>Заменить дела, не меняя вложения</small>
+                <small>Проверить состав и восстановить данные</small>
               </span>
             </button>
           </div>
@@ -2180,78 +2180,13 @@ function mountWorkspace({
     }, w.showModal();
   }
   function ad() {
-    const y = document.createElement("input");
-    y.type = "file", y.accept = ".json,application/json", y.style.display = "none", document.body.appendChild(y);
-    const w = () => y.remove();
-    y.addEventListener("change", async () => {
-      const A = y.files && y.files[0];
-      if (!A) {
-        w();
-        return;
-      }
-      try {
-        const H = await A.text();
-        if (vu(H).ok) {
-          await td(H);
-          return;
-        }
-        const W = gu(H);
-        if (!W.ok) {
-          alert(`Не удалось импортировать данные:
-
-` + W.errors.slice(0, 6).join(`
-`));
-          return;
-        }
-        let N = "В этой копии нет базы аналогов. Ваша база не изменится.";
-        if (Object.hasOwn(W.data, "listingLibrary")) {
-          const {
-              listingRepository: zt
-            } = await (async () => {
-              const {
-                listingRepository: lt
-              } = await import("./listing-repository.js");
-              return {
-                listingRepository: lt
-              };
-            })(),
-            dt = await zt.previewBackup(W.data.listingLibrary);
-          N = "База аналогов будет дополнена, без удаления записей. Новых: " + dt.added + ", обновлений: " + dt.updated + ", повторов: " + dt.duplicates + ", конфликтов: " + dt.conflicts + ", пропущено: " + dt.excluded + ".";
-        }
-        const Q = W.summary,
-          ct = Object.entries(Q.byStatus).map(([zt, dt]) => `${zt}: ${dt}`).join(", ");
-        if (!confirm(`Заменить дела в этом браузере?
-
-В файле: ${Q.caseCount} дел(а), ${Q.analogCount} аналогов${ct ? ` (${ct})` : ""}.
-Текущие дела (${h.length}) будут заменены данными из JSON.
-${N}
-Локальные вложения (фото и сканы в этом браузере) сохранятся.
-В JSON нет вложений, выпусков, заметок и вариантов расчёта.
-
-Если нужны текущие данные, сначала создайте полный архив в настройках.`)) return;
-        const {
-            restoreWithListings: St
-          } = await (async () => {
-            const {
-              restoreWithListings: zt
-            } = await import("./listing-migration.js");
-            return {
-              restoreWithListings: zt
-            };
-          })(),
-          gt = await St(W.data, restoreWorkspaceBackup);
-        h = xn(), ot = getCurrentProfile(), f = h[0] ? h[0].id : null, ka(f), v = "cabinet", Yt = "all", x = "", Jt(), _e({
-          employeeId: ot.employeeId,
-          actionType: "import_backup",
-          label: "Загружен JSON дел",
-          details: `Восстановлено дел: ${gt}`
-        }), toast(`Данные восстановлены: ${gt} дел(а)`);
-      } catch (H) {
-        console.error(H), alert("Ошибка чтения файла: " + H.message);
-      } finally {
-        w();
-      }
-    }), y.click();
+    // rq()/backup.js own format checks, the preview and atomic restoration.
+    // Keep this synchronous for the file picker’s native user activation.
+    if (v !== "settings") {
+      v = "settings";
+      Jt({animate:false});
+    }
+    a?.pickLegacy();
   }
   function cc() {
     const w = samaraDay();
