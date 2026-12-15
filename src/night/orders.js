@@ -124,6 +124,7 @@ function add(data, employeeId, at, fields, opId, options) {
     acceptedAt: null, completedAt: null, createdAt: at, updatedAt: at,
   };
   const generated = new Set(['number','source','receivedDate','priority'].filter(key=>!hasOrderValue(fields[key])));
+  if (options?.autoSource) generated.add('source');
   const keys = new Set([...Object.keys(fields).filter(key=>hasOrderValue(fields[key])),...generated]);
   assignOrderSources(order,keys,employeeId,at,{ ...options, generated });
   data.orders.unshift(order);
@@ -152,7 +153,8 @@ export function importOrder(fields, ctx) {
     const controlled = Object.hasOwn(fields,'fieldSources');
     const confirmed = normalizeOrderSources(fields.fieldSources);
     const defaultKind = !controlled && eq(incoming.source,'Битрикс24') ? 'bitrix' : 'manual';
-    const options = { confirmed, defaultKind };
+    const options = { confirmed, defaultKind,
+      autoSource:eq(incoming.source,'Битрикс24') && !Object.hasOwn(confirmed,'source') };
     const matches = data.orders.filter(order => matchesOrder(order, incoming));
     if (matches.length > 1) fail('Реквизиты соответствуют разным заказам. Проверьте номер и источник.');
     const match = matches[0];

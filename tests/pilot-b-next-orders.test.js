@@ -30,6 +30,7 @@ test('В заказе хранится только принятие/испра�
   assert.equal(created.receivedDate,'2026-12-31');
   assert.equal(created.dueAt,'2026-12-31T12:15:00.000Z');
   assert.equal(created.fieldSources.number.kind,'system');
+  assert.equal(created.fieldSources.source.kind,'system');
   assert.deepEqual(created.fieldSources.address,{kind:'bitrix',label:'Адрес',decision:'accepted',via:'text',at:'2026-12-30T20:01:00.000Z',employeeId:'one'});
   assert.equal(created.fieldSources.area.kind,'manual');
   assert.equal(created.fieldSources.area.label,'Площадь');
