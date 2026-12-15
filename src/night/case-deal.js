@@ -1,4 +1,5 @@
 import { dealLabels, matchOrder } from './import-deal.js';
+import { normalizeOrderSources } from './orders-source.js';
 
 const caseFields = {
   customer: 'client', number: 'reportNumber', address: 'address', area: 'area', rooms: 'rooms',
@@ -24,6 +25,7 @@ export function mergeDeal(item, accepted, author, { creating = false, at = new D
   const next = structuredClone(item);
   const object = next.objectData;
   const changes = [];
+  const evidence = normalizeOrderSources(accepted.fieldSources);
   if (accepted.expectedRevision != null && !creating && accepted.expectedRevision !== (next.revision || 0))
     throw new Error('Дело изменилось. Сравните с последней версией.');
   const metadata = { ...next.deal, source: 'Битрикс24' };
@@ -49,7 +51,10 @@ export function mergeDeal(item, accepted, author, { creating = false, at = new D
     object[key] = value;
     if (field === 'number') next.number = value;
     object.fieldSources ??= {};
-    object.fieldSources[key] = { label:dealLabels[field], source:'Битрикс24', at, author };
+    const origin=evidence[field];
+    object.fieldSources[key] = { label:dealLabels[field],
+      source:origin?.kind === 'manual' ? 'Уточнено вручную при импорте Битрикс24' : 'Битрикс24',
+      at, author, ...(origin ? {origin:{...origin,at}} : {}) };
   }
   if (object.floor && object.totalFloors && object.floor > object.totalFloors)
     throw new Error('Этаж выше этажности дома. Исправьте данные до сохранения.');
@@ -109,7 +114,10 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
       }
       if (accepted?.externalId && values.externalId && values.externalId !== accepted.externalId)
         throw new Error('Вы вставили другую сделку. Откройте новую карточку, чтобы не объединить данные.');
-      accepted = { ...accepted, ...values };
+      accepted = {
+        ...accepted, ...values,
+        fieldSources:{...accepted?.fieldSources, ...values.fieldSources},
+      };
       const labels = [];
       for (const [field, value] of Object.entries(values)) {
         if (!Object.hasOwn(dealLabels, field)) continue;

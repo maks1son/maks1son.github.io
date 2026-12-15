@@ -58,14 +58,20 @@ export function createPilotHost(host) {
   function context() {
     const profile = host.profile();
     const storage = host.storage;
+    const isCurrent = () => {
+      if (!host.ready()) return false;
+      const live=host.profile();
+      return profile.employeeId===live.employeeId && profile.role===live.role;
+    };
     const ctx = {
+      isCurrent,
       storage, profile, author:host.author(), period:host.period(), employeeIds: host.employeeIds(), employees: host.employees(), get cases() { return host.cases().filter(item => !cr(item.id)); },
       caseId: host.caseId(), icons: host.icons, notify: host.notify,
       refresh: host.refresh, openCase: host.openCase, openTarget: host.openTarget, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
       observeNotices: noticeClock.subscribe,
       importOrder: fields => {
-        if (!host.ready() || host.profile().employeeId !== profile.employeeId) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
+        if (!isCurrent()) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
         return importOrder(fields, ctx);
       },
       openImport,

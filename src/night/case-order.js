@@ -2,6 +2,7 @@ import { en, Nn, readLocation } from './common.js';
 import { Hn, createNewCase } from './cases.js';
 import { cr } from './activity.js';
 import { samaraDay, validDay } from './orders-time.js';
+import { normalizeOrderSources, orderSourceLabels } from './orders-source.js';
 
 const fields = [
   ['number', 'reportNumber', 'Номер'], ['address', 'address', 'Адрес'],
@@ -56,13 +57,24 @@ export function orderDraft(order, { author, settings = {}, at = new Date().toISO
     infra: Object.fromEntries(Object.keys(Hn).map(key => [key, false])),
     fieldSources: { infra: { confirmedKeys: [] } }
   });
+  const evidence = normalizeOrderSources(order.fieldSources);
   for (const [field, key, label] of fields) {
     const value = readField(order, field);
     if (value == null) continue;
     data[key] = value;
+    const source = order.fieldSources?.[field];
+    const confirmed = evidence[field] || (source?.kind==='system' ? {
+      kind:'system',label:orderSourceLabels[field],decision:'generated',via:'default',
+    } : null);
+    const origin = confirmed ? {
+      ...confirmed,orderId:order.id,field,
+      at:typeof source.at==='string' && Number.isFinite(Date.parse(source.at)) ? source.at : at,
+      employeeId:typeof source.employeeId==='string' ? source.employeeId.slice(0,128) : order.employeeId,
+    } : null;
     data.fieldSources[key] = {
       label, source: 'Заказ № ' + number + (order.source ? ' · ' + order.source : ''),
       at, author: author || data.appraiser,
+      ...(origin ? {origin} : {}),
     };
   }
   return item;
