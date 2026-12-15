@@ -2384,6 +2384,7 @@ function ca(e, t, n, {
           return;
         case "occlusions":
           w?.update({
+            padding: d.getPadding(),
             occlusions: d.getOcclusions?.()
           });
           return;

@@ -1705,6 +1705,11 @@ function Je(t, {
       moving: X
     }), st && !X && (st = !1, rememberView()), (L || j < G) && n();
   }
+  // A selected address is anchored to the unobstructed map, not the canvas
+  // centre. The details panel can resize even when the canvas does not.
+  const pinnedAddress = () => !!(E.focusedCard || E.selectedId || E.selectedBuilding || E.searchBuilding || E.searchPoint);
+  const paddingDiffers = (old, next) => !!next && ["left", "right", "top", "bottom"]
+    .some(side => (old[side] || 0) !== (next[side] || 0));
   function V() {
     if (b.aborted) return;
     jt?.flush?.();
@@ -1712,8 +1717,10 @@ function Je(t, {
       X = t.clientHeight;
     if (dt = j > 1 && X > 1, !dt) return;
     const $ = j !== C || X !== z,
-      J = $ && C > 1 && z > 1 && !_ && (!L || L.anchor) ? L?.anchor || bt(f, C, z, N()) : A;
-    C = j, z = X, s && (E.padding = s()), l && (E.priceContext = l()), u && (E.occlusions = u()), d.layout(C, z, N()), J && (f = wt(f, J, C, z, N())), f = d.limit(f), $ && (st = !0), H = ct(Math.round(.235 * Math.min(C, z)), 70, 200);
+      previous = N(), next = s?.(),
+      reframe = $ || pinnedAddress() && paddingDiffers(previous, next),
+      J = reframe && C > 1 && z > 1 && !_ && (!L || L.anchor) ? L?.anchor || bt(f, C, z, previous) : A;
+    C = j, z = X, s && (E.padding = next), l && (E.priceContext = l()), u && (E.occlusions = u()), d.layout(C, z, N()), J && (f = wt(f, J, C, z, N())), f = d.limit(f), reframe && (st = !0), H = ct(Math.round(.235 * Math.min(C, z)), 70, 200);
     const Q = C + 2 * H,
       et = z + 2 * H;
     Z = Math.min(window.devicePixelRatio || 1, I ? 2 : 1, Math.sqrt(65e5 / (Q * et)));
@@ -1730,10 +1737,10 @@ function Je(t, {
     if (E = {
       ...E,
       ...j
-    }, j.padding && ["left", "right", "top", "bottom"].some(Q => X[Q] !== j.padding[Q])) {
+    }, paddingDiffers(X, j.padding)) {
       d.layout(C, z, N());
       const Q = d.limit(f);
-      if (($ || J || C !== t.clientWidth || z !== t.clientHeight) && !_ || Q.zoom !== f.zoom || Q.center.some((ot, ut) => ot !== f.center[ut])) {
+      if (($ || J || pinnedAddress() || C !== t.clientWidth || z !== t.clientHeight) && !_ || Q.zoom !== f.zoom || Q.center.some((ot, ut) => ot !== f.center[ut])) {
         const ot = L?.anchor || bt(f, C, z, X);
         f = d.limit(wt(f, ot, C, z, N())), Y = pt(f, C, z), st = !0;
       }
