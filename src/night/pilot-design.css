@@ -232,12 +232,29 @@
     flex-basis: auto;
   }
   .pilot-page.or-hub .or-sort {
-    flex: 1 1 124px;
-    max-inline-size: 180px;
+    flex: 1 1 220px;
+    min-inline-size: min(220px, 100%);
+    max-inline-size: min(250px, 100%);
   }
   .pilot-page.or-hub .or-sort select {
     min-block-size: 36px;
     padding-block: 4px;
     font-size: .9em;
+  }
+}
+
+@media screen and (max-width: 480px) {
+  /* Три и более действия не делят ширину на узкие столбики.
+     Слова в кнопках остаются целыми; перенос по словам допустим. */
+  .pilot-page.imp-page .imp-toolbar > .pilot-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
+  }
+  .pilot-page.imp-page .imp-toolbar > .pilot-actions .pilot-btn {
+    padding-inline: 10px;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: none;
+    text-wrap: balance;
   }
 }
