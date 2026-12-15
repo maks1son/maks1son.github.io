@@ -1,0 +1,267 @@
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { F5 as extractHtml, yc as extractDocument, cleanOcrText, enhanceOcrImage } from './documents.js';
+import { cleanUrl } from './import-deal.js';
+import { identifySource, splitOffers } from './import-listing.js';
+import { checksum } from './import-dialog.js';
+
+export function kindOf(file) {
+  const name = file.name?.toLowerCase() || '';
+  if (/\.(xlsx|csv|tsv)$/.test(name) || /spreadsheetml|text\/csv|tab-separated/.test(file.type)) return 'table';
+  if (/\.(png|jpe?g|bmp|webp)$/.test(name) || /^image\/(?:png|jpeg|webp|bmp)$/i.test(file.type)) return 'image';
+  if (/\.html?$/.test(name) || file.type === 'text/html') return 'html';
+  if (/\.txt$/.test(name) || file.type === 'text/plain') return 'text';
+  if (/\.pdf$/.test(name) || file.type === 'application/pdf') return 'pdf';
+  if (/\.docx$/.test(name)) return 'docx';
+  return 'unsupported';
+}
+
+function decode(text) {
+  return String(text).replace(/&(?:nbsp|#160);/gi, ' ').replace(/&(?:quot|#34);/gi, '"')
+    .replace(/&amp;/gi, '&').replace(/&(?:lt|gt);/gi, match => match.toLowerCase() === '&lt;' ? '<' : '>')
+    .replace(/&#(x[\da-f]+|\d+);/gi, (_, code) => {
+      const n = parseInt(code.replace(/^x/i, ''), /^x/i.test(code) ? 16 : 10);
+      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '';
+    });
+}
+
+// Never parse untrusted HTML into a document or assign it to innerHTML. Metadata
+// and image references remain strings. No CSS, scripts or embedded requests run.
+export function readHtml(source, fallbackUrl = '') {
+  if (source.length > 4 * 1024 * 1024) throw new Error('Сохраните только страницу объявления, до 4 МБ.');
+  const html = source.replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(?:s|del|strike|style|noscript|template|iframe|svg)\b[^>]*>[\s\S]*?<\/(?:s|del|strike|style|noscript|template|iframe|svg)\s*>/gi, ' ')
+    .replace(/<([a-z0-9]+)\b[^>]*(?:line-through|old-price|price-old|oldPrice|previous-price)[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+  const result = extractHtml(html);
+  const meta = {};
+  const images = new Set();
+  const addImage = value => {
+    const url = cleanUrl(typeof value === 'string' ? value : value?.url);
+    if (url && images.size < 20) images.add(url);
+  };
+  if (result.url || fallbackUrl) meta.url = cleanUrl(result.url || fallbackUrl);
+  if (result.address) meta.address = result.address;
+  if (result.price) meta.price = result.price;
+  const tags = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ');
+  for (const [tag] of tags.matchAll(/<(?:meta|link|img)\b[^>]{1,4096}>/gi)) {
+    const attributes = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(["'])(.*?)\2/gi)]
+      .map(([, key, , value]) => [key.toLowerCase(), decode(value)]));
+    const key = attributes.property || attributes.name || attributes.itemprop || attributes.rel;
+    const value = attributes.content || attributes.href;
+    if (['url', 'canonical', 'og:url'].includes(key) && value && !meta.url) meta.url = cleanUrl(value);
+    if (['og:image', 'image', 'twitter:image'].includes(key)) addImage(value || attributes.src);
+    if (['product:price:amount', 'price'].includes(key) && value && !meta.price) meta.price = value;
+    if (key === 'datePublished' && value) meta.publishedAt = value.slice(0, 10);
+    if (key === 'dateModified' && value) meta.updatedDate = value.slice(0, 10);
+  }
+  for (const [, json] of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    let list;
+    try { list = [JSON.parse(json)].flat(); } catch { continue; }
+    for (const node of list.flatMap(value => value?.['@graph'] || [value])) {
+      if (!node || typeof node !== 'object') continue;
+      for (const image of [node.image].flat()) addImage(image);
+      if (node.geo?.latitude != null && node.geo?.longitude != null) {
+        meta.latitude = node.geo.latitude; meta.longitude = node.geo.longitude;
+        meta.coordinateSource = meta.url || 'JSON-LD сохранённой страницы';
+      }
+      if (typeof node.description === 'string') meta.description = node.description;
+      if (node.floorSize?.value && (!node.floorSize.unitCode || node.floorSize.unitCode === 'MTK')) meta.area = node.floorSize.value;
+      if (node.numberOfRooms) meta.rooms = node.numberOfRooms;
+      if (node.yearBuilt) meta.yearBuilt = node.yearBuilt;
+      if (typeof node.datePublished === 'string') meta.publishedAt = node.datePublished.slice(0, 10);
+      if (typeof node.dateModified === 'string') meta.updatedDate = node.dateModified.slice(0, 10);
+    }
+  }
+  const text = decode(result.text).replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim();
+  if (!text && !meta.price && !meta.address) throw new Error('В HTML нет доступного текста объявления.');
+  return { text, meta, images: [...images] };
+}
+
+export function canRequest(url) {
+  if (!url || !cleanUrl(url)) return false;
+  const info = identifySource(url);
+  const target = new URL(info.url);
+  return info.adapter !== 'other' && !!info.externalId && target.protocol === 'https:' && !target.port &&
+    !/(?:\/|^)(?:login|auth|profile|account|private|api|admin|user|chat|contact|logout)(?:\/|$)/i.test(target.pathname);
+}
+export async function readPublicOffer(input, signal) {
+  const url = cleanUrl(input);
+  if (!canRequest(url)) throw new Error('Вставьте текст или снимок. Загрузка доступна только для открытых объявлений известных площадок.');
+  const response = await fetch(url, { signal, mode: 'cors', credentials: 'omit', redirect: 'error',
+    cache: 'no-store', referrerPolicy: 'no-referrer' });
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html') || !response.body)
+    throw new Error('Не удалось получить открытую страницу.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0, text = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 4 * 1024 * 1024) throw new Error('Страница больше 4 МБ.');
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  const result = readHtml(text + decoder.decode(), url);
+  if (/капч[ау]|captcha|введите код с картинки|доступ ограничен|войдите в аккаунт/i.test(result.text))
+    throw new Error('Страница требует авторизации или проверки.');
+  return result;
+}
+
+const normalizeLine = line => line.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\d]/gu, '');
+export function mergeTextBlocks(chunks) {
+  const lines = [];
+  for (const chunk of chunks) {
+    const part = chunk.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    let common = Math.min(20, lines.length, part.length);
+    while (common && !part.slice(0, common).every((line, i) => normalizeLine(line) === normalizeLine(lines[lines.length - common + i]))) common--;
+    lines.push(...part.slice(common));
+  }
+  return lines.join('\n');
+}
+
+async function recognize(draw, count, { signal, progress }) {
+  const { russianWorker } = await import('./local-ocr.js');
+  const chunks = [];
+  let tile = 0;
+  signal.throwIfAborted();
+  const worker = await russianWorker(event => {
+    if (event.status === 'recognizing text' && !signal.aborted)
+      progress('Распознавание · фрагмент ' + (tile + 1) + ' из ' + count, (tile + event.progress) / count);
+  }, signal);
+  try {
+    for (; tile < count; tile++) {
+      signal.throwIfAborted();
+      const canvas = await draw(tile);
+      let stop;
+      try {
+        await enhanceOcrImage(canvas, signal);
+        const abort = new Promise((_, reject) => {
+          stop = () => reject(signal.reason);
+          signal.addEventListener('abort', stop, { once: true });
+        });
+        const result = await Promise.race([worker.recognize(canvas), abort]);
+        chunks.push(cleanOcrText(result.data?.text || ''));
+      } finally {
+        if (stop) signal.removeEventListener('abort', stop);
+        canvas.width = canvas.height = 0;
+      }
+    }
+  } finally { await worker.terminate(); }
+  return mergeTextBlocks(chunks);
+}
+
+export async function readImage(blob, options) {
+  const { rotation = 0, region = [0, 0, 100, 100], signal } = options;
+  signal.throwIfAborted();
+  const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  try {
+    if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 64e6) throw new Error('Выберите снимок до 64 Мп.');
+    if (![0, 90, 180, 270].includes(rotation)) throw new Error('Неверный угол поворота.');
+    const [left, top, width, height] = region;
+    if (region.length !== 4 || !region.every(Number.isFinite) || Math.min(left, top) < 0 ||
+      Math.min(width, height) <= 0 || left + width > 100 || top + height > 100)
+      throw new Error('Выберите область в пределах изображения.');
+    const sx = left * bitmap.width / 100, sy = top * bitmap.height / 100;
+    const sw = width * bitmap.width / 100, sh = height * bitmap.height / 100;
+    const rotated = rotation % 180 !== 0;
+    const w = rotated ? sh : sw, h = rotated ? sw : sh;
+    const scale = Math.min(2, 1700 / w, Math.max(1, 1200 / w));
+    const total = Math.round(h * scale);
+    if (total > 150000 || w * scale < 32 || total < 20) throw new Error('Выберите более крупную область изображения.');
+    const step = 1900, overlap = 220;
+    const count = Math.max(1, Math.ceil((total - overlap) / step));
+    return await recognize(tile => {
+      const canvas = document.createElement('canvas');
+      const offset = tile * step;
+      canvas.width = Math.round(w * scale); canvas.height = Math.min(total - offset, step + overlap);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.translate(canvas.width / 2, total / 2 - offset);
+      context.rotate(rotation * Math.PI / 180);
+      context.scale(scale, scale);
+      context.drawImage(bitmap, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+      return canvas;
+    }, count, options);
+  } finally { bitmap.close(); }
+}
+
+async function readPdf(blob, options) {
+  const { signal, progress } = options;
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc ||= new URL(pdfWorkerUrl, import.meta.url).href;
+  const loading = pdfjs.getDocument({ data: await blob.arrayBuffer(), isEvalSupported: false, useSystemFonts: true });
+  const stop = () => { loading.destroy().catch(() => {}); };
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    const pdf = await loading.promise;
+    if (pdf.numPages > 60) throw new Error('Разделите PDF на файлы до 60 страниц.');
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      signal.throwIfAborted();
+      progress('Страница ' + i + ' из ' + pdf.numPages, (i - 1) / pdf.numPages);
+      const page = await pdf.getPage(i);
+      try {
+        const { items } = await page.getTextContent();
+        let text = '', lastY;
+        for (const item of items) {
+          if (!item.str) continue;
+          const y = item.transform?.[5];
+          if (lastY != null && Math.abs(lastY - y) > 4) text += '\n';
+          text += item.str + (item.hasEOL ? '\n' : ' ');
+          lastY = item.hasEOL ? null : y;
+        }
+        let method = 'pdf';
+        if (text.replace(/[^\p{L}\d]/gu, '').length < 8) {
+          method = 'ocr';
+          text = await recognize(async () => {
+            const size = page.getViewport({ scale: 1 });
+            const factor = Math.min(2.2, 4200 / Math.max(size.width, size.height), Math.sqrt(9e6 / (size.width * size.height)));
+            const viewport = page.getViewport({ scale: factor });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+            await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport }).promise;
+            return canvas;
+          }, 1, { signal, progress: (stage, fraction) => progress('Стр. ' + i + ': ' + stage, (i - 1 + fraction) / pdf.numPages) });
+        }
+        pages.push({ text: text.trim().replace(/\n\s*\n/g, '\n'), method, pageNumber: i });
+      } finally { page.cleanup(); }
+    }
+    return pages;
+  } finally {
+    signal.removeEventListener('abort', stop);
+    await loading.destroy().catch(() => {});
+  }
+}
+
+export async function extractMaterial(material, options) {
+  const { kind, blob, name } = material;
+  const { signal, progress } = options;
+  signal.throwIfAborted();
+  progress('Чтение материала', 0);
+  if (kind === 'unsupported') throw new Error('Формат не поддерживается. Прикрепите другой файл или вставьте текст.');
+  if (blob?.size > 32 * 1024 * 1024) throw new Error('Размер файла превышает 32 МБ.');
+  let entries;
+  if (kind === 'image') {
+    const text = await readImage(blob, options);
+    const hash = await checksum(await blob.arrayBuffer());
+    entries = [{ text, method: 'ocr', imageHashes: [hash], region: options.region, rotation: options.rotation }];
+  } else if (kind === 'pdf') entries = await readPdf(blob, options);
+  else if (kind === 'table') {
+    const { openTable, tableRows } = await import('./import-table.js');
+    const config = options.table;
+    const table = await openTable(material, config);
+    const source = await table.read(config.sheet);
+    entries = tableRows(source, config.header, config.mapping).map(row => ({ ...row, method: 'table', text: '' }));
+  } else if (kind === 'html') {
+    entries = [{ ...readHtml(blob ? await blob.text() : material.text), method: 'html' }];
+  } else {
+    const text = kind === 'docx' ? (await extractDocument(blob, name, { signal })).rawText : blob ? await blob.text() : material.text;
+    if (text?.length > 2 * 1024 * 1024) throw new Error('Слишком много текста. Разделите материал на части.');
+    entries = splitOffers(text).map(part => ({ text: part, method: kind }));
+  }
+  signal.throwIfAborted();
+  if (!entries.length || entries.every(entry => !entry.text?.trim() && !entry.meta))
+    throw new Error('Не удалось извлечь текст. Повторите распознавание или вставьте данные вручную.');
+  return entries;
+}

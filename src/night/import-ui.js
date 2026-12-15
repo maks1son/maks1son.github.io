@@ -2,9 +2,10 @@ import './import.css';
 import { button, escape, pasteDeal } from './import-dialog.js';
 import { candidateRepository as candidates } from './candidate-repository.js';
 import { listingRepository as listings } from './listing-repository.js';
-import { CB as messages } from './transfer.js';
-import { splitOffers } from './import-listing.js';
-import { candidatePatch, makeIntake, previewQueue, saveOffer, undoBatch } from './import-queue.js';
+import { previewQueue, saveOffer, undoBatch } from './import-queue.js';
+import { createProcessor } from './import-processor.js';
+import { canRequest } from './import-files.js';
+import { groupMaterials, splitMaterials, setupImage } from './import-file-dialogs.js';
 import { editOffer, rubles, warningList } from './import-review.js';
 
 export { pasteDeal };
@@ -17,16 +18,27 @@ function layout() {
       <h2 class="pilot-title">Импорт</h2>
       <div class="pilot-actions">${button('deal', 'Вставить из Битрикс24')}${button('open', 'База аналогов')}</div>
     </header>
-    <div class="imp-drop">
+    <div class="imp-drop" data-drop>
+      <input type="file" data-imp-files multiple hidden accept=".xlsx,.csv,.tsv,.txt,.htm,.html,.png,.jpg,.jpeg,.bmp,.webp,.pdf,.docx">
+      <input type="file" data-imp-replace hidden accept=".txt,.htm,.html,.png,.jpg,.jpeg,.bmp,.webp,.pdf,.docx,.csv,.tsv,.xlsx">
       <label class="imp-label">Текст объявления или карточки сделки
         <textarea name="incoming" rows="4" placeholder="Вставьте текст или ссылку. Отделяйте предложения пустой строкой." maxlength="2000000"></textarea>
       </label>
-      <div class="pilot-actions">${button('parse', 'Разобрать')}</div>
+      <div class="imp-row-title">
+        <small>Перетащите PDF, HTML, снимок или таблицу. Снимок можно вставить из буфера.</small>
+        <div class="pilot-actions">${button('files', 'Выбрать файлы')}${button('parse', 'Разобрать')}</div>
+      </div>
+      <div class="imp-progress" hidden>
+        <span data-stage></span><progress max="1" value="0" aria-label="Обработка материала"></progress>
+        <div class="pilot-actions">${button('pause', 'Пауза')}${button('cancel', 'Остановить обработку')}</div>
+      </div>
     </div>
     <div role="status" aria-live="polite" class="imp-status"></div>
     <div class="imp-toolbar">
       <h3 data-count>Очередь</h3>
       <div class="pilot-actions">
+        ${button('retry-errors', 'Повторить ошибки', 'hidden')}
+        ${button('group', 'Сопоставить материалы', 'hidden')}
         ${button('select', 'Выбрать готовые') }
         <button type="button" class="pilot-btn is-primary" data-imp-action="save" disabled>Добавить · 0</button>
       </div>
@@ -38,6 +50,9 @@ function rowMarkup(row, preview, selected, saving) {
   const { fields = {}, evidence = {}, excerpt, name, commit, message } = row.intake;
   const title = fields.address || fields.url || name || 'Материал';
   const saved = row.state === 'saved';
+  const grouped = !!row.intake.groupIds?.length;
+  const editable = !saved && !commit && row.state !== 'pending';
+  const allowSupplement = editable && !grouped && (row.state === 'error' || preview?.issues.length || row.originalRemoved);
   const state = saved ? 'В базе' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
     commit ? 'Запись прервана' : preview?.duplicate ? 'Уже есть' : preview?.issues.length ? 'Проверьте' : 'Готово';
   const summary = [fields.source, fields.area && fields.area + ' м²', fields.price && rubles.format(fields.price) + ' ₽',
@@ -63,7 +78,13 @@ function rowMarkup(row, preview, selected, saving) {
         ${!saved && !commit ? warningList(preview?.issues) : ''}
         <div class="pilot-actions">
           ${fields && row.state !== 'pending' && !saved && !commit && row.intake.evidence ? button('edit', 'Проверить поля', disable(saving)) : ''}
-          ${!saved && !commit && row.state !== 'pending' ? button('drop', 'Убрать', disable(saving)) : ''}
+          ${editable && grouped ? button('split', 'Разделить материалы', disable(saving)) : ''}
+          ${editable && !grouped && row.kind === 'image' && !row.originalRemoved ? button('ocr', 'Повторить OCR', disable(saving)) : ''}
+          ${editable && row.state === 'error' && !row.originalRemoved ? button('retry', 'Повторить', disable(saving)) : ''}
+          ${allowSupplement ? button('append', 'Дополнить из поля', disable(saving)) + button('replace', 'Прикрепить файл', disable(saving)) : ''}
+          ${allowSupplement && canRequest(fields.url) ? button('request', 'Получить открытую страницу', disable(saving)) : ''}
+          ${editable && !grouped ? button('drop', 'Убрать', disable(saving)) : ''}
+          ${saved ? button('source', 'Исходный материал') : ''}
           ${saved && row.intake.receipts?.length && typeof listings.rollbackImport === 'function' ? button('undo', 'Отменить партию', disable(saving)) : ''}
         </div>
       </div>
@@ -77,6 +98,10 @@ export function mountImport(root, ctx) {
   const list = read(page, '[data-imp-list]');
   const status = read(page, '[role=status]');
   const selected = new Set(), excluded = new Set();
+  const proof = read(page, '.imp-progress');
+  const files = read(page, '[data-imp-files]');
+  const replacement = read(page, '[data-imp-replace]');
+  let replaceRow;
   let active = true, rows = [], previews = new Map(), serial = 0, saving = false;
   function notify(message, error = false) {
     if (!active) return;
@@ -91,6 +116,9 @@ export function mountImport(root, ctx) {
   }
   function render() {
     const visible = rows.filter(row => row.intake && !row.intake.groupParent);
+    read(page, '[data-imp-action=retry-errors]').hidden = !visible.some(row => row.state === 'error' && !row.originalRemoved);
+    read(page, '[data-imp-action=group]').hidden = visible.filter(row => row.intake.fields &&
+      !row.intake.commit && !row.intake.groupIds?.length && ['ready', 'review'].includes(row.state)).length < 2;
     const focus = document.activeElement?.closest('[data-imp-id]')?.dataset.impId;
     read(page, '[data-count]').textContent = `Очередь · ${visible.filter(row => row.state !== 'saved').length}`;
     list.innerHTML = visible.length ? visible.map(row => rowMarkup(row, previews.get(row.id), selected.has(row.id), saving)).join('') :
@@ -109,26 +137,21 @@ export function mountImport(root, ctx) {
     render();
   }
   const fail = err => notify(err.message || 'Ошибка импорта. Повторите операцию.', true);
+  const processor = createProcessor({ reload, notify, active: () => active, readRows: () => rows,
+    progress({ current, stage, fraction, waiting, running, paused }) {
+      proof.hidden = !running && !paused && !waiting;
+      read(proof, '[data-stage]').textContent = [paused ? 'Приостановка после текущего материала' : stage,
+        current?.intake.name, waiting ? 'Осталось в очереди: ' + waiting : ''].filter(Boolean).join(' · ');
+      read(proof, 'progress').value = fraction || 0;
+      read(proof, '[data-imp-action=pause]').textContent = paused ? 'Продолжить' : 'Пауза';
+    }
+  });
   async function addText(text) {
     if (!text.trim()) { input.focus(); return; }
-    const parts = splitOffers(text);
-    if (!parts.length) throw new Error('Вставьте описание объявления.');
-    const batchId = crypto.randomUUID();
-    const row = await candidates.add({ kind: 'text', text, intake: { batchId, name: 'Вставленный текст' } });
-    try {
-      const prepared = [];
-      for (const [i, raw] of parts.entries()) {
-        const intake = await makeIntake(raw, {}, { ...row.intake, excerpt: raw.slice(0, 12000) }, rows);
-        prepared.push({ ...candidatePatch(intake), sourceIndex: i });
-      }
-      await candidates.complete(row, prepared);
-      if (text === input.value) input.value = '';
-      await reload();
-      notify(`Разобрано предложений: ${parts.length}. Проверьте выбор.`);
-    } catch (error) {
-      await candidates.update(row, { state: 'error', error: messages.unreadable }).catch(() => {});
-      throw error;
-    }
+    const kind = /^\s*(?:<!doctype\s+html|<html\b|<meta\s+property)/iu.test(text) ? 'html' :
+      /^[^\n]*(?:\t|;)[^\n]*(?:\t|;)[^\n]*\n/u.test(text) ? 'table' : 'text';
+    const ok = await processor.add([{ kind, text, name: kind === 'table' ? 'Вставленная таблица' : 'Вставленный текст' }]);
+    if (ok && input.value === text) input.value = '';
   }
   async function commit() {
     if (saving || !selected.size) return;
@@ -164,10 +187,39 @@ export function mountImport(root, ctx) {
     const row = rows.find(row => row.id === target.closest('[data-imp-id]')?.dataset.impId);
     switch (target.dataset.impAction) {
       case 'deal': return deal();
+      case 'files': files.click(); break;
+      case 'replace': replaceRow = row; replacement.click(); break;
+      case 'append': {
+        if (!input.value.trim()) { input.focus(); notify('Вставьте дополнение в верхнее поле и нажмите «Дополнить из поля» у нужной позиции.'); break; }
+        const original = input.value;
+        await processor.supplement(row, original);
+        if (input.value === original) input.value = '';
+        break;
+      }
+      case 'request':
+        target.disabled = true;
+        try { await processor.request(row); }
+        finally { target.disabled = false; }
+        break;
+      case 'pause': processor.togglePause(); break;
+      case 'cancel': return processor.cancel();
+      case 'retry': return processor.retry([row]);
+      case 'retry-errors': return processor.retry(rows.filter(r => r.state === 'error' && !r.intake.groupParent));
+      case 'ocr': {
+        const settings = await setupImage(row);
+        if (settings) await processor.retry([row], settings);
+        break;
+      }
+      case 'group':
+        if (await groupMaterials(rows)) await reload();
+        break;
+      case 'split':
+        await splitMaterials(row, rows); await reload(); break;
       case 'parse':
         if (/(?:битрикс24|bitrix24|id\s+сделки|номер\s+заказа|сделка\s*[№#]|\/crm\/deal\/)/iu.test(input.value)) return deal();
         return addText(input.value);
       case 'open': return ctx.openListings(ctx.caseId);
+      case 'source': return (await import('./import-source.js')).openImportSource(row.listingId);
       case 'select': excluded.clear(); return reload();
       case 'edit':
         if (row && await editOffer(row, previews.get(row.id), ctx)) { excluded.delete(row.id); await reload(); }
@@ -199,12 +251,38 @@ export function mountImport(root, ctx) {
     else { selected.delete(id); excluded.add(id); }
     count();
   };
+  files.onchange = () => {
+    const incoming = [...files.files];
+    files.value = '';
+    if (incoming.length) processor.addFiles(incoming).catch(fail);
+  };
+  replacement.onchange = () => {
+    const file = replacement.files[0];
+    replacement.value = '';
+    if (file && replaceRow) processor.reattach(replaceRow, file).catch(fail);
+    replaceRow = null;
+  };
+  input.onpaste = event => {
+    const incoming = [...(event.clipboardData?.files || [])];
+    if (incoming.length) { event.preventDefault(); processor.addFiles(incoming).catch(fail); }
+  };
+  const drop = read(page, '[data-drop]');
+  drop.ondragover = event => { event.preventDefault(); drop.classList.add('is-over'); };
+  drop.ondragleave = () => drop.classList.remove('is-over');
+  drop.ondrop = event => {
+    event.preventDefault();
+    drop.classList.remove('is-over');
+    const incoming = [...event.dataTransfer.files];
+    if (incoming.length) processor.addFiles(incoming).catch(fail);
+    else input.value = event.dataTransfer.getData('text/plain');
+  };
   const changed = () => { if (!saving && active) reload().catch(fail); };
   const stopQueue = candidates.subscribe(changed);
   const stopLibrary = listings.subscribe(changed);
-  reload().catch(fail);
+  reload().then(() => processor.resumePending(rows)).catch(fail);
   return () => {
     active = false;
+    processor.dispose();
     stopQueue(); stopLibrary();
     page.onclick = page.onchange = null;
   };

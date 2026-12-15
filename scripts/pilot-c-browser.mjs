@@ -5,6 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { build, preview } from 'vite';
+import { testFiles } from './pilot-c-files.mjs';
+import { serveOcr } from './offline-build.js';
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright');
 const target = resolve(process.env.IMPORT_EVIDENCE || 'artifacts/import');
@@ -43,6 +45,7 @@ await build({ configFile: false, logLevel: 'error', build: {
   outDir, rollupOptions: { input: resolve('artifacts/c.html') }
 } });
 const server = await preview({ configFile: false, logLevel: 'error', build: { outDir },
+  plugins: [{ name: 'serve-ocr', configurePreviewServer: serveOcr }],
   preview: { host: '127.0.0.1', port: 58493, strictPort: true } });
 let browser;
 try {
@@ -83,7 +86,7 @@ try {
     'https://www.avito.ru/tolyatti/kvartiry/2-k._kvartira_51_m_314_et._4504033738'];
   await text.fill(texts.join('\n\n'));
   await action('parse').click();
-  await page.waitForSelector('.imp-row');
+  await page.waitForFunction(() => document.querySelectorAll('.imp-row').length === 3 && ![...document.querySelectorAll('.imp-state')].some(n => n.textContent === 'В очереди'));
   assert.equal(await page.locator('.imp-row').count(), 3);
   assert.equal(await action('save').innerText(), 'Добавить · 2');
   await page.screenshot({ path: resolve(target, 'preview.png'), fullPage: true });
@@ -95,7 +98,7 @@ try {
   assert.equal(await page.locator('.imp-row').count(), 3);
   await text.fill(texts[0]);
   await action('parse').click();
-  await page.waitForFunction(() => document.querySelectorAll('.imp-row').length === 4);
+  await page.waitForFunction(() => document.querySelectorAll('.imp-row').length === 4 && ![...document.querySelectorAll('.imp-state')].some(n => n.textContent === 'В очереди'));
   assert.equal(await action('save').isDisabled(), true);
   const rows = await inspect();
   assert.equal(rows.library.length, 2);
@@ -110,6 +113,8 @@ try {
   await page.locator('dialog[open]').waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   console.log('360×800: открытие проверки и Escape — OK');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await testFiles({ page, browser, target, inspect, action, text });
   console.log('Итог:', await status.innerText());
   assert.deepEqual(errors, []);
 } finally {

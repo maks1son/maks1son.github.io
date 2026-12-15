@@ -363,6 +363,7 @@ function It() {
       <p class="ls-small ls-muted" data-ls-file-summary aria-live="polite"></p>
       <p class="ls-small ls-muted">Оригиналы и распознанный текст останутся в этом браузере, пока вы их не удалите. В дело ничего не добавится.</p>
     </div>
+    <p class="ls-small ls-muted">Материалы раздела «Импорт» проверяются в нём же.</p>
     <p data-ls-job role="status"></p>
     <div data-ls-queue></div>
   </div>`;
@@ -600,7 +601,9 @@ function Ot({
   async function _() {
     if (!a("candidates")) return;
     const r = ++ee,
-      d = await I.list();
+      // Pending rows from the new import screen carry their own settings and
+      // evidence. Only that screen may process or accept them.
+      d = (await I.list()).filter(row => !row.intake);
     if (r !== ee || !a("candidates")) return;
     const p = document.activeElement?.closest("[data-ls-candidate]")?.dataset.lsCandidate;
     return u("queue").innerHTML = jt(d), p && c('[data-ls-candidate="' + CSS.escape(p) + '"] button')?.focus({
