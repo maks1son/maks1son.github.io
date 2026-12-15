@@ -260,7 +260,7 @@ function P(e, s, n, o, i) {
     ...a,
     listingId: g.id,
     observationId: z.id
-  }), o[D]++, o.ids.push(g.mergedInto || g.id);
+  }), o[D]++, o.ids.push(g.mergedInto || g.id), o.sourceIds?.push(g.id);
 }
 function w(e, s, n, o, i, t, r = 0) {
   for (const [l, u] of s.entries()) {

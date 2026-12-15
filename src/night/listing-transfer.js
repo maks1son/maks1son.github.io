@@ -92,7 +92,7 @@ function sn(n, r, s, t, i) {
       analogs: [{
         ...n,
         id: d?.analogId || n.id,
-        listingId: n.id,
+        listingId: n.sourceListingId || n.id,
         published: c || n.published || "",
         kind: "analog",
         provenance: void 0

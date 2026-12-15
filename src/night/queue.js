@@ -872,7 +872,7 @@ function yU(t, e, a, n, r, s, i = "") {
     <div>${Ie("delete", "Удалить из базы", "", "ls-link ls-danger")}</div>
     </div>`;
 }
-const eO = [["Адрес", t => gs(t.address)], ["По прямой", t => eg(t.distance)], ["Дата", t => va(t.valuationDate || Ka(t))], ["Комнат", t => t.studio?"Студия":Fe(t.rooms)], ["Площадь", t => M1(t.area)], ["Этаж", t => Fe(t.floor) + " / " + Fe(t.totalFloors)], ["Стены", t => t.wallMaterial], ["Серия", t=>t.series], ["Год", t=>t.yearBuilt || t.buildYear], ["Состояние", t => t.condition], ["Отделка", t => t.finish], ["Балкон", t => t.balcony], ["Мебель", t => t.furniture], ["Предложение", t => os(t.price)], ["Цена за м²", t => ko(t)], ["Источник", t => t.source], ["Идентификатор",t=>t.sourceKey], ["Скриншот",t=>t.hasScreenshot?"Есть":t.hasHistoricalScreenshot?"Есть на другую дату":"Нет отметки"], ["Сходство",t=>Number.isFinite(t.similarity)?Fe(t.similarity)+"/100":""]];
+const eO = [["Адрес", t => gs(t.address)], ["По прямой, м / км", t => eg(t.distance)], ["Дата", t => va(t.valuationDate || Ka(t))], ["Комнат", t => t.studio?"Студия":Fe(t.rooms)], ["Площадь, м²", t => M1(t.area)], ["Этаж / этажность", t => Fe(t.floor) + " / " + Fe(t.totalFloors)], ["Стены", t => t.wallMaterial], ["Серия", t=>t.series], ["Год", t=>t.yearBuilt || t.buildYear], ["Состояние", t => t.condition], ["Отделка", t => t.finish], ["Балкон", t => t.balcony], ["Мебель", t => t.furniture], ["Предложение, ₽", t => os(t.price)], ["Ставка, ₽/м²", t => ko(t)], ["Источник", t => t.source], ["Идентификатор",t=>t.sourceKey], ["Скриншот",t=>t.hasScreenshot?"Есть":t.hasHistoricalScreenshot?"Есть на другую дату":"Нет отметки"], ["Сходство",t=>Number.isFinite(t.similarity)?Fe(t.similarity)+"/100":""]];
 function MU(t, e, preview = false) {
   const a = t?.objectData,
     n = a ? [a, ...e] : e,
@@ -882,7 +882,7 @@ function MU(t, e, preview = false) {
     ${preview ? i ? "Вставлено" : "В базе" : r(i) ? "Объект оценки" : '<div class="ls-compare-caption"><span>№ ' + (a ? i : i + 1) + " из " + e.length + "</span>" + Zs("deselect", "Снять выбор: " + gs(s.address), "close", Gs(s.id)) + "</div>"}</th>`).join("")}</tr></thead>
     <tbody>${eO.map(([s, i]) => {
     const c = n.map(l => i(l) || "—");
-    return '<tr><th scope="row">' + Mt(s) + "</th>" + c.map((l, d) => `<td data-label="${Mt(s)}" aria-label="${Mt(s + ": " + l)}" class="${r(d)}${a && d && d > 0 && c[0] !== "—" && l !== "—" && c[0] !== l ? " ls-different" : ""}">${Mt(l)}</td>`).join("") + "</tr>";
+    return '<tr><th scope="row">' + Mt(s) + "</th>" + c.map((l, d) => `<td data-label="${Mt(s)}" aria-label="${Mt(s + ": " + l)}" class="${r(d)}${d > 0 && c[0] !== "—" && l !== "—" && c[0] !== l ? " ls-different" : ""}">${Mt(l)}</td>`).join("") + "</tr>";
   }).join("")}</tbody></table>
   </div>`;
 }
