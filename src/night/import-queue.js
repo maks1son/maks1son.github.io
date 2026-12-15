@@ -4,6 +4,7 @@ import { aU as previewListings, Ia as normalizeListing } from './listings.js';
 import { CB as messages } from './transfer.js';
 import { parseOffer, reviewIssues, recalculate } from './import-listing.js';
 import { checksum } from './import-dialog.js';
+import { en as addressKey } from './common.js';
 
 export function candidatePatch(intake, state) {
   const issues = reviewIssues(intake);
@@ -15,11 +16,16 @@ export function candidatePatch(intake, state) {
 }
 export function asListing(intake) {
   const { fields, imageHashes } = intake;
-  return { ...fields, hasScreenshot: !!imageHashes?.length, imageHashes: imageHashes || [] };
+  const record = { ...fields, hasScreenshot: !!imageHashes?.length, imageHashes: imageHashes || [] };
+  if (Number.isFinite(fields.longitude) && Number.isFinite(fields.latitude) && fields.coordinateSource && fields.address) {
+    record.mapLocation = { coordinates: [fields.longitude, fields.latitude], at: intake.createdAt,
+      source: fields.coordinateSource, precision: 'street', confirmed: false, addressKey: addressKey(fields.address) };
+  }
+  return record;
 }
 export async function makeIntake(raw, options, meta, previous = []) {
   const parsed = parseOffer(raw, options);
-  const fingerprint = await checksum(raw.trim() + '\n' + JSON.stringify(options.meta || {}));
+  const fingerprint = await checksum(raw.trim() + '\n' + JSON.stringify(options.meta || {}) + '\n' + (meta.imageHashes || []).join(';'));
   const result = { ...parsed, ...meta, fingerprint };
   // Only replay explicit decisions from the same material or identified offer.
   // Never identify a flat by address/area alone.
@@ -56,7 +62,7 @@ export function previewQueue(rows, saved) {
     const { intake } = row;
     const comparison = comparisons[i];
     const exact = prior.get(intake.fingerprint);
-    if (exact && existing.has(exact.listingId) && !intake.decisions.length && intake.fingerprint) {
+    if (exact && existing.has(exact.listingId) && !intake.decisions.length && intake.fingerprint && comparison.kind !== 'update') {
       comparison.kind = 'same';
       comparison.existingId = exact.listingId;
     }
@@ -94,7 +100,7 @@ export async function saveOffer(row, preview) {
   const saved = await candidates.update(current, {
     state: 'saved', listingId: summary.ids[0], issues: [],
     intake: { ...current.intake, commit: null, receipts: summary.receipts || [], savedAt: new Date().toISOString(),
-      outcome: summary.added ? 'added' : summary.updated ? 'updated' : 'duplicate' }
+      undone: false, outcome: summary.added ? 'added' : summary.updated ? 'updated' : 'duplicate' }
   });
   return { saved, summary };
 }

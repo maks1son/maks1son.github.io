@@ -1556,7 +1556,14 @@ async function c1(t, e) {
     m = f;
     break;
   }
-  const h = Math.max(24, m - u);
+  // Sparse screenshots (e.g. a long page with white space) can have both
+  // percentiles in the background. Do not turn the entire image black.
+  if (m - u < 24) {
+    u = i.findIndex(count => count > 0);
+    m = i.findLastIndex(count => count > 0);
+    if (m - u < 24) return a;
+  }
+  const h = m - u;
   for (let f = 0; f < s.length; f += 4) {
     (f & 524287) === 0 && performance.now() - d >= 9 && (await l(), e?.throwIfAborted?.(), d = performance.now());
     let g = (s[f] - u) * 255 / h;
@@ -2433,4 +2440,5 @@ function p1(t = {}, e = {}, a = {}) {
   };
 }
 
+export { c1 as enhanceOcrImage, Bd as cleanOcrText };
 export { ya, yf, Af, qo, E5, rs, lr, Lf, o1, _5, jf, gr, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn, vr, h1, p1, x5, bf, _f, a5, S5, Ed, Oq, F5, Bq, Rq, vf, fn, Ca, Nq, Ld };

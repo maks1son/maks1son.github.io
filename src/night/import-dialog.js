@@ -36,7 +36,8 @@ export function modal(title, content, parent = document.body) {
 
 function fieldRow(key, choices, previous) {
   const value = choices[0].value;
-  const conflict = choices.length > 1 || value === '';
+  const clock = key === 'dueDate' && choices.some(item => /\d{1,2}:\d{2}/.test(item.raw));
+  const conflict = choices.length > 1 || value === '' || clock;
   const changed = previous != null && previous !== '' && String(previous) !== String(value);
   const title = dealLabels[key];
   const options = choices.map(item => `<option value="${escape(item.value)}">${escape(item.raw)}</option>`).join('');
@@ -47,6 +48,7 @@ function fieldRow(key, choices, previous) {
       ${conflict ? `<label>Проверьте значение<select data-pick="${key}"><option value="">Не переносить</option>${options}</select></label>` : ''}
       ${key === 'comment' ? `<textarea aria-label="${title}" rows="3" name="${key}">${escape(conflict ? '' : value)}</textarea>` :
         `<input aria-label="${title}" name="${key}" value="${escape(conflict ? '' : value)}" type="${key === 'dueDate' || key === 'valuationDate' ? 'date' : 'text'}">`}
+      ${clock ? '<small>Срок хранится как календарная дата в Самаре. Выберите день вручную. Исходное время можно перенести в комментарий.</small>' : ''}
       ${key === 'suggestedEmployee' ? '<small>Имя не меняет исполнителя.</small>' : ''}
     </div></div>`;
 }
@@ -71,6 +73,13 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
     const refresh = () => {
       const parsed = parseBitrix(input.value, template);
       previous = matchOrder(orders, parsed.values);
+      const time = parsed.options.dueDate?.filter(item => /\d{1,2}:\d{2}/.test(item.raw));
+      if (time?.length) {
+        const original = time.map(item => item.raw).join('; ');
+        const value = [parsed.values.comment, 'Срок из Битрикс24: ' + original].filter(Boolean).join('\n');
+        parsed.options.comment = [...(parsed.options.comment || []), { value, raw: value }];
+        if (parsed.options.comment.length > 1 && !parsed.rejected.includes('comment')) parsed.rejected.push('comment');
+      }
       const current = { ...previous, ...initial };
       const keys = Object.keys(parsed.options).sort((a, b) => Number(parsed.rejected.includes(b)) - Number(parsed.rejected.includes(a)));
       const unknown = parsed.unknown.map(({ label, raw }) =>

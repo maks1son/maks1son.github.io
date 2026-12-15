@@ -35,7 +35,7 @@ const aliases = new Map(Object.entries(dealLabels).flatMap(([key, title]) =>
 const ignored = /^(?:история|лента|добавить|новое дело|создать|настройки|стадия|счёт|счет|расширения|роботы|дела|таймлайн|отменить|общие|изменить|редактировать|сохранить|битрикс24|bitrix24|воронка|сумма|валюта|создано|изменено|дата создания|написать|статус|показать все|свернуть|копировать|дополнительно)(?:$|:)/iu;
 
 export function parseDate(value) {
-  const match = String(value).trim().match(/^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./-](\d{1,2})[./-](\d{4}))(?:[ T]\d\d?:\d\d(?::\d\d)?Z?)?$/);
+  const match = String(value).trim().match(/^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./-](\d{1,2})[./-](\d{4}))(?:[ T](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:Z|[+-]\d\d:\d\d|\s*МСК)?)?$/iu);
   if (!match) return '';
   const day = match[1] ? match.slice(1, 4).join('-') : [match[6], match[5].padStart(2, '0'), match[4].padStart(2, '0')].join('-');
   return Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day ? day : '';

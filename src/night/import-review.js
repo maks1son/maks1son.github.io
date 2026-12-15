@@ -63,6 +63,8 @@ export async function editOffer(row, preview, ctx) {
       ${intake.ignored?.length ? `<p>Ипотека, прежняя цена и другие суммы не применены: ${escape(intake.ignored.join(', '))}.</p>` : ''}
     </details></div>
     <div data-issues>${warningList(reviewIssues(intake))}</div>
+    ${intake.warnings?.some(item => item.includes('аренду')) ? `<label class="imp-check">
+      <input type="checkbox" name="whole">Проверил источник: указана цена продажи всей квартиры, не аренды или доли.</label>` : ''}
     ${compare(preview, intake)}
     ${[...attention, ...main].map(key => field(key, intake)).join('')}
     <details><summary>Добавить другие поля</summary>${other.map(key => field(key, intake)).join('')}</details>
@@ -115,6 +117,11 @@ export async function editOffer(row, preview, ctx) {
       const decision = form.elements.decision?.value;
       intake.duplicateDecision = decision ? { decision, targetId: preview.existingId } : null;
       intake.acceptUpdate = !!form.elements.approve?.checked;
+      if (form.elements.whole?.checked) {
+        intake.warnings = intake.warnings.filter(item => !item.includes('аренду'));
+        intake.wholeConfirmed = { at: new Date().toISOString(), employeeId: ctx.profile?.employeeId };
+      }
+      intake.message = '';
       await candidates.update(row, candidatePatch(intake));
       committed = true; dismiss();
     } catch (error) { fail(error); submit.disabled = false; }

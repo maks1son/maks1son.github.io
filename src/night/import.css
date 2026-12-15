@@ -112,3 +112,25 @@
   .imp-page .imp-toolbar .pilot-actions { width: 100%; }
   .imp-page .imp-toolbar .pilot-btn { flex: 1; }
 }
+.imp-page .imp-drop.is-over { outline: 2px dashed var(--imp-accent); outline-offset: -6px; }
+.imp-page .imp-progress:not([hidden]) { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.imp-page .imp-progress progress { display: block; width: 100%; accent-color: var(--imp-accent); }
+.imp-page :is(.imp-progress, [data-imp-files], [data-imp-replace], [data-imp-action])[hidden] { display: none; }
+.imp-dialog .imp-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+.imp-dialog .imp-mapping small { display: block; }
+.imp-dialog .imp-pick { padding-block: 12px; border-bottom: 1px solid var(--border); }
+.imp-dialog .imp-region {
+  display: block; width: fit-content; max-width: 100%; position: relative; touch-action: none;
+  user-select: none; cursor: crosshair;
+}
+.imp-dialog .imp-region img { display: block; width: auto; height: auto; max-width: 100%; max-height: 60dvh; }
+.imp-dialog .imp-region span { position: absolute; pointer-events: none; border: 2px solid var(--imp-accent); background: color-mix(in srgb, var(--imp-accent) 8%, transparent); }
+.imp-dialog .pilot-title { font-size: clamp(20px, 3vw, 26px); }
+.imp-dialog .imp-proof { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
+.imp-dialog .imp-proof small { display: block; }
+.imp-dialog .imp-proof dd { margin: 0; }
