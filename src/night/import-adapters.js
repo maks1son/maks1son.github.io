@@ -6,7 +6,8 @@ const shared = {
   area: ['общая площадь', 'площадь', 'площадь квартиры', 'площадь объекта', 'общая пл.'],
   livingArea: ['жилая площадь', 'площадь жилая', 'жилая'],
   kitchenArea: ['площадь кухни', 'кухня', 'кухонная зона'],
-  floor: ['этаж', 'этаж/этажность'],
+  floor: ['этаж', 'этаж квартиры'],
+  floorPair: ['этаж/этажность', 'этаж и этажность', 'этаж/этажность дома', 'этаж квартиры/этажность дома'],
   totalFloors: ['этажность дома', 'этажность', 'этажей в доме', 'всего этажей'],
   rooms: ['количество комнат', 'комнат', 'комнаты'],
   yearBuilt: ['год постройки', 'год строительства', 'построено'],
@@ -26,7 +27,7 @@ const byAdapter = {
     elevator: ['пассажирский лифт'], price: ['цена объекта']
   },
   cian: {
-    area: ['общая'], livingArea: ['жилая'], kitchenArea: ['площадь кух.'], floor: ['этаж и этажность'],
+    area: ['общая'], livingArea: ['жилая'], kitchenArea: ['площадь кух.'],
     quotedPerSqm: ['цена за кв. м', 'цена за квадратный метр']
   },
   domclick: {
@@ -35,7 +36,7 @@ const byAdapter = {
   },
   volgainfo: {
     areas: ['площади', 'общ/жил/кух', 'общ./жил./кух.', 'пл. общ./жил./кух.'],
-    rooms: ['кол-во комнат'], floor: ['эт/эт', 'эт./эт.', 'эт/эт-сть'], thousands: ['цена, тыс. руб.', 'цена (тыс. руб.)', 'тыс. руб.', 'цена, тыс руб']
+    rooms: ['кол-во комнат'], floorPair: ['эт/эт', 'эт./эт.', 'эт/эт-сть'], thousands: ['цена, тыс. руб.', 'цена (тыс. руб.)', 'тыс. руб.', 'цена, тыс руб']
   },
   yandex: {
     area: ['площадь, м²'], rooms: ['комнатность'], wallMaterial: ['конструкция дома'],
@@ -54,6 +55,12 @@ const perSqm = /\s*(?:\/|за)\s*(?:1\s*)?(?:м\s*[²2]|кв\.?\s*м\.?)$/iu;
 const explicitDate = new RegExp('^(' + dateFragment + ')(?:\\s*г(?:\\.|ода)?)?(?:[, T\\s]+(?:в\\s+)?\\d\\d?:\\d\\d)?$', 'iu');
 const params = new Set(['area', 'livingArea', 'kitchenArea']);
 const counts = new Set(['rooms', 'totalFloors', 'yearBuilt']);
+export function putStoreys(floor, total, fragment, put) {
+  // Save the fragment without guessing one member of a contradictory pair.
+  const valid = Number(floor) > 0 && Number(total) >= Number(floor);
+  put('floor', valid ? floor : '?', fragment);
+  put('totalFloors', valid ? total : '?', fragment);
+}
 function store(key, value, fragment, put) {
   const match = pattern => value.match(pattern);
   if (!value || value.length > (key === 'description' ? 5000 : 500)) return false;
@@ -63,11 +70,11 @@ function store(key, value, fragment, put) {
     put('studio', true, fragment);
     return true;
   }
-  if (key === 'floor') {
-    const pair = match(/^(\d{1,3})(?:[-‑–]?(?:й|м))?(?:\s*эт(?:аж)?\.?)?(?:\s*(?:\/|из)\s*(\d{1,3}))?(?:\s*эт(?:аж)?\.?)?$/iu);
-    if (!pair) return false;
-    put('floor', pair[1], fragment);
-    if (pair[2]) put('totalFloors', pair[2], fragment);
+  if (key === 'floor' || key === 'floorPair') {
+    const pair = match(/^(\d{1,3})(?:[-‑–]?(?:й|м))?(?:\s*эт(?:аж)?\.?)?(?:\s*(?:[\/⁄∕]|из)\s*(\d{1,3}))?(?:\s*эт(?:аж)?\.?)?$/iu);
+    if (!pair || key === 'floorPair' && !pair[2]) return false;
+    if (pair[2]) putStoreys(pair[1], pair[2], fragment, put);
+    else put('floor', pair[1], fragment);
     return true;
   }
   if (key === 'areas') {
@@ -83,7 +90,7 @@ function store(key, value, fragment, put) {
   }
   if (key === 'price' && perSqm.test(value)) key = 'quotedPerSqm';
   if ((key === 'price' || key === 'quotedPerSqm') && !money(value.replace(perSqm, ''))) return false;
-  if (key === 'address' && /(?:₽|руб\.|м[²2]|комн[.а]|млн)/iu.test(value)) return false;
+  if (key === 'address' && /(?:₽|руб\.|м[²2]|комн[.а]|млн|[,;]\s*этаж(?:\s*\/\s*этажность|\s+и\s+этажность|\s+квартиры)?\s*[:=—–])/iu.test(value)) return false;
   if (['wallMaterial', 'balcony', 'elevator', 'bathroom'].includes(key) && value.length > 55) return false;
   if (key.endsWith('At') || key === 'updatedDate') {
     const date = match(explicitDate);
@@ -111,7 +118,7 @@ export function readLabelledLines(lines, adapter, put) {
       }
       // В части карточек подпись стоит под числом, а не над ним.
       const inverted = headings.get(norm(next));
-      if (inverted && /^\d/u.test(line) && (counts.has(inverted) || params.has(inverted) || inverted === 'floor') &&
+      if (inverted && /^\d/u.test(line) && (counts.has(inverted) || params.has(inverted) || inverted === 'floor' || inverted === 'floorPair') &&
           store(inverted, line, line + '\n' + next, put)) { i++; continue; }
     }
     rest.push(line);

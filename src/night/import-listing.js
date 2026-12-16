@@ -2,7 +2,7 @@ import { roundedOfferMeter } from '../model.js';
 import { cleanUrl } from './import-deal.js';
 import { dateFragment, money, normalizeListingDate, readPrices, filterPriceNoise } from './import-notation.js';
 export { money };
-import { readLabelledLines } from './import-adapters.js';
+import { putStoreys, readLabelledLines } from './import-adapters.js';
 
 export const listingLabels = Object.freeze({
   address: 'Адрес', price: 'Цена, ₽', area: 'Общая площадь, м²', rooms: 'Комнат', floor: 'Этаж',
@@ -54,20 +54,32 @@ const sources = [
   { id: 'cian', label: 'Циан', domains: ['cian.ru'], own: /\/(?:flat|room|suburban|commercial)\/(\d+)\/?$/i, tag: /(?:циан|cian)/iu },
   { id: 'domclick', label: 'ДомКлик', domains: ['domclick.ru'], own: /__(\d+)\/?$/i, tag: /(?:домклик|domclick)/iu },
   { id: 'volgainfo', label: 'Волга-Инфо', domains: ['volga-info.ru', 'volgainfo.net', 'volgainfo.ru'], own: /(?:realty|\/)(\d+)(?:\.html?)?\/?$/i, tag: /(?:волга[- ]?инфо|volga-?info)/iu },
-  { id: 'yandex', label: 'Яндекс Недвижимость', domains: ['realty.yandex.ru'], own: /\/offer\/(\d+)\/?$/i, tag: /(?:яндекс[. ]+недвижим|realty\.yandex)/iu }
+  { id: 'yandex', label: 'Яндекс Недвижимость', domains: ['realty.yandex.ru'], own: /\/offer\/(\d+)\/?$/i, tag: /(?:яндекс[. ]+недвижим(?:ость|ости)?|realty\.yandex)/iu }
 ];
 const universal = { id: 'other', label: 'Открытый рынок', own: /(?:\/|^)(\d{3,20})\/?$/ };
-export function identifySource(input, text = '') {
+export function identifySource(input, text = '', ocr = false) {
   const url = cleanUrl(input);
   const target = url ? new URL(url) : null;
   const labels = text.slice(0, 2048).split('\n').slice(0, 8)
-    .map(line => line.trim().replace(/^(?:источник|площадка)\s*[:=]\s*/iu, '').replace(/^(?:объявление (?:на|с)\s*|[«"])/iu, ''))
-    .filter(line => line.length <= 120);
+    .map(raw => ({ raw: raw.trim(), name: raw.trim().replace(/^(?:источник|площадка)\s*[:=]\s*/iu, '')
+      .replace(/^(?:объявление (?:на|с)\s*|[«"])/iu, '') }))
+    .filter(({ name }) => name.length <= 120);
+  const captions = target ? [] : sources.flatMap(platform => {
+    const label = labels.find(({ name }) => {
+      const decorated = ocr && /^[\p{P}\p{S}]{1,6}[ \t]+(?=\p{L})/u.exec(name);
+      const caption = decorated ? name.slice(decorated[0].length).trimEnd().replace(/[ \t:.,;]+$/u, '') : name;
+      const match = platform.tag.exec(caption);
+      return match?.index === 0 && (decorated ? match[0] === caption : !ocr || !/^\p{L}/u.test(caption.slice(match[0].length)));
+    });
+    return label ? [{ platform, raw: label.raw }] : [];
+  });
+  const sourceConflict = ocr && captions.length > 1;
   const adapter = (target ? sources.find(s => s.domains.some(d => target.hostname === d || target.hostname.endsWith('.' + d))) :
-    sources.find(s => labels.some(line => line.search(s.tag) === 0))) || universal;
+    !sourceConflict && captions[0]?.platform) || universal;
   const query = target && ['id', 'ad_id', 'offer_id', 'listing_id'].map(name => target.searchParams.get(name)).find(id => /^\d{1,20}$/.test(id));
   const externalId = target?.pathname.match(adapter.own)?.[1] || query || text.match(/(?:id|код|номер)(?:\s+объявления)?\s*[:№#]+\s*(\d{1,20})(?!\d)/iu)?.[1] || '';
-  return { url, adapter: adapter.id, source: adapter.label, externalId: /^[78]\d{10}$/.test(externalId) ? '' : externalId };
+  return { url, adapter: adapter.id, source: adapter.label, externalId: /^[78]\d{10}$/.test(externalId) ? '' : externalId,
+    ...(sourceConflict ? { sourceConflict } : ocr && captions[0] ? { sourceFragment: captions[0].raw } : {}) };
 }
 const relatedHeading = /^(?:похожие (?:объявления|квартиры|предложения|объекты)|вам может понравиться|другие предложения в доме|смотрите также)(?:\s*[:.]\s*.*)?$/iu;
 const addressLabel = /^(?:адрес(?: объекта)?|расположение|местоположение)\s*[:=]\s*/iu;
@@ -208,17 +220,24 @@ function details(line, put) {
   }
   if (/^(?:(?:квартира|прода[её]тся|продам)\s*[-–—:]?\s*)?студи[яю](?=$|[\s,.—–-])|^(?:тип квартиры|тип жилья|комнатность)\s*[:=]\s*студия(?=$|[\s,.])/iu.test(line) &&
       !/^студия\s+дизайна(?=$|[\s,.])/iu.test(line)) put('studio', true, line);
-  for (const floor of line.matchAll(/(?:^|[\s,])(?:этаж[: =—–]*)?(\d{1,3})(?:[-‑–]?(?:й|м))?(?:\s*эт(?:аж)?\.?)?\s*(\/|из)\s*(\d{1,3})(?:\s*эт(?:аж)?\.?)?(?=$|[\s,;])/giu)) {
-    const afterArea = /(?:м[²2]|кв\.?\s*м\.?)\s*,?\s*$/iu.test(line.slice(0, floor.index));
+  for (const floor of line.matchAll(/(?:^|[\s,;])(?:(этаж(?:[ \t]+квартиры)?(?:[ \t]*(?:\/|и)[ \t]*этажность(?:[ \t]+дома)?)?)[ \t:=—–]+)?(\d{1,3})(?:[-‑–]?(?:й|м))?(?:\s*эт(?:аж)?\.?)?\s*([\/⁄∕]|из)\s*(\d{1,3})(?:\s*эт(?:аж)?\.?)?(?![.,]\d|[ \t]*(?:[\/⁄∕?]|из(?=$|[\s,;])))(?=$|[\s,;.])/giu)) {
+    const prefix = line.slice(0, floor.index).trimEnd();
+    if (/\d$/u.test(prefix) && /^[,;.]\d/u.test(line.slice(floor.index))) continue;
+    // A one-field caption followed by a pair does not establish either
+    // value. This also applies when another column on the same line is area.
+    if (!floor[1] && /(?:^|[\s,;])(?:этажность(?:[ \t]+дома)?|этажей[ \t]+в[ \t]+доме|всего[ \t]+этажей)\s*[:=—–]$/iu.test(prefix)) continue;
+    const afterArea = /(?:м[²2]|кв\.?\s*м\.?)\s*,?\s*$/iu.test(prefix);
     const standalone = !addressHint.test(line) && !/^(?:дом|корпус|дата|доля)/iu.test(line)
       && (/м[²2]|комн/iu.test(line) || line.trim() === floor[0].trim());
-    if (floor[2].toLowerCase() === 'из' || /эт/iu.test(floor[0]) || afterArea || standalone) {
-      put('floor', floor[1], floor[0]); put('totalFloors', floor[3], floor[0]);
-    }
+    if (floor[1] || floor[3].toLowerCase() === 'из' || /эт/iu.test(floor[0]) || afterArea || standalone)
+      putStoreys(floor[2], floor[4], floor[0], put);
   }
+  // Do not feed the second word of a two-field caption into the one-field
+  // fallback. A missing half cannot be interpreted as the total storeys.
+  const unpaired = line.replace(/(?<![\p{L}\d_])этаж(?:[ \t]+квартиры)?[ \t]*(?:\/|и)[ \t]*этажность(?:[ \t]+дома)?(?=$|[\s:=—–])/giu, ' ');
   const tests = {
-    floor: /(?:^|[,\s])(?:этаж\s*[:=—–]?\s*(\d{1,3})(?=$|[\s,.;/‑–-])|на\s+(\d{1,3})(?:[-‑–]?м)?\s+этаже(?=$|[\s,.;]))/iu,
-    totalFloors: /(?:этажей в доме|этажность|всего этажей)\s*[:=]\s*(\d{1,3})/iu,
+    floor: /(?:^|[,;\s])(?:этаж(?: квартиры)?\s*[:=—–]?\s*(\d{1,3})(?:[-‑–]?(?:й|м))?(?![.,]\d|[ \t]*[\/⁄∕?]|[ \t]+из(?!\p{L})|[ \t]*[-–—][ \t]*[\d?])(?=$|[\s,.;])|на\s+(\d{1,3})(?:[-‑–]?м)?\s+этаже(?=$|[\s,.;]))/iu,
+    totalFloors: /(?:^|[,;\s])(?:этажей[ \t]+в[ \t]+доме|этажность(?:[ \t]+дома)?|всего[ \t]+этажей)\s*[:=—–]\s*(\d{1,3})(?![.,]\d|[ \t]*[\/⁄∕?]|[ \t]+из(?!\p{L})|[ \t]*[-–—][ \t]*[\d?])(?=$|[\s,.;])/iu,
     yearBuilt: /(?:год(?: постройки| строительства| сдачи)?|построен(?: в)?)\s*[:=—–]?\s*((?:1[89]|20|21)\d{2})|((?:1[89]|20|21)\d{2})\s+год[а]?\s+(?:постройки|строительства)/iu,
     bathroom: /(?:санузел|с\/у)\s*[:=]?\s*(раздельн[а-яё]*|совмещ[а-яё]*|[1-9]\d*)/iu,
     elevator: /(?:лифт\S*)\s*[:=]?\s*(нет|есть|да|пассажирск\w*|грузов\w*|\d+)/iu,
@@ -233,7 +252,7 @@ function details(line, put) {
     coordinateSource: /^источник координат\s*[:=]\s*(.+)$/iu
   };
   for (const [key, pattern] of Object.entries(tests)) {
-    const found = line.match(pattern);
+    const found = (key === 'floor' || key === 'totalFloors' ? unpaired : line).match(pattern);
     if (!found) continue;
     let value = found[1] || found[2];
     if (key === 'finish') {
@@ -248,7 +267,7 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
   const { text, multiple } = primaryListing(beforeRecommendations(input));
   const fields = {}, evidence = {}, ignored = [], decisions = [], warnings = [];
   const rawUrl = meta.url || text.match(/https?:\/\/[^\s<>"';)]+/iu)?.[0]?.replace(/[.,]$/, '');
-  const info = identifySource(rawUrl, text);
+  const info = identifySource(rawUrl, text, method === 'ocr');
   const source = origin || info.source;
   function put(key, raw, fragment = raw, how = method, uncertain = false) {
     if (!Object.hasOwn(listingLabels, key)) return;
@@ -267,7 +286,8 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     if (present(value)) fields[key] = value;
   }
   if (info.url) put('url', info.url, rawUrl, 'link');
-  if (info.adapter !== 'other') put('source', info.source, info.url || info.source, info.url ? 'link' : method);
+  if (info.adapter !== 'other') put('source', info.source, info.url || info.sourceFragment || info.source, info.url ? 'link' : method);
+  if (info.sourceConflict) warnings.push('В материале несколько названий площадок. Сверьте источник.');
   if (info.externalId) put('externalId', info.externalId, info.externalId, info.url ? 'link' : method);
   for (const [key, value] of Object.entries(meta)) {
     if (key !== 'url' && present(value)) put(key, value, rawUrl && key === 'source' ? rawUrl : value);
@@ -296,7 +316,7 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
         put('address', address, address);
     }
     if (!fields.city && !fields.address && /^(?:тольятти|самара|сызрань|жигулёвск)(?:$|,)/iu.test(line)) put('city', line.split(',')[0]);
-    if (/^(?:источник|площадка)\s*[:=]\s*.+/iu.test(line) && info.adapter === 'other') put('source', line.split(/[:=]/).slice(1).join(':'));
+    if (/^(?:источник|площадка)\s*[:=]\s*.+/iu.test(line) && info.adapter === 'other' && !info.sourceConflict) put('source', line.split(/[:=]/).slice(1).join(':'));
   }
   if (multiple) {
     const identity = evidence.address || evidence.url;
