@@ -345,3 +345,21 @@
     font-size: calc(16px * var(--text-scale)) !important;
   }
 }
+
+/* Не сжимать две строки ошибки до половины первой, если основная часть
+   мобильного листа длинная. Для длинных ошибок остаётся лимит 27dvh. */
+@media screen {
+  .ls-library .ls-sheet-error:not(:empty) { flex-shrink: 0; overflow-wrap: anywhere; }
+}
+@media screen and (max-width: 364px) {
+  #app #page-container .rte-card[data-rte-card="locationDistrictText"] .rte-card-head {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "tag tag" "status status" "title info";
+  }
+  #app #page-container .rte-card[data-rte-card="locationDistrictText"]
+    :is(.rte-section-badge,.rte-card-status-wrap) { justify-self: start; max-width: 100%; }
+  #app #page-container .settings-row .settings-font-seg {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  #app .settings-card .font-options { grid-template-columns: minmax(0,1fr); }
+}
