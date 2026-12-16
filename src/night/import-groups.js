@@ -2,7 +2,7 @@ import { cleanUrl } from './import-deal.js';
 
 const norm = value => String(value ?? '').replace(/ё/gi, 'е').toLowerCase().replace(/[.,\s]+/g, ' ').trim();
 const same = (left, right) => left != null && right != null && String(left) !== '' && norm(left) === norm(right);
-const addressSignal = (left, right) => {
+export const addressSignal = (left, right) => {
   if (same(left.address, right.address)) return true;
   return same(left.city, right.city) && same(left.street, right.street) &&
     same(left.house, right.house) && norm(left.building) === norm(right.building);

@@ -127,14 +127,22 @@ export async function editOffer(row, preview, ctx) {
     form.querySelector('[data-original]').append(img);
   }
   const dirty = new Set();
-  function apply(key, value) {
-    intake = decideField(intake, key, value, ctx.profile?.employeeId);
+  function refreshField(key) {
     const item = form.querySelector(`[data-key="${key}"]`);
     item.querySelector('input').value = display(intake.fields[key]);
     const pane = item.querySelector('.imp-evidence');
     const moveFocus = pane.contains(document.activeElement);
     pane.innerHTML = evidenceDetails(key, intake);
     if (moveFocus) item.querySelector('input').focus({ preventScroll: true });
+  }
+  function apply(key, value) {
+    intake = decideField(intake, key, value, ctx.profile?.employeeId);
+    refreshField(key);
+    if (key === 'address') {
+      for (const part of ['city', 'district', 'microdistrict', 'street', 'house', 'building']) {
+        if (!dirty.has(part)) refreshField(part);
+      }
+    }
     dirty.delete(key);
     form.querySelector('[data-issues]').innerHTML = warningList(reviewIssues(intake));
     form.querySelector('output').textContent = intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : '';

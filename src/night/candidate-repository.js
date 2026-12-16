@@ -215,7 +215,7 @@ function te({
       D(l, s);
       const g = await h(f.get(l.originalId));
       if (!g || l.originalRemoved) throw new Error("Оригинал удалён. Добавьте материал ещё раз.");
-      const I = (g.count || 0) > 1,
+      const I = g.single === true || (g.count || 0) > 1,
         y = $(l, a, I);
       I || (g.count = y.length, g.blob && typeof d == "string" && (g.text = d), f.put(g));
       for (const k of y) p.put(k);
@@ -281,21 +281,23 @@ function te({
   }
   return {
     add: w,
-    // Replace the missing file, not the queue item: keep the original ID, prior
-    // decisions, source URL and revision check. Other rows may share a file.
-    async reattach(row, material, intake) {
-      const replacement = Q(material);
+    // Swap only after successful parsing. The reviewed row and its new
+    // original are committed atomically, retaining byOrder and the row ID.
+    async reattach(row, material, patch) {
+      if (!patch?.intake?.fields || !['ready', 'review'].includes(patch.state))
+        throw new Error('Для замены нужен проверенный материал.');
+      const replacement = { ...Q(material), count: 1, single: true };
       return c(async ({ queue, originals }) => {
         const previous = await h(queue.get(row.id));
         D(previous, row);
-        if (previous.state === 'saved') throw new Error('Позиция уже добавлена в базу.');
+        if (previous.state === 'saved' || previous.intake.commit || previous.intake.groupParent || previous.intake.groupIds?.length)
+          throw new Error('Позиция уже добавлена или связана. Проверьте очередь.');
         const count = await h(queue.index('byOriginal').count(previous.originalId));
-        const retained = count === 1 && !previous.originalRemoved ? await h(originals.get(previous.originalId)) : null;
-        if (retained) originals.delete(previous.originalId);
         const next = x({ ...previous, kind: replacement.kind, originalId: replacement.id,
-          originalRemoved: false }, { state: 'pending', intake });
+          originalRemoved: false }, patch);
         originals.add(replacement);
         queue.put(next);
+        if (count === 1 && !previous.originalRemoved) originals.delete(previous.originalId);
         return next;
       });
     },
