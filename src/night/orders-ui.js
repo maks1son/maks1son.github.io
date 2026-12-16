@@ -144,9 +144,10 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (disposed) return;
     const current = row();
     if (type === 'inspect') type = 'view';
-    const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form => form !== node && form !== node?.form);
+    const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form =>
+      form !== node && form !== node?.form && !(['accept','decline'].includes(type) && form.matches('[data-or-response]')));
     if (dirty.length && type === 'bulk') throw new Error('Сначала сохраните или закройте изменения в карточке.');
-    if (dirty.length && ['back','create','edit','open','reference','view','create-case','link','take','file','status','offer','return','archive',
+    if (dirty.length && ['back','create','edit','view','create-case','link','take','file','status','offer','return','archive',
       'restore','accept','decline','withdraw','comment','question','reply','solve','reopen-question'].includes(type)
       && !(type === 'create' && state.draft) && !node?.closest('.or-warning')
       && !confirm('Закрыть несохранённые изменения в карточке?')) return;
@@ -183,7 +184,10 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
       const existing = type === 'link' ? el('[data-or-existing]').value : null;
       if (type === 'link' && !existing) throw new Error('Выберите существующее дело.');
       const linked = await makeOrderCase(id,current.revision,existing,ctx);
-      if (!disposed) ctx.openCase(linked.caseId);
+      if (!disposed) {
+        for (const form of dirty) form.removeAttribute('data-or-dirty');
+        ctx.openCase(linked.caseId);
+      }
       return;
     }
     if (type === 'paste') {

@@ -62,3 +62,20 @@ test('CAS: старая карточка не меняет новую при п�
   assert.equal(KB(next,'missing'),next);
   assert.deepEqual(KB(next,next[0].id),[]);
 });
+
+import { caseDraftKey, hasCaseDrafts, writeCaseDraft } from '../src/night/object-drafts.js';
+test('Предупреждение при закрытии учитывает отложенные поля, но не чужое поколение',()=>{
+  const values = new Map(), storage = {
+    get length(){return values.size;}, key:i=>[...values.keys()][i],
+    setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k),removeItem:k=>values.delete(k),
+  };
+  const id='дело:Б', key=caseDraftKey(id,'оценщик:2');
+  const draft={schema:1,caseId:id,rows:[],parked:[{name:'area',type:'text',before:'56',value:'64'}]};
+  assert.ok(writeCaseDraft(storage,'previous:'+key,draft));
+  assert.equal(hasCaseDrafts(storage),false);
+  assert.ok(writeCaseDraft(storage,key,draft));
+  assert.equal(hasCaseDrafts(storage),true);
+  assert.ok(writeCaseDraft(storage,key,{...draft,parked:[]}));
+  assert.equal(hasCaseDrafts(storage),false);
+  assert.equal(hasCaseDrafts(null),false);
+});

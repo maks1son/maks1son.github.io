@@ -60,6 +60,7 @@ export function listen(root, ctx, render, click, {watchStorage = true} = {}) {
     }
   }
   root.addEventListener('input', event => {
+    if (event.target.matches('[data-or-response]')) event.target.toggleAttribute('data-or-dirty',Boolean(event.target.value));
     const form = event.target.form;
     if (form && form.matches('[data-order-form]:not([data-or-passive])')) form.dataset.orDirty = 'true';
   }, options);
