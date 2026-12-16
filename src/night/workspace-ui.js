@@ -12,7 +12,7 @@ import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
 import { evaluateCaseQuality, reportAppraiser, reportSnapshot, an } from "./quality.js";
 import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions, Cd, Z4, gc } from "./market.js";
 import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
-import { qf, R5 } from "./listings.js";
+import { qf, R5, Ia as normalizeListingIdentity } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
 import { ib, Jo, gm as getCaseReleases } from "./queue.js";
 import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
@@ -6989,18 +6989,62 @@ ${wt}
     `;
         }
       });
-    A.addEventListener("input", R => {
-      R.isTrusted && R.target.type !== "file" && gt.reading && gt.cancel();
-    });
-    const zt = async R => {
+    // The form can survive several overlapping data sources. A late read
+    // must not replace newer input even though the same dialog is open.
+    let materialRevision = 0;
+    const beginMaterial = () => {
+        gt.cancel();
+        ut.textContent = "";
+        ut.style.display = "none";
+        return ++materialRevision;
+      },
+      materialIsCurrent = revision => revision === materialRevision && gt.active(),
+      differentSource = (formUrl, materialUrl) => {
+        if (!formUrl || !materialUrl || formUrl === materialUrl) return false;
+        const key = normalizeListingIdentity({ url: formUrl }).sourceKey;
+        return !key || key !== normalizeListingIdentity({ url: materialUrl }).sourceKey;
+      },
+      showSourceConflict = () => {
+        ut.textContent = "Ссылки на объявления различаются. Поля не изменены. Уточните ссылку и повторите распознавание.";
+        ut.style.display = "block";
+      },
+      parseMaterialText = (url, text) => {
+        if (url && text && differentSource(url, Ta({ text }).url)) {
+          showSourceConflict();
+          return null;
+        }
+        return Ta({ url, text });
+      },
+      editedMaterial = event => {
+        // The custom selects emit a bubbling change on the original control.
+        if (event.target.type !== "file") beginMaterial();
+      };
+    A.addEventListener("input", editedMaterial);
+    A.addEventListener("change", editedMaterial);
+
+    const zt = async (R, revision = beginMaterial()) => {
+        if (!materialIsCurrent(revision)) return;
         const vt = W(A.querySelector('[name="url"]').value),
-          $t = await gt.read(R, (Ut, ne, ie, he) => uu(Ut, yc, {
-            url: vt,
+          $t = await gt.read(R, (Ut, ne, ie, he) => uu(Ut, async (file, name, options) => {
+            // Read the material's own URL first. Passing the form URL into
+            // the parser up front would conceal any contradictory URL.
+            const parsed = await yc(file, name, options);
+            if (!parsed || !vt || parsed.url) return parsed;
+            options.signal?.throwIfAborted?.();
+            return typeof parsed.rawText === "string"
+              ? { ...parsed, ...Ta({ url: vt, text: parsed.rawText }) }
+              : yc(file, name, { ...options, url: vt });
+          }, {
             onProgress: ne,
             signal: ie,
             kind: he
           }));
-        if (!$t || !gt.active()) return;
+        if (!$t || !materialIsCurrent(revision)) return;
+        const source = vt || $t.results.find(result => result.url)?.url;
+        if ($t.results.some(result => differentSource(source, result.url))) {
+          showSourceConflict();
+          return;
+        }
         const Tt = jB($t.results);
         if (Tt.length) {
           ut.textContent = "Не совпадают данные: " + Tt.join(", ") + ". Поля не изменены. Добавьте эти файлы в «Кандидаты», чтобы сравнить их.", ut.style.display = "block";
@@ -7008,81 +7052,76 @@ ${wt}
         }
         const J = {};
         for (const Ut of $t.results) for (const ne of ["url", "address", "price", "area", "rooms", "floor", "totalFloors", "wallMaterial", "finish", "published"]) Ut[ne] && (!J[ne] || ne === "address" && _(J.address)) && (J[ne] = Ut[ne]);
-        const Pt = $t.results.map(Ut => Ut.rawText).filter(Boolean).join(`
-
-`);
+        const Pt = $t.results.map(Ut => Ut.rawText).filter(Boolean).join("\n\n");
         Pt && (A.querySelector("#add-analog-raw-text").value = Pt), $t.results.length && ct(J), $t.failed.length && (ut.textContent = fu($t), ut.style.display = "block");
       },
-      dt = R => zt(R ? [R] : []),
+      dt = (R, revision) => zt(R ? [R] : [], revision),
       lt = () => {
+        beginMaterial();
         const R = A.querySelector('[name="url"]'),
-          vt = W(R.value);
+          vt = W(R.value),
+          parsed = parseMaterialText(vt, A.querySelector("#add-analog-raw-text").value);
+        if (!parsed) return;
         vt && vt !== R.value && (R.value = vt);
-        const $t = y.querySelector("#add-analog-raw-text")?.value || "";
-        ct(Ta({
-          url: vt,
-          text: $t
-        }));
+        ct(parsed);
       };
     y.querySelector("#btn-parse-listing-url").onclick = lt, y.querySelector("#add-analog-url").addEventListener("keydown", R => {
       R.key === "Enter" && (R.preventDefault(), lt());
     }), y.querySelector("#btn-parse-listing-text").onclick = () => {
-      const R = W(A.querySelector('[name="url"]').value),
-        vt = y.querySelector("#add-analog-raw-text").value;
-      ct(Ta({
-        url: R,
-        text: vt
-      }));
+      beginMaterial();
+      const parsed = parseMaterialText(W(A.querySelector('[name="url"]').value), A.querySelector("#add-analog-raw-text").value);
+      if (parsed) ct(parsed);
     }, y.querySelector("#btn-upload-listing-file")?.addEventListener("click", () => {
+      beginMaterial();
       y.querySelector("#input-listing-file")?.click();
     }), y.querySelector("#input-listing-file")?.addEventListener("change", R => {
       R.target.files?.length && zt(R.target.files), R.target.value = "";
     }), y.querySelector("#btn-paste-listing-clipboard")?.addEventListener("click", async () => {
+      const revision = beginMaterial();
       try {
         if (navigator.clipboard?.read) {
           try {
             const R = await navigator.clipboard.read();
-            if (!gt.active()) return;
+            if (!materialIsCurrent(revision)) return;
             for (const vt of R) {
               const $t = vt.types.find(Tt => Tt.startsWith("image/"));
               if ($t) {
                 const Tt = await vt.getType($t);
-                if (!gt.active()) return;
+                if (!materialIsCurrent(revision)) return;
                 await dt(new File([Tt], "clipboard.png", {
                   type: $t
-                }));
+                }), revision);
                 return;
               }
             }
           } catch {}
-          if (!gt.active()) return;
+          if (!materialIsCurrent(revision)) return;
         }
         if (navigator.clipboard?.readText) {
           const R = await navigator.clipboard.readText();
-          if (!gt.active()) return;
+          if (!materialIsCurrent(revision)) return;
           if (R && R.trim()) {
-            const vt = y.querySelector("#add-analog-raw-text");
-            vt && (vt.value = R);
-            const $t = W(A.querySelector('[name="url"]').value);
-            ct(Ta({
-              url: $t,
-              text: R
-            }));
+            const parsed = parseMaterialText(W(A.querySelector('[name="url"]').value), R);
+            if (parsed) {
+              A.querySelector("#add-analog-raw-text").value = R;
+              ct(parsed);
+            }
             return;
           }
         }
         y.querySelector("#add-analog-text-details").open = !0, y.querySelector("#add-analog-raw-text")?.focus(), toast("Нажмите Ctrl+V, чтобы вставить текст или скриншот объявления");
       } catch {
-        if (!gt.active()) return;
+        if (!materialIsCurrent(revision)) return;
         y.querySelector("#add-analog-text-details").open = !0, y.querySelector("#add-analog-raw-text")?.focus(), toast("Браузер ограничил доступ к буферу — нажмите Ctrl+V прямо здесь");
       }
     });
     const At = R => {
+      const revision = beginMaterial();
       const $t = [...(R.clipboardData?.items || [])].find(Tt => Tt.type.startsWith("image/"));
       if ($t) {
         R.preventDefault();
         const Tt = $t.getAsFile();
-        Tt && dt(Tt);
+        Tt && dt(Tt, revision);
       }
     };
     y.addEventListener("paste", At), y.addEventListener("close", () => y.removeEventListener("paste", At), {
@@ -7101,6 +7140,7 @@ ${wt}
     }), y.querySelector("#form-add-analog").onsubmit = R => {
       if (R.preventDefault(), !gt.active()) return toast("Дело изменилось в другой вкладке. Откройте форму заново.");
       if (gt.reading) return toast("Дождитесь окончания распознавания.");
+      beginMaterial();
       const vt = new FormData(R.target),
         $t = (vt.get("url") || "").trim(),
         address = String(vt.get("address") || "").trim();
