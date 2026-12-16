@@ -3580,7 +3580,7 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Ограничения / обременения</label>
-              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "Не зарегистрировано")}">
+              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "")}">
             </div>
           </div>
           <div class="form-grid-4">
@@ -3636,7 +3636,7 @@ function mountWorkspace({
               <label>Санузел</label>
               <select name="bathroom">
                 ${!w.bathroom ? '<option value="" selected>Не указано</option>' : ""}
-                <option value="Раздельный" ${(w.bathroom ?? "Раздельный") === "Раздельный" ? "selected" : ""}>Раздельный</option>
+                <option value="Раздельный" ${w.bathroom === "Раздельный" ? "selected" : ""}>Раздельный</option>
                 <option value="Совмещённый" ${w.bathroom === "Совмещённый" ? "selected" : ""}>Совмещённый</option>
                 <option value="Несколько" ${w.bathroom === "Несколько" ? "selected" : ""}>Несколько</option>
               </select>
@@ -3663,7 +3663,7 @@ function mountWorkspace({
               <label>Доступ при осмотре</label>
               <select name="inspectionAccess">
                 ${!w.inspectionAccess ? '<option value="" selected>Не указано</option>' : ""}
-                <option value="provided" ${(w.inspectionAccess ?? "provided") === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
+                <option value="provided" ${w.inspectionAccess === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
                 <option value="no_access" ${w.inspectionAccess === "no_access" ? "selected" : ""}>Дистанционно · по документам и фото (без доступа)</option>
               </select>
             </div>
@@ -3753,7 +3753,7 @@ function mountWorkspace({
               <label>Инфраструктура в пределах 1 км ${renderInfoBadge("Отметьте проверенные объекты. Без подтверждения в отчёте будет прочерк.")}</label>
               <div class="infra-checks-grid">
                 ${[["school", "Школа"], ["kindergarten", "Детский сад"], ["bank", "Отделение банка"], ["services", "Служба быта"], ["retail", "Торговые предприятия"], ["pharmacy", "Аптека"]].map(([N, Q]) => {
-      const ct = w.infra && typeof w.infra[N] == "boolean" ? w.infra[N] : Hn[N];
+      const ct = w.infra && typeof w.infra[N] == "boolean" ? w.infra[N] : w.templateExample === true && Hn[N];
       return `
                     <label class="infra-check-item">
                       <input type="checkbox" name="infra_${N}" ${ct ? "checked" : ""}>
@@ -6404,7 +6404,7 @@ ${wt}
             U.assignedTo = wt.id;
           }
         }
-        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "Раздельный", U.objectData.balcony = j.get("balcony") ?? "да", U.objectData.furniture = j.get("furniture") ?? "да", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "provided";
+        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "", U.objectData.balcony = j.get("balcony") ?? "", U.objectData.furniture = j.get("furniture") ?? "", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "";
         const Kt = String(j.get("inspectionDate") || "").trim();
         Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
         for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
@@ -7957,6 +7957,10 @@ ${wt}
     N(), s(y);
   }
   let Kn;
+  function idleLimitMs() {
+    const seconds = Number(G.idleTimeoutSec);
+    return (seconds === 30 || seconds === 60 || seconds === 90 ? seconds : 45) * 1000;
+  }
   function Si(y = Date.now()) {
     if (!e() || a?.isOpen()) {
       Kn = {
@@ -7976,13 +7980,23 @@ ${wt}
       focused: w && !H,
       at: y
     }, !W?.focused || y <= W.at || y - W.at > 15e3) return;
-    const N = Math.max(0, Math.min(y, ee + 45e3) - W.at);
+    const N = Math.max(0, Math.min(y, ee + idleLimitMs()) - W.at);
     yu(W.employeeId, !0, N / 1e3, W.caseId, W.at), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId, W.at + N);
   }
   function setupActivityTracker() {
+    // A preference changed in another local tab must not reset the form or
+    // charge a previously elapsed interval at the new inactivity limit.
+    window.addEventListener("storage", event => {
+      if (event.key !== Fn("rosocenka_settings_v1") || !e()) return;
+      const { idleTimeoutSec } = getUserSettings();
+      if (idleTimeoutSec !== G.idleTimeoutSec) {
+        Si();
+        G = { ...G, idleTimeoutSec };
+      }
+    });
     const y = () => {
       const w = Date.now();
-      w - ee >= 45e3 && Si(w), ee = w;
+      w - ee >= idleLimitMs() && Si(w), ee = w;
     };
     for (const w of ["keydown", "pointerdown", "input", "scroll", "pointermove"]) window.addEventListener(w, y, {
       passive: !0
@@ -7993,7 +8007,7 @@ ${wt}
     setInterval(() => {
       if (!e() || a?.isOpen()) return;
       Si();
-      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < 45e3,
+      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < idleLimitMs(),
         A = document.getElementById("sidebar-live-time");
       if (A) {
         const H = F(),
