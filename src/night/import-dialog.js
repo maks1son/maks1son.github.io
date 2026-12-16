@@ -68,7 +68,7 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
       template = readTemplate(ctx.storage);
       orders = ctx.listOrders?.() || [];
     } catch (error) { reject(error); return; }
-    let previous, result = null, templateDirty = false, importKey = '', parsed, generation = 0, multi = false;
+    let previous, templateDirty = false, importKey = '', parsed, generation = 0, multi = false;
     const { dialog, form, dismiss, fail } = modal('Вставить из Битрикс24', `
       <label class="imp-label">Текст карточки
         <textarea name="dealText" rows="5" autofocus placeholder="ID сделки, адрес, срок и другие поля" maxlength="200000"></textarea>
@@ -76,6 +76,8 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
       <p data-deal-match role="status" aria-live="polite"></p>
       <section data-preview></section>
       <footer class="pilot-actions"><button class="pilot-btn is-primary" type="submit" disabled>Перенести поля</button></footer>`);
+    const cancelPaste = () => resolve(null);
+    dialog.addEventListener('close', cancelPaste, { once: true });
     const input = form.elements.dealText;
     const preview = form.querySelector('[data-preview]');
     const message = form.querySelector('[data-deal-match]');
@@ -223,12 +225,15 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
           delete accepted[key]; delete fieldSources[key];
         }
         if (form.elements.remember?.checked) ctx.storage.setItem(TEMPLATE_KEY, JSON.stringify(template));
-        result = { ...accepted, source: 'Битрикс24', importKey, fieldSources,
+        const result = { ...accepted, source: 'Битрикс24', importKey, fieldSources,
           ...(previous ? { updateOrderId: previous.id, expectedRevision: previous.revision } : {}) };
+        // Deliver the confirmed data in this submit task, not in the later
+        // close event. The old order form must not become interactive first.
+        dialog.removeEventListener('close', cancelPaste);
+        resolve(result);
         dismiss();
       } catch (error) { fail(error); updateSubmit(); }
     };
-    dialog.addEventListener('close', () => resolve(result), { once: true });
     input.value = pastedText;
     dialog.showModal();
     refresh();
