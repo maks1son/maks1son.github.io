@@ -1832,9 +1832,16 @@ async function exportReportPackage(t, e = null, a = {}) {
       }
     });
     if (a.onWord?.(m), a.onExcel?.(h), !a.skipDownload) {
-      const K = URL.createObjectURL(P),
-        rt = document.createElement("a");
-      rt.href = K, rt.download = z, document.body.appendChild(rt), rt.click(), document.body.removeChild(rt), setTimeout(() => URL.revokeObjectURL(K), 1e3);
+      const download = () => {
+        const url = URL.createObjectURL(P), link = document.createElement("a");
+        link.href = url;
+        link.download = z;
+        document.body.appendChild(link);
+        try { link.click(); }
+        finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1e3); }
+      };
+      if (a.onDownload) a.onDownload(download);
+      else download();
     }
     return P;
   }

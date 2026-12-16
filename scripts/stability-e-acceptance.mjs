@@ -36,6 +36,7 @@ try {
   await node("photos","final");
   await node("file","fault-after");
   await node("signer","signer-after");
+  await node("release-gate","release-gate");
   await node("halfway","half-after");
 } finally {await web.close();}
 await python("office",dir("final"),"--xml-only");
@@ -48,19 +49,23 @@ const read=async file=>JSON.parse(await readFile(dir(file),"utf8"));
 const main=await read("final/stability-e.json");
 const small=await read("fault-after/stability-e-file.json");
 const signer=await read("signer-after/stability-e-signer.json");
+const gate=await read("release-gate/stability-e-release-gate.json");
 const edge=await read("half-after/stability-e-halfway.json");
 const office=await read("final/office-audit.json");
 const cases=await read("half-after/boundary-audit.json");
-const near=[main,small,signer,edge,office,cases];
+const near=[main,small,signer,gate,edge,office,cases];
 assert.ok(main.build && near.every(o=>o.build===main.build&&!o.failure));
 assert.ok(main.roundTrips.length===2&&main.roundTrips.every(r=>!r.differences.length));
 assert.ok(main.journeys.length===9&&edge.cases.length===21&&signer.cases.length===8&&signer.transfers.length===2);
+assert.equal(gate.scenarios.length,5);
+assert.deepEqual(gate.issues,[]);
 assert.ok(!office.xmlOnly&&!cases.ooxmlOnly&&!cases.centresOnly&&!cases.nominalOnly);
 const files=[...Object.values(office.office.files),...Object.values(cases.office.files)];
 assert.equal(files.length,49);
 const summary={build:main.build,browser:main.browser,editor:office.office.editor,
   signers:signer.cases.length,cases:main.journeys.length,boundaries:edge.cases.length,restores:main.roundTrips.length,
-  totalChecks:office.checks+cases.checks,realConversions:files.filter(x=>!x.reused).length,
+  releaseGate:gate.scenarios.length,totalChecks:office.checks+cases.checks,
+  realConversions:files.filter(x=>!x.reused).length,
   matchingPrevious:files.filter(x=>x.reused).length};
 await writeFile(dir("acceptance-e.json"),JSON.stringify(summary,null,2)+"\n");
 console.log(summary);

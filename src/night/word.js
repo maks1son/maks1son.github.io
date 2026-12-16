@@ -1905,11 +1905,18 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       type: "blob"
     });
     if (!n.skipDownload) {
-      const Et = URL.createObjectURL(F),
-        _t = document.createElement("a");
-      _t.href = Et;
       const q = `${n.isDraft ? "_ПРОЕКТ" : ""}${n.preserveHighlights ? "_проверка" : ""}`;
-      _t.download = `Отчет_об_оценке_№_${d.replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${q}.docx`, document.body.appendChild(_t), _t.click(), document.body.removeChild(_t), setTimeout(() => URL.revokeObjectURL(Et), 1e3);
+      const name = `Отчет_об_оценке_№_${d.replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${q}.docx`;
+      const download = () => {
+        const url = URL.createObjectURL(F), link = document.createElement("a");
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        try { link.click(); }
+        finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1e3); }
+      };
+      if (n.onDownload) n.onDownload(download);
+      else download();
     }
     return F;
   } else return await c.generateAsync({
