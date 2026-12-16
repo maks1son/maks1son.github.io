@@ -318,6 +318,7 @@ function mountWorkspace({
     y(), Jt();
   }
   function Ma(y) {
+    if (v === "productivity" && !leaveForm()) return;
     f = y, ka(y), v = "case", C = "object", Jt();
   }
   let leaveForm = () => true, objectDraft = null;
@@ -490,10 +491,11 @@ function mountWorkspace({
         animate: !1
       }),
       editAnalog: _r,
-      listings: Da,
+      listings: (...args) => { if (leaveForm()) Da(...args); },
       notes: () => qn.open(),
       versions: () => rn.open(),
       open(y, w, A) {
+        if (!leaveForm()) return;
         Lt(), f = y, ka(y), v = "case", C = w, w === "report" && ($ = A, Z = "all", nt = !1), w === "analogs" && (z = "all", E = "all", Le = "table"), Jt({
           animate: !1
         });
