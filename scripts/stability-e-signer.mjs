@@ -2,7 +2,7 @@
 // Synthetic cases only. Keep credential text and names out of the evidence.
 import assert from "node:assert/strict";
 import { syntheticCase } from "./pilot-e-fixtures.mjs";
-import { caseUrl,localRecords,output,sha,verifiedZip,withLocalBrowser } from "./next-e-browser.mjs";
+import { caseUrl,chooseArchive,localRecords,output,settings,sha,verifiedZip,withLocalBrowser } from "./next-e-browser.mjs";
 import { Se } from "../src/night/common.js";
 
 const first=Se[0], archived={
@@ -11,7 +11,7 @@ const first=Se[0], archived={
   insurance:"Учебная страховка П-216",qualAttest:"Учебный аттестат К-351",capturedAt:"2026-09-10"
 };
 const text=xml=>xml.replace(/<[^>]+>/g,"").replace(/\s/g,"");
-const rows=["current","missing","retired","foreign"];
+const rows=["current","missing","retired","foreign","mismatch","noId","retiredNoId","mismatchSaved"];
 const file=async(archive,path)=>archive.file(path).async("text");
 await withLocalBrowser("stability-e-signer",async({url,proof,result,sandbox})=>{
   const cases=rows.map((mode,i)=>{
@@ -22,20 +22,62 @@ await withLocalBrowser("stability-e-signer",async({url,proof,result,sandbox})=>{
     item.objectData.appraiser=i?archived.name:first.name;
     if(mode==="retired")item.objectData.appraiserProfile=archived;
     if(mode==="foreign")item.objectData.appraiserProfile={...archived,id:"another",qualAttest:"Чужой аттестат Ч-621"};
+    if(mode==="mismatch"||mode==="mismatchSaved") {
+      item.objectData.appraiserId=first.id;
+      item.objectData.appraiser=Se[1].name;
+      if(mode==="mismatchSaved")item.objectData.appraiserProfile={
+        id:first.id,name:first.name,qualAttest:first.qualAttest,capturedAt:"2026-09-10"};
+    }
+    if(mode==="noId"||mode==="retiredNoId") {
+      delete item.objectData.appraiserId;
+      if(mode==="noId")item.objectData.appraiser=Se[1].name;
+      else item.objectData.appraiserProfile=archived;
+    }
     return item;
   });
-  const page=await sandbox();
-  await page.goto(url+"manifest.webmanifest");
-  await page.evaluate(rows=>{
-    if(localStorage.length) throw Error("Need an empty test profile");
-    localStorage.setItem("rosocenka_cases_v4", JSON.stringify(rows));
-    localStorage.setItem("rosocenka_initialized_v2","1");
-    localStorage.setItem("rosocenka_active_case_id_v4",rows[0].id);
-  },cases);
+  async function seed(entries,profile) {
+    const p=await sandbox();
+    p.setDefaultTimeout(75000);
+    await p.goto(url+"manifest.webmanifest");
+    await p.evaluate(({entries,profile})=>{
+      if(localStorage.length) throw Error("Need an empty test profile");
+      localStorage.setItem("rosocenka_cases_v4", JSON.stringify(entries));
+      localStorage.setItem("rosocenka_initialized_v2","1");
+      localStorage.setItem("rosocenka_active_case_id_v4",entries[0].id);
+      if(profile) localStorage.setItem("rosocenka_appraiser_profiles_v1",JSON.stringify({[profile.id]:profile}));
+    },{entries,profile});
+    return p;
+  }
+  const transfer=cases.slice(1,3);
+  const page=await seed(cases.filter(item=>!transfer.includes(item)));
+  const source=await seed(transfer,archived);
+  proof.transfers=[];
+  for(const item of transfer) {
+    await source.goto(caseUrl(url,item.id,"object"));
+    assert.equal(await source.locator("#case-appraiser-select").inputValue(),archived.id);
+    await source.locator("#btn-case-transfer").click();
+    const bytes=await output(source,"#btn-transfer-send");
+    const packet=JSON.parse(bytes.toString());
+    assert.equal(packet.caseItem.id,item.id);
+    assert.deepEqual(packet.caseItem.objectData.appraiserProfile,item.objectData.appraiserProfile);
+    await settings(page,url);
+    await chooseArchive(page,bytes,{action:page.locator("#btn-settings-import-case"),
+      name:"transfer.json",mimeType:"application/json"});
+    await page.locator("#form-case-object").waitFor();
+    await page.reload();
+    await page.locator("#form-case-object").waitFor();
+    assert.equal(await page.locator("#case-appraiser-select").inputValue(),"");
+    const received=(await localRecords(page)).cases.find(x=>x.id===item.id);
+    assert.equal(received.objectData.appraiserId,archived.id);
+    assert.deepEqual(received.objectData.appraiserProfile,item.objectData.appraiserProfile);
+    proof.transfers.push({id:item.id,sha256:sha(bytes),hadSnapshot:!!item.objectData.appraiserProfile});
+  }
+  await source.context().close();
   proof.cases=[];
   proof.issues=[];
   for(const [i,item]of cases.entries()) {
-    const mode=rows[i],draft=mode==="missing"||mode==="foreign",retired=mode==="retired";
+    const mode=rows[i],draft=["missing","foreign","mismatch","mismatchSaved"].includes(mode),
+      retired=mode==="retired"||mode==="retiredNoId";
     const report=caseUrl(url,item.id,"report");
     await page.goto(report);
     await page.locator("#btn-export-zip-sidebar").waitFor();
@@ -71,11 +113,12 @@ await withLocalBrowser("stability-e-signer",async({url,proof,result,sandbox})=>{
       unrelatedAttestation:profile.includes("ЧужойаттестатЧ-621"),
       archivedUnchanged:!item.objectData.appraiserProfile||JSON.stringify(saved.appraiserProfile)===JSON.stringify(item.objectData.appraiserProfile),
       firstProfileStored:saved.appraiserProfile?.id===first.id,
+      retainedIdentity:saved.appraiserId===(mode==="noId"?Se[1].id:mode==="retiredNoId"?archived.id:item.objectData.appraiserId),
       versions:versions.length};
     for(const [key,value]of Object.entries({hasForeignSuggestion:false,
       wordProject:draft,excelProject:draft,printProject:draft,printedSigner:true,wordSigner:true,excelSigner:true,
       firstAttestation:!i,archivedAttestation:retired,unrelatedAttestation:false,
-      archivedUnchanged:true,firstProfileStored:!i,versions:draft?0:1})){
+      archivedUnchanged:true,retainedIdentity:true,firstProfileStored:!i||mode==="mismatchSaved",versions:draft?0:1})){
       if(row[key]!==value)proof.issues.push({mode,key,expected:value,found:row[key]});
     }
     proof.cases.push(row);

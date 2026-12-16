@@ -1,4 +1,5 @@
 import { Se } from "./common.js";
+import { reportAppraiser, reportSnapshot } from "./quality.js";
 
 function defaultAnalogs() {
   return [{
@@ -270,11 +271,12 @@ function normalizeCompany(t) {
 }
 function normalizeObjectData(t = {}, e = "", a = "") {
   const n = t.templateExample === !0,
-    r = Se.find(c => c.id === (t.appraiserId || a)) || Se.find(c => c.name === t.appraiser) || Se[0],
+    item = {objectData:t,assignedTo:a},
+    r = reportSnapshot(item) || reportAppraiser(item) || (n ? Se[0] : null),
     s = {
       reportDate: t.valuationDate || new Date().toISOString().slice(0, 10),
-      appraiserId: r.id,
-      appraiser: r.name,
+      appraiserId: r?.id || "",
+      appraiser: r?.name || "",
       clientPassport: n ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "",
       clientAddress: t.address || "",
       egrnDate: n ? "2025-11-25" : "",

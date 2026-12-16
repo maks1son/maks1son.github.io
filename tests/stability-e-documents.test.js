@@ -274,3 +274,31 @@ test("Перенос: неизвестный оценщик не получае�
   item.objectData.appraiserProfile.name="Совсем другой сотрудник";
   assert.equal(reportSnapshot(item),null);
 });
+
+test("Сотрудник и подписант: конфликт известных ФИО и ID, совпадение имён и старый заказ без appraiserId",async ()=>{
+  const {evaluateCaseQuality,reportAppraiser,reportSnapshot}=await import("../src/night/quality.js");
+  const {normalizeObjectData}=await import("../src/night/cases.js");
+  const {Se}=await import("../src/night/common.js");
+  const [handler,signer]=Se, item=sample(1);
+  item.assignedTo=handler.id;
+  Object.assign(item.objectData,{appraiserId:handler.id,appraiser:signer.name,appraiserProfile:{
+    name:handler.name,id:handler.id,qualAttest:"Контрольное свидетельство"}});
+  assert.equal(reportSnapshot(item),null);
+  assert.equal(reportAppraiser(item),null);
+  assert.equal(evaluateCaseQuality(item).totalChecks,6);
+  assert.equal(evaluateCaseQuality(item).canMarkReady,false);
+  delete item.objectData.appraiserId;
+  delete item.objectData.appraiserProfile;
+  assert.equal(reportAppraiser(item).id,signer.id);
+  assert.equal(reportAppraiser(item,[signer,{...signer,id:"another"}]),null);
+  normalizeObjectData(item.objectData,item.number,item.assignedTo);
+  assert.equal(item.objectData.appraiserId,signer.id);
+  assert.equal(item.assignedTo,handler.id);
+  assert.equal(evaluateCaseQuality(item).canMarkReady,true);
+  const transferred={appraiser:"Учебный Оценщик Архивный",appraiserProfile:{
+    name:"Учебный Оценщик Архивный",id:"former",qualAttest:"Данные прошлого дела"
+  }};
+  normalizeObjectData(transferred,"420",handler.id);
+  assert.equal(transferred.appraiserId,"former");
+  assert.equal(reportSnapshot({objectData:transferred})?.id,"former");
+});
