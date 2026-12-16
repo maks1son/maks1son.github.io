@@ -598,6 +598,16 @@ function Fo(t, e) {
   for (const p of n) l += t.slice(d, p.fullMatchStart), l += `<w:t xml:space="preserve">${nn(p.text)}</w:t>`, d = p.fullMatchEnd;
   return l += t.slice(d), l;
 }
+// Keep the editable TOC, targets and hyperlinks; never show the cached page
+// numbers of a different report. Pagination is performed by the reader, not JS.
+function markContentsForRefresh(xml) {
+  return xml.replace(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g, paragraph => {
+    if (!/<w:instrText\b[^>]*>\s*(?:TOC\s|PAGEREF\s+_Toc)/.test(paragraph)) return paragraph;
+    return paragraph
+      .replace(/<w:fldChar w:fldCharType="begin"\/>/g, '<w:fldChar w:fldCharType="begin" w:dirty="true"/>')
+      .replace(/(<w:instrText\b[^>]*>\s*PAGEREF\s+_Toc\d+[^<]*<\/w:instrText>[\s\S]*?<w:t\b[^>]*>)\s*\d+(?=<\/w:t>)/g, "$1…");
+  });
+}
 function ql(t, e) {
   return t.replace(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g, a => Fo(a, e));
 }
@@ -1426,6 +1436,10 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     Da = Rt[3]?.holder || f,
     Zn = Rt[4]?.holder || f,
     Er = [["19/0826-2", d], ["19.08.2026", m], ["20.08.2026", h], ["Ивановой Елене Ивановне", Ve(f, "dat")], ["Ивановой Елены Ивановны", Ve(f, "gen")], ["Ивановой Еленой Ивановной", Ve(f, "ins")], ["Иванова Елена Ивановна", f], ["Орловой Анной Александровной", Ve(b, "ins")], ["Орловой Анне Александровне", Ve(b, "dat")], ["Орловой Анны Александровны", Ve(b, "gen")], ["Орлова Анна Александровна", b], ["Разрезова Александра Михайловича", Ve(Ar, "gen")], ["Разрезову Александру Михайловичу", Ve(Ar, "dat")], ["Разрезовым Александром Михайловичем", Ve(Ar, "ins")], ["Разрезов Александр Михайлович", Ar], ["Разрезова Дмитрия Александровича", Ve(Cr, "gen")], ["Разрезову Дмитрию Александровичу", Ve(Cr, "dat")], ["Разрезовым Дмитрием Александровичем", Ve(Cr, "ins")], ["Разрезов Дмитрий Александрович", Cr], ["Разрезовой Ксении Александровны", Ve(Da, "gen")], ["Разрезовой Ксении Александровне", Ve(Da, "dat")], ["Разрезовой Ксенией Александровной", Ve(Da, "ins")], ["Разрезова Ксения Александровна", Da], ["Матвеева Максима Антоновича", Ve(Zn, "gen")], ["Матвееву Максиму Антоновичу", Ve(Zn, "dat")], ["Матвеевым Максимом Антоновичем", Ve(Zn, "ins")], ["Матвеев Максим Антонович", Zn], ["63:09:0201045:5015", P], ["г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 1, кв. 49", k], ["Самарская область, г. Тольятти, Комсомольский район, ул. Новосадовая, д. 1, кв. 49", k], ["ул. Новосадовая, д. 1, кв. 49", C], ["66,8", rt], ["3-комнатная", `${D}-комнатная`], ["3-комнатных", `${D}-комнатных`], ["3-х комнатной", `${D}-комнатной`], ["3 506 000", Qt(Bt)], ["3 505 597", Qt(yt)], ["три миллиона пятьсот шесть тысяч", st], ["52 479", Qt(Ft)], ["Общество с ограниченной ответственностью «РусОценка»", M], ["ООО «РусОценка»", v]];
+  // The cover has a separate header with no text. A footer alone is not
+  // enough: the first page must not be mistaken for a signed-off report.
+  if (n.isDraft) Er.unshift(["ОТЧЕТ ОБ ОЦЕНКЕ №", "ПРОЕКТ (ЧЕРНОВИК) · ОТЧЕТ ОБ ОЦЕНКЕ №"]);
+  l = markContentsForRefresh(l);
   l = l.replace(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph =>
     fi(paragraph).trim() === "ул. Новосадовая, д. 1, кв. 49" ? paragraph : Fo(paragraph, Er));
   const Lt = t.bathroom || "Раздельный",
@@ -1498,7 +1512,8 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
           Ee = Wl(Ot.address || k).shortDistrictCode;
         return fe[0] = Zt(fe[0], String(ae + 1)), fe[1] = Zt(fe[1], "жилое помещение (квартира)"), fe[2] = Zt(fe[2], Ee), fe[3] = Zt(fe[3], Ot.address || ""), fe[4] = Zt(fe[4], `${Ot.floor}/${Ot.totalFloors}`), fe[5] = Zt(fe[5], nr(Ot.area)), fe[6] = Zt(fe[6], Qt(Ot.price)), fe[7] = Zt(fe[7], Qt(wa)), fe[8] = Zt(fe[8], Ot.url || Ot.source || "Открытый рынок"), fe;
       }));
-    return [Et, ...q];
+    const header = Et.replace("</w:trPr>", "<w:tblHeader/></w:trPr>");
+    return [header, ...q].map(row => row.replace("<w:trPr>", "<w:trPr><w:cantSplit/>"));
   }), l = ze(l, 16, F => {
     const Et = {
       1: String(Dt.count),
