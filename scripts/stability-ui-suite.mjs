@@ -10,7 +10,7 @@ import {preview} from 'vite';
 const cases=[
  'a-identity','a-disk','e-file','a-settings','a-profile-edit','a-secondary','a-album','a-text','a-controls',
  'b-orders','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual','b-legacy-fields','b-idle','b-infra',
- 'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation'
+ 'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation','d-direct','d-regions','c-description'
 ];
 const [folder,what]=process.argv.slice(2);
 assert.ok(folder,'Укажите новую папку доказательств');
@@ -18,7 +18,7 @@ const out=resolve(folder);
 const port=Number(process.env.STABILITY_PORT||58514);
 assert.ok(Number.isInteger(port)&&port>=1024&&port<65536);
 for (const name of Object.keys(process.env))
- if (/^EXPECT_/.test(name)||['STABILITY_TEXT_CASES','STABILITY_PHASE','BASELINE','STABILITY_BASELINE'].includes(name))
+ if (/^EXPECT_/.test(name)||['STABILITY_DESCRIPTION_FILTER','STABILITY_TEXT_CASES','STABILITY_PHASE','BASELINE','STABILITY_BASELINE'].includes(name))
    throw Error('Включён режим диагностики или фильтр: '+name);
 const run=what?what.split(','):cases;
 assert.ok(run.length>0&&run.every(n=>cases.includes(n))&&new Set(run).size===run.length,'Неизвестный или повторный сценарий.');

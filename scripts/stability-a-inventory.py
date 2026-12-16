@@ -24,7 +24,7 @@ while queue:
 assert root/'src/night/workspace-ui.js' in sources and root/'src/app.js' not in sources
 controls=defaultdict(set);labels=defaultdict(set);events=defaultdict(set)
 safe=r'[A-Za-z][A-Za-z0-9_-]{0,62}'
-attr=re.compile(r"""\b(data-(?:(?:[a-z]+-)?action|nav|(?:case-)?tab|order-form|role-switch|(?:[a-z]+-)?filter|transfer-mode|report-subview|(?:toggle|set|select)-setting|diag-target|ctrl-period|or-section))=["']([\wА-Яа-яЁё -]{1,60})["']""")
+attr=re.compile(r"""\b(data-(?:(?:[a-z]+-)?action|nav|(?:case-)?tab|order-form|role-switch|(?:[a-z]+-)?filter|transfer-mode|report-subview|(?:toggle|set|select)-setting|diag-target|period|chart-view|prod-scope|ctrl-period|or-section))=["']([\wА-Яа-яЁё -]{1,60})["']""")
 control_id=re.compile(r"""(?<![\w-])id=["']("""+safe+r""")[\"']""")
 handler=re.compile(r"""getElementById\(["']("""+safe+r""")[\"']\)\??\.(?:addEventListener|on\w+)""")
 element=re.compile(r"""<(button|select|input|textarea|summary|form|a)\b[^>]{0,680}>""",re.S)
@@ -79,6 +79,10 @@ def table(name,header,rows):
 table('CLIENT-GRAPH.csv',['Модуль','Статический или динамический импорт'],[('index.html','src/night/main.js'),*sorted(set(edges))])
 def owner(key):
  sites=' '.join(controls[key])
+ if key.startswith(('data-r-action','data-i-action','data-wb-action','data-vs-action','data-vr-action','data-rte-','data-ctrl-','data-chart-','data-period','data-filter=','data-dash-')):return 'A'
+ if 'egrn' in key or 'egrn' in sites:return 'C'
+ if key.startswith(('#btn-equal-shares','#btn-export-word-rte','#case-trade-','#btn-transfer-','#staff-add','#settings-emp-')):return 'A'
+ if key.startswith('data-of-action'):return 'F'
  if re.search(r'order-|orders-|data-w-action|ctrl-period|draft|role-switch|case-object|toggle-pin|delete-case|card-open',key+' '+sites):return 'B'
  if re.search(r'-(imp|ds)-|import-|description-',key+' '+sites):return 'C'
  if re.search(r'-(ls|sc)-|map|listing-|scenario-|analog',key+' '+sites):return 'D'

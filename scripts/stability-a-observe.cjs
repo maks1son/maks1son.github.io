@@ -10,7 +10,7 @@ const source=path.basename(process.argv[1]);
 const rows=new Map();
 function installed(){
  if(!['127.0.0.1','localhost','[::1]'].includes(location.hostname))return;
- const actions=/^data-(?:[a-z-]+-)?(?:action|setting|mode|nav|tab|role-switch|diag-target|filter|subview|status|form)$/;
+ const actions=/^data-(?:[a-z-]+-)?(?:action|setting|mode|nav|tab|role-switch|diag-target|filter|subview|status|form|period|chart-view|scope)$/;
  const safe=/^[A-Za-z][A-Za-z0-9_-]{0,62}$/;
  const fixedName=name=>safe.test(name||'')&&!/[0-9a-f]{12,}/i.test(name);
  const once=new Set();
@@ -23,12 +23,15 @@ function installed(){
   for(const field of node.getAttributeNames()){
    if(!field.startsWith('data-')||field.length>55||!fixedName(field))continue;
    const val=node.getAttribute(field);
-   if(actions.test(field))keys.push(field+(fixedName(val)?'='+val:''));
+   if(actions.test(field))keys.push(field+(fixedName(val)||field==='data-filter'&&['Готов','Черновик','В работе'].includes(val)?'='+val:''));
+   else if(field==='data-ctrl-emp')keys.push('data-ctrl-emp');
+   else if(field==='data-rte-group')keys.push('data-rte-group');
    else if(val===''||field==='data-card-open-case')keys.push(field);
   }
   if(node.type==='submit'&&fixedName(node.form?.id))keys.push('#'+node.form.id+' submit');
   if(node.tagName==='SUMMARY'){
     const parent=node.parentElement;
+    if(fixedName(parent.dataset.orSection))keys.push('data-or-section='+parent.dataset.orSection);
     if(fixedName(parent.classList[0])) keys.push('summary.'+parent.classList[0]);
     else if(parent.dataset.orSection) keys.push('summary.order-'+parent.dataset.orSection);
   }
