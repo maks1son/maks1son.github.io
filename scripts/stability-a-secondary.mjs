@@ -205,6 +205,46 @@ const docs={
   const now=await localRecords(p);
   assert.deepEqual(now.cases,old.cases);assert.deepEqual(now.versions,old.versions);
   result('Проверить копию: отмена файлового диалога, повторный выбор, совпадение SHA без восстановления, обрезанный ZIP отклонён. После reload дела и версии неизменны.',{sha:sha(original)});
+  const cabinet=async()=>{
+   await p.goto(url+'?view=cabinet');
+   await p.locator('.data-menu summary').click();
+  };
+  await cabinet();
+  const legacy=await output(p,'#btn-export-backup');
+  const data=JSON.parse(legacy);
+  assert.equal(data.cases.length,1);assert.equal(data.cases[0].id,item.id);
+  assert.ok(!data.attachments&&!data.versions);
+  await cabinet();
+  await upload(p,p.locator('#btn-import-backup'),legacy,'my-cases.json','application/json');
+  const comparison=await expectPreview(p);
+  assert.match(await comparison.innerText(),/JSON содержит только данные/);
+  await action('cancel').click();
+  await cabinet();await p.locator('#btn-open-workspace-backup').click();
+  await action('create').waitFor();
+  await p.waitForFunction(()=>document.activeElement?.dataset.wbAction==='create');
+  const state=()=>p.evaluate(()=>localStorage.getItem('rusocenka_workspace_generation_v1'));
+  const prior=await state();
+  await chooseArchive(p,original);await expectPreview(p);
+  await p.evaluate(()=>{
+   const set=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(key,value){
+    if(key==='rusocenka_workspace_generation_v1'){
+     Storage.prototype.setItem=set;
+     throw new DOMException('Проверка прерывания у переключателя','AbortError');
+    }
+    return set.call(this,key,value);
+   };
+  });
+  await activate(p,{error:/прерывания/});assert.equal(await state(),prior);
+  await action('retry').click();await expectPreview(p);
+  assert.equal(await p.locator('[data-wb-consent]').isChecked(),false);
+  assert.equal(await action('activate').isDisabled(),true);
+  await evidence(p,'fresh-consent');
+  await action('cancel').click();await reload(p);
+  assert.equal(await state(),prior);
+  const reopened=await localRecords(p);
+  assert.deepEqual(reopened.cases,old.cases);assert.deepEqual(reopened.versions,old.versions);
+  result('«Мои дела → Данные»: только JSON, отдельная сверка без записи; фокус на полной копии. Прервано переключение поколения, повторная сверка требует нового согласия, после отмены и reload прежняя база.',{legacy:sha(legacy)});
  },
  async visit({p,url,result,sandbox,evidence}){
   await goto(p,url);
