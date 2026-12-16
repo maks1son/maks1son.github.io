@@ -1952,7 +1952,7 @@ function renderPrintReport(t, e, a = null) {
             <tr><th>Заказчик оценки</th><td>${me(n.client || "—")}</td></tr>
             <tr><th>Оценщик</th><td>${me(d)}</td></tr>
             <tr><th>Дата оценки</th><td>${Wi(n.valuationDate)}</td></tr>
-            <tr><th>Цель оценки</th><td>${me(n.purpose || "Определение рыночной стоимости")}</td></tr>
+            <tr><th>Цель оценки</th><td>${me(String(n.purpose || "").trim() || "—")}</td></tr>
           </tbody>
         </table>
       </section>
