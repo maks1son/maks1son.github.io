@@ -10,7 +10,7 @@ import {preview} from 'vite';
 const cases=[
  'a-identity','a-disk','e-file','a-settings','a-profile-edit','a-secondary','a-share','a-camera','a-album','a-text','a-controls','a-navigation','a-dirty',
  'b-orders','b-orders-settlement','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual','b-legacy-fields','b-idle','b-infra','b-workday',
- 'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation','d-direct','d-regions','d-add','d-clipboard','d-batch','c-description','e-signer'
+ 'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation','d-direct','d-regions','d-add','d-clipboard','d-batch','c-description','e-signer','e-release-gate'
 ];
 const [folder,what]=process.argv.slice(2);
 assert.ok(folder,'Укажите новую папку доказательств');
