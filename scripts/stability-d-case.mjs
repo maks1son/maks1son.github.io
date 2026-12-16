@@ -52,6 +52,7 @@ async function menu() {
   const rail=page.locator('#app-sidebar'),icon=rail.locator('[data-nav=map] .nav-icon');
   await page.emulateMedia({reducedMotion:'no-preference'});await page.mouse.move(840,510);
   await page.waitForFunction(()=>!document.querySelector('#app-sidebar').classList.contains('is-expanded'));
+  await page.waitForFunction(()=>window.positions.length>0);
   const anchor=await page.evaluate(()=>window.positions.at(-1)?.anchor);
   await page.evaluate(()=>{
     window.railFrames=[];window.railActive=true;
@@ -80,6 +81,7 @@ async function menu() {
   const after=await page.evaluate(()=>window.positions.at(-1)?.anchor);
   check(anchor&&after&&Math.hypot(anchor[0]-after[0],anchor[1]-after[1])<1e-8,'Сворачивание меню не сдвинуло центр карты');
   check(evidence.menu.every(row=>row.expanded||!row.visible),'На кадрах закрытого меню нет видимых букв');
+  check(evidence.menu.every(row=>!row.partial),'При открытии и закрытии меню нет обрезанных букв');
   await shot('menu-closed');await page.emulateMedia({reducedMotion:'reduce'});
 }
 const casePage=new URL('?'+new URLSearchParams({view:'case',case:item.id,tab:'analogs'}),url);

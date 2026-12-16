@@ -1052,6 +1052,15 @@ function facade(t, n, o, e, r, a, s, i, c) {
     S = o[1] - d * n.up,
     k = Math.abs(e),
     M = y * n.up;
+  // A building reaching into the turn viewport may have long wings entirely
+  // outside it. Do not construct gradients/windows for hidden walls. Use
+  // both projected endpoints and the full height; preserve trim and AA.
+  const clip=c && n.turnWindow;
+  if (clip) {
+    const pad=4+2*n.scale;
+    if (m+Math.max(e,0)<clip.left-pad || m+Math.min(e,0)>clip.right+pad ||
+        S+Math.max(r,0)<clip.top-pad || S+Math.min(r,0)-M>clip.bottom+pad) return;
+  }
   if (t.fillStyle = f.wall[p], !c || k < 5 || M < 6) {
     t.beginPath(), t.moveTo(m, S), t.lineTo(m + e, S + r), t.lineTo(m + e, S + r - M), t.lineTo(m, S - M), t.closePath(), t.fill();
     return;

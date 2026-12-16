@@ -26,7 +26,7 @@ const confirmation=async p=>{await ls(p,'save-batch');await closed(p);await load
 const form=async(p,data)=>{
   for (const [field,value] of Object.entries(data)) {
     const input=p.locator('#ls-editor [name='+field+']');
-    if (await input.evaluate(e=>e.tagName==='SELECT')) await input.selectOption(String(value),{force:true});
+    if (await input.evaluate(e=>e.tagName==='SELECT')) await input.selectOption(String(value));
     else await input.fill(String(value));
   }
   await ls(p,'review-edit');
@@ -37,7 +37,7 @@ const add=async(p,data,ambiguous)=>{
     const decision=p.locator('[data-ls-decision]');
     await decision.waitFor({state:'attached'});
     check(!await p.locator('[data-ls-include]').first().isChecked(),'Сходство не разрешает автоматически включить строку: '+data.price);
-    await decision.selectOption('separate',{force:true});
+    await decision.selectOption('separate');
   }
   await confirmation(p);
   const target=p.locator('[data-ls-row]').filter({hasText:new RegExp(String(data.price).split('').join('\\s*'))});
@@ -83,7 +83,7 @@ try {
   await detail(page,merged);
   check(await page.locator('.ls-history a').count()===2,'В объединённой карточке сохранены оба источника после перезагрузки');
   await shot(page,'history');await ls(page,'close');
-  await ls(page,'filters');await page.locator('#ls-filters [name=source]').selectOption('Циан',{force:true});await ls(page,'apply-filters');
+  await ls(page,'filters');await page.locator('#ls-filters [name=source]').selectOption('Циан');await ls(page,'apply-filters');
   await page.waitForFunction(id=>document.querySelector('[data-ls-row="'+id+'"]')?.innerText.replace(/\s/g,'').includes('5000000'),merged);
   check((await rowText(page,merged)).includes('5000000'),'Фильтр площадки возвращает цену своей публикации, а не последнюю объединённую');
   await ls(page,'remove-filter');

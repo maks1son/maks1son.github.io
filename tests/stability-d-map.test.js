@@ -12,9 +12,10 @@ function fixture(t) {
   t.after(()=>{
     for(const [key,value]of Object.entries(prior)) if(value===undefined)delete globalThis[key];else globalThis[key]=value;
   });
-  const calls={blits:[],roadPaths:0,depth:0};
+  const calls={blits:[],roadPaths:0,depth:0,gradients:0};
   const context=()=>new Proxy({
     globalAlpha:1,measureText:()=>({width:53}),
+    createLinearGradient:()=>{calls.gradients++;return {addColorStop(){}}},
     drawImage:(...args)=>calls.blits.push(args.slice(1)),
     save:()=>calls.depth++,restore:()=>calls.depth--
   },{get:(obj,key)=>obj[key]??(()=>{})});
@@ -120,4 +121,21 @@ test('D · 192 дома, 54/68°: индексированные фасады, �
     }
   }
   assert.ok(hits>500 && misses>500);
+});
+test('D · невидимые стены повёрнутого 3D-кадра не создают градиенты окон, фасады остаются доступными',t=>{
+  const {calls,make}=fixture(t),features=houses(true);
+  const clipped=make(features),full=make(features);
+  const projection=()=>view(47,68,17.2,680,560);
+  clipped.draw(view(0,68,17.2,680,560));
+  calls.gradients=0;clipped.draw(projection());
+  const partial=calls.gradients;
+  calls.gradients=0;full.draw(projection());
+  assert.equal(clipped.scene.metrics().mode,'direct');
+  assert.equal(full.scene.metrics().mode,'ready');
+  assert.ok(partial>0&&partial<calls.gradients,'отрисованы видимые градиенты, пропущены только скрытые стены');
+  assert.deepEqual(clipped.scene.metrics().buildings,full.scene.metrics().buildings);
+  for(let x=148;x<=532;x+=8)for(let y=148;y<=412;y+=8) {
+    assert.equal(clipped.scene.hitBuilding([x,y])?.id,full.scene.hitBuilding([x,y])?.id,x+','+y);
+  }
+  assert.equal(calls.depth,0);
 });
