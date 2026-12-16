@@ -593,6 +593,59 @@ try {
     assert.equal(copies.find(r => r.id !== card.id).reused, true);
   });
 
+  await check('address-context', async ({ enter, wait, records, result, afterReload }) => {
+    const address = 'Самара, ул. Синтетическая, д. 903/4';
+    const sample = 'Цена: 6 950 000 руб. · Адрес: ' + address + '\nРасположение: 6-й этаж\n' +
+      'Общая площадь: 59,8 м²\nПлощадь кухни: 11 м²\nОпубликовано: 05.11.2026 Год постройки: 2003';
+    await enter(sample);
+    await wait(1);
+    const [before] = await records();
+    result.original = before.fields;
+    const { rows } = await afterReload(1);
+    assert.deepEqual(rows[0].fields, before.fields);
+    const { fields } = rows[0];
+    assert.deepEqual([fields.address, fields.house, fields.price, fields.area, fields.kitchenArea, fields.yearBuilt, fields.publishedAt],
+      [address, '903/4', 6950000, 59.8, 11, 2003, '2026-11-05']);
+  });
+
+  await check('address-ocr', async ({ upload, wait, records, result, afterReload, action, dialog, row, submit, snap }) => {
+    // Third-party addresses are not used. These are synthetic inputs from a previous
+    // negative trial. A leading or trailing numeral must not be silently corrected.
+    const labels = ['avito-p01', 'cian-p01', 'cian-p03'];
+    const filename = label => resolve('tests/fixtures/stability-layout/' + label + '.png');
+    await upload(labels.map(filename));
+    await wait(3);
+    const before = await records();
+    const { rows } = await afterReload(3);
+    assert.deepEqual(before.map(r => r.fields), rows.map(r => r.fields));
+    const [gap, year, glyph] = labels.map(label => rows.find(r => r.name === label + '.png'));
+    result.readings = [gap, year, glyph].map(r => ({
+      name: r.name, state: r.state, address: r.fields.address, house: r.fields.house, year: r.fields.yearBuilt,
+      decision: r.evidence.address.state, publishedAt: r.fields.publishedAt
+    }));
+    assert.equal(gap.fields.house, undefined, 'Two digit groups are not a safe house number');
+    assert.equal(gap.state, 'review');
+    assert.equal(year.fields.publishedAt, '2026-11-21');
+    assert.equal(year.fields.yearBuilt, 2022);
+    assert.equal(glyph.state, 'review');
+    assert.ok(['disputed', 'missing'].includes(glyph.evidence.address.state));
+    await action('edit', row(glyph.id)).click();
+    await snap('check');
+    const address = 'Тверь, ул. Весенних Дождей, 103Б';
+    await dialog.locator('[data-key=address] input').fill(address);
+    await action('accept', dialog.locator('[data-key=address]')).click();
+    assert.equal(await dialog.locator('[data-key=house] input').inputValue(), '103Б');
+    await submit();
+    await upload(filename('cian-p03'));
+    await wait(4);
+    const checked = await afterReload(4, 'corrected');
+    const copies = checked.rows.filter(r => r.name === 'cian-p03.png');
+    assert.equal(copies.length, 2);
+    assert.ok(copies.every(r => r.fields.address === address && r.fields.house === '103Б' && r.evidence.address.state === 'confirmed'));
+    assert.equal(copies.find(r => r.id !== glyph.id).reused, true);
+    for (const other of [gap, year]) assert.deepEqual(checked.rows.find(r => r.id === other.id).fields, other.fields);
+  });
+
   await check('formats', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload }) => {
     const docs = await syntheticFiles(context);
     await upload([docs.webp, docs.bmp, docs.rotated]);
