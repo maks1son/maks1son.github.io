@@ -8,7 +8,7 @@ const states = { disputed: 'Выберите значение', missing: 'Нет
   confirmed: 'Принято вручную', rejected: 'Отклонено', computed: 'Вычислено' };
 const primary = ['address', 'price', 'area', 'rooms', 'floor', 'totalFloors', 'url', 'observedAt'];
 const display = value => value == null ? '' : value === false ? 'Нет' : value === true ? 'Да' : String(value);
-export const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+export const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 export function warningList(issues) {
   return issues?.length ? `<ul class="imp-warning">${issues.map(issue => `<li>${escape(issue)}</li>`).join('')}</ul>` : '';
 }
@@ -116,7 +116,7 @@ export async function editOffer(row, preview, ctx) {
       ${intake.decisions.map(item => `<p>${escape(listingLabels[item.key])}: ${escape(display(item.old?.value) || '—')} → ${escape(display(item.value) || 'отклонено')} · ${escape(item.employeeId)} · ${escape(new Date(item.at).toLocaleString('ru-RU'))}</p>`).join('')}
     </details>
     <footer class="pilot-actions"><button type="submit" class="pilot-btn is-primary">Сохранить проверку</button>
-    <output>${intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : ''}</output></footer>`);
+    <output>${intake.evidence.perSqm ? 'Расчёт: ' + rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : ''}</output></footer>`);
   const urls = [];
   for (const original of images) {
     if (!original?.blob || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(original.blob.type)) continue;
@@ -145,7 +145,7 @@ export async function editOffer(row, preview, ctx) {
     }
     dirty.delete(key);
     form.querySelector('[data-issues]').innerHTML = warningList(reviewIssues(intake));
-    form.querySelector('output').textContent = intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : '';
+    form.querySelector('output').textContent = intake.evidence.perSqm ? 'Расчёт: ' + rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : '';
     form.querySelector('[role=alert]').hidden = true;
   }
   form.oninput = event => {

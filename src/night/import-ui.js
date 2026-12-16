@@ -62,7 +62,7 @@ function rowMarkup(row, preview, selected, saving, grouping) {
   const state = saved ? 'В базе' : row.originalRemoved ? 'Нет оригинала' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
     commit ? 'Запись прервана' : preview?.duplicate ? 'Уже есть' : preview?.issues.length ? 'Проверьте' : 'Готово';
   const summary = [fields.source, fields.area && fields.area + ' м²', fields.price && rubles.format(fields.price) + ' ₽',
-    evidence.perSqm && rubles.format(evidence.perSqm.value) + ' ₽/м²'].filter(Boolean).join(' · ');
+    evidence.perSqm && 'Расчёт: ' + rubles.format(Math.round(evidence.perSqm.value)) + ' ₽/м²'].filter(Boolean).join(' · ');
   return `<article class="imp-row" data-imp-id="${escape(row.id)}">
     <div class="imp-row-title">
       <label class="imp-check">

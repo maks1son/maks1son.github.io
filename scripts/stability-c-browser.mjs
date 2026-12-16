@@ -139,7 +139,28 @@ try {
     assert.ok(!orders[0].customer);
     await snap('reload');
   });
-  await check('html', async ({ upload, wait, afterReload }) => {
+  await check('kopecks', async ({ enter, wait, row, action, dialog, records, afterReload, snap }) => {
+    await enter('Адрес: Тольятти, ул. Синтетическая, д. 110\nЦена: 5 150 000,25 ₽\n' +
+      'Общая площадь: 51 м²\nЗа метр: 99 500 ₽/м²');
+    await wait(1);
+    const [item] = await records();
+    const card = row(item.id);
+    const summary = (await card.locator('.pilot-amount').innerText()).replace(/\s/g, '');
+    assert.match(summary, /5150000,25₽/);
+    assert.match(summary, /Расчёт:100980₽\/м²/);
+    await action('edit', card).click();
+    assert.equal(await dialog.locator('[data-key=quotedPerSqm] input').inputValue(), '99500');
+    assert.match((await dialog.locator('output').innerText()).replace(/\s/g, ''), /Расчёт:100980,4₽\/м²/);
+    await snap('review');
+    await dialog.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    const { rows } = await afterReload(1);
+    assert.equal(rows[0].fields.price, 5150000.25);
+    assert.equal(rows[0].fields.quotedPerSqm, 99500);
+    assert.equal(rows[0].evidence.perSqm.value, 100980.4);
+  });
+
+  await check('html', async ({ upload, wait, afterReload, row }) => {
     const primary = { '@type': 'Apartment', url: target + '?utm_medium=synthetic',
       offers: { price: '5150000.25', priceCurrency: 'RUB' }, address: 'Тольятти, ул. Синтетическая, д. 901',
       floorSize: { value: 51.5, unitCode: 'MTK' }, numberOfRooms: 2, geo: { latitude: 53.5, longitude: 49.2 } };
@@ -170,6 +191,7 @@ try {
     assert.equal(mixed.address, 'Самара, б-р Летний, 7');
     assert.deepEqual([mixed.price, mixed.area, mixed.url, mixed.latitude], Array(4).fill(undefined));
     assert.equal(foreign.price, undefined);
+    assert.equal(await row(rows[3].id).locator('.imp-warning li').filter({ hasText: 'цен' }).count(), 1);
   });
 
   for (const [mode, added] of [

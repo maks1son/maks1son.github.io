@@ -334,9 +334,11 @@ export function recalculate(intake) {
 export function reviewIssues(intake, day = localDay()) {
   const { fields: f, evidence: e } = intake;
   const issues = [...(intake.warnings || [])];
-  if (!f.address) issues.push('Нужны улица и номер дома.');
-  if (!f.price) issues.push('Укажите цену всей квартиры в рублях.');
-  if (!f.area) issues.push('Укажите общую площадь.');
+  // Keep the messages identical to the listing preview so a missing field
+  // produces one instruction in the queue, not two phrasings of the same one.
+  if (!f.address) issues.push('Уточните улицу и номер дома.');
+  if (!f.price) issues.push('Нужна цена всей квартиры в рублях, не ₽/м².');
+  if (!f.area) issues.push('Нужна площадь в м².');
   if (f.floor && f.totalFloors && f.floor > f.totalFloors) issues.push('Этаж выше этажности дома.');
   if (f.area && (f.livingArea || 0) + (f.kitchenArea || 0) > f.area) issues.push('Жилая площадь и кухня больше общей площади.');
   if (f.quotedPerSqm && e.perSqm && Math.abs(e.perSqm.value - f.quotedPerSqm) > 1)

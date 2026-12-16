@@ -191,3 +191,15 @@ test('§3 · не выдавать номер корпуса/строения з
   }
   assert.equal(read('Адрес: ул. Героев, д. 5А/1, корп. 12').fields.house, '5А/1');
 });
+
+test('§3 · копейки: половина копейки округляется вверх, исчезающе малая сумма не становится нулём', () => {
+  for (const [value, expected] of [['1050000,005', 1050000.01], ['5050000,015', 5050000.02],
+    ['9000000,075', 9000000.08], ['5050000,0149', 5050000.01], ['5 150 000,25', 5150000.25]]) {
+    assert.equal(normalizeField('price', value), expected, value);
+    assert.equal(parse('Цена: ' + value + ' ₽').fields.price, expected, value);
+  }
+  assert.equal(normalizeField('price', '0,004'), null);
+  const original = parse('Общая площадь: 59 м²\nЦена: 4 100 000 ₽');
+  assert.throws(() => decideField(original, 'price', '0,001', 'synthetic'), /Проверьте поле/);
+  assert.equal(original.fields.price, 4100000);
+});
