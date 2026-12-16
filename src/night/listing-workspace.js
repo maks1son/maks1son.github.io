@@ -344,6 +344,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     C = Zs(o, r, O),
     x = cr(t.query),
     queryKey = /^https?:\/\//i.test(String(t.query || "").trim()) ? xn(t.query.trim()) : "",
+    queryId = /^(?:(?:[a-z]+\/)?\d{1,20}|l_[0-9a-f-]{36})$/i.test(String(t.query || "").trim()),
     S = be(),
     K = Ls(t.district),
     _ = Ce(t.areaMin),
@@ -374,9 +375,13 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
   for (const result of index?subset:e) {
     const N=index?result.row:result;
     let candidate = N;
-    if (t.source || queryKey && N.mergedIds?.length) {
+    // Resolve a publication identifier before picking the most recent date.
+    // In a merged card the newest price may belong to a different platform.
+    const matchId=queryId && N.mergedIds?.length;
+    if (t.source || queryKey && N.mergedIds?.length || matchId) {
       const offers = rs(N).filter(item=>item && (!t.source || Ct(item).row.source===t.source)
-        && (!queryKey || Ct(item).row.sourceKey===queryKey));
+        && (!queryKey || Ct(item).row.sourceKey===queryKey)
+        && (!matchId || x(Ct(item),{id:item.sourceListingId || N.id})));
       if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
       candidate={...N, observations:offers};
     }
@@ -393,7 +398,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
       ce = index ? result.offer : Ct(ye),
       Z = ce.row;
     if(warm) rememberHouse(warm,N,J,ce);
-    if (x && !x(ce, N)) {
+    if (x && !matchId && !x(ce, N)) {
       ++h.query;
       continue;
     }

@@ -138,3 +138,17 @@ test('D · старый JSON: сопоставление по площадке �
   assert.deepEqual(right.linkedIds,[left.id]);
   assert.equal(rows([left,right],[]).length,1);
 });
+test('D · поиск по ID площадки в объединённой карточке находит цену именно названной публикации',()=>{
+  const {data,records:[parent,child],visible}=populate([first,{...other,observedAt:'2026-03-19'},another]);
+  link(data,parent,child,true);
+  for(const [query,cost,id] of [['7654321',5000000,parent.id],['cian/7654321',5000000,parent.id],
+    [first.url,5000000,parent.id],['4504033738',5100000,child.id],[child.id,5100000,child.id]]) {
+    const matches=filterListings(visible(),{query}).rows;
+    assert.equal(matches.length,1,query);
+    assert.equal(matches[0].price,cost);
+    assert.equal(matches[0].sourceListingId,id);
+  }
+  assert.equal(filterListings(visible(),{query:'4504033738',asOf:'2026-03-18'}).rows.length,0);
+  assert.equal(filterListings(visible(),{query:'7654321',source:'Авито'}).rows.length,0);
+  assert.equal(filterListings(visible(),{query:'Победы 44'}).rows.length,2);
+});
