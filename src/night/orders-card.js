@@ -33,7 +33,7 @@ export function newForm(draft, matches, ctx) {
   const imported = draft.imported && sourceSummary(draft,ctx,true);
   return `<section class="or-panel" aria-label="${heading}">
     <div class="or-between"><h2 tabindex="-1" data-or-title>${heading}</h2>${button('back', 'Закрыть')}</div>
-    <form class="or-stack" data-order-form="save" ${draft.imported ? 'data-or-dirty' : ''}>
+    <form class="or-stack" data-order-form="save" ${draft.imported || matches.length ? 'data-or-dirty' : ''}>
       ${ctx.pasteDeal && !edit ? button('paste', icon('clipboard-paste') + 'Вставить из Битрикс24') : ''}
       ${imported || ''}
       ${field('address', 'Адрес', draft.address)}

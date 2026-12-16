@@ -22,8 +22,37 @@ export function normalizeCaseDraft(input, caseId) {
   if (!input || input.schema!==1 || input.caseId!==caseId) return { schema:1,caseId,rows:[],parked:[] };
   return { schema:1,caseId,rows:validateRows(input.rows),parked:validateRows(input.parked) };
 }
+export const caseDraftPrefix = 'rusocenka_case_input_v1:';
 export function caseDraftKey(caseId, employeeId) {
-  return 'rusocenka_case_input_v1:' + encodeURIComponent(employeeId) + ':' + encodeURIComponent(caseId);
+  return caseDraftPrefix + encodeURIComponent(employeeId) + ':' + encodeURIComponent(caseId);
+}
+// Keys may belong to another workspace generation. Inspect only records from
+// this tab's active generation, including parked fields and a different case.
+export function hasCaseDrafts(storage,prefix = caseDraftPrefix) {
+  try {
+    for(let i=0;i<storage?.length;i++) {
+      const key=storage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      const parts=key.slice(prefix.length).split(':');
+      if (parts.length!==2) continue;
+      try {
+        const record=readCaseDraft(storage,key,decodeURIComponent(parts[1]));
+        if (record.rows.length || record.parked.length) return true;
+      } catch { /* Invalid key, not usable input. */ }
+    }
+  } catch { /* Storage may be disabled. The host checks memory separately. */ }
+  return false;
+}
+const openChoices = new Set(['wallMaterial','finish','condition','bathroom','balcony','furniture',
+  'inspectionAccess','playground','sportsGround','housingClass','gasSupply']);
+// Existing data may contain a free-form order value or an older vocabulary.
+// Never let the browser select the first standard option on its behalf.
+function keepChoice(field,raw) {
+  if (!openChoices.has(field.name) || typeof raw!=='string' || !raw || !field.options) return;
+  if (![...field.options].some(o=>o.value===raw)) field.add(new Option(raw,raw,true,true));
+}
+export function keepObjectChoices(form,data) {
+  for (const field of form.querySelectorAll('select[name]')) keepChoice(field,data?.[field.name]);
 }
 export function readCaseDraft(storage,key,caseId) {
   try {
@@ -86,7 +115,10 @@ export function applyCaseDraft(form, rows, { notify = false } = {}) {
     const field=form.elements.namedItem(row.name);
     if (!field?.matches?.('input,textarea,select') || inputType(field)!==row.type) continue;
     if (row.type==='check') field.checked=row.value;
-    else field.value=row.value;
+    else {
+      keepChoice(field,row.value);
+      field.value=row.value;
+    }
     if (notify) {
       field.dispatchEvent(new Event('input',{bubbles:true}));
       if (field.dataset.rcEnhanced) field.dispatchEvent(new Event('change',{bubbles:true}));

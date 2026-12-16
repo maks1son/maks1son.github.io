@@ -2,7 +2,7 @@ import { bindAdjustmentModes, describeAdjustmentChange } from "./adjustments.js"
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
 import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
-import { caseDraftKey, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
+import { caseDraftKey, caseDraftPrefix, hasCaseDrafts, keepObjectChoices, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
@@ -291,6 +291,9 @@ function mountWorkspace({
   }
   let leaveForm = () => true, objectDraft = null;
   const draftFallback = new Map();
+  const dirtyOrderInput = () => document.querySelector(
+    '[data-pilot-section="orders"] [data-or-dirty], [data-pilot-section="mine"] [data-or-dirty]'
+  );
   function objectDraftStorage() {
     try { return window.sessionStorage; } catch { return null; }
   }
@@ -3538,15 +3541,15 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Общая площадь (м²)</label>
-              <input type="number" step="0.01" name="area" value="${L(w.area)}" required>
+              <input type="number" min="0.01" step="0.01" name="area" value="${L(w.area)}" required>
             </div>
             <div class="form-field">
               <label>Этаж</label>
-              <input type="number" name="floor" value="${L(w.floor)}" required>
+              <input type="number" min="1" name="floor" value="${L(w.floor)}" required>
             </div>
             <div class="form-field">
               <label>Этажность дома</label>
-              <input type="number" name="totalFloors" value="${L(w.totalFloors)}" required>
+              <input type="number" min="1" name="totalFloors" value="${L(w.totalFloors)}" required>
             </div>
           </div>
         </section>
@@ -5189,13 +5192,23 @@ function mountWorkspace({
     let savingObject = false;
     objectDraft = w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
     const draft = objectDraft;
+    if (w) {
+      const floor = w.elements.namedItem("floor"), floors = w.elements.namedItem("totalFloors");
+      const limitFloor = () => {
+        if (floors.valueAsNumber > 0) floor.max = floors.value;
+        else floor.removeAttribute("max");
+      };
+      floors.addEventListener("input", limitFloor);
+      floors.addEventListener("change", limitFloor);
+      limitFloor();
+    }
     if (draft?.current().rows.length) {
       y = true;
       w.dataset.dirty = "true";
       for (const field of draft.current().rows) A.add(field.name);
     }
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
-      if (!y) return true;
+      if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
       if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
         if (!draft?.stash() || !confirm("Сохранить ввод в черновике этой вкладки и выйти из формы?")) return false;
@@ -5208,7 +5221,7 @@ function mountWorkspace({
     leaveForm = leaveObject;
     document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
     document.getElementById("pilot-back-order")?.addEventListener("click", () => {
-      if (leaveObject()) pilot.openOrders(Wt()?.orderId);
+      pilot.openOrders(Wt()?.orderId);
     });
     function H(S) {
       if (!S.target.name || !draft?.accepts(S.target.name)) return;
@@ -5484,7 +5497,8 @@ function mountWorkspace({
         const j = S.dataset.nav;
         if (j !== v) {
           if (j === "orders" || j === "import") {
-            if (leaveObject()) j === "orders" ? pilot.openOrders() : pilot.openImport();
+            if (j === "orders") pilot.openOrders();
+            else if (leaveObject()) pilot.openImport();
             return;
           }
           if (j !== "listings" && !leaveObject()) return;
@@ -5665,13 +5679,11 @@ function mountWorkspace({
         dt();
       });
     }), document.getElementById("crumb-dashboard")?.addEventListener("click", S => {
-      S.preventDefault(), $e(() => {
-        v = "dashboard";
-      });
+      S.preventDefault();
+      if (leaveObject()) $e(() => { v = "dashboard"; });
     }), document.getElementById("crumb-cabinet")?.addEventListener("click", S => {
-      S.preventDefault(), $e(() => {
-        v = "cabinet";
-      });
+      S.preventDefault();
+      if (leaveObject()) $e(() => { v = "cabinet"; });
     }), document.querySelectorAll("[data-tab]").forEach(S => {
       S.addEventListener("click", () => {
         Lt();
@@ -7854,6 +7866,7 @@ ${wt}
   function bindObjectDraft(form, caseId, employeeId) {
     const key = Fn(caseDraftKey(caseId,employeeId));
     const storage = objectDraftStorage();
+    keepObjectChoices(form,Wt()?.objectData);
     const original = editableFormFields(form);
     for (const [name,{label}] of original) {
       const field=form.elements.namedItem(name);
@@ -7879,11 +7892,11 @@ ${wt}
     const paint = () => {
       note.hidden = conflict && !record.parked.length || !record.rows.length && !record.parked.length;
       const msg = note.querySelector("[data-object-draft-message]");
-      const text = !persisted ? "Не удалось записать черновик. Ввод доступен только пока открыто приложение."
+      const text = !persisted ? "Черновик только в памяти. Не обновляйте и не закрывайте вкладку."
         : record.rows.length
-          ? restored ? "Черновик восстановлен в этой вкладке. Для изменения дела сохраните форму."
-            : "Ввод записан в черновик этой вкладки. Дело пока не изменено."
-          : "Отложенные поля не изменили сохранённое дело.";
+          ? restored ? "Черновик восстановлен. Сохраните изменения до закрытия вкладки."
+            : "Черновик до закрытия вкладки. Дело пока не изменено."
+          : "Отложенные поля хранятся до закрытия вкладки. Дело не изменено.";
       if (msg.textContent !== text) msg.textContent = text;
       note.querySelector("[data-object-parked]").hidden = !record.parked.length;
       note.dataset.draftStatus = persisted ? "stored" : "memory";
@@ -7935,7 +7948,7 @@ ${wt}
       h = xn();
       v = "cabinet";
       Jt({animate:false});
-      toast("Черновик остался в этой вкладке.");
+      toast("Черновик доступен до закрытия этой вкладки.");
     };
     note.querySelector("[data-object-discard]").onclick = () => {
       if (!confirm("Удалить несохранённый ввод только в этой вкладке? Сохранённое дело не изменится.")) return;
@@ -8016,7 +8029,11 @@ ${wt}
   }
   window.addEventListener("beforeunload", event => {
     const draft=objectDraft;
-    if (draft?.form.isConnected && draft.current().rows.length && !draft.stash()) {
+    if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
+    // sessionStorage survives reload but not an ordinary tab close. The
+    // browser decides whether to show the native warning and its wording.
+    if (dirtyOrderInput() || draftFallback.size || hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
+        draft?.form.isConnected && (draft.current().rows.length || draft.current().parked.length)) {
       event.preventDefault();
       event.returnValue="";
     }
@@ -8039,6 +8056,10 @@ ${wt}
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
     if (y.key === Fn(Re.PROFILE)) return;
+    if (e() && dirtyOrderInput() && [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
+      if (y.key === Fn(Re.CASES)) h = xn();
+      return;
+    }
     if (e() && y.key === Fn(Re.CASES) && (v === "orders" || v === "import")) {
       h = xn();
       return;
