@@ -183,7 +183,12 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (type === 'create-case' || type === 'link') {
       const existing = type === 'link' ? el('[data-or-existing]').value : null;
       if (type === 'link' && !existing) throw new Error('Выберите существующее дело.');
-      const linked = await makeOrderCase(id,current.revision,existing,ctx);
+      let linked;
+      try { linked = await makeOrderCase(id,current.revision,existing,ctx); }
+      catch (error) {
+        if (!disposed && !dirty.length && ctx.cases.some(item=>item.orderId===id)) draw('panel');
+        throw error;
+      }
       if (!disposed) {
         for (const form of dirty) form.removeAttribute('data-or-dirty');
         ctx.openCase(linked.caseId);
