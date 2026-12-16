@@ -35,7 +35,12 @@ export function money(input) {
     const factor = !parsed[2] ? 1 : /^млн|миллион/u.test(parsed[2]) ? 1e6 : 1e3;
     value = valueOf(parsed[1]) * factor;
   }
-  return value > 0 && value <= 1e12 ? Math.round(value * 100) / 100 : null;
+  if (!(value > 0 && value <= 1e12)) return null;
+  // Shift the decimal point before rounding. Binary multiplication can turn
+  // 1050000.005 × 100 into 105000000.49999999. A sub-kopeck input which
+  // rounds to zero is not a valid sale price, including in manual review.
+  const cents = Math.round(Number(String(value) + 'e2'));
+  return cents > 0 ? cents / 100 : null;
 }
 
 const monthNames = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа',

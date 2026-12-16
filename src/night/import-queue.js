@@ -98,7 +98,8 @@ export function previewQueue(rows, saved) {
       comparison.kind = 'same';
       comparison.existingId = existing.has(exact.listingId) ? exact.listingId : exact.intake.parentListingId;
     }
-    const issues = [...new Set([...reviewIssues(intake), ...comparison.issues])];
+    const missing = comparison.issues.includes(messages.onlyUrl) ? [messages.address, messages.area, messages.price] : [];
+    const issues = [...new Set([...reviewIssues(intake).filter(issue => !missing.includes(issue)), ...comparison.issues])];
     const choice = intake.duplicateDecision;
     const needsChoice = comparison.kind === 'ambiguous' &&
       (!choice || choice.targetId !== comparison.existingId || !['separate', 'link', 'merge'].includes(choice.decision));
