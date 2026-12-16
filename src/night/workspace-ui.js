@@ -5,7 +5,7 @@ import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
 import { caseDraftKey, caseDraftPrefix, hasCaseDrafts, keepObjectChoices, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
-import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
+import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, roundedOfferMeter, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
 import { icons as cn, createIcons as Sa } from "lucide";
 import { L4, uc, Ju, Yu, Xu, da, F4, T4, H4, V4, ef, fc, Se, pe, er, Ae, ln, We, Ls } from "./common.js";
 import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
@@ -4010,7 +4010,7 @@ function mountWorkspace({
     </div>
     <div class="analog-profile">
       <h3>${L(A.address)}</h3>
-      <div class="analog-value">${pe(A.price)} <span>${Ae(Math.round(A.price / A.area))}</span></div>
+      <div class="analog-value">${pe(A.price)} <span>${Ae(roundedOfferMeter(A.price, A.area))}</span></div>
       ${zt(St)}
       ${A.librarySnapshot ? `<h4>При переносе из базы</h4>
         ${zt([["Цена предложения", pe(A.librarySnapshot.price)], ["Площадь", ln(A.librarySnapshot.area)], ["Зафиксировано", A.librarySnapshot.observedAt], ["Срез на дату", A.librarySnapshot.asOf]])}` : ""}
@@ -4176,7 +4176,7 @@ function mountWorkspace({
       const At = N.indexOf(lt) + 1,
         R = w.rows.find(ne => ne.id === lt.id),
         vt = lt.selected,
-        $t = Math.round(lt.price / lt.area),
+        $t = roundedOfferMeter(lt.price, lt.area),
         Tt = B.has(lt.id),
         J = R && R.audit ? R.audit : Os(lt, A, A.tradeAdjustment, w.totalCorrections, w.selectedCount),
         Pt = Nd(A, lt),

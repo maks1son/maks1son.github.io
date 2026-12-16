@@ -1,6 +1,6 @@
 import { weightExplanation } from "./adjustments.js";
 import { numberedSelection } from "./release-snapshot.js";
-import { calculateValuation as xe } from "../model.js";
+import { roundedOfferMeter, calculateValuation as xe } from "../model.js";
 import { Se } from "./common.js";
 import { calculatePrimaryMarketStats } from "./market.js";
 import { yf, o1 } from "./documents.js";
@@ -1554,7 +1554,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     const Et = F[0],
       _t = F[5] || F[1],
       q = xt.map((Ot, ae) => ve(_t, fe => {
-        const wa = Ot.area ? Math.round(Ot.price / Ot.area) : 0,
+        const wa = Ot.area ? roundedOfferMeter(Ot.price, Ot.area) : 0,
           Ee = Wl(Ot.address || k).shortDistrictCode;
         return fe[0] = Zt(fe[0], String(ae + 1)), fe[1] = Zt(fe[1], "жилое помещение (квартира)"), fe[2] = Zt(fe[2], Ee), fe[3] = Zt(fe[3], Ot.address || ""), fe[4] = Zt(fe[4], `${Ot.floor}/${Ot.totalFloors}`), fe[5] = Zt(fe[5], nr(Ot.area)), fe[6] = Zt(fe[6], Qt(Ot.price)), fe[7] = Zt(fe[7], Qt(wa)), fe[8] = Zt(fe[8], Ot.url || Ot.source || "Открытый рынок"), fe;
       }));
