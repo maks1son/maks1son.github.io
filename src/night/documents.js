@@ -1241,6 +1241,68 @@ function validShare(num, den) {
   return /^\d+$/.test(num) && /^\d+$/.test(den) && Number.isSafeInteger(+num) &&
     Number.isSafeInteger(+den) && +num > 0 && +den >= +num;
 }
+// OCR often joins the two headings, then joins their values on the next line.
+// Separate personal data before the generic property-address heuristics run.
+function readContractRows(text) {
+  const values = {};
+  const labels = [
+    ["reportNumber", /номер отч[её]та\s*\/\s*дела/i],
+    ["valuationDate", /дата оценки/i],
+    ["reportDate", /дата составления отч[её]та/i],
+    ["client", /заказчик оценки(?:\s*\(фио\))?/i],
+    ["clientPassport", /паспортные данные заказчика/i],
+    ["clientAddress", /адрес регистрации(?: заказчика)?(?=\s|:|$)/i],
+    ["purpose", /цель оценки/i],
+    ["importedAppraiser", /оценщик по делу/i]
+  ];
+  const lines = text.split(/\r?\n/).map(line=>line.trim().replace(/[ \t]+/g," "));
+  const headers = line => labels.filter(([,re])=>re.test(line));
+  const result = [];
+  const put = (key,raw) => {
+    const value = raw.trim().replace(/^:\s*/, "");
+    if (!value) return;
+    if (key.endsWith("Date")) {
+      const date = fn(value);
+      if (date) values[key] = date;
+    } else values[key] = value;
+  };
+  for (let i=0;i<lines.length;i++) {
+    const line = lines[i], fields = headers(line);
+    if (!fields.length || line.search(fields[0][1]) !== 0) {
+      result.push(line);
+      continue;
+    }
+    const [key,re] = fields[0];
+    const rest = line.replace(re,"").replace(/^\s*:?\s*/,"");
+    if (fields.length===1) {
+      if (key==="clientAddress" && /^права/i.test(rest)) {
+        result.push(line);
+        continue;
+      }
+      if (rest) put(key,rest);
+      else if (lines[i+1] && !headers(lines[i+1]).length) put(key,lines[++i]);
+      continue;
+    }
+    const right = fields[1][0];
+    const row = lines[i+1] || "";
+    if (!row || headers(row).length) continue;
+    i++;
+    let parts;
+    if (right==="valuationDate") parts = row.match(/^(.+?)\s+(\d{1,2}\.\d{1,2}\.\d{4})$/);
+    if (right==="client") parts = row.match(/^(\d{1,2}\.\d{1,2}\.\d{4})\s+(.+)$/);
+    if (right==="clientAddress") parts = row.match(/^(.+?)\s+((?:г\.|город |пос\.|с\.|п\.|\d{6},(?=\s*(?:г\.|город |обл\.|край |[А-ЯЁа-яё-]+ область)))\s*.+)$/i);
+    if (right==="importedAppraiser") parts = row.match(/^(.+?)\s+([А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)$/);
+    if (!parts) continue;
+    let left = parts[1];
+    if (["clientPassport","purpose"].includes(key)) {
+      while (/^[а-яё]/.test(lines[i+1] || "") && !headers(lines[i+1]).length && !lines[i+1].includes(":")) left += " " + lines[++i];
+    }
+    put(key,left);
+    put(right,parts[2]);
+  }
+  return {values,remaining:result.join("\n")};
+}
+
 function Sn(t, xmlFile = false) {
   const input = String(t || "").trim();
   if (!input) return documentIssue("empty", "Пустой документ. Выберите другой файл или вставьте текст.");
@@ -1314,7 +1376,8 @@ function Sn(t, xmlFile = false) {
       n.encumbrances = v.length ? [...new Set(v)].join("; ") : "Зарегистрировано ограничение (см. выписку ЕГРН)";
     } else skipped.add("наличие или отсутствие обременений");
   } else {
-    const s = e.replace(/\u00a0|\u202f/g, " "),
+    const card = readContractRows(e.replace(/\u00a0|\u202f/g, " "));
+    const s = card.remaining,
       i = s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
       c = i ? gr(i) : null,
       numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(\d{2}:\d{2}:\d{6,7}:\d+)\b/giu)],
@@ -1407,6 +1470,8 @@ function Sn(t, xmlFile = false) {
       }));
       n.client ??= n.shares[0].holder;
     } else if (z.length) skipped.add("доли собственности");
+    if (/выдан[ао]?\s+\d|паспорт|\d{2} \d{2} №/i.test(n.address || "")) delete n.address;
+    Object.assign(n,card.values);
   }
   const r = Object.keys(n).length;
   return {
@@ -1730,7 +1795,7 @@ async function Nf(t, e = "", {
       ...u,
       rawText: p,
       ocrConfidence: d,
-      sourceFormat: `фото (OCR · ${d}%)`,
+      sourceFormat: `фото · уверенность чтения текста ${d}%`,
       error: u.ok ? void 0 : "Не удалось уверенно разобрать реквизиты на фото. Проверьте распознанный текст ниже или сделайте фото ровнее при хорошем свете."
     };
   }
@@ -1916,7 +1981,10 @@ async function yc(t, e = "", {
     sourceFormat: "текст"
   };
 }
-const d1 = [["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата документа"], ["client", "Заказчик / собственник"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
+const d1 = [
+  ["reportNumber","Номер отчёта"], ["valuationDate","Дата оценки"], ["reportDate","Дата составления отчёта"],
+  ["clientPassport","Паспортные данные заказчика"], ["clientAddress","Адрес регистрации заказчика"],
+  ["importedAppraiser","Оценщик из документа"], ["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата документа"], ["client", "Заказчик / собственник"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
   Bf = {
     school: "Школа",
     kindergarten: "Детский сад",

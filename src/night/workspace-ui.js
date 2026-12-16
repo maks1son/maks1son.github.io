@@ -3553,6 +3553,7 @@ function mountWorkspace({
                   </option>
                 `).join("")}
               </select>
+              <small data-imported-appraiser ${w.importedAppraiser ? "" : "hidden"}>${w.importedAppraiser ? L("В документе указан оценщик: " + w.importedAppraiser + ". Проверьте выбор сотрудника.") : ""}</small>
             </div>
             <div class="form-field" style="display: flex; flex-direction: column; justify-content: flex-end;">
               <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
@@ -5341,7 +5342,7 @@ function mountWorkspace({
     });
     function H(S) {
       if (creating) {
-        if (S.target.name) A.add(S.target.name);
+        if (S.target.name) { A.add(S.target.name); S.target.dataset.edited = "true"; }
         y = true;
         w.dataset.dirty = "true";
         return;
@@ -7493,9 +7494,17 @@ ${wt}
       Q = "Новый документ",
       ct = "",
       ut = {};
+    const importBase = () => {
+      if (!newForm) return w.objectData;
+      const base = {...w.objectData};
+      for (const key of ["reportNumber","reportDate","valuationDate"]) {
+        if (!newForm.elements.namedItem(key).dataset.edited && A?.data?.[key]) delete base[key];
+      }
+      return base;
+    };
     const St = () => {
         if (ut = {}, !A?.ok || !A?.data) return;
-        const R = detectDocumentConflicts(w.objectData, A.data, {
+        const R = detectDocumentConflicts(importBase(), A.data, {
           existingSource: "Текущие данные дела",
           incomingSource: Q
         });
@@ -7598,7 +7607,14 @@ ${wt}
         // typed-only input, never a stale result from a previous file.
         const typed = !A && !H && renderedInput?.isConnected ? renderedInput.value : "";
         const R = A?.data || {},
-          vt = [R.cadastralNumber && ["Кадастровый номер", R.cadastralNumber], R.address && ["Адрес", R.address], R.rooms && ["Комнат", String(R.rooms)], R.area && ["Общая площадь", `${R.area} м²`], R.livingArea && ["Жилая площадь", `${R.livingArea} м²`], R.kitchenArea && ["Кухня", `${R.kitchenArea} м²`], R.floor && ["Этаж", R.totalFloors ? `${R.floor} / ${R.totalFloors}` : String(R.floor)], !R.floor && R.totalFloors && ["Этажность дома", String(R.totalFloors)], R.buildYear && ["Год постройки", String(R.buildYear)], R.wallMaterial && ["Материал стен", R.wallMaterial], R.finish && ["Отделка", R.finish], R.balcony && ["Балкон / лоджия", R.balcony === "да" ? "Есть" : "Нет"], R.bathroom && ["Санузел", R.bathroom], R.ceilingHeight && ["Высота потолков", `${R.ceilingHeight} м`], R.egrnDate && ["Дата документа", R.egrnDate], R.client && ["Заказчик / собственник", R.client], R.shares?.length && ["Доли собственности", R.shares.map($t => `${$t.holder} (${$t.num}/${$t.den})`).join("; ")], R.basisDoc && ["Документ-основание", R.basisDoc], R.encumbrances && ["Обременения", R.encumbrances], R.purpose && ["Цель оценки", R.purpose]].filter(Boolean);
+          vt = [
+            R.reportNumber && ["Номер отчёта", R.reportNumber],
+            R.valuationDate && ["Дата оценки", R.valuationDate.split("-").reverse().join(".")],
+            R.reportDate && ["Дата составления отчёта", R.reportDate.split("-").reverse().join(".")],
+            R.clientPassport && ["Паспорт заказчика", R.clientPassport],
+            R.clientAddress && ["Адрес регистрации заказчика", R.clientAddress],
+            R.importedAppraiser && ["Оценщик из документа", R.importedAppraiser],
+            R.cadastralNumber && ["Кадастровый номер", R.cadastralNumber], R.address && ["Адрес", R.address], R.rooms && ["Комнат", String(R.rooms)], R.area && ["Общая площадь", `${R.area} м²`], R.livingArea && ["Жилая площадь", `${R.livingArea} м²`], R.kitchenArea && ["Кухня", `${R.kitchenArea} м²`], R.floor && ["Этаж", R.totalFloors ? `${R.floor} / ${R.totalFloors}` : String(R.floor)], !R.floor && R.totalFloors && ["Этажность дома", String(R.totalFloors)], R.buildYear && ["Год постройки", String(R.buildYear)], R.wallMaterial && ["Материал стен", R.wallMaterial], R.finish && ["Отделка", R.finish], R.balcony && ["Балкон / лоджия", R.balcony === "да" ? "Есть" : "Нет"], R.bathroom && ["Санузел", R.bathroom], R.ceilingHeight && ["Высота потолков", `${R.ceilingHeight} м`], R.egrnDate && ["Дата документа", R.egrnDate], R.client && ["Заказчик / собственник", R.client], R.shares?.length && ["Доли собственности", R.shares.map($t => `${$t.holder} (${$t.num}/${$t.den})`).join("; ")], R.basisDoc && ["Документ-основание", R.basisDoc], R.encumbrances && ["Обременения", R.encumbrances], R.purpose && ["Цель оценки", R.purpose]].filter(Boolean);
         y.innerHTML = `
       <div class="modal-header">
         <div>
@@ -7610,8 +7626,7 @@ ${wt}
         <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
       </div>
       <div class="modal-form" style="gap: 14px;">
-        <div class="form-group highlighted">
-          <label>Выберите способ загрузки</label>
+        <div class="form-group object-import-methods">
           <div class="add-analog-quick-import" style="margin-top: 4px;">
             <button type="button" class="btn btn-secondary" id="btn-egrn-choose-file">
               ${V("upload")} Выбрать файл
@@ -7661,7 +7676,7 @@ ${wt}
         </div>
 
         ${A && !H ? vt.length ? (() => {
-          const $t = detectDocumentConflicts(w.objectData, R, {
+          const $t = detectDocumentConflicts(importBase(), R, {
             existingSource: "Текущие данные дела",
             incomingSource: Q
           });
@@ -7813,6 +7828,7 @@ ${wt}
           try {
             if (newForm ? !newForm.isConnected || pendingCase !== w : !sn.isCurrent(w)) throw new Error("Дело изменилось. Откройте документ заново.");
             const J = structuredClone(w);
+            J.objectData = structuredClone(importBase());
             Tt = V5(J.objectData, $t, Q, ut, F().name, void 0, {
               rawText: A.rawText,
               fileName: ct
@@ -7824,11 +7840,24 @@ ${wt}
                 control.value = String(value ?? "");
                 control.dispatchEvent(new Event("input",{bubbles:true}));
               }
+              if (J.objectData.importedAppraiser) {
+                const name = J.objectData.importedAppraiser;
+                const matches = Ga().filter(person=>person.name.trim().toLowerCase()===name.toLowerCase());
+                const select = newForm.elements.namedItem("appraiserId");
+                if (matches.length===1 && !select.dataset.edited) {
+                  select.value = matches[0].id;
+                  select.dispatchEvent(new Event("change",{bubbles:true}));
+                }
+                const note = newForm.querySelector("[data-imported-appraiser]");
+                note.hidden = false;
+                note.textContent = "В документе указан оценщик: " + name + ". Проверьте выбор сотрудника.";
+              }
               pendingCase = J;
               y.close();
               toast("Подставлено полей: " + Tt);
               return;
             }
+            J.number = J.objectData.reportNumber || J.number;
             const Pt = h.map(ne => ne === w ? J : ne),
               Ut = sa(Pt);
             if (!Ut.ok) throw new Error(Ut.error);
