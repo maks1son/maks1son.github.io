@@ -649,7 +649,7 @@ const Yn = {
   }).format(Math.round(t)) + " ₽/м²",
   ln = t => t == null || !Number.isFinite(t) ? "—" : new Intl.NumberFormat("ru-RU", {
     minimumFractionDigits: 1,
-    maximumFractionDigits: 1
+    maximumFractionDigits: 2
   }).format(t) + " м²",
   We = t => t == null || !Number.isFinite(t) ? "0,00%" : `${t > 0 ? "+" : ""}${t.toFixed(2).replace(".", ",")}%`,
   Ls = t => t == null || !Number.isFinite(t) ? "0,0%" : `${(t * 100).toFixed(1).replace(".", ",")}%`;
