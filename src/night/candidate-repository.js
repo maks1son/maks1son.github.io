@@ -28,7 +28,18 @@ function L(e) {
   for (const t of N) n[t] == null || n[t] === "" || t === "source" && n[t] === "Открытый рынок" || (r[t] = n[t]);
   return r;
 }
-function Q(e) {
+// A File or a slice of a File can remain backed by its original path after
+// IndexedDB serialization. Detach the bytes before opening a transaction.
+// A replacement is parsed from the same immutable snapshot that is stored.
+const detached = new WeakSet();
+export async function snapshotCandidateBlob(blob) {
+  if (detached.has(blob)) return blob;
+  if (blob.size > 32 * 1024 * 1024) throw new Error('Файл больше 32 МБ. Разделите его на части.');
+  const copy = new Blob([await blob.arrayBuffer()], { type: blob.type });
+  detached.add(copy);
+  return copy;
+}
+async function Q(e) {
   const n = e?.blob instanceof Blob ? e.blob : null,
     r = K.includes(e?.kind) ? e.kind : "unsupported",
     t = S(e?.mime || n?.type).slice(0, 128),
@@ -40,7 +51,7 @@ function Q(e) {
     mime: t,
     text: S(e?.text),
     ...(n ? {
-      blob: n.slice(0, n.size, t)
+      blob: (await snapshotCandidateBlob(n)).slice(0, n.size, t)
     } : {})
   };
 }
@@ -192,8 +203,8 @@ function te({
     } catch {}
     return a;
   }
-  function w(s) {
-    const a = Q(s);
+  async function w(s) {
+    const a = await Q(s);
     return c(async ({
       queue: d,
       originals: p
@@ -286,7 +297,7 @@ function te({
     async reattach(row, material, patch) {
       if (!patch?.intake?.fields || !['ready', 'review'].includes(patch.state))
         throw new Error('Для замены нужен проверенный материал.');
-      const replacement = { ...Q(material), count: 1, single: true };
+      const replacement = { ...await Q(material), count: 1, single: true };
       return c(async ({ queue, originals }) => {
         const previous = await h(queue.get(row.id));
         D(previous, row);

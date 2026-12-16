@@ -2,7 +2,7 @@
 // Run after npm run build: node scripts/stability-c-browser.mjs OUTPUT [filter]
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { preview } from 'vite';
 import { syntheticFiles, workbook } from './stability-c-fixtures.mjs';
@@ -454,6 +454,45 @@ try {
     assert.equal(rows[2].fields.price, 4100000);
     assert.deepEqual(rows[2].evidence.price.region, [0, 0, 98, 100]);
   });
+
+  for (const mode of ['upload', 'replace']) {
+    await check('disk-' + mode, async ({ page, upload, wait, records, action, replace, afterReload, result }) => {
+      const expected = card + '\nЦена: 4 800 000 ₽';
+      const originalPath = join(out, 'synthetic-' + mode + '-' + Date.now() + '.txt');
+      await writeFile(originalPath, expected, { flag: 'wx' });
+      if (mode === 'upload') {
+        const picker = page.waitForEvent('filechooser');
+        await action('files').click();
+        await (await picker).setFiles(originalPath);
+      } else {
+        await upload(file('origin.txt', card));
+        await wait(1);
+        await replace((await records())[0].id, originalPath);
+      }
+      await wait(1);
+      const [old] = await records();
+      assert.equal(old.state, 'ready');
+      await rename(originalPath, originalPath + '.moved');
+      const { rows } = await afterReload(1);
+      assert.equal(rows[0].originalId, old.originalId);
+      const stored = await page.evaluate(id => new Promise((ok, no) => {
+        const request = indexedDB.open('rusocenka_candidates');
+        request.onerror = () => no(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const original = db.transaction('originals').objectStore('originals').get(id);
+          original.onsuccess = () => {
+            db.close();
+            original.result.blob.text().then(text => ok({ text }), error => ok({ error: error.name }));
+          };
+          original.onerror = () => { db.close(); no(original.error); };
+        };
+      }), old.originalId);
+      result.readError = stored.error || null;
+      assert.deepEqual(stored, { text: expected });
+      result.bytes = Buffer.byteLength(stored.text);
+    });
+  }
 } finally {
   await browser.close();
   await server.close();
@@ -463,4 +502,3 @@ assert.ok(report.cases.length, 'Нет выбранных проверок');
 assert.deepEqual(report.external, []);
 assert.deepEqual(report.errors, []);
 assert.deepEqual(report.cases.filter(item => !item.passed).map(item => item.name), []);
-
