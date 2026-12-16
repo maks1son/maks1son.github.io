@@ -374,3 +374,11 @@
   }
   #app .settings-card .font-options { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Tab can reach the role picker before the pointer reveal finishes. */
+@media screen and (min-width: 901px) {
+  #app #app-sidebar.is-expanded:has(:focus-visible),
+  #app #app-sidebar.is-expanded:has(:focus-visible) * {
+    transition: none !important;
+  }
+}
