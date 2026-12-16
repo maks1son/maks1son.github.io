@@ -41,7 +41,7 @@ function mountWorkspace({
   const pendingModalInput = new WeakSet();
   document.addEventListener("input", event => {
     const modal = event.target.closest?.("#modal-dialog[open]");
-    if (modal && event.target.closest("#form-new-case, #form-appraiser-profile, #form-periodic-refs")) {
+    if (modal && event.target.closest("#form-appraiser-profile, #form-periodic-refs")) {
       pendingModalInput.add(modal);
     }
   });
@@ -76,6 +76,7 @@ function mountWorkspace({
     }
   }
   function u() {
+    if (v === "new") return; // A transient form must not replace the last saved screen.
     if (!(typeof t > "u")) try {
       const state = JSON.stringify({
         view: v,
@@ -310,7 +311,9 @@ function mountWorkspace({
     h = next;
     return true;
   }
+  let pendingCase = null, newOrigin;
   function Wt() {
+    if (v === "new") return pendingCase;
     return Pe(h, f) || h[0] || null;
   }
   const ge = () => typeof window < "u" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -992,8 +995,8 @@ function mountWorkspace({
     </div>
 
     <div class="sidebar-cta">
-      <button class="btn-create-case" id="btn-create-case-sidebar" title="Создать новый отчёт">
-        ${V("plus")} <span class="nav-label">Новый отчёт</span>
+      <button class="btn-create-case" id="btn-create-case-sidebar" title="Создать новое дело">
+        ${V("plus")} <span class="nav-label">Новое дело</span>
       </button>
     </div>
 
@@ -1023,11 +1026,6 @@ function mountWorkspace({
         <span class="nav-label">База аналогов</span>
       </button>
 
-      <button type="button" class="nav-item ${v === "import" ? "active" : ""}" data-nav="import" title="Импорт">
-        <span class="nav-icon">${V("clipboard-paste")}</span>
-        <span class="nav-label">Импорт</span>
-      </button>
-
       <button type="button" class="nav-item ${v === "map" ? "active" : ""}" data-nav="map" title="Карта">
         <span class="nav-icon">${V("map")}</span>
         <span class="nav-label">Карта</span>
@@ -1047,7 +1045,7 @@ function mountWorkspace({
 
       ${y ? `
         <div class="sidebar-divider"></div>
-        <button class="nav-item ${v === "case" && C === "object" ? "active" : ""}" data-tab="object" title="Объект оценки">
+        <button class="nav-item ${(v === "case" || v === "new") && C === "object" ? "active" : ""}" data-tab="object" title="Объект оценки">
           <span class="nav-icon">${V("home")}</span>
           <span class="nav-label">Объект оценки</span>
         </button>
@@ -1260,6 +1258,7 @@ function mountWorkspace({
     return w ? "№ " + w : "без номера";
   }
   function Wv(y) {
+    if (v === "new") return "Новое дело · Объект оценки";
     return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Импорт" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
   }
   function Zv(y) {
@@ -1325,7 +1324,7 @@ function mountWorkspace({
       <div class="breadcrumb">
         ${v === "dashboard" ? `
           <strong>Главная страница</strong>
-        ` : v === "orders" || v === "import" ? `
+        ` : v === "orders" || v === "new" || v === "import" ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
           <strong>${L(Wv(y))}</strong>
@@ -1375,9 +1374,9 @@ function mountWorkspace({
         <button class="btn btn-primary btn-sm" id="btn-top-word">
           ${V("file-text")} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
         </button>
-      ` : v === "orders" || v === "import" ? "" : `
+      ` : v === "orders" || v === "new" || v === "import" ? "" : `
         <button class="btn btn-primary btn-sm" id="btn-top-new-case">
-          ${V("plus")} <span class="btn-label-desktop">Добавить объект</span><span class="btn-label-mobile">Новый</span>
+          ${V("plus")} <span class="btn-label-desktop">Новое дело</span><span class="btn-label-mobile">Новый</span>
         </button>
       `}
     </div>
@@ -1437,7 +1436,7 @@ function mountWorkspace({
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
-      ${v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
+      ${v === "new" ? i4(St, true) : v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
     </div>
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
@@ -1637,7 +1636,7 @@ function mountWorkspace({
     <section class="dash-top-row anim-fade-up">
       <h1 class="welcome-title">Здравствуйте, ${R}!</h1>
       <button class="btn btn-primary" id="btn-hero-new">
-        ${V("plus")} Новый объект
+        ${V("plus")} Новое дело
       </button>
     </section>
 
@@ -1975,7 +1974,7 @@ function mountWorkspace({
           </div>
         </details>
         <button class="btn btn-primary" id="btn-new-case-head">
-          ${V("plus")} Новый объект
+          ${V("plus")} Новое дело
         </button>
       </div>
     </div>
@@ -3471,7 +3470,7 @@ function mountWorkspace({
       H = [["", "Не указано"], ...w];
     return H.some(([_]) => _ === A) || H.push([A, A]), H.map(([_, W]) => `<option value="${L(_)}"${A === _ ? " selected" : ""}>${L(W)}</option>`).join("");
   }
-  function i4(y) {
+  function i4(y, creating = false) {
     const selectedSigner = reportAppraiser(y, Ga())?.id;
     const w = y.objectData,
       A = w.shares || [],
@@ -3482,19 +3481,25 @@ function mountWorkspace({
     <div class="object-flow">
       <div class="object-flow-top">
         <div>
-          <h3>Параметры объекта ${renderInfoBadge("Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра")}</h3>
+          <h3>${creating ? "Объект оценки" : "Параметры объекта"} ${renderInfoBadge("Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра")}</h3>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          ${creating ? `<button type="button" class="btn btn-secondary btn-sm" id="cancel-new-object">Отмена</button>` : `
           <button type="button" class="btn btn-secondary btn-sm" id="btn-show-case-map">${V("map-pin")} Показать на карте</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-case-sources">${V("history")} Источники</button>
+          `}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-egrn-modal" title="Автозаполнение из ЕГРН, техпаспорта БТИ, договора, заявки, фото или буфера">
-            ${V("file-up")} Импорт данных
+            ${V("file-up")} Импорт
           </button>
-          <button class="btn btn-primary btn-sm" id="btn-save-obj">${V("check")} Сохранить изменения</button>
+          <button class="btn btn-primary btn-sm" id="btn-save-obj">${V("check")} ${creating ? "Создать дело" : "Сохранить изменения"}</button>
         </div>
       </div>
 
       <form id="form-case-object" class="object-steps">
+        ${creating ? `<div class="pilot-deal" hidden>
+          <button type="button" class="btn btn-secondary btn-sm" hidden data-paste-case>${V("clipboard-paste")} Вставить из Битрикс24</button>
+          <output role="status" data-deal-note></output>
+        </div>` : ""}
         <!-- Шаг 1: Реквизиты дела и договора -->
         <section class="obj-step-card">
           <div class="obj-step-head">
@@ -3524,13 +3529,13 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Паспортные данные заказчика</label>
-              <input type="text" name="clientPassport" value="${L(w.clientPassport)}" placeholder="Серия, номер, кем и когда выдан">
+              <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="clientPassport" placeholder="Серия, номер, кем и когда выдан">${L(w.clientPassport)}</textarea>
             </div>
           </div>
           <div class="form-grid-2" style="margin-bottom: 14px;">
             <div class="form-field">
               <label>Адрес регистрации заказчика</label>
-              <input type="text" name="clientAddress" value="${L(w.clientAddress)}" placeholder="г. Тольятти, ул. ...">
+              <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="clientAddress" placeholder="г. Тольятти, ул. ...">${L(w.clientAddress)}</textarea>
             </div>
             <div class="form-field">
               <label>Цель оценки</label>
@@ -3567,7 +3572,7 @@ function mountWorkspace({
           </div>
           <div class="form-field" style="margin-bottom: 14px;">
             <label>Полный адрес объекта оценки</label>
-            <input type="text" name="address" value="${L(w.address)}" required>
+            <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="address" required>${L(w.address)}</textarea>
           </div>
           <div class="form-grid-3" style="margin-bottom: 14px;">
             <div class="form-field">
@@ -3591,11 +3596,11 @@ function mountWorkspace({
           <div class="form-grid-2" style="margin-bottom: 14px;">
             <div class="form-field">
               <label>Основание регистрации права</label>
-              <input type="text" name="basisDoc" value="${L(w.basisDoc)}" placeholder="Договор купли-продажи от ...">
+              <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="basisDoc" placeholder="Договор купли-продажи от ...">${L(w.basisDoc)}</textarea>
             </div>
             <div class="form-field">
               <label>Ограничения / обременения</label>
-              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "")}">
+              <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="encumbrances">${L(w.encumbrances ?? "")}</textarea>
             </div>
           </div>
           <div class="form-grid-4">
@@ -3780,8 +3785,12 @@ function mountWorkspace({
             </div>
           </div>
         </details>
+        ${creating ? `<div class="sample-choice">
+          <input type="checkbox" id="check-include-sample-analogs">
+          <label for="check-include-sample-analogs">Учебное дело с аналогами · вне рабочей статистики</label>
+        </div><button class="btn btn-primary" type="submit">Создать дело</button>` : ""}
       </form>
-
+      ${creating ? "" : `
       <!-- Шаг 4: Долевая собственность -->
       <section class="obj-step-card">
         <div class="obj-step-head" style="justify-content: space-between; flex-wrap: wrap; gap: 12px;">
@@ -3888,6 +3897,7 @@ function mountWorkspace({
           <div class="attachments-empty">Загрузка файлов…</div>
         </div>
       </section>
+      `}
     </div>
   `;
   }
@@ -5275,7 +5285,26 @@ function mountWorkspace({
       }
     }
     let savingObject = false;
-    objectDraft = w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
+    const creating = v === "new";
+    const applyDeal = creating ? bindCaseDeal(w, pilot.context(), item => {
+      const updated = h.map(row => row.id === item.id ? item : row);
+      const saved = sa(updated, h);
+      if (!saved.ok) throw new Error(saved.error);
+      h = updated;
+      _e({ employeeId:ot.employeeId, caseId:item.id, caseNumber:item.number, actionType:"save_object",
+        label:"Обновлены подтверждённые поля сделки", details:"Битрикс24" });
+    }) : null;
+    if (creating) {
+      w.onsubmit = event => { event.preventDefault(); document.getElementById("btn-save-obj").click(); };
+      document.getElementById("cancel-new-object").onclick = () => {
+        if (y && !confirm("Отменить создание дела и закрыть введённые данные?")) return;
+        pendingCase = null;
+        v = newOrigin.view;
+        C = newOrigin.tab;
+        Jt();
+      };
+    }
+    objectDraft = !creating && w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
     const draft = objectDraft;
     if (w) {
       const floor = w.elements.namedItem("floor"), floors = w.elements.namedItem("totalFloors");
@@ -5294,6 +5323,7 @@ function mountWorkspace({
     }
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
       if (!flushReportText()) return false;
+      if (creating && y) return confirm("Уйти без создания дела? Введённые данные не сохранятся.");
       if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
       if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
@@ -5310,6 +5340,12 @@ function mountWorkspace({
       pilot.openOrders(Wt()?.orderId);
     });
     function H(S) {
+      if (creating) {
+        if (S.target.name) A.add(S.target.name);
+        y = true;
+        w.dataset.dirty = "true";
+        return;
+      }
       if (!S.target.name || !draft?.accepts(S.target.name)) return;
       A.add(S.target.name);
       draft.capture();
@@ -5433,7 +5469,7 @@ function mountWorkspace({
       S.addEventListener("click", () => kt(!T, S));
     }), document.querySelectorAll('[data-mobile-action="new-case"]').forEach(S => {
       S.addEventListener("click", () => {
-        Lt(), yd();
+        if (v !== "new" && leaveObject()) { Lt(); yd(); }
       });
     });
     const Q = document.querySelectorAll("[data-dash-filter]");
@@ -5778,6 +5814,9 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         Lt();
         const j = S.dataset.tab;
+        if (v === "new") {
+          if (j === "object" || !saveObject()) return;
+        }
         if (v === "case" && C === j || !leaveObject()) return;
         v = "case"; C = j; Jt();
       });
@@ -5793,7 +5832,7 @@ function mountWorkspace({
       }
     });
     const lt = () => {
-      if (leaveObject()) { Lt(); yd(); }
+      if (v !== "new" && leaveObject()) { Lt(); yd(); }
     };
     document.getElementById("btn-create-case-sidebar")?.addEventListener("click", lt), document.getElementById("btn-new-case-head")?.addEventListener("click", lt), document.getElementById("btn-open-workspace-backup")?.addEventListener("click", () => {
       Lt(), v = "settings", Jt({
@@ -6371,7 +6410,7 @@ ${wt}
         if (!saved.ok) return toast(saved.error);
         Jt(); toast("Аналог удалён из таблицы");
       });
-    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => leaveObject() && S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
+    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => creating ? S4(w) : leaveObject() && S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
       xa?.instance?.inspectionChanged?.();
     }), document.getElementById("btn-camera-photos")?.addEventListener("click", () => {
       if (leaveObject()) document.getElementById("input-camera-photos")?.click();
@@ -6424,7 +6463,7 @@ ${wt}
     function saveObject() {
       const S = document.getElementById("form-case-object");
       if (!S || S !== w || !S.reportValidity()) return false;
-      if (draft?.blocked() || !refreshObjectSaveBase(S)) {
+      if (!creating && (draft?.blocked() || !refreshObjectSaveBase(S))) {
         warnStaleCase(S);
         return false;
       }
@@ -6452,6 +6491,38 @@ ${wt}
         }), U.number = U.objectData.reportNumber;
         U.updatedAt = new Date().toISOString();
         U.revision = (U.revision || 0) + 1;
+        if (creating) {
+          for (const key of ["reportNumber","address","client","cadastralNumber"]) {
+            if (!U.objectData[key].trim()) { S.elements.namedItem(key).focus(); toast("Заполните обязательное поле."); return false; }
+          }
+          const sample = S.querySelector("#check-include-sample-analogs").checked;
+          if (sample) {
+            U.id = "example_" + U.id;
+            U.analogs = defaultAnalogs();
+            U.status = "В работе";
+          }
+          let item;
+          try { item = applyDeal(U); } catch (error) { toast(error.message); return false; }
+          const normalize = value => String(value).trim().normalize("NFC").toLowerCase();
+          if (!sample && h.some(row=>!cr(row.id) && normalize(row.number) === normalize(item.number)) &&
+              !confirm("Дело с таким номером уже есть. Создать ещё одно отдельное дело?")) return false;
+          const next = [item,...h];
+          const saved = sa(next,h);
+          if (!saved.ok) { toast(saved.error); return false; }
+          h = next;
+          Ft = sample;
+          y = false;
+          pendingCase = null;
+          f = item.id;
+          ka(f);
+          v = "case";
+          C = "object";
+          _e({employeeId:ot.employeeId,caseId:f,caseNumber:item.number,actionType:"create_case",
+            label:"Создано новое дело",details:item.objectData.address});
+          Jt();
+          toast("Дело № " + item.number + " создано");
+          return true;
+        }
         const next = h.map(item => item.id === U.id ? U : item);
         if (!saveObjectCaseRow(next, h, U.id).ok) {
           draft?.stash();
@@ -6607,224 +6678,27 @@ ${wt}
     });
   }
   function yd() {
-    const y = document.getElementById("modal-dialog"),
-      w = `24/${String(Date.now()).slice(-4)}-1`;
-    y.innerHTML = `
-    <div class="modal-header">
-      <h3>Новая оценка квартиры</h3>
-      <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
-    </div>
-    <form id="form-new-case" class="modal-form">
-      <div class="pilot-deal">
-        <button type="button" class="btn btn-secondary btn-sm" data-paste-case>${V("clipboard-paste")} Вставить из Битрикс24</button>
-        <output role="status" data-deal-note></output>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label>Номер отчёта / дела</label>
-          <input type="text" name="number" value="${w}" required>
-        </div>
-        <div class="form-group">
-          <label>Дата оценки</label>
-          <input type="date" name="valuationDate" value="${samaraDay()}" required>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label>Адрес объекта оценки</label>
-        <input type="text" name="address" value="г. ${L(G.defaultCity || "Тольятти")}, " placeholder="г. Тольятти, ул. ..." required>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Кадастровый номер</label>
-          <input type="text" name="cadastralNumber" placeholder="63:09:..." required>
-        </div>
-        <div class="form-group">
-          <label>Общая площадь (м²)</label>
-          <input type="number" step="0.01" name="area" placeholder="54.0" required>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Количество комнат</label>
-          <select name="rooms">
-            <option value="1">1-комнатная</option>
-            <option value="2" selected>2-комнатная</option>
-            <option value="3">3-комнатная</option>
-            <option value="4">4-комнатная</option>
-            <option value="5">5-комнатная</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Этаж / Этажность</label>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0;">
-            <input type="number" name="floor" placeholder="Этаж" required>
-            <input type="number" name="totalFloors" placeholder="Всего" required>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Материал стен</label>
-          <select name="wallMaterial">
-            <option value="панель" ${(G.defaultWallMaterial || "панель") === "панель" ? "selected" : ""}>Панель</option>
-            <option value="кирпич" ${G.defaultWallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
-            <option value="монолит" ${G.defaultWallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Тип отделки</label>
-          <select name="finish">
-            <option value="улучшенная">Улучшенная</option>
-            <option value="простая">Простая</option>
-            <option value="дизайнерская">Дизайнерская</option>
-            <option value="черновая">Черновая</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label for="new-client">Заказчик оценки (ФИО)</label>
-          <input type="text" id="new-client" name="client" placeholder="Иванов Иван Иванович" required>
-        </div>
-        <div class="form-group">
-          <label for="new-owner">Ответственный</label>
-          <select id="new-owner" name="assignedTo">
-            ${Ga().map(A => `<option value="${L(A.id)}" ${A.id === ot.employeeId ? "selected" : ""}>${L(A.shortName)}</option>`).join("")}
-          </select>
-        </div>
-      </div>
-
-      <div class="sample-choice">
-        <input type="checkbox" id="check-include-sample-analogs" style="width: 16px; height: 16px; flex-shrink: 0;">
-        <label for="check-include-sample-analogs" style="cursor: pointer;">
-          Учебное дело с аналогами · вне рабочей статистики
-        </label>
-      </div>
-
-      <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" id="modal-cancel">Отмена</button>
-        <button type="submit" class="btn btn-primary">Создать дело и открыть</button>
-      </div>
-    </form>
-  `, s(y), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close();
-    const applyDeal = bindCaseDeal(y.querySelector("#form-new-case"), pilot.context(), item => {
-      const updated = h.map(row => row.id === item.id ? item : row);
-      const saved = sa(updated, h);
-      if (!saved.ok) throw new Error(saved.error);
-      h = updated;
-      _e({ employeeId:ot.employeeId, caseId:item.id, caseNumber:item.number, actionType:"save_object",
-        label:"Обновлены подтверждённые поля сделки", details:"Битрикс24" });
+    if (v === "new") return;
+    newOrigin = {view:v,tab:C};
+    const owner = Ga().find(item=>item.id === ot.employeeId) || Ga()[0];
+    pendingCase = createNewCase({
+      assignedTo: owner.id, appraiser: owner.name, status:"Черновик",
+      valuationDate:samaraDay(), reportDate:samaraDay(), shares:[],
+      tradeAdjustment:Number(G.defaultTradeAdjustment ?? -6),
+      inspectionAccess:G.defaultInspectionAccess || "provided"
     });
-    const form = y.querySelector("#form-new-case");
-    // Don't overwrite the accepted Bitrix fields with an unrelated validation
-    // warning at the far end of a scrollable sheet.
-    const issue = document.createElement("div");
-    issue.id = "new-case-issue";
-    issue.setAttribute("role", "alert");
-    issue.tabIndex = -1;
-    let invalid = null;
-    const clearIssue = () => {
-      invalid?.removeAttribute("aria-invalid");
-      invalid?.removeAttribute("aria-describedby");
-      invalid = null;
-      issue.remove();
-    };
-    const warn = (message, name) => {
-      invalid = name ? form.elements.namedItem(name) : null;
-      if (invalid) {
-        invalid.setAttribute("aria-invalid", "true");
-        invalid.setAttribute("aria-describedby", issue.id);
-        invalid.closest(".form-group").append(issue);
-      } else form.querySelector(".modal-actions").before(issue);
-      issue.textContent = message;
-      (invalid || issue).focus({ preventScroll: true });
-      (invalid?.closest(".form-group") || issue).scrollIntoView({ block: "center", behavior: "instant" });
-    };
-    form.addEventListener("input", event => {
-      if (event.target === invalid || (invalid?.name === "floor" && event.target.name === "totalFloors")) clearIssue();
-    });
-    form.onsubmit = A => {
-      A.preventDefault();
-      clearIssue();
-      const H = new FormData(A.target),
-        _ = y.querySelector("#check-include-sample-analogs").checked;
-      for (const [field, message] of [
-        ["number", "Введите номер отчёта или дела."], ["address", "Введите адрес объекта."],
-        ["cadastralNumber", "Введите кадастровый номер."], ["client", "Укажите заказчика оценки."]
-      ]) if (!String(H.get(field) || "").trim()) return warn(message, field);
-      if (!(Number(H.get("area")) > 0)) return warn("Площадь должна быть больше нуля.", "area");
-      if (Number(H.get("floor")) < 1) return warn("Этаж должен быть не ниже первого.", "floor");
-      if (Number(H.get("totalFloors")) < 1) return warn("Укажите число этажей в доме.", "totalFloors");
-      if (Number(H.get("floor")) > Number(H.get("totalFloors"))) {
-        return warn("Этаж квартиры выше этажности дома. Исправьте одно из двух значений.", "floor");
-      }
-      let W = createNewCase({
-          appraiser: Za(H.get("assignedTo")).name,
-          number: H.get("number"),
-          valuationDate: H.get("valuationDate"),
-          reportDate: samaraDay(),
-          address: H.get("address"),
-          cadastralNumber: H.get("cadastralNumber"),
-          area: parseFloat(H.get("area")),
-          rooms: parseInt(H.get("rooms"), 10),
-          floor: parseInt(H.get("floor")),
-          totalFloors: parseInt(H.get("totalFloors")),
-          wallMaterial: H.get("wallMaterial"),
-          finish: H.get("finish"),
-          client: H.get("client"),
-          assignedTo: H.get("assignedTo"),
-          status: _ ? "В работе" : "Черновик",
-          analogs: _ ? defaultAnalogs() : []
-        });
-      _ || Object.assign(W.objectData, {
-        // The applicant is not evidence of ownership. Inspection facts
-        // and legal assertions absent from this form must stay unset.
-        shares: [],
-        condition: "",
-        bathroom: "",
-        balcony: "",
-        furniture: "",
-        encumbrances: "",
-        purpose: "",
-        envDesc: "",
-        stopDistance: "",
-        parking: "",
-        entranceSecurity: "",
-        playground: "",
-        sportsGround: "",
-        infra: Object.fromEntries(Object.keys(Hn).map(N => [N, !1])),
-        fieldSources: {
-          ...W.objectData.fieldSources,
-          infra: {
-            confirmedKeys: []
-          }
-        }
-      }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
-      try { W = applyDeal(W); }
-      catch (error) { return warn(error.message); }
-      const normalNumber = value => String(value ?? "").normalize("NFC").trim().toLowerCase();
-      if (!_ && h.some(row => !cr(row.id) && normalNumber(row.number) === normalNumber(W.number)) &&
-          !confirm("Дело с таким номером уже есть. Создать ещё одно отдельное дело, не изменяя прежнее?")) {
-        y.querySelector('[name="number"]')?.focus();
-        return;
-      }
-      const next = [W, ...h];
-      const saved = sa(next, h);
-      if (!saved.ok) return warn(saved.error);
-      Ft = _, h = next, _e({
-        employeeId: ot.employeeId,
-        caseId: W.id,
-        caseNumber: W.number,
-        actionType: "create_case",
-        label: "Создано новое дело",
-        details: `${W.objectData.address}, ${W.objectData.area} м²`
-      }), f = W.id, ka(f), v = "case", C = "object", y.close(), Jt(), toast(`Дело № ${W.number} успешно создано`);
-    };
+    const data = pendingCase.objectData;
+    for (const key of ["client","address","cadastralNumber","rooms","area","floor","totalFloors",
+      "wallMaterial","finish","condition","bathroom","balcony","furniture","encumbrances","purpose",
+      "envDesc","stopDistance","parking","entranceSecurity","playground","sportsGround"]) data[key] = "";
+    data.appraiserId = owner.id;
+    data.housingClass = G.defaultHousingClass || "массовое жилье советской постройки";
+    data.infra = Object.fromEntries(Object.keys(Hn).map(key=>[key,false]));
+    data.fieldSources = {infra:{confirmedKeys:[]}};
+    v = "new";
+    C = "object";
+    Jt();
+    window.scrollTo({top:0,behavior:"instant"});
   }
   function Md(y, w, A, H) {
     const _ = LB({
@@ -7602,7 +7476,12 @@ ${wt}
       toast("Аналог и поправки обновлены");
     };
   }
-  function S4() {
+  function S4(newForm) {
+    if (newForm) {
+      for (const [key,value] of new FormData(newForm)) {
+        if (Object.hasOwn(pendingCase.objectData,key)) pendingCase.objectData[key] = value;
+      }
+    }
     const y = document.getElementById("modal-dialog"),
       w = Wt();
     if (!w) return;
@@ -7743,6 +7622,7 @@ ${wt}
             <button type="button" class="btn btn-secondary" id="btn-egrn-clipboard">
               ${V("clipboard")} Из буфера
             </button>
+            ${newForm ? `<button type="button" class="btn btn-secondary" id="new-deal-import">${V("clipboard-paste")} Битрикс24</button>` : ""}
             <input type="file" id="egrn-file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xml,.zip,.txt,image/*,application/pdf,application/zip,text/xml,application/xml,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
             <input type="file" id="egrn-camera-input" accept="image/*" capture="environment" hidden>
           </div>
@@ -7853,6 +7733,10 @@ ${wt}
             .forEach(element => element.remove());
           y.querySelector("[data-doc-changed]").hidden = false;
         });
+        y.querySelector("#new-deal-import")?.addEventListener("click", () => {
+          y.close();
+          newForm.querySelector("[data-paste-case]").click();
+        });
         y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
           y.querySelector("#egrn-file-input")?.click();
         }), y.querySelector("#egrn-file-input").onchange = $t => {
@@ -7927,12 +7811,24 @@ ${wt}
           const $t = A.data;
           let Tt;
           try {
-            if (!sn.isCurrent(w)) throw new Error("Дело изменилось. Откройте документ заново.");
+            if (newForm ? !newForm.isConnected || pendingCase !== w : !sn.isCurrent(w)) throw new Error("Дело изменилось. Откройте документ заново.");
             const J = structuredClone(w);
             Tt = V5(J.objectData, $t, Q, ut, F().name, void 0, {
               rawText: A.rawText,
               fileName: ct
             }), J.updatedAt = new Date().toISOString();
+            if (newForm) {
+              for (const [key,value] of Object.entries(J.objectData)) {
+                const control = newForm.elements.namedItem(key);
+                if (!control || value === w.objectData[key] || typeof value === "object") continue;
+                control.value = String(value ?? "");
+                control.dispatchEvent(new Event("input",{bubbles:true}));
+              }
+              pendingCase = J;
+              y.close();
+              toast("Подставлено полей: " + Tt);
+              return;
+            }
             const Pt = h.map(ne => ne === w ? J : ne),
               Ut = sa(Pt);
             if (!Ut.ok) throw new Error(Ut.error);
@@ -8315,7 +8211,7 @@ ${wt}
     if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
     // sessionStorage survives reload but not an ordinary tab close. The
     // browser decides whether to show the native warning and its wording.
-    if (!flushReportText() || dirtyOrderInput() || draftFallback.size ||
+    if (v === "new" && document.querySelector('#form-case-object[data-dirty="true"]') || !flushReportText() || dirtyOrderInput() || draftFallback.size ||
         pendingModalInput.has(document.querySelector("#modal-dialog[open]")) ||
         document.querySelector('#staff-add [name="name"]')?.value.trim() ||
         hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||

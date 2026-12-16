@@ -341,7 +341,7 @@ async function D1(t, {
     {
       mime: r
     } = readImageDimensions(n);
-  if (t.type && t.type.toLowerCase() !== r) throw new Error("Формат файла не соответствует содержимому.");
+  if (t.type && t.type.toLowerCase() !== r && (a != null || !Fs.has(t.type.toLowerCase()))) throw new Error("Формат файла не соответствует содержимому.");
   const s = await j1(n);
   if (a != null && a !== s) throw new Error("Не совпадает контрольная сумма фотографии.");
   const i = new Blob([n], {
@@ -496,7 +496,7 @@ async function xN(t, e, {
           caseId: t,
           id: _1(),
           kind: "photo",
-          name: h,
+          name: m.type && m.type !== g.mime ? h.replace(/\.(png|jpe?g)$/i, g.mime === "image/png" ? ".png" : ".jpg") : h,
           createdAt: new Date().toISOString(),
           revision: 1,
           ...g

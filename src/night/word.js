@@ -4,7 +4,7 @@ import { numberedSelection } from "./release-snapshot.js";
 import { roundedOfferMeter, calculateValuation as xe } from "../model.js";
 import { Se } from "./common.js";
 import { calculatePrimaryMarketStats } from "./market.js";
-import { yf, o1 } from "./documents.js";
+import { yf, o1, pdfCopyPages } from "./documents.js";
 import { workspaceStorage, oi } from "./storage.js";
 import { NB } from "./transfer.js";
 import { pi, nc, bu, Ke, xn, sa, ka, getCurrentProfile, Ps, getActivityStore, saveActivityStore } from "./activity.js";
@@ -1192,8 +1192,36 @@ async function zR(t, e, a, n) {
     const u = findBodyHeadingBounds(e, "ПРИЛОЖЕНИЕ №2"),
       m = findBodyHeadingBounds(e, "ПРИЛОЖЕНИЕ №3");
     if (!u || !m || u.end >= m.start) throw new Error("В шаблоне Word не найден раздел документов.");
-    const h = [buildTextParagraph("Документы дела (перечень без вложения копий):"), ...s.map((f, g) => buildTextParagraph(String(g + 1) + ". " + f.name))];
-    e = e.slice(0, u.end) + h.join("") + e.slice(m.start);
+    const h = [];
+    for (const [index, file] of s.entries()) {
+      const title = (index + 1) + ". " + file.name;
+      let count = 0;
+      try {
+        const size = file.data && Zc(file.data, file.mime);
+        const pages = size ? [{...size,data:file.data,ext:file.mime === "image/png" ? "png" : "jpeg"}]
+          : file.data && file.mime === "application/pdf" ? pdfCopyPages(file.data) : [];
+        for await (const page of pages) {
+          const path = "rusocenka_document_" + (index + 1) + "_" + (count + 1) + "." + page.ext;
+          const rid = "rId" + d();
+          const scale = Math.min(145 / page.width, 190 / page.height);
+          const caption = title + " · стр. " + (count + 1);
+          const drawing = Zl({rid,docPrId:p(),name:caption,frame:{width:page.width*scale,height:page.height*scale}});
+          t.file("word/media/" + path, page.data);
+          a = a.replace("</Relationships>", '<Relationship Id="' + rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + path + '"/></Relationships>');
+          const breakBefore = h.length ? "<w:pageBreakBefore/>" : "";
+          h.push(buildTextParagraph(caption).replace("<w:pPr>", "<w:pPr><w:keepNext/>" + breakBefore),
+            drawing.replace("<w:keepNext/>", ""));
+          count++;
+        }
+      } catch (error) {
+        if (count) throw new Error(title + " — не удалось вставить все страницы PDF.", {cause:error});
+      }
+      if (!count) h.push(buildTextParagraph(title + " — копия не вставлена. Приложите вручную или загрузите читаемый PDF, JPG или PNG."));
+    }
+    const nextHeading = e.slice(m.start, m.end);
+    const separateHeading = nextHeading.includes("<w:pageBreakBefore") ? nextHeading
+      : nextHeading.replace(/<w:pPr>(?:<w:pStyle[^>]*\/>|<w:keep(?:Next|Lines)\/>)*/, "$&<w:pageBreakBefore/>");
+    e = e.slice(0, u.end) + h.join("") + separateHeading + e.slice(m.end);
   }
   return {
     xml: e,
@@ -1465,7 +1493,6 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     v = t.company || "ООО «РусОценка»",
     M = /^ООО\s+/i.test(v) ? v.replace(/^ООО\s+/i, "Общество с ограниченной ответственностью ") : v,
     k = t.address || "Адрес не указан",
-    I = k.replace(/,?\s*кв\.?\s*\d+.*$/i, "").trim() || k,
     C = k.replace(/^.*?(ул\.|пр-т|б-р|пр\.|пер\.)/i, "$1"),
     B = IR(k),
     E = Wl(k),
@@ -1575,7 +1602,13 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       q[1] = Zt(q[1], !Ot || ae && !Vt("stopDistance") ? "—" : Ot);
     }
     return _t === 6 && q[2] && (q[2] = Zt(q[2], jt("school"))), _t === 7 && q[2] && (q[2] = Zt(q[2], jt("kindergarten"))), _t === 8 && q[2] && (q[2] = Zt(q[2], jt("bank"))), _t === 9 && q[2] && (q[2] = Zt(q[2], jt("services"))), _t === 10 && q[2] && (q[2] = Zt(q[2], jt("retail"))), _t === 11 && q[2] && (q[2] = Zt(q[2], jt("pharmacy"))), _t === 15 && q[1] && (q[1] = Zt(q[1], it("envDesc", "Детская площадка, зеленые насаждения, стихийная парковка возле дома"))), q;
-  }))), l = ze(l, 12, F => F.map((Et, _t) => ve(Et, q => (buildingRow(q, _t, T, tt), _t === 1 && q[0] && (t.domclickUrl ? q[0] = ma(q[0], ["Источники информации:", `- ${t.domclickUrl}`]) : !E.isPovolzhsky && !/новосадов/i.test(k) && (q[0] = ma(q[0], ["Источники информации:", t.egrnDate ? "- Выписка ЕГРН" : "—"]))), _t === 4 && q[1] && (q[1] = Zt(q[1], I)), _t === 5 && q[1] && (t.buildYear || !tt) && (q[1] = Zt(q[1], String(t.buildYear || "—"))), _t === 6 && q[1] && (t.series || !tt) && (q[1] = Zt(q[1], String(t.series || "—"))), _t === 8 && q[1] && (q[1] = Zt(q[1], String($))), _t === 9 && q[1] && (q[1] = Zt(q[1], Uc(nt))), _t === 11 && q[1] && (q[1] = Zt(q[1], it("playground", "да"))), _t === 12 && q[1] && (q[1] = Zt(q[1], it("sportsGround", "нет"))), tt && _t === 13 && q[1] && T !== "автономное" && (q[1] = Fo(q[1], [["- автономное", `- ${T || "не указано"}`]])), _t === 16 && q[1] && (q[1] = Zt(q[1], it("entranceSecurity", "на входе в подъезд – железная дверь, домофон"))), _t === 18 && q[1] && (q[1] = Zt(q[1], it("parking", "стихийная парковка возле дома"))), q)))), l = ze(l, 14, F => F.map((Et, _t) => ve(Et, q => {
+  }))), l = ze(l, 12, F => F.map((Et, _t) => ve(Et, q => (buildingRow(q, _t, T, tt), _t === 1 && q[0] && (t.domclickUrl ? q[0] = ma(q[0], ["Источники информации:", `- ${t.domclickUrl}`]) : !E.isPovolzhsky && !/новосадов/i.test(k) && (q[0] = ma(q[0], ["Источники информации:", t.egrnDate ? "- Выписка ЕГРН" : "—"]))), _t === 3 && q[1] && (
+    q[0] = Zt(q[0], "Кадастровый номер объекта оценки (квартиры)"),
+    q[1] = Zt(q[1], entered(t.cadastralNumber) || "Не указан")
+  ), _t === 4 && q[1] && (
+    q[0] = Zt(q[0], "Адрес объекта оценки"),
+    q[1] = Zt(q[1], k)
+  ), _t === 5 && q[1] && (t.buildYear || !tt) && (q[1] = Zt(q[1], String(t.buildYear || "—"))), _t === 6 && q[1] && (t.series || !tt) && (q[1] = Zt(q[1], String(t.series || "—"))), _t === 8 && q[1] && (q[1] = Zt(q[1], String($))), _t === 9 && q[1] && (q[1] = Zt(q[1], Uc(nt))), _t === 11 && q[1] && (q[1] = Zt(q[1], it("playground", "да"))), _t === 12 && q[1] && (q[1] = Zt(q[1], it("sportsGround", "нет"))), tt && _t === 13 && q[1] && T !== "автономное" && (q[1] = Fo(q[1], [["- автономное", `- ${T || "не указано"}`]])), _t === 16 && q[1] && (q[1] = Zt(q[1], it("entranceSecurity", "на входе в подъезд – железная дверь, домофон"))), _t === 18 && q[1] && (q[1] = Zt(q[1], it("parking", "стихийная парковка возле дома"))), q)))), l = ze(l, 14, F => F.map((Et, _t) => ve(Et, q => {
     if (_t === 1 && q[0]) {
       const Ot = !kt ? missingInspection : kt === "provided" ? "Акт натурного осмотра и фотофиксация" : "Анализ предоставленных фотографий";
       q[0] = ma(q[0], [It, Ot]);

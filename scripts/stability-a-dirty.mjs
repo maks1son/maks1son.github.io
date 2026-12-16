@@ -20,7 +20,7 @@ const lifecycle=async(p)=>{
  return {seen,canceled};
 };
 const forms={
- newcase:['cabinet','#btn-new-case-head','#form-new-case [name=address]'],
+ newcase:['cabinet','#btn-new-case-head','[data-view-pane=new] #form-case-object [name=address]'],
  refs:['settings','#btn-settings-periodic-refs','#form-periodic-refs [name=macroPeriod]'],
  staff:['settings',null,'#staff-add [name=name]'],
  profile:['settings','#btn-settings-edit-profile','#form-appraiser-profile [name=sroName]'],

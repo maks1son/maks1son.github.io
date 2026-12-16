@@ -13,7 +13,7 @@ const select=s=>'[data-filter="'+s+'"]';
 const hit='  4301-нв  ';
 const body='#form-case-object';
 const profile='#form-appraiser-profile';
-const newCase='#form-new-case';
+const newCase='[data-view-pane=new] #form-case-object';
 await withLocalBrowser('navigation',async({url,sandbox,result,evidence})=>{
  const p=await sandbox();
  await p.goto(url+'manifest.webmanifest');
@@ -28,7 +28,7 @@ await withLocalBrowser('navigation',async({url,sandbox,result,evidence})=>{
  const visit=async(route,ready)=>{await p.goto(url+'?view='+route);await loc(ready).waitFor()};
  const again=async ready=>{await p.reload();await loc(ready).waitFor()};
  const cancel=async(button,form)=>{
-  await tap(button);await loc(form).waitFor();await tap('#modal-cancel');await loc(form).waitFor({state:'hidden'});
+  await tap(button);await loc(form).waitFor();await tap(form===newCase?'#cancel-new-object':'#modal-cancel');await loc(form).waitFor({state:'hidden'});
  };
  const search='#search-cases-input';
  const ids=async()=>loc('.cases-grid [data-card-open-case]').evaluateAll(list=>list.map(x=>x.dataset.cardOpenCase).sort());

@@ -176,13 +176,13 @@
     transition: background-color .16s ease, border-color .16s ease, color .16s ease;
   }
 }
-/* 390 мс движется видимый край, а не содержимое. Подписи раскрываем
-   целиком после прохождения их правой границы. Сворачивание мгновенно
-   скрывает текст согласно finish.css; при reduced motion задержки нет. */
+/* Показываем подписи одновременно с расширением панели. */
+#app [data-view-pane="new"] .pilot-deal[hidden],
+#app [data-view-pane="new"] [data-paste-case] { display:none; }
 @media screen and (min-width: 901px) and (prefers-reduced-motion: no-preference) {
   #app #app-sidebar:is(.is-expanded,.is-pinned)
     :is(.nav-label,.nav-badge,.brand-title,.profile-info,.theme-pill-label,.sidebar-role-box .rc-select,.role-toggle-pills) {
-    transition: visibility 0s linear 300ms, opacity 90ms ease-out 300ms, transform 110ms ease-out 280ms;
+    visibility: visible; opacity: 1; transform: none; transition: opacity 100ms ease-out;
   }
 }
 @media screen and (min-width: 901px) {

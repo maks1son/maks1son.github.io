@@ -7,8 +7,8 @@ const caseFields = {
   phone: 'clientPhone', email: 'clientEmail', cadastralNumber: 'cadastralNumber', valuationDate: 'valuationDate',
 };
 const numeric = new Set(['area', 'rooms', 'floor', 'totalFloors']);
-const formName = key => key === 'customer' ? 'client' : key;
-const keyOf = name => name === 'client' ? 'customer' : name;
+const formName = key => caseFields[key] || key;
+const keyOf = name => name === 'reportNumber' ? 'number' : name === 'client' ? 'customer' : name;
 const facts = value => String(value ?? '').trim();
 const same = (key, a, b) => numeric.has(key) ? Number(a) === Number(b) : facts(a) === facts(b);
 
@@ -72,6 +72,7 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
   const button = form.querySelector('[data-paste-case]');
   const note = form.querySelector('[data-deal-note]');
   const parent = form.closest('dialog');
+  const active = () => parent ? parent.open : form.isConnected;
   let accepted = null;
   const touched = new Set();
   form.addEventListener('input', event => { if (event.isTrusted && event.target.name) touched.add(event.target.name); });
@@ -88,7 +89,7 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
       const existing = standaloneDeals(ctx.cases);
       const orders = ctx.listOrders();
       const values = await ctx.pasteDeal(initial, { listOrders: () => [...orders, ...existing] });
-      if (!values || !parent.open) return;
+      if (!values || !active()) return;
       const match = values.updateOrderId || matchOrder([...orders, ...existing], values)?.id;
       if (match) {
         const update = existing.find(row => row.id === match);
@@ -101,14 +102,14 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
               (details ? 'Обновить дело и открыть его?\n\n' + details : 'Открыть без изменений?') +
               '\nНовая карточка не будет создана.')) return;
           if (plan.changes.length) saveUpdate(plan.item);
-          parent.close();
+          parent?.close();
           ctx.openCase(saved.id);
         } else {
           const order = orders.find(item => item.id === match);
           if (!order) throw new Error('Заказ не найден. Обновите список.');
           if (!confirm('Эта сделка уже есть в заказах. Обновить выбранные поля заказа и открыть его вместо создания нового дела?')) return;
           await ctx.importOrder({ ...values, updateOrderId:match, expectedRevision:values.expectedRevision ?? order.revision });
-          if (parent.open) { parent.close(); ctx.openOrders(match); }
+          if (active()) { parent?.close(); ctx.openOrders(match); }
         }
         return;
       }
@@ -124,7 +125,7 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
         const name = formName(field);
         const control = form.elements.namedItem(name);
         if (control && Object.hasOwn(caseFields, field)) {
-          if (field === 'rooms' && ![...control.options].some(o => o.value === String(value)))
+          if (field === 'rooms' && control.options && ![...control.options].some(o => o.value === String(value)))
             control.add(new Option(String(value), String(value)));
           control.value = String(value);
           control.dispatchEvent(new Event('input',{bubbles:true}));
@@ -136,7 +137,10 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
       note.textContent = 'Приняты поля: ' + labels.join(', ') + '. Ответственный в деле не менялся. Проверьте карточку перед созданием.';
     } catch (error) {
       note.textContent = error.message || 'Не удалось перенести данные.';
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+      if (!parent) note.parentElement.hidden = !note.textContent;
+    }
   };
   return item => accepted ? mergeDeal(item, accepted, ctx.author, { creating:true, at:item.createdAt }).item : item;
 }

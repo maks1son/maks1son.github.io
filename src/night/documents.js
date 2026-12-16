@@ -2473,3 +2473,32 @@ function p1(t = {}, e = {}, a = {}) {
 
 export { c1 as enhanceOcrImage, Bd as cleanOcrText };
 export { ya, yf, Af, qo, E5, rs, lr, Lf, o1, _5, jf, gr, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn, vr, h1, p1, x5, bf, _f, a5, S5, Ed, Oq, F5, Bq, Rq, vf, fn, Ca, Nq, Ld };
+
+// Render one sheet at a time. PDF.js transfers its input to the worker,
+// so the original attachment must stay in a separate buffer for archiving.
+export async function* pdfCopyPages(data) {
+  const pdf = await import("pdfjs-dist");
+  pdf.GlobalWorkerOptions.workerSrc ||= new URL(pdfWorkerUrl, import.meta.url).href;
+  const task = pdf.getDocument({data: new Uint8Array(data.slice(0)), isEvalSupported:false, useSystemFonts:true});
+  try {
+    const doc = await task.promise;
+    for (let index = 1; index <= doc.numPages; index++) {
+      const page = await doc.getPage(index);
+      const canvas = document.createElement("canvas");
+      try {
+        const size = page.getViewport({scale:1});
+        const viewport = page.getViewport({scale:1800 / Math.max(size.width, size.height)});
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        await page.render({canvasContext:canvas.getContext("2d"), viewport, background:"white"}).promise;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/jpeg",0.92));
+        yield {data:await blob.arrayBuffer(),width:canvas.width,height:canvas.height,ext:"jpeg"};
+      } finally {
+        page.cleanup();
+        canvas.width = canvas.height = 0;
+      }
+    }
+  } finally {
+    await task.destroy();
+  }
+}
