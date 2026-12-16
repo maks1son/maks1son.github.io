@@ -9,7 +9,7 @@ import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calcul
 import { icons as cn, createIcons as Sa } from "lucide";
 import { L4, uc, Ju, Yu, Xu, da, F4, T4, H4, V4, ef, fc, Se, pe, er, Ae, ln, We, Ls } from "./common.js";
 import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
-import { evaluateCaseQuality, an } from "./quality.js";
+import { evaluateCaseQuality, reportAppraiser, reportSnapshot, an } from "./quality.js";
 import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions, Cd, Z4, gc } from "./market.js";
 import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
 import { qf, R5 } from "./listings.js";
@@ -496,8 +496,8 @@ function mountWorkspace({
       read: ta.read,
       getCases: () => h,
       profile(y) {
-        const w = Za(y.objectData.appraiserId || y.assignedTo || y.objectData.appraiser);
-        return gc(y, w);
+        const w = reportAppraiser(y, Ga());
+        return reportSnapshot(y) ? gc(y, w) : w;
       },
       mount: jz,
       options: Cz,
@@ -4579,9 +4579,9 @@ function mountWorkspace({
   }
   function p4(y, w) {
     const A = y.objectData,
-      H = Za(A.appraiserId || y.assignedTo || A.appraiser),
-      _ = gc(y, H),
-      W = A.appraiserSnapshotAck ? [] : Z4(A.appraiserProfile, H),
+      H = reportAppraiser(y, Ga()),
+      _ = reportSnapshot(y) ? gc(y, H) : H,
+      W = A.appraiserSnapshotAck ? [] : Z4(reportSnapshot(y), H),
       N = evaluateCaseQuality(y, w, _),
       Q = y.checklist || {
         egrn: y.status === "Готов",
@@ -4684,7 +4684,7 @@ function mountWorkspace({
               <summary>Состав документа Word ${V("chevron-down")}</summary>
               <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
                 <li>Титульный лист ООО «РусОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
-                <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || "Орлова Анна Александровна")}) и компании</li>
+                <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || _?.name || "Не указан")}) и компании</li>
                 <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
                 <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
                 <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
@@ -5007,7 +5007,7 @@ function mountWorkspace({
     if (!y) return toast("Сначала выберите дело");
     if (!dc(y)) return;
     const w = structuredClone(y),
-      A = Za(w.objectData.appraiserId || w.assignedTo || w.objectData.appraiser),
+      A = reportSnapshot(w) || reportAppraiser(w, Ga()),
       H = [];
     let _, W;
     function N() {
@@ -5053,7 +5053,7 @@ function mountWorkspace({
     }
   }
   function gd(y, w) {
-    const A = Za(y.objectData.appraiserId || y.assignedTo || y.objectData.appraiser),
+    const A = reportAppraiser(y, Ga()),
       H = y.objectData.appraiserProfile ? null : Cd(A),
       _ = H ? {
         ...y,
@@ -5062,7 +5062,7 @@ function mountWorkspace({
           appraiserProfile: H
         }
       } : y,
-      W = gc(_, A),
+      W = reportSnapshot(_) ? gc(_, A) : A,
       N = getPeriodicRefs(),
       Q = Su(_.objectData, _.analogs, {
         periodicRefs: Vr(_, N)
@@ -6044,7 +6044,7 @@ ${wt}
     }), document.getElementById("btn-update-case-snapshot")?.addEventListener("click", () => {
       const S = Wt();
       if (!S) return;
-      const j = Za(S.objectData.appraiserId || S.assignedTo || S.objectData.appraiser),
+      const j = reportAppraiser(S, Ga()),
         U = Cd(j);
       if (!U) return toast("Реквизиты оценщика недоступны.");
       if (!commitCaseEdit(S, next => {
@@ -7263,6 +7263,7 @@ ${wt}
     H(), s(y);
   }
   function Gn(y = "emp_anna") {
+    if (!Ga().some(person => person.id === y)) return toast("Оценщика из дела нет в списке. Выберите оценщика на вкладке «Объект».");
     const w = document.getElementById("modal-dialog");
     let A = y || "emp_anna";
     const H = () => {

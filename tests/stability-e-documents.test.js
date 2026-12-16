@@ -244,3 +244,33 @@ test("Word: состояние фасада, подключения и благ�
   assert.ok(blocks[11].includes("Школа—"));
   assert.ok(blocks[11].includes("АптекаНет"));
 });
+
+test("Перенос: неизвестный оценщик не получает реквизитов первого, совпадающий снимок остаётся",async t=>{
+  const {evaluateCaseQuality,reportAppraiser,reportSnapshot}=await import("../src/night/quality.js");
+  const {Se}=await import("../src/night/common.js");
+  const item=sample(1);
+  const old={id:"employee_gone",name:"Учебный Оценщик Архивный",qualAttest:"Учебный аттестат К-351"};
+  Object.assign(item.objectData,{appraiserId:old.id,appraiser:old.name});
+  item.assignedTo=Se[0].id;
+  assert.equal(reportAppraiser(item),null);
+  const current=evaluateCaseQuality(item);
+  assert.equal(current.totalChecks,6);
+  assert.equal(current.canMarkReady,false);
+  assert.ok(current.blockers.some(x=>x.includes("Оценщика из дела нет в списке")));
+  const wrong={...old,id:"another",qualAttest:"Чужой аттестат С-301"};
+  item.objectData.appraiserProfile=wrong;
+  assert.equal(reportSnapshot(item),null);
+  const unknown=clean(await renderWord(t,item.objectData,item.analogs,{isDraft:true}));
+  assert.ok(unknown.includes(clean(old.name)));
+  for(const key of [Se[0].qualAttest,wrong.qualAttest,old.qualAttest])assert.ok(!unknown.includes(clean(key)));
+  item.objectData.appraiserProfile=old;
+  assert.equal(reportSnapshot(item),old);
+  assert.equal(evaluateCaseQuality(item).canMarkReady,true);
+  const archive=clean(await renderWord(t,item.objectData,item.analogs));
+  assert.ok(archive.includes(clean(old.qualAttest)));
+  assert.ok(!archive.includes(clean(Se[0].qualAttest)));
+  item.objectData.appraiserProfile={...old,id:""};
+  assert.equal(reportSnapshot(item)?.qualAttest,old.qualAttest);
+  item.objectData.appraiserProfile.name="Совсем другой сотрудник";
+  assert.equal(reportSnapshot(item),null);
+});

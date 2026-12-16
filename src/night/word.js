@@ -1,3 +1,4 @@
+import { reportAppraiser, reportSnapshot } from "./quality.js";
 import { weightExplanation } from "./adjustments.js";
 import { numberedSelection } from "./release-snapshot.js";
 import { roundedOfferMeter, calculateValuation as xe } from "../model.js";
@@ -1457,8 +1458,10 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     h = oo(u);
   rv(p);
   const f = t.client || "Не указан",
-    g = a || t.appraiserProfile || Se.find(F => t.appraiserId && F.id === t.appraiserId || F.name === t.appraiser) || Se[0],
-    b = t.appraiser || g?.name || "Орлова Анна Александровна",
+    subject = {objectData:t},
+    supplied = a && (!t.appraiserId || !a.id || a.id === t.appraiserId) ? a : null,
+    g = supplied || reportSnapshot(subject) || reportAppraiser(subject),
+    b = t.appraiser || g?.name || "Не указан",
     v = t.company || "ООО «РусОценка»",
     M = /^ООО\s+/i.test(v) ? v.replace(/^ООО\s+/i, "Общество с ограниченной ответственностью ") : v,
     k = t.address || "Адрес не указан",
@@ -1734,9 +1737,9 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     ja = String(ge.marketSummaryText || "").trim(),
     Ue = $e("finalSummaryText", Wt.finalSummaryText),
     ic = jR(xt),
-    bi = LR(b),
+    bi = b === "Не указан" ? b : LR(b),
     Un = E.city.replace(/^г\.\s*/, ""),
-    Le = (g?.sroName || "").trim(),
+    Le = (g?.sroName || "").trim() || "СРО не указана",
     yi = !!(Le && Le !== "СРО «Деловой Союз Оценщиков»"),
     ye = n.periodicRefs || {},
     mn = String(ye.macroPeriod || "").trim(),
