@@ -96,6 +96,7 @@ function Y(e, {
     targetId: !s && L(e.targetId) ? e.targetId : "",
     observationId: T(I) ? I : "",
     decision: s ? "" : e.decision || "",
+    expected: !s && ["correct","update"].includes(e.decision) ? e.expected : null,
     targetBatchIndex: !s && ["link", "merge"].includes(e.decision) && e.targetBatchIndex != null ? Number.isSafeInteger(e.targetBatchIndex) ? e.targetBatchIndex : -1 : null
   };
 }
@@ -251,6 +252,7 @@ function P(e, s, n, o, i) {
     o.excluded++;
     return;
   }
+  if (s.expected) assertListingRevision([...e.byId.values()],c,s.expected);
   const m = c && e.byId.get(c);
   if (!u && (isExampleListing(b) || isExampleListing(m)) || !b && !k || ["link", "merge"].includes(f) && (!m || m.mergedInto) || ["correct", "update"].includes(f) && !m) {
     o.conflicts++;
@@ -324,9 +326,22 @@ function ee(e, s) {
   }
   return i;
 }
-// Do not include inferred map coordinates or district: these can differ after enrichment.
+// Read and compare in the same transaction that writes. BroadcastChannel
+// cannot cover two confirmations in one event loop, or a suspended tab.
+export function assertListingRevision(records,id,expected) {
+  const members=records.filter(row=>row.id===id || row.mergedInto===id)
+    .sort((a,b)=>a.id===b.id ? 0 : a.id<b.id ? -1 : 1);
+  const current=ee(members,[]).find(row=>row.id===id);
+  if (!current || relationToken(current)!==expected) {
+    throw new Error("Объявление изменилось. Сохраните свой ввод отдельно и заново откройте карточку для сравнения.");
+  }
+}
+// Timestamps alone cannot distinguish corrections in the same millisecond.
+// Geography may already be enriched in the UI: ignore only those derived fields.
+const inferredFields=new Set(["mapLocation","district","approximateLocation"]);
 function relationToken(row) {
-  return row && y(JSON.stringify([row.id,row.updatedAt,row.linkedIds,row.mergedIds,
-    row.observations.map(o=>[o.id,o.correctedAt,o.sourceKey,o.address,o.observedAt,o.price,o.area,o.floor])]));
+  return row && y(JSON.stringify([row.id,row.updatedAt,row.linkedIds,[...row.mergedIds].sort(),
+    row.observations.map(o=>[o.id,Object.keys(o).sort().filter(key=>!inferredFields.has(key)).map(key=>[key,o[key]])])
+      .sort((a,b)=>a[0]===b[0] ? 0 : a[0]<b[0] ? -1 : 1)]));
 }
 export { C as listingOrigin, exampleFingerprint, relationToken, X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };

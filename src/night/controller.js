@@ -1393,7 +1393,7 @@ function hn(e) {
 function Ys(e, t, n, s, c, r) {
   const a = control("", () => s("point", e.id), "pm-case-item");
   a.dataset.mapPoint = e.id, e.id === n && a.setAttribute("aria-current", "true");
-  const p = vt(c) && e.current ? "Указать вручную" : "Без точки",
+  const p = e.precision === "street" ? "Только улица" : vt(c) && e.current ? "Указать вручную" : "Без точки",
     o = Ut(e, t),
     l = e.library ? [e.future ? "Дата в будущем" : (e.picked || e.recommended) && fn(e), e.coordinates ? o === "Менее 1 м" ? "У объекта" : o : p] : [fn(e), e.coordinates ? o && o + " по прямой" : p],
     g = B("strong", "pm-case-address", hn(e) + r);
@@ -1472,7 +1472,7 @@ function Qs(e, t, n) {
       street: "Улица"
     }[e.precision];
     Z(s, "Привязка", [c, e.coordSource, e.confirmed ? "Подтверждено" : ""].filter(Boolean).join(" · "));
-  } else Z(s, "Привязка", "Точка не задана");
+  } else Z(s, "Привязка", e.precision === "street" ? "Только улица. Уточните дом." : "Точка не задана");
   return s;
 }
 function ea(e, {
@@ -1525,7 +1525,7 @@ function ta(e, t, n, s) {
     a = Ut(t, n);
   e.setAttribute("aria-label", "Выбрать аналог № " + t.number + ", " + r + " на карте"), c(".pm-split-address bdi", r), c(".pm-split-meta", kt(t, !0)), c("[data-offer]", He(t.price));
   const p = s === "adjusted";
-  c("[data-rate-kind]", p ? "С поправками" : "Без поправок"), c("[data-rate]", bt(ls(t, p ? "adjusted" : "offer"))), c("[data-distance]", a ? a + " по прямой" : t.coordinates ? "Нет точки объекта" : "Без точки");
+  c("[data-rate-kind]", p ? "С поправками" : "Без поправок"), c("[data-rate]", bt(ls(t, p ? "adjusted" : "offer"))), c("[data-distance]", a ? a + " по прямой" : t.coordinates ? "Нет точки объекта" : t.precision === "street" ? "Только улица" : "Без точки");
 }
 function na(e, t, n, {
   reveal: s = !1,

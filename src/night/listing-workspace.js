@@ -48,7 +48,7 @@ function Qs(e, t, s) {
   } : null;
 }
 const Os = new WeakMap(),
-  Xs = [...listingEvidenceFields, "externalId", "observedVia", "address", "price", "priceKind", "kind", "area", "rooms", "floor", "totalFloors", "finish", "condition", "wallMaterial", "balcony", "furniture", "url", "source", "publishedAt", "published", "observedAt", "observedDate", "capturedAt", "mapLocation", "coordinates", "district", "id"];
+  Xs = [...listingEvidenceFields, "externalId", "observedVia", "address", "price", "priceKind", "kind", "area", "rooms", "floor", "totalFloors", "finish", "condition", "wallMaterial", "balcony", "furniture", "url", "source", "publishedAt", "published", "observedAt", "observedDate", "capturedAt", "mapLocation", "approximateLocation", "coordinates", "district", "id"];
 function Zn(e) {
   const t = e.mapLocation,
     s = t?.coordinates || e.coordinates;
@@ -120,6 +120,7 @@ function sr(e) {
 }
 const nr = e => e % 10 === 1 && e % 100 !== 11 ? "день" : [2, 3, 4].includes(e % 10) && ![12, 13, 14].includes(e % 100) ? "дня" : "дней";
 function Zs(e, t, s) {
+  if (e.approximateLocation || e.mapLocation && !Lt(e)) return null;
   const r = Lt(e),
     o = !r && t && !s.foreign && t.resolveAddress?.(e.address),
     a = r || o;
@@ -127,7 +128,8 @@ function Zs(e, t, s) {
 }
 function rr(e, t, s) {
   if (t.geo !== s || !t.geography) {
-    const r = Zs(t.row, s, t.house) || (!e.mapLocation && at(e.coordinates) ? e.coordinates : null),
+    const r = e.approximateLocation || e.mapLocation && !t.row.mapLocation ? null :
+        Zs(t.row, s, t.house) || (!e.mapLocation && at(e.coordinates) ? e.coordinates : null),
       o = t.district || r && s?.districtAt?.(r) || e.district || "";
     t.geography = {
       coordinates: r,
@@ -272,12 +274,15 @@ function chooseDataset(rows,examples) {
   return datasets[Number(examples)];
 }
 const houseIndexKey=(cutoff,today)=>cutoff+"|"+today;
-const emptyHouseIndex=key=>({key,invalidDates:0,houses:new Map()});
+const emptyHouseIndex=key=>({key,invalidDates:0,houses:new Map(),ordered:[]});
 function rememberHouse(index,row,picked,offer) {
-  const number=offer.house.number;
+  // Share each object between the address bucket and the original-order
+  // view. Date cuts and date exclusion counts are identical for both.
+  const number=offer.house.number, entry={row,picked,offer};
+  index.ordered.push(entry);
   if(!number) return;
   if(!index.houses.has(number)) index.houses.set(number,[]);
-  index.houses.get(number).push({row,picked,offer});
+  index.houses.get(number).push(entry);
 }
 function indexHouseNumbers(rows,cutoff,today) {
   const key=houseIndexKey(cutoff,today);
@@ -342,6 +347,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     C = Zs(o, r, O),
     x = cr(t.query),
     queryKey = /^https?:\/\//i.test(String(t.query || "").trim()) ? xn(t.query.trim()) : "",
+    queryId = /^(?:(?:[a-z]+\/)?\d{1,20}|l_[0-9a-f-]{36})$/i.test(String(t.query || "").trim()),
     S = be(),
     K = Ls(t.district),
     _ = Ce(t.areaMin),
@@ -358,10 +364,13 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     ie = [],
     me = new Map();
   let relationLookup;
-  const cacheable=querySnapshots.has(e) && !t.source && !queryKey;
-  const index=cacheable && x?.houseNumber ? indexHouseNumbers(e,w,S) : null,
-    subset=index?.houses.get(x.houseNumber) || [];
-  const key=houseIndexKey(w,S);
+  // Only immutable repository generations qualify. Filtering within the
+  // same date cut need not parse every observation again. Publication
+  // searches must pick their own source before applying the date cut.
+  const cacheable=querySnapshots.has(e) && !t.source && !queryKey && !queryId;
+  const key=houseIndexKey(w,S), cached=cacheable && houseIndexes.get(e);
+  const index=cacheable && x?.houseNumber ? indexHouseNumbers(e,w,S) : cached?.key===key ? cached : null;
+  const subset=index && (x?.houseNumber ? index.houses.get(x.houseNumber)||[] : index.ordered);
   // Fill the address buckets during the ordinary first pass; a first search
   // then need not pay for another full historical-period scan.
   const warm=cacheable && !x && e.length>500 && houseIndexes.get(e)?.key!==key ? emptyHouseIndex(key) : null;
@@ -372,11 +381,21 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
   for (const result of index?subset:e) {
     const N=index?result.row:result;
     let candidate = N;
-    if (t.source || queryKey && N.mergedIds?.length) {
-      const offers = rs(N).filter(item=>item && (!t.source || Ct(item).row.source===t.source)
-        && (!queryKey || Ct(item).row.sourceKey===queryKey));
-      if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
-      candidate={...N, observations:offers};
+    // Resolve a publication identifier before picking the most recent date.
+    // In a merged card the newest price may belong to a different platform.
+    const matchId=queryId && N.mergedIds?.length;
+    if (t.source || queryKey && N.mergedIds?.length || matchId) {
+      const observations=rs(N);
+      const accept=item=>item && (!t.source || Ct(item).row.source===t.source)
+        && (!queryKey || Ct(item).row.sourceKey===queryKey)
+        && (!matchId || x(Ct(item),{id:item.sourceListingId || N.id}));
+      if (observations.length===1) {
+        if (!accept(observations[0])) {h[t.source ? "source" : "query"]++;continue}
+      } else {
+        const offers=observations.filter(accept);
+        if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
+        candidate={...N,observations:offers};
+      }
     }
     const J = index ? result.picked : Qs(candidate, w, S);
     if (!J) {
@@ -388,10 +407,10 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
         event: ye,
         day: ve
       } = J,
-      ce = index ? result.offer : Ct(ye),
+      ce = index && !result.offer.input ? result.offer : Ct(ye),
       Z = ce.row;
     if(warm) rememberHouse(warm,N,J,ce);
-    if (x && !x(ce, N)) {
+    if (x && !matchId && !x(ce, N)) {
       ++h.query;
       continue;
     }
@@ -803,6 +822,7 @@ function vr(e, t, s) {
   return {
     decision: r,
     targetId: a,
+    expected: e.expected,
     observationId: o
   };
 }
@@ -1419,6 +1439,7 @@ function Fr(e, t) {
     pe,
     X,
     currentOffer,
+    currentRevision,
     comparing,
     ie,
     P = [],
@@ -1887,6 +1908,7 @@ function Fr(e, t) {
     if (!l || !m) throw new Error("Запись больше не видна в выборке. Обновите список.");
     X = n;
     currentOffer = m;
+    currentRevision = relationToken(l);
     const y = f && !m.demo && t.getTransferDiff?.(f, {
         ...m,
         usages: l.usages
@@ -2121,6 +2143,7 @@ function Fr(e, t) {
       row: y,
       mode: n,
       i,
+      expected: n === "edit" ? y.expected : currentRevision,
       observationId: l
     };
     const k = {
@@ -2156,6 +2179,7 @@ function Fr(e, t) {
       if (Xe === F) return B && Object.assign(de, {
         decision: B,
         targetId: X,
+        expected: ie.expected,
         observationId: y || i.observationId,
         selected: !0
       }), de;
@@ -2164,7 +2188,9 @@ function Fr(e, t) {
     }), Ye();
   }
   async function hn() {
-    if (Z) {
+    // A guarded correction stays editable if the transaction rejects it.
+    // Reclassification as an ordinary import would lose the correction target.
+    if (Z && !P.every(row=>row.expected)) {
       const k = P;
       if (await $e(), !I.open || c.aborted) return;
       Z = !1, P = gt(k, x), P.forEach((B, F) => {
@@ -2342,7 +2368,7 @@ function Fr(e, t) {
       case "confirm-link-pair": return saveRelation(false);
       case "confirm-merge-pair": return saveRelation(true);
       case "unlink-pair":
-        if (comparing) return pt(()=>s.unlink(...comparing.ids),"Связь между объявлениями отменена.");
+        if (comparing) return pt(()=>s.unlink(...comparing.ids,comparing.expected),"Связь между объявлениями отменена.");
         return;
       case "coverage":
         if (working) return G("coverage","Учебная выборка",U("Здесь показаны только встроенные примеры. Их нельзя переносить в дело. Они не влияют на цены, подбор и статистику рабочей базы."),q("close","Понятно","","ls-secondary"));
@@ -2404,9 +2430,9 @@ function Fr(e, t) {
       case "delete":
         return G("delete", "Удалить из базы?", "<p>" + D(S.get(X)?.address) + '</p><p class="ls-muted">Объявление и история цены исчезнут из базы. В делах и выпущенных документах копии сохранятся.</p>' + (S.get(X)?.mergedIds?.length ? "<p>Объединённые с ней объявления снова станут отдельными.</p>" : ""), ge() + q("confirm-delete", "Удалить", "", "ls-secondary ls-danger"));
       case "confirm-delete":
-        return pt(() => s.remove(X), "Объявление удалено из базы.");
+        return pt(() => s.remove(X, currentRevision), "Объявление удалено из базы.");
       case "unlink":
-        return pt(() => s.unlink(X, l), "Связь между объявлениями отменена.");
+        return pt(() => s.unlink(X, l, [currentRevision]), "Связь между объявлениями отменена.");
       case "backup":
         return gn();
       case "export":
