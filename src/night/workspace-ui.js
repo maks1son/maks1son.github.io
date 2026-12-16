@@ -243,6 +243,16 @@ function mountWorkspace({
       }, 3500);
     }
   }
+  function commitCaseEdit(expected, edit) {
+    if (!expected || Pe(h, expected.id) !== expected) {
+      toast("Дело изменилось. Откройте свежую карточку и повторите действие.");
+      return false;
+    }
+    const next = Je(h, expected, edit);
+    if (next === h) return false;
+    h = next;
+    return true;
+  }
   function Wt() {
     return Pe(h, f) || h[0] || null;
   }
@@ -5006,7 +5016,15 @@ function mountWorkspace({
     const zt = W && !gt.objectData.appraiserProfile && gt.objectData.appraiserId === N.objectData.appraiserId && gt.assignedTo === N.assignedTo,
       dt = !A && !gt.periodicRefs;
     let lt = ct;
-    if ((zt || dt) && (gt === y && da(h, t.getItem(Re.CASES)) ? (zt && (gt.objectData.appraiserProfile = W), dt && (gt.periodicRefs = N.periodicRefs), h = Je(h, gt)) : lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны."), A) return {
+    if (zt || dt) {
+      if (gt !== y || !da(h, t.getItem(Re.CASES))) {
+        lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны.";
+      } else if (!commitCaseEdit(gt, next => {
+        if (zt) next.objectData.appraiserProfile = W;
+        if (dt) next.periodicRefs = N.periodicRefs;
+      })) lt = "Файл выгружен. Реквизиты в деле не сохранены. Проверьте свободное место и повторите запись.";
+    }
+    if (A) return {
       attachments: Q,
       warning: lt
     };
@@ -5730,7 +5748,10 @@ function mountWorkspace({
         const U = S.dataset.action,
           Y = S.dataset.id;
         if (U === "toggle-pin") {
-          j.stopPropagation(), h = ZB(h, Y);
+          j.stopPropagation();
+          const next = ZB(h, Y);
+          if (next === h) return;
+          h = next;
           const wt = Pe(h, Y),
             Kt = !!(wt && wt.isPinned);
           S.classList.toggle("pinned", Kt), S.title = Kt ? "Открепить" : "Закрепить", Kt && (S.classList.remove("is-bursting"), S.offsetWidth, S.classList.add("is-bursting"), Yv(S), setTimeout(() => S.classList.remove("is-bursting"), 450));
@@ -5882,17 +5903,21 @@ ${wt}
     };
     document.getElementById("btn-export-zip-sidebar")?.addEventListener("click", Tt), document.getElementById("btn-keep-case-snapshot")?.addEventListener("click", () => {
       const S = Wt();
-      S && (S.objectData.appraiserSnapshotAck = !0, h = Je(h, S), Jt({
-        animate: !1
-      }), toast("Сохранены архивные реквизиты дела"));
+      if (!commitCaseEdit(S, next => { next.objectData.appraiserSnapshotAck = true; })) return;
+      Jt({animate:false});
+      toast("Сохранены архивные реквизиты дела");
     }), document.getElementById("btn-update-case-snapshot")?.addEventListener("click", () => {
       const S = Wt();
       if (!S) return;
       const j = Za(S.objectData.appraiserId || S.assignedTo || S.objectData.appraiser),
         U = Cd(j);
-      U && (S.objectData.appraiserProfile = U), delete S.objectData.appraiserSnapshotAck, h = Je(h, S), Jt({
-        animate: !1
-      }), toast("Реквизиты оценщика в деле обновлены на актуальные");
+      if (!U) return toast("Реквизиты оценщика недоступны.");
+      if (!commitCaseEdit(S, next => {
+        next.objectData.appraiserProfile = U;
+        delete next.objectData.appraiserSnapshotAck;
+      })) return;
+      Jt({animate:false});
+      toast("Реквизиты оценщика в деле обновлены на актуальные");
     }), document.querySelectorAll("[data-report-subview]").forEach(S => {
       S.addEventListener("click", () => {
         const j = S.dataset.reportSubview === "editor" ? "editor" : "overview";
@@ -6079,7 +6104,15 @@ ${wt}
       }
       if (Y === U) return;
       const Kt = `${Y === void 0 ? "по умолчанию" : Number.isFinite(Y) ? `${Y}%` : "требовалось уточнение"} → ${U}%`;
-      dd(j, "Торг", [Kt]), j.objectData.tradeAdjustment = U, h = Je(h, j), _e({
+      if (!commitCaseEdit(j, next => {
+        dd(next, "Торг", [Kt]);
+        next.objectData.tradeAdjustment = U;
+      })) {
+        if (he) he.value = Y === undefined ? -6 : Number.isFinite(Y) ? Y : "";
+        if (ie) ie.value = Number.isFinite(Y) ? Y : -6;
+        return;
+      }
+      _e({
         employeeId: ot.employeeId,
         caseId: j.id,
         caseNumber: j.number,
@@ -6120,16 +6153,16 @@ ${wt}
       });
     }), document.querySelectorAll("[data-checklist-key]").forEach(S => {
       S.addEventListener("change", j => {
-        const U = j.target.dataset.checklistKey,
-          Y = Wt();
-        if (!Y) return;
-        Y.checklist || (Y.checklist = {
-          egrn: !1,
-          inspection: !1,
-          market: !1,
-          leifer: !1,
-          shares: !1
-        }), Y.checklist[U] = j.target.checked, h = Je(h, Y), _e({
+        const U = j.target.dataset.checklistKey, previous = Wt();
+        if (!commitCaseEdit(previous, next => {
+          next.checklist ??= {egrn:false,inspection:false,market:false,leifer:false,shares:false};
+          next.checklist[U] = j.target.checked;
+        })) {
+          j.target.checked = Boolean(previous?.checklist?.[U]);
+          return;
+        }
+        const Y = Wt();
+        _e({
           employeeId: ot.employeeId,
           caseId: Y.id,
           caseNumber: Y.number,
@@ -7009,9 +7042,10 @@ ${wt}
       const N = y.querySelector("#btn-apply-auto-select");
       N && _.ok && N.addEventListener("click", () => {
         const Q = new Set(_.after.ids);
-        w.analogs.forEach(ct => {
-          ct.selected = Q.has(ct.id);
-        }), h = Je(h, w), _e({
+        if (!commitCaseEdit(w, next => {
+          for (const row of next.analogs) row.selected = Q.has(row.id);
+        })) return;
+        _e({
           employeeId: ot.employeeId,
           caseId: w.id,
           caseNumber: w.number,

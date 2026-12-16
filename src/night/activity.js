@@ -195,8 +195,7 @@ export function saveObjectCaseRow(next,from,id) {
   }
 }
 function ZB(t, e) {
-  const a = t.find(n => n.id === e);
-  return a && (a.isPinned = !a.isPinned, a.updatedAt = new Date().toISOString(), sa(t)), t;
+  return Je(t, Pe(t,e), row => { row.isPinned = !row.isPinned; });
 }
 function GB() {
   try {
@@ -213,14 +212,19 @@ function ka(t) {
 function Pe(t, e) {
   return t.find(a => a.id === e) || null;
 }
-function Je(t, e) {
-  e.updatedAt = new Date().toISOString();
-  const a = t.findIndex(n => n.id === e.id);
-  return a >= 0 ? t[a] = e : t.unshift(e), sa(t), t;
+// Keep the entire previous object graph intact until localStorage accepts
+// the CAS write. Reference equality is the caller's no-commit signal.
+function Je(cases, expected, edit) {
+  if (!expected || !cases.includes(expected)) return cases;
+  const item = structuredClone(expected);
+  edit(item);
+  item.updatedAt = new Date().toISOString();
+  const next = cases.map(row => row === expected ? item : row);
+  return sa(next, cases).ok ? next : cases;
 }
 function KB(t, e) {
   const a = t.filter(n => n.id !== e);
-  return sa(a, t).ok ? a : t;
+  return a.length !== t.length && sa(a, t).ok ? a : t;
 }
 // The local selector is not authentication. Each open tab retains its operator;
 // the stored preference only seeds a new tab in the current workspace generation.
