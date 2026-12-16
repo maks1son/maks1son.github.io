@@ -152,3 +152,35 @@ test('D · поиск по ID площадки в объединённой ка�
   assert.equal(filterListings(visible(),{query:'7654321',source:'Авито'}).rows.length,0);
   assert.equal(filterListings(visible(),{query:'Победы 44'}).rows.length,2);
 });
+test('D · фильтры по неизменному срезу сохраняют цены старых наблюдений, порядок, исключения и записи без номера дома',()=>{
+  const uid=i=>'l_'+i.toString(16).padStart(36,'0');
+  const frozen=Object.freeze(Array.from({length:510},(_,i)=>{
+    const row=Object.freeze({...first,id:'event-'+i,url:'https://tolyatti.cian.ru/sale/flat/'+(9000000+i)+'/',
+      address:i%5?'Тольятти, Победы, '+(i%29+1):'Тольятти, Победы',price:4000000+i*500,
+      observedAt:i%7?'2026-03-20':'2026-03-27',floor:i%11+1,rooms:i%3+1});
+    const old=Object.freeze({...row,id:'old-'+i,observedAt:'2026-02-20',price:row.price+150000});
+    return Object.freeze({...row,id:uid(i),observations:Object.freeze(i%4?[row]:[old,row])});
+  }));
+  for (const asOf of ['2026-03-26','2026-02-23','2026-04-04','2026-03-26']) {
+    const initial=filterListings(frozen,{asOf});
+    assert.ok(initial.rows.some(row=>row.id===uid(0)),'Предложение без номера дома не должно пропасть');
+    for(const filter of [
+      {query:'Победы, 17'}, {priceMin:4080000,priceMax:4175000,rooms:2,sort:'price'},
+      {from:'2026-03-01',source:'Циан',floorMin:2,floorMax:8}, {query:'9000004'},
+      {query:'Победы',sort:'pricePerSqm'}, {to:'2026-02-22',sort:'date'}, {asOf:'2026-02-19'}, {}
+    ]) {
+      const options={asOf,...filter};
+      assert.deepEqual(filterListings(frozen,options),filterListings(structuredClone(frozen),options),JSON.stringify(options));
+    }
+  }
+});
+test('D · одинаковая отметка времени двух правок не маскирует изменение отделки',()=>{
+  const {data,records:[record],visible}=populate([first]);
+  const amend=(finish,expected)=>apply(data,[prepare({...first,finish,decision:'correct',targetId:record.id,
+    observationId:record.observations[0].id,expected},{now})],new Set(),counts(),[]);
+  amend('простая',relationToken(visible()[0]));
+  const viewed=relationToken(visible()[0]);
+  amend('улучшенная',viewed);
+  assert.throws(()=>amend('дизайнерская',viewed),/изменил/i);
+  assert.equal(visible()[0].finish,'улучшенная');
+});

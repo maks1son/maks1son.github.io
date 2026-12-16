@@ -274,12 +274,15 @@ function chooseDataset(rows,examples) {
   return datasets[Number(examples)];
 }
 const houseIndexKey=(cutoff,today)=>cutoff+"|"+today;
-const emptyHouseIndex=key=>({key,invalidDates:0,houses:new Map()});
+const emptyHouseIndex=key=>({key,invalidDates:0,houses:new Map(),ordered:[]});
 function rememberHouse(index,row,picked,offer) {
-  const number=offer.house.number;
+  // Share each object between the address bucket and the original-order
+  // view. Date cuts and date exclusion counts are identical for both.
+  const number=offer.house.number, entry={row,picked,offer};
+  index.ordered.push(entry);
   if(!number) return;
   if(!index.houses.has(number)) index.houses.set(number,[]);
-  index.houses.get(number).push({row,picked,offer});
+  index.houses.get(number).push(entry);
 }
 function indexHouseNumbers(rows,cutoff,today) {
   const key=houseIndexKey(cutoff,today);
@@ -361,10 +364,13 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     ie = [],
     me = new Map();
   let relationLookup;
-  const cacheable=querySnapshots.has(e) && !t.source && !queryKey;
-  const index=cacheable && x?.houseNumber ? indexHouseNumbers(e,w,S) : null,
-    subset=index?.houses.get(x.houseNumber) || [];
-  const key=houseIndexKey(w,S);
+  // Only immutable repository generations qualify. Filtering within the
+  // same date cut need not parse every observation again. Publication
+  // searches must pick their own source before applying the date cut.
+  const cacheable=querySnapshots.has(e) && !t.source && !queryKey && !queryId;
+  const key=houseIndexKey(w,S), cached=cacheable && houseIndexes.get(e);
+  const index=cacheable && x?.houseNumber ? indexHouseNumbers(e,w,S) : cached?.key===key ? cached : null;
+  const subset=index && (x?.houseNumber ? index.houses.get(x.houseNumber)||[] : index.ordered);
   // Fill the address buckets during the ordinary first pass; a first search
   // then need not pay for another full historical-period scan.
   const warm=cacheable && !x && e.length>500 && houseIndexes.get(e)?.key!==key ? emptyHouseIndex(key) : null;
@@ -379,11 +385,17 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
     // In a merged card the newest price may belong to a different platform.
     const matchId=queryId && N.mergedIds?.length;
     if (t.source || queryKey && N.mergedIds?.length || matchId) {
-      const offers = rs(N).filter(item=>item && (!t.source || Ct(item).row.source===t.source)
+      const observations=rs(N);
+      const accept=item=>item && (!t.source || Ct(item).row.source===t.source)
         && (!queryKey || Ct(item).row.sourceKey===queryKey)
-        && (!matchId || x(Ct(item),{id:item.sourceListingId || N.id})));
-      if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
-      candidate={...N, observations:offers};
+        && (!matchId || x(Ct(item),{id:item.sourceListingId || N.id}));
+      if (observations.length===1) {
+        if (!accept(observations[0])) {h[t.source ? "source" : "query"]++;continue}
+      } else {
+        const offers=observations.filter(accept);
+        if (!offers.length) {h[t.source ? "source" : "query"]++;continue}
+        candidate={...N,observations:offers};
+      }
     }
     const J = index ? result.picked : Qs(candidate, w, S);
     if (!J) {
@@ -395,7 +407,7 @@ function It(e = [], t = {}, s = {}, r = null, inScope = null) {
         event: ye,
         day: ve
       } = J,
-      ce = index ? result.offer : Ct(ye),
+      ce = index && !result.offer.input ? result.offer : Ct(ye),
       Z = ce.row;
     if(warm) rememberHouse(warm,N,J,ce);
     if (x && !matchId && !x(ce, N)) {
