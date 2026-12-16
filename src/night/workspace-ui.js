@@ -21,7 +21,7 @@ import { gO, rN } from "./notes.js";
 import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
-import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
+import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
 import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
@@ -5832,11 +5832,36 @@ function mountWorkspace({
             animate: !1
           }), 380);
         } else if (U === "open-case") Ma(Y);else if (U === "delete-case") {
-          if (Pe(h,Y)?.orderId) return toast("Дело связано с заказом. Удаление нарушит историю. Можно архивировать заказ, сохранив документы.");
-          if (confirm("Вы уверены, что хотите удалить дело, все версии отчёта и вложения?")) {
-            if (h = KB(h, Y), h.some(Kt => Kt.id === Y)) return toast("Не удалось сохранить удаление дела");
-            const wt = await Promise.allSettled([ib(Y), lN(Y)]);
-            f === Y && (f = h[0] ? h[0].id : null, ka(f)), Jt(), toast(wt.some(Kt => Kt.status === "rejected") ? "Не удалось удалить все локальные файлы" : "Дело и его версии удалены");
+          if (S.disabled) return;
+          const before=h;
+          if (hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix),Y) ||
+              [...draftFallback.values()].some(draft=>draft.caseId===Y)) {
+            return toast("Остался черновик этого дела. Сначала сохраните или удалите ввод на вкладке «Объект оценки».");
+          }
+          S.disabled=true;
+          S.setAttribute("aria-busy","true");
+          let removed=false;
+          try {
+            const {removeCabinetCase}=await import("./case-removal.js");
+            const message=await removeCabinetCase({
+              storage:t,cases:before,id:Y,
+              readVersions:getCaseReleases,readAttachments:tn,deleteVersions:ib,deleteAttachments:lN,
+              current:()=>S.isConnected && e() && h===before,
+              commit(next) {
+                removed=true;
+                h=next;
+                if (f===Y) { f=h[0]?.id || null; ka(f); }
+              }
+            });
+            if (removed && S.isConnected) Jt();
+            if (message) toast(message);
+          } catch (error) {
+            if (removed && S.isConnected) Jt();
+            toast(removed ? "Дело удалено. Проверьте оставшиеся локальные файлы." :
+              error?.message || "Не удалось проверить связи. Дело не удалено.");
+          } finally {
+            S.disabled=false;
+            S.removeAttribute("aria-busy");
           }
         } else if (U === "export-word") {
           const wt = Pe(h, Y);
@@ -6686,6 +6711,15 @@ ${wt}
           analogs: _ ? defaultAnalogs() : []
         });
       _ || Object.assign(W.objectData, {
+        // The applicant is not evidence of ownership. Inspection facts
+        // and legal assertions absent from this form must stay unset.
+        shares: [],
+        condition: "",
+        bathroom: "",
+        balcony: "",
+        furniture: "",
+        encumbrances: "",
+        purpose: "",
         envDesc: "",
         stopDistance: "",
         parking: "",
@@ -6702,6 +6736,12 @@ ${wt}
       }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
       try { W = applyDeal(W); }
       catch (error) { return warn(error.message); }
+      const normalNumber = value => String(value ?? "").normalize("NFC").trim().toLowerCase();
+      if (!_ && h.some(row => !cr(row.id) && normalNumber(row.number) === normalNumber(W.number)) &&
+          !confirm("Дело с таким номером уже есть. Создать ещё одно отдельное дело, не изменяя прежнее?")) {
+        y.querySelector('[name="number"]')?.focus();
+        return;
+      }
       const next = [W, ...h];
       const saved = sa(next, h);
       if (!saved.ok) return warn(saved.error);

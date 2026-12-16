@@ -28,13 +28,13 @@ export function caseDraftKey(caseId, employeeId) {
 }
 // Keys may belong to another workspace generation. Inspect only records from
 // this tab's active generation, including parked fields and a different case.
-export function hasCaseDrafts(storage,prefix = caseDraftPrefix) {
+export function hasCaseDrafts(storage,prefix = caseDraftPrefix,caseId) {
   try {
     for(let i=0;i<storage?.length;i++) {
       const key=storage.key(i);
       if (!key?.startsWith(prefix)) continue;
       const parts=key.slice(prefix.length).split(':');
-      if (parts.length!==2) continue;
+      if (parts.length!==2 || caseId!==undefined && parts[1]!==encodeURIComponent(caseId)) continue;
       try {
         const record=readCaseDraft(storage,key,decodeURIComponent(parts[1]));
         if (record.rows.length || record.parked.length) return true;

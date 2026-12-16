@@ -105,7 +105,7 @@ try {
   check('Старое вложение без источника: нет ложной выгрузки, есть способ восстановления',
     /восстановите|Приложите/.test(broken.error||''),true);
   await upload(backup);await panel('download').waitFor();
-  await rename(backup,moved);await reload();await act('view',mine.id).press('Enter');await open('files');
+  await rename(backup,join(files,'Независимый.pdf'));await reload();await act('view',mine.id).press('Enter');await open('files');
   await panel('download').waitFor();
   check('Повторная загрузка исправляет старую ссылку, сохраняет имя и SHA-256',await getAttachment(),
     {name:'Заявка.pdf',sha:hash(bytes)});
