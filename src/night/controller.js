@@ -4,7 +4,7 @@ import { cr as isSampleCaseId } from "./activity.js";
 const isSampleCase = item => !!item?.objectData?.templateExample || isSampleCaseId(item?.id);
 import { workspaceStorage as yt } from "./storage.js";
 import { createElement as An, Check as wn, ChevronDown as kn, MoreHorizontal as Cn, Info as xn, FileImage as Sn, MapPinPlus as Mn, Maximize as In, Map as Vt, LocateFixed as En, Minus as Ln, Plus as Pn, List as On, X as Gt, SquareDashed as Tn, Pentagon as Dn, Radius as qn, Scan as jn, Layers3 as Bn, SlidersHorizontal as Zt, Search as zn, ArrowLeft as Nn, Route as Rn, Waves as Fn, Trees as _n, Store as Hn, Cross as Wn, Baby as Kn, GraduationCap as Un, Bus as $n, Building2 as Yt, Layers2 as Vn, MapPinned as Gn, ChartNoAxesColumn as Zn, Archive as Yn, FileCheck as Xn, Folder as Jn } from "lucide";
-import { Va as Qn, zq as Xt, u1 as zt, f1 as Nt, s3 as Rt, Kq as ss, Uq as Ot, K5 as on, Wq as ct, qd as as, Gq as rn, vl as os, Wo as ls, Z5 as ds, qq as Ct, Zq as ps, Jq as fs, Yq as Jt } from "./listings.js";
+import { displayOfferRate, displayRateStatistic, Va as Qn, zq as Xt, u1 as zt, f1 as Nt, s3 as Rt, Kq as ss, Uq as Ot, K5 as on, Wq as ct, qd as as, Gq as rn, vl as os, Wo as ls, Z5 as ds, qq as Ct, Zq as ps, Jq as fs, Yq as Jt } from "./listings.js";
 import { ya as Ve } from "./documents.js";
 import { D4 as es, Nn as Pt, readLocation as ns, j4 as an, Ls as is, Me as xt, Ju as ms, makeLocation as hs } from "./common.js";
 import { calculateValuation as ts } from "../model.js";
@@ -1292,7 +1292,11 @@ function Gs(e, {
   const {
       priceMode: a = "offer"
     } = n,
-    p = r || ss(t, a),
+    raw = r || ss(t, a),
+    p = a === "offer" ? {...raw,
+      median: displayRateStatistic(raw.median, t),
+      min: displayRateStatistic(raw.min, t), max: displayRateStatistic(raw.max, t)
+    } : raw,
     o = e.querySelector("details.pm-as"),
     l = o?.contains(document.activeElement),
     g = E("details", "pm-as");
@@ -1465,7 +1469,7 @@ function selection(e, t) {
 }
 function Qs(e, t, n) {
   const s = B("dl", "pm-case-facts");
-  if (De(e) ? (Z(s, "Цена за м²", bt(e.perSqm)), e.library ? Z(s, "Дата фиксации", Fe(e.observedAt)) : (Z(s, e.current ? "После поправок" : "С поправками в исходном деле", e.selected ? bt(e.adjustedPerSqm) : "—"), Z(s, e.current ? "Вес" : "Вес в исходном деле", e.selected && Number.isFinite(e.weight) ? is(e.weight) : "—"))) : priceLabel(e) && _e(e.perSqm) && Z(s, "За м²", bt(e.perSqm)), t && e.id !== t.id && Z(s, "До объекта по прямой", Ut(e, t) || "Нет координат"), e.district && Z(s, "Район", e.district), n && Z(s, "Здание", n), De(e) ? (Z(s, "Публикация", Rt(e.published || (e.library ? "" : e.date), e.valuationDate)), Z(s, "Источник", source(e)), e.valuationDate && Z(s, "Дата оценки", Fe(e.valuationDate)), e.fromArchive && Z(s, "Происхождение", "Архив" + (e.originDate ? " · " + Fe(e.originDate) : ""))) : (Z(s, "Источник", e.source || "Дело"), Z(s, "Дата оценки", Fe(e.date))), e.coordinates) {
+  if (De(e) ? (Z(s, "Цена за м²", bt(displayOfferRate(e) ?? e.perSqm)), e.library ? Z(s, "Дата фиксации", Fe(e.observedAt)) : (Z(s, e.current ? "После поправок" : "С поправками в исходном деле", e.selected ? bt(e.adjustedPerSqm) : "—"), Z(s, e.current ? "Вес" : "Вес в исходном деле", e.selected && Number.isFinite(e.weight) ? is(e.weight) : "—"))) : priceLabel(e) && _e(e.perSqm) && Z(s, "За м²", bt(displayOfferRate(e) ?? e.perSqm)), t && e.id !== t.id && Z(s, "До объекта по прямой", Ut(e, t) || "Нет координат"), e.district && Z(s, "Район", e.district), n && Z(s, "Здание", n), De(e) ? (Z(s, "Публикация", Rt(e.published || (e.library ? "" : e.date), e.valuationDate)), Z(s, "Источник", source(e)), e.valuationDate && Z(s, "Дата оценки", Fe(e.valuationDate)), e.fromArchive && Z(s, "Происхождение", "Архив" + (e.originDate ? " · " + Fe(e.originDate) : ""))) : (Z(s, "Источник", e.source || "Дело"), Z(s, "Дата оценки", Fe(e.date))), e.coordinates) {
     const c = {
       house: "Дом",
       manual: /вручную/i.test(e.coordSource) ? "" : "Вручную",
@@ -1525,7 +1529,7 @@ function ta(e, t, n, s) {
     a = Ut(t, n);
   e.setAttribute("aria-label", "Выбрать аналог № " + t.number + ", " + r + " на карте"), c(".pm-split-address bdi", r), c(".pm-split-meta", kt(t, !0)), c("[data-offer]", He(t.price));
   const p = s === "adjusted";
-  c("[data-rate-kind]", p ? "С поправками" : "Без поправок"), c("[data-rate]", bt(ls(t, p ? "adjusted" : "offer"))), c("[data-distance]", a ? a + " по прямой" : t.coordinates ? "Нет точки объекта" : t.precision === "street" ? "Только улица" : "Без точки");
+  c("[data-rate-kind]", p ? "С поправками" : "Без поправок"), c("[data-rate]", bt(p ? ls(t, "adjusted") : displayOfferRate(t))), c("[data-distance]", a ? a + " по прямой" : t.coordinates ? "Нет точки объекта" : t.precision === "street" ? "Только улица" : "Без точки");
 }
 function na(e, t, n, {
   reveal: s = !1,

@@ -1,3 +1,4 @@
+import { roundedOfferMeter } from "../model.js";
 import { z4, an } from "./quality.js";
 
 function calculatePrimaryMarketStats(t) {
@@ -78,7 +79,7 @@ function buildDistrictStats(t) {
       const i = calculatePrimaryMarketStats(s);
       return {
         name: r,
-        price: Math.round(i.weightedPSqm),
+        price: i.count === 1 ? roundedOfferMeter(i.sumPrice, i.sumArea) : Math.round(i.weightedPSqm),
         count: i.count
       };
     }).sort((r, s) => s.price - r.price),
@@ -120,7 +121,7 @@ function buildMarketSeries(t, e = "month", a = "", n = "") {
         return {
           key: f,
           label: v,
-          price: Math.round(b.weightedPSqm),
+          price: b.count === 1 ? roundedOfferMeter(b.sumPrice, b.sumArea) : Math.round(b.weightedPSqm),
           count: b.count
         };
       }),
@@ -137,8 +138,8 @@ function buildMarketSeries(t, e = "month", a = "", n = "") {
   return l.length ? {
     points: l.slice(0, 12).map((p, u) => ({
       key: p.id || `a_${u}`,
-      label: `№${u + 1}`,
-      price: Math.round(Number(p.price) / Number(p.area)),
+      label: `№${s.length === 1 ? s[0].analogs.indexOf(p) + 1 : u + 1}`,
+      price: roundedOfferMeter(Number(p.price), Number(p.area)),
       count: 1
     })),
     mode: "analogs",

@@ -1,6 +1,6 @@
 import { createElement as km, ArrowLeft as Am, ArrowUpDown as Cm, ArrowUpRight as Em, Bookmark as _m, CalendarDays as Im, ChartNoAxesCombined as Lm, Check as jm, ChevronDown as Dm, ChevronLeft as Fm, ChevronRight as Pm, HelpCircle as _l, Database as Tm, Download as Hm, FileInput as Vm, FolderOpen as Om, GitCompareArrows as Nm, Inbox as Bm, List as Rm, MapPinOff as zm, Map as qm, Paperclip as Um, Pencil as Wm, Plus as Zm, Search as Gm, SlidersHorizontal as Km, Undo2 as Jm, Upload as Ym, X as Xm } from "lucide";
 import { en, Nn, fs, si, Ba, ms, pe, Ae } from "./common.js";
-import { F3, O3 } from "./listings.js";
+import { F3, O3, displayOfferRate } from "./listings.js";
 import { materializeRelease } from "./release-snapshot.js";
 import { de, ii, lm, dm, Sl, is, oi, mm, ci, checkReleaseIndex } from "./storage.js";
 
@@ -647,7 +647,7 @@ const YV = new Intl.NumberFormat("ru-RU", {
   Fe = t => Number.isFinite(t) ? YV.format(t) : "—",
   y1 = t => t.replace(/ /g, " "),
   os = t => t > 0 ? y1(pe(t)) : "—",
-  XV = t => t.pricePerSqm > 0 ? t.pricePerSqm : t.price > 0 && t.area > 0 ? t.price / t.area : null,
+  XV = t => displayOfferRate(t) ?? (t.pricePerSqm > 0 ? t.pricePerSqm : null),
   ko = t => y1(Ae(XV(t))),
   M1 = t => t > 0 ? Fe(t) + " м²" : "—",
   va = t => (t || "").match?.(/^\d{4}-\d{2}-\d{2}/)?.[0].split("-").reverse().join(".") || "—",

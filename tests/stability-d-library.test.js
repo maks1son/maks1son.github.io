@@ -184,3 +184,45 @@ test('D · одинаковая отметка времени двух прав�
   assert.throws(()=>amend('дизайнерская',viewed),/изменил/i);
   assert.equal(visible()[0].finish,'улучшенная');
 });
+
+test('База и маркер: округление отдельного предложения не портит исходную ставку, сортировку и медиану',async()=>{
+  const {displayOfferRate,displayRateStatistic,Wo:raw,Kq:stats,Zq:filter}=await import('../src/night/listings.js');
+  const {ko:label}=await import('../src/night/queue.js');
+  const rows=[2822082.99,2822083,2822083.01].map((price,id)=>Object.freeze({
+    id:String(id),price,area:33.2,priceKind:'offer',quotedPerSqm:94000,adjustedPerSqm:79902,selected:true
+  }));
+  const shown=rows.map(displayOfferRate);
+  assert.deepEqual(shown,[85002,85003,85003]);
+  assert.deepEqual(rows.map(row=>label(row).replace(/\s/g,'')),shown.map(v=>v+'₽/м²'));
+  assert.equal(show(33.20000000000001),85002);
+  assert.equal(show(33.2),85003);
+  assert.equal(show(33.199999999999996),85003);
+  function show(area){return displayOfferRate({...rows[1],area})}
+  assert.equal(displayOfferRate({...rows[1],area:0}),null);
+  assert.equal(raw(rows[1]),2822083/33.2);
+  assert.equal(raw(rows[1],'adjusted'),79902);
+  assert.equal(rows[1].quotedPerSqm,94000);
+  assert.deepEqual(filter(rows,{priceMode:'offer',minPrice:85002.4998}).map(row=>row.id),['1','2']);
+  const st=stats(rows);
+  assert.equal(st.median,raw(rows[1]));
+  assert.equal(st.min,raw(rows[0]));assert.equal(st.max,raw(rows[2]));
+  assert.equal(displayRateStatistic(st.median,rows),85003);
+  assert.equal(displayRateStatistic(st.median,[]),st.median);
+  assert.equal(displayRateStatistic(null,rows),null);
+  assert.equal(displayRateStatistic(st.median,[{...rows[1],future:true}]),st.median);
+  assert.equal(displayRateStatistic(st.median,[{...rows[1],priceKind:'valuation'}]),st.median);
+});
+
+test('Одно дело на графике: исходные номера после исключения и та же точная половина цены',async()=>{
+  const {buildMarketSeries,buildDistrictStats,calculatePrimaryMarketStats}=await import('../src/night/market.js');
+  const offers=[2822082.99,2822084,2822083].map((price,i)=>({
+    id:String(i),price,area:33.2,selected:i!==1,address:'г. Тольятти, ул. Победы, 44'
+  }));
+  const group={analogs:offers,objectData:{valuationDate:'2026-03-16'}};
+  const once=buildMarketSeries([group]);
+  assert.deepEqual(once.points.map(p=>[p.label,p.price]),[['№1',85002],['№3',85003]]);
+  const dated=[{analogs:[offers[0]],objectData:group.objectData},{analogs:[offers[2]],objectData:{valuationDate:'2026-03-17'}}];
+  assert.deepEqual(buildMarketSeries(dated).points.map(p=>p.price),[85002,85003]);
+  assert.equal(buildDistrictStats([offers[2]])[0].price,85003);
+  assert.equal(calculatePrimaryMarketStats([offers[2]]).weightedPSqm,2822083/33.2);
+});
