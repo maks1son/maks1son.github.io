@@ -208,3 +208,39 @@ test("Excel: номер строки, этаж и пояснения визуа�
     }
   }
 });
+
+test("Word: если в заказе нет этажа, этажности, комнат и кадастрового номера, не придумываем их",async t=>{
+  const {objectData,analogs}=sample(1);
+  Object.assign(objectData,{rooms:null,floor:null,totalFloors:null,cadastralNumber:""});
+  const xml=await renderWord(t,objectData,analogs,{isDraft:true});
+  const all=clean(xml);
+  const tables=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>
+    Array.from(m[0].matchAll(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g),r=>
+      Array.from(r[0].matchAll(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g),c=>clean(c[0]))));
+  for (const [table,row,col]of [[12,8,1],[14,2,1],[14,3,1],[18,8,2],[19,27,2]]) {
+    assert.equal(tables[table][row][col],"—",[table,row,col].join("/"));
+  }
+  for(const copy of [all, clean(Po(objectData,analogs).finalSummaryText)]) {
+    assert.ok(!copy.includes("с кадастровым номером Не указан".replace(/\s/g,"")));
+    assert.ok(copy.includes("кадастровыйномернеуказан"));
+    assert.ok(!copy.includes("1-комнатн"));
+    assert.ok(!copy.includes("1-мэтаже1-этажного"));
+  }
+  const one=clean(await renderWord(t,{...objectData,floor:3},analogs,{isDraft:true}));
+  assert.ok(one.includes("Этажрасположения3из—"));
+  assert.ok(!one.includes("1-этажного"));
+});
+
+test("Word: состояние фасада, подключения и благоустройство не копируются из учебной квартиры",async t=>{
+  const {objectData,analogs}=sample(1);
+  Object.assign(objectData,{infra:{school:false,kindergarten:false,bank:false,services:false,retail:false,pharmacy:false},
+    fieldSources:{infra:{confirmedKeys:["pharmacy"]}}});
+  const xml=await renderWord(t,objectData,analogs,{isDraft:true});
+  const blocks=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>clean(m[0]));
+  const building=blocks[12];
+  assert.ok(!building.includes("закрытаясприготовлениемгорячейводынаЦТП"));
+  assert.ok(!building.includes("удовлетворительн"));
+  assert.ok(!clean(xml).includes("Кзданиюподведеныинженерныесети"));
+  assert.ok(blocks[11].includes("Школа—"));
+  assert.ok(blocks[11].includes("АптекаНет"));
+});
