@@ -78,6 +78,9 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
         images: entry.images || [], imageHashes: entry.imageHashes || [], options: settings,
         ...(options.table ? { options: { table: options.table } } : {}) };
       const intake = await makeIntake(raw, { method: entry.method, meta: entry.meta || {}, origin: metadata.name }, metadata, reviewed);
+      // A price legible only in the alternative layout must be checked
+      // explicitly. Previously confirmed or rejected values stay untouched.
+      if (entry.reviewPrice && intake.evidence.price?.state === 'extracted') intake.evidence.price.state = 'disputed';
       if (replacement && !Object.entries(intake.evidence).some(([key, item]) =>
           !['source', 'observedAt'].includes(key) && item.state === 'extracted' && item.value != null))
         throw new Error('В новом файле нет читаемых полей объявления. Исходный материал сохранён.');

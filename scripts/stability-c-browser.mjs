@@ -553,7 +553,7 @@ try {
     assert.equal(await dialog.locator('[data-key=price] input').inputValue(), '8930000');
   });
 
-  await check('ocr-layout', async ({ upload, wait, records, result, afterReload, action, dialog, row }) => {
+  await check('ocr-layout', async ({ upload, wait, records, result, afterReload, action, dialog, row, submit, snap }) => {
     // All three PNGs are synthetic. They were sealed before the first run on 9123815;
     // this is an OPEN regression test, not the independent acceptance sample.
     const expected = [
@@ -575,9 +575,22 @@ try {
     assert.deepEqual(actual, expected);
     for (const record of rows) assert.equal(record.evidence.price.method, 'ocr');
     const card = rows.find(r => r.name === expected[1][0] + '.png');
+    assert.equal(card.state, 'review');
+    assert.equal(card.evidence.price.state, 'disputed');
+    assert.equal(rows.find(r => r.name === expected[2][0] + '.png').evidence.price.state, 'extracted');
     await action('edit', row(card.id)).click();
     for (const [field, n] of [['price', 11300000], ['floor', 22], ['totalFloors', 25]])
       assert.equal(await dialog.locator('[data-key=' + field + '] input').inputValue(), String(n));
+    await snap('review');
+    await action('accept', dialog.locator('[data-key=price]')).click();
+    await submit();
+    await upload(resolve('tests/fixtures/stability-layout/' + card.name));
+    await wait(expected.length + 1);
+    const repeated = await afterReload(expected.length + 1, 'confirmed');
+    const copies = repeated.rows.filter(r => r.name === card.name);
+    assert.equal(copies.length, 2);
+    assert.ok(copies.every(r => r.fields.price === 11300000 && r.evidence.price.state === 'confirmed'));
+    assert.equal(copies.find(r => r.id !== card.id).reused, true);
   });
 
   await check('formats', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload }) => {

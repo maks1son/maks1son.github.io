@@ -341,6 +341,38 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
   return recalculate({ fields, evidence, ignored, decisions, warnings, adapter: info.adapter, origin, createdAt: now });
 }
 
+// A wide screenshot can lose a separate price panel in single-block OCR.
+// This is a choice BETWEEN two readings of the same pixels. Never concatenate
+// their text, infer missing digits, or let a second pass override any field.
+export async function recoverWidePrice(first, retry) {
+  const options = { method: 'ocr', now: new Date().toISOString() };
+  const onlyCard = text => text.length <= 16000 && beforeRecommendations(text) === compact(text)
+    && splitOffers(text).length === 1;
+  if (!onlyCard(first)) return first;
+  const initial = parseOffer(first, options);
+  if (initial.evidence.price.state !== 'missing' || !initial.fields.house || !initial.fields.area ||
+      initial.evidence.address.state !== 'extracted' || initial.warnings.length || initial.ignored.length) return first;
+
+  const second = await retry();
+  if (first === second || !onlyCard(second)) return first;
+  const a = first.split('\n'), b = second.split('\n');
+  const extra = b.length - a.length;
+  const start = a.findIndex((line, i) => line !== b[i]);
+  // One new amount (+ optional quotation) in the body. Every original line
+  // must be present in order, unchanged. No trailing offers or extra captions.
+  if ((extra !== 1 && extra !== 2) || start < 1 ||
+      !a.every((line, i) => line === b[i < start ? i : i + extra])) return first;
+  const next = parseOffer(second, options);
+  const { price, quotedPerSqm } = next.evidence;
+  if (next.warnings.length || next.ignored.length || price.state !== 'extracted' ||
+      price.fragment !== b[start] || !money(price.fragment) || !/(?:₽|р\.?|руб\.?)$/iu.test(price.fragment) ||
+      extra === 2 && (quotedPerSqm?.fragment !== b[start + 1] || quotedPerSqm.alternatives?.length)) return first;
+  const retained = Object.keys(initial.fields).every(key => initial.fields[key] === next.fields[key]);
+  const additions = Object.keys(next.fields).filter(key => !Object.hasOwn(initial.fields, key));
+  return retained && additions.length === extra && additions.every(key => key === 'price' || key === 'quotedPerSqm')
+    ? second : first;
+}
+
 export function recalculate(intake) {
   const { fields, evidence } = intake;
   if (fields.price > 0 && fields.area > 0) {

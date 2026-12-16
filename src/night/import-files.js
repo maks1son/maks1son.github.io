@@ -1,7 +1,7 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { F5 as extractHtml, yc as extractDocument, cleanOcrText, enhanceOcrImage } from './documents.js';
 import { cleanUrl } from './import-deal.js';
-import { identifySource, splitOffers, isRecommendation, beforeRecommendations } from './import-listing.js';
+import { identifySource, splitOffers, isRecommendation, beforeRecommendations, recoverWidePrice } from './import-listing.js';
 import { checksum } from './import-dialog.js';
 import { mergeTextBlocks } from './import-overlap.js';
 export { mergeTextBlocks };
@@ -180,14 +180,15 @@ function normalizeLightHeading(canvas) {
   context.putImageData(pixels, 0, 0, 0, 0, width, bottom);
 }
 
-async function recognize(draw, count, { signal, progress }) {
+async function recognize(draw, count, { signal, progress, onLayoutRetry }, wholeImage = false) {
   const { russianWorker } = await import('./local-ocr.js');
   const chunks = [];
-  let tile = 0;
+  let tile = 0, wide = false, retry = false;
   signal.throwIfAborted();
   const worker = await russianWorker(event => {
     if (event.status === 'recognizing text' && !signal.aborted)
-      progress('Распознавание · фрагмент ' + (tile + 1) + ' из ' + count, (tile + event.progress) / count);
+      progress('Распознавание · фрагмент ' + (tile + 1) + ' из ' + count,
+        wide ? (Number(retry) + event.progress) / 2 : (tile + event.progress) / count);
   }, signal);
   try {
     for (; tile < count; tile++) {
@@ -202,10 +203,29 @@ async function recognize(draw, count, { signal, progress }) {
           stop = () => reject(signal.reason);
           signal.addEventListener('abort', stop, { once: true });
         });
-        const result = await Promise.race([worker.recognize(canvas), abort]);
-        // Keep physical line boundaries: a comma at the end of one OCR
-        // line and a number at the start of the next are not a decimal.
-        chunks.push((result.data?.text || '').split(/\r?\n/).map(line => cleanOcrText(line)).join('\n'));
+        const read = async mode => {
+          const result = await Promise.race([worker.recognize(canvas, mode), abort]);
+          // Keep physical line boundaries, including dates and decimals.
+          return (result.data?.text || '').split(/\r?\n/).map(line => cleanOcrText(line)).filter(Boolean).join('\n');
+        };
+        wide = wholeImage && count === 1 && canvas.width > canvas.height;
+        const text = await read();
+        if (!wide) chunks.push(text);
+        else {
+          const selected = await recoverWidePrice(text, async () => {
+            retry = true;
+            try { return await read({ tessedit_pageseg_mode: '4' }); }
+            catch (error) {
+              signal.throwIfAborted();
+              if (error?.name === 'AbortError') throw error;
+              return text; // Optional reread cannot discard an otherwise usable first pass.
+            }
+          });
+          signal.throwIfAborted();
+          if (selected !== text) onLayoutRetry?.();
+          chunks.push(selected);
+          progress('Распознавание · фрагмент 1 из 1', 1);
+        }
       } finally {
         if (stop) signal.removeEventListener('abort', stop);
         canvas.width = canvas.height = 0;
@@ -246,7 +266,7 @@ export async function readImage(blob, options) {
       context.scale(scale, scale);
       context.drawImage(bitmap, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
       return canvas;
-    }, count, options);
+    }, count, options, left === 0 && top === 0 && width === 100 && height === 100);
   } finally { bitmap.close(); }
 }
 
@@ -307,9 +327,10 @@ export async function extractMaterial(material, options) {
   if (blob?.size > 32 * 1024 * 1024) throw new Error('Размер файла превышает 32 МБ.');
   let entries;
   if (kind === 'image') {
-    const text = await readImage(blob, options);
+    let reviewPrice = false;
+    const text = await readImage(blob, { ...options, onLayoutRetry: () => { reviewPrice = true; } });
     const hash = await checksum(await blob.arrayBuffer());
-    entries = [{ text, method: 'ocr', imageHashes: [hash], region: options.region, rotation: options.rotation }];
+    entries = [{ text, method: 'ocr', reviewPrice, imageHashes: [hash], region: options.region, rotation: options.rotation }];
   } else if (kind === 'pdf') entries = await readPdf(blob, options);
   else if (kind === 'table') {
     const { openTable, tableRows } = await import('./import-table.js');
