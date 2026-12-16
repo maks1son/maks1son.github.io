@@ -69,7 +69,7 @@ test("Word: описание и таблицы совпадают с точны�
   assert.ok(body.includes("134,67кв.м."),"сумма площадей 44,53 + 46,25 + 43,89");
 });
 
-async function renderWord(t,objectData,analogs) {
+async function renderWord(t,objectData,analogs,options={}) {
   const bytes=readFileSync(new URL("../public/templates/rusocenka_apartment_template.docx",import.meta.url));
   const present=typeof globalThis.window!=="undefined",initial=globalThis.window;
   globalThis.window={};
@@ -78,7 +78,7 @@ async function renderWord(t,objectData,analogs) {
     assert.equal(path,"/templates/rusocenka_apartment_template.docx");
     return new Response(bytes);
   });
-  const doc=await JSZip.loadAsync(await exportApartmentReport(objectData,analogs));
+  const doc=await JSZip.loadAsync(await exportApartmentReport(objectData,analogs,null,options));
   return doc.file("word/document.xml").async("text");
 }
 test("Word: совпадение исходных данных с образцом не переписывает фактические поля",async t=>{
@@ -107,4 +107,28 @@ test("Word: пустые сведения регистрации и обреме
     basisDoc:"Заявление учебное 82",encumbrances:"Не зарегистрировано"});
   const entered=clean(await renderWord(t,objectData,analogs));
   for(const key of ["clientPassport","clientAddress","basisDoc","encumbrances"])assert.ok(entered.includes(clean(objectData[key])),key);
+});
+test("Word: на первой странице черновика видна маркировка независимо от колонтитулов",async t=>{
+  const {objectData,analogs}=sample(8);
+  const title=clean((await renderWord(t,objectData,analogs,{isDraft:true})).split("<w:tbl>")[0]);
+  assert.match(title,/ПРОЕКТ\(ЧЕРНОВИК\)·ОТЧЕТОБОЦЕНКЕ№С-208/);
+  const ready=sample(1);
+  const final=clean((await renderWord(t,ready.objectData,ready.analogs,{isDraft:false})).split("<w:tbl>")[0]);
+  assert.match(final,/ОТЧЕТОБОЦЕНКЕ№С-201/);
+  assert.doesNotMatch(final,/ЧЕРНОВИК/);
+});
+test("Word: при переносе первичной выборки строка не распадается и шапка повторяется",async t=>{
+  const {objectData,analogs}=sample(6);
+  const xml=await renderWord(t,objectData,analogs);
+  const table=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>m[0])[15];
+  assert.equal((table.match(/<w:cantSplit\b/g)||[]).length,analogs.length+1);
+  assert.equal((table.match(/<w:tblHeader\b/g)||[]).length,1);
+});
+test("Word: шаблонные значения PAGEREF не выдаются за актуальную пагинацию",async t=>{
+  const {objectData,analogs}=sample(6);
+  const xml=await renderWord(t,objectData,analogs);
+  const refs=Array.from(xml.matchAll(/<w:instrText[^>]*>\s*PAGEREF\s+(_Toc\d+)[^<]*<\/w:instrText>[\s\S]*?w:fldCharType="end"/g),m=>m[0]);
+  assert.equal(refs.length,49,"сохранены редактируемые ссылки");
+  assert.ok(refs.every(x=>!/<w:t\b[^>]*>\s*\d+\s*<\/w:t>/.test(x)),"удалены кэшированные номера страниц примера");
+  assert.match(xml,/w:fldCharType="begin" w:dirty="true"/);
 });
