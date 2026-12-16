@@ -343,6 +343,117 @@ try {
     assert.equal(saved.rows[0].state, 'saved');
     assert.equal(saved.rows[0].id, rows[0].id);
   });
+
+  await check('replacement-quota', async ({ page, upload, wait, records, replace, afterReload, result }) => {
+    await upload(file('origin.txt', card));
+    await wait(1);
+    const [old] = await records();
+    // Fail only the next queue write, after the new blob has been staged.
+    await page.evaluate(() => {
+      const proto = IDBObjectStore.prototype;
+      const original = proto.put;
+      proto.put = function (...args) {
+        if (this.name === 'queue') {
+          proto.put = original;
+          throw new DOMException('Тестовый отказ', 'QuotaExceededError');
+        }
+        return Reflect.apply(original, this, args);
+      };
+    });
+    await replace(old.id, file('replacement.txt', card + '\nЦена: 4 млн ₽'));
+    assert.match(result.status, /места/iu);
+    const { rows, originals } = await afterReload(1);
+    assert.deepEqual(rows[0], old);
+    assert.equal(originals.length, 1);
+    assert.equal(originals[0].name, 'origin.txt');
+  });
+
+  await check('replacement-abort', async ({ page, upload, wait, records, row, action, dialog, status, afterReload }) => {
+    await upload(file('origin.txt', card));
+    await wait(1);
+    const [old] = await records();
+    const picker = page.waitForEvent('filechooser');
+    await action('replace', row(old.id)).click();
+    await (await picker).setFiles(file('cancel.csv', 'Адрес;Цена;Площадь\nул. Летняя, 1;5000000;50', 'text/csv'));
+    await dialog.locator('[data-column="2"]').waitFor();
+    await page.keyboard.press('Escape');
+    await status.filter({ hasText: 'Файл не заменён' }).waitFor();
+    const { rows, originals } = await afterReload(1);
+    assert.deepEqual(rows[0], old);
+    assert.equal(originals.length, 1);
+    assert.equal(originals[0].name, 'origin.txt');
+  });
+
+  await check('supplement', async ({ page, row, action, input, enter, status, wait, records, afterReload }) => {
+    let blocked = 0;
+    await page.route('https://tolyatti.cian.ru/**', route => {
+      blocked++;
+      return route.abort('blockedbyclient');
+    });
+    await enter(card);
+    await wait(1);
+    const [old] = await records();
+    await action('request', row(old.id)).click();
+    await status.filter({ hasText: 'Ссылка сохранена' }).waitFor();
+    assert.equal(blocked, 1);
+    const another = txt(902, '\nЦена: 4 800 000 ₽');
+    await input.fill(another);
+    await action('append', row(old.id)).click();
+    await status.filter({ hasText: 'другое объявление' }).waitFor();
+    assert.equal(await input.inputValue(), another);
+    assert.deepEqual((await records())[0], old);
+    await input.fill('Цена: 4 700 000 ₽');
+    await action('append', row(old.id)).click();
+    await row(old.id).locator('.imp-state').filter({ hasText: 'Готово' }).waitFor();
+    const { rows } = await afterReload(1);
+    assert.equal(rows[0].id, old.id);
+    assert.equal(rows[0].fields.url, target);
+    assert.equal(rows[0].fields.house, '901');
+    assert.equal(rows[0].fields.price, 4700000);
+  });
+
+  await check('clipboard-drop', async ({ input, page, wait, afterReload }) => {
+    await input.evaluate((element, source) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([source], 'inserted.txt', { type: 'text/plain' }));
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, txt(815, '\nЦена: 4 900 000 ₽'));
+    await wait(1);
+    await page.locator('[data-drop]').evaluate((element, source) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File([source], 'dropped.txt', { type: 'text/plain' }));
+      element.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }));
+    }, txt(816, '\nЦена: 4 700 000 ₽'));
+    await wait(2);
+    const { rows } = await afterReload(2);
+    assert.deepEqual(rows.map(item => [item.fields.house, item.fields.price]), [['815', 4900000], ['816', 4700000]]);
+  });
+
+  await check('formats', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload }) => {
+    const docs = await syntheticFiles(context);
+    await upload([docs.webp, docs.bmp, docs.rotated]);
+    await wait(3);
+    const before = await records();
+    for (const item of before.slice(0, 2)) {
+      assert.equal(item.fields.house, '617', item.name);
+      assert.equal(item.fields.area, 59, item.name);
+      assert.equal(item.fields.price, 4100000, item.name);
+      assert.equal(item.evidence.price.method, 'ocr', item.name);
+    }
+    await action('ocr', row(before[2].id)).click();
+    await dialog.locator('[name=rotation]').selectOption('90');
+    await dialog.locator('[name=crop2]').fill('98');
+    await submit();
+    await page.waitForFunction(() => document.querySelectorAll('.imp-row').length === 3 &&
+      document.querySelector('.imp-progress')?.hidden && document.querySelector('.imp-status')?.textContent?.includes('обработано: 1'),
+      null, { timeout: 90000 });
+    const { rows } = await afterReload(3);
+    assert.deepEqual(rows.slice(0, 2), before.slice(0, 2));
+    assert.equal(rows[2].id, before[2].id);
+    assert.equal(rows[2].fields.house, '617');
+    assert.equal(rows[2].fields.price, 4100000);
+    assert.deepEqual(rows[2].evidence.price.region, [0, 0, 98, 100]);
+  });
 } finally {
   await browser.close();
   await server.close();

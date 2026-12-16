@@ -70,6 +70,8 @@ async function setup(mode) {
   await page.locator('[name=incoming]').waitFor();
   await page.evaluate(async () => { await navigator.serviceWorker.register('/rusocenka-offline.js'); });
   await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated');
+  // Exclude the two service-worker precache requests from core selection.
+  report.cores[mode].length = 0;
   await context.setOffline(true);
   await page.reload();
   await page.locator('[name=incoming]').waitFor();
@@ -132,7 +134,7 @@ try {
   assert.deepEqual(report.errors, []);
   for (const mode of modes) {
     await tabs[mode].screenshot({ path: join(out, mode + '-offline.jpg'), quality: 81 });
-    if (!paired) assert.ok(report.cores[mode].some(path => path.includes('core-' + (mode === 'simd' ? 'simd-' : '') + 'lstm.')),
+    if (!paired) assert.ok(report.cores[mode].length === repetitions && report.cores[mode].every(path => path.includes('core-' + (mode === 'simd' ? 'simd-' : '') + 'lstm.')),
       'Не подтверждён локальный путь ' + mode + ': ' + report.cores[mode].join(', '));
   }
 } finally {

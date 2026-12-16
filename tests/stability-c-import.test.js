@@ -155,3 +155,40 @@ test('§3 · относительная дата без дня съёмки ос
   assert.equal(decided.evidence.publishedAt.state, 'confirmed');
 });
 
+
+test('§3 · любая единичная ставка до или после суммы не заменяет полную цену', () => {
+  for (const fragment of ['Цена 1 кв. м: 97 500 ₽', 'Стоимость 1 м²: 97 500 руб.', 'Цена за 1 м2: 97 500',
+    'Стоимость за один квадратный метр: 97 500 руб.', '97 500 рублей за м²', 'Цена / м²: 97 500 ₽']) {
+    const row = parse(fragment + '\nПлощадь: 40 м²');
+    assert.equal(row.fields.quotedPerSqm, 97500, fragment);
+    assert.equal(row.fields.price, undefined, fragment);
+    assert.equal(row.fields.area, 40, fragment);
+    assert.equal(row.evidence.perSqm, undefined, fragment);
+  }
+  for (const fragment of ['Цена за м?: 97 500 руб.', '97 500 рублей за м?', 'Стоимость 1 м?: 97 500 Р',
+    'Стоимость 1. м2: 97 500 Р', '97 500 Р на 1 м?']) {
+    const row = read(fragment + '\nПлощадь: 40 м²');
+    assert.equal(row.fields.quotedPerSqm, 97500, fragment);
+    assert.equal(row.evidence.quotedPerSqm.state, 'disputed', fragment);
+    assert.equal(row.evidence.quotedPerSqm.fragment, fragment);
+    assert.equal(row.fields.price, undefined, fragment);
+    assert.equal(row.evidence.perSqm, undefined, fragment);
+    const regular = parse(fragment);
+    assert.equal(regular.fields.price, undefined, fragment);
+  }
+  assert.equal(read('Старая цена за м?: 97 500 руб.').fields.quotedPerSqm, undefined);
+  assert.equal(parse('Цена квартиры: 4 200 000 ₽').fields.price, 4200000);
+});
+
+test('§3 · не выдавать номер корпуса/строения за нечитаемый номер дома', () => {
+  for (const address of ['г. Казань, ул. Героев, д. БОА, корп. 2', 'г. Самара, ул. Летняя, 12ЗА, строение 7',
+    'Московская улица, НОА, к. 11', 'просп. Лёгкий, стр. 9']) {
+    const row = read('Адрес: ' + address + '\nЦена: 4 млн ₽\nПлощадь: 42 м?');
+    assert.equal(row.fields.house, undefined, address);
+    assert.equal(row.fields.address, undefined, address);
+    assert.equal(row.evidence.address.state, 'disputed');
+    assert.match(reviewIssues(row).join(), /номер дома/iu);
+  }
+  assert.equal(read('Адрес: ул. Героев, д. 5А/1, корп. 12').fields.house, '5А/1');
+});
+
