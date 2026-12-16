@@ -92,12 +92,30 @@ export function diagnoseWorkspaceLinks({ local, databases }) {
     if (task.caseId && !caseIds.has(task.caseId)) warn("Задачи без связанного дела");
     if (task.orderId && !orders.has(task.orderId)) warn("Задачи без связанного заказа");
   }
+  // A phone can hold a self-contained visit without the desktop case. Its
+  // files have composite keys; a note is tied to a specific case incarnation.
+  const visits = new Map(), images = new Map();
   for (const {value: file} of files) {
-    if (file.orderId || file.caseId?.startsWith?.("order_")) {
+    const key = file.caseId;
+    if (Array.isArray(key) && key[0] === "visit" && !file.orderId) {
+      if (key.length === 2 && key[1] === "tasks" && file.kind === "visit-draft" &&
+          text(file.task?.id) && file.id === "visit-task:" + file.task.id) {
+        visits.set(file.task.id,file.photoCount);
+      } else if (key.length === 3 && key[1] === "photos" && file.kind === "visit-image" && text(key[2])) {
+        images.set(key[2],(images.get(key[2]) || 0) + 1);
+      } else if (key.length === 4 && key[1] === "history" && file.kind === "visit-note") {
+        if (!text(key[2]) || typeof key[3] !== "string" || caseIndex.get(key[2])?.createdAt !== key[3])
+          warn("Заметки осмотра без исходного дела");
+      } else warn("Нарушена связь материалов осмотра");
+    } else if (file.orderId || file.caseId?.startsWith?.("order_")) {
       const orderId = file.orderId || file.caseId.slice("order_".length);
       if (!orders.has(orderId) || file.caseId !== "order_" + orderId) warn("Вложения без связанного заказа");
     } else if (!caseIds.has(file.caseId)) warn("Вложения без связанного дела");
   }
+  for (const [id,count] of visits)
+    if ((images.get(id) || 0) !== count) warn("Осмотры с неполным или лишним набором снимков");
+  for (const [id,count] of images)
+    if (!visits.has(id)) issues.set("Снимки без задания осмотра",(issues.get("Снимки без задания осмотра") || 0) + count);
   for (const {key, value: entry} of versions) {
     if (!caseIds.has(entry.caseId)) warn("Выпуски без связанного дела");
     if (!versionFiles.get(key)?.word) warn("Старые снимки без исходного Word");
