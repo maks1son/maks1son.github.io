@@ -193,6 +193,37 @@ await withLocalBrowser('stability-b-workday',async({url,proof,sandbox,evidence,c
   check('Следующий шаг у соседнего дела открывает отсутствующий кадастровый номер',
     [await objectField('reportNumber').inputValue(),await objectField('cadastralNumber').evaluate(e=>e===document.activeElement)],[secondary.number,true]);
   await work();await reload();
+  // A personal task is another editor on the same screen. The queue must
+  // not replace it without the same confirmation as the main navigation.
+  const taskForm=page.locator('[data-order-form=task]');
+  const draftTitle=taskForm.locator('[name=title]');
+  const protect=async(label,go)=>{
+    const tasks=page.locator('[data-or-tasks]');
+    await tasks.waitFor();
+    if(!await tasks.evaluate(n=>n.open))await tasks.locator(':scope > summary').click();
+    const text='Задача: '+label;
+    await draftTitle.fill(text);
+    const prompts=[];
+    const stay=async d=>{prompts.push(d.message());await d.dismiss();};
+    page.on('dialog',stay);
+    try {await go();} finally {page.off('dialog',stay);}
+    const preserved=await draftTitle.isVisible();
+    check('Незаконченная задача защищена при переходе через '+label,[
+      prompts.length,preserved,preserved?await draftTitle.inputValue():null],[1,true,text]);
+    if(label==='карточку очереди')await evidence(page,'22-workday-task');
+    if(preserved){
+      await taskForm.locator('[type=submit]').click();
+      await page.waitForFunction(title=>JSON.parse(localStorage.getItem('rusocenka_orders_v1'))?.tasks.some(t=>t.title===title),text);
+    }
+    await view();
+  };
+  await protect('карточку очереди',()=>action('open').click());
+  await protect('кнопку «Продолжить»',()=>action('resume').click());
+  await protect('результат поиска',async()=>{await query(number);await search.press('Enter');});
+  await protect('раздел «Все дела»',async()=>{
+    await scope('all').click();
+    await page.locator('[data-workday-root] [data-card-open-case="'+id+'"]').first().press('Enter');
+  });
   proof.after=await snap();
   check('Личные пометки и переходы не меняют данные дел, версии и байты Word',proof.after,before);
   const switchEmployee=async name=>{
