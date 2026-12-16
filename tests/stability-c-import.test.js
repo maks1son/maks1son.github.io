@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  combineEvidence, decideField, normalizeField, parseOffer, reviewIssues, splitOffers
+} from '../src/night/import-listing.js';
+
+const now = '2026-07-14T12:00:00.000Z';
+const parse = (input, method = 'text') => parseOffer(input, { now, method });
+const read = input => parse(input, 'ocr');
+
+test('§3 · OCR: перенос в адресе не отрезает дробный дом, литеру и корпус', () => {
+  const full = 'Казань, туп. Летний, д. 7Б/3, корп. 4';
+  for (const tail of ['д. 7Б/3, корп. 4', '7Б/3, корп. 4', 'корп. 4', '4']) {
+    const row = read('Адрес: ' + full.replace(' ' + tail, '\n' + tail));
+    assert.equal(row.fields.address, full);
+    assert.equal(row.fields.house, '7Б/3');
+    assert.equal(row.fields.building, '4');
+    assert.equal(row.fields.floor, undefined);
+  }
+  assert.equal(parse(full).fields.house, '7Б/3');
+  assert.equal(read('Адрес: ул. Ветров, д. 11, корп.\nЦена: 4 млн').fields.building, undefined);
+});
+
+test('§3 · OCR: неразборчивый номер дома остаётся спорным, а не угадывается', () => {
+  const row = read('Адрес: г. Казань, ул. Сияния, д. ЗОБ\nПлощадь: 40 м?\nЦена: 4 млн');
+  assert.equal(row.fields.address, undefined);
+  assert.equal(row.fields.house, undefined);
+  assert.equal(row.evidence.address.state, 'disputed');
+  assert.match(row.evidence.address.fragment, /ЗОБ/);
+  assert.match(reviewIssues(row).join(), /номер дома/);
+  assert.equal(read('Адрес: б-р Хрустальный, д.\n33 000 Р').fields.house, undefined);
+  assert.equal(read('Адрес: б-р Хрустальный, д.\n77 м?').fields.house, undefined);
+});
+
+test('§3 · OCR: символы валюты и повреждённая степень не превращают ставку в цену квартиры', () => {
+  const row = read('Цена продажи: 3 460 000 Р\nПлощадь: 46,2 м?\n75 088 Р/м?');
+  assert.equal(row.fields.price, 3460000);
+  assert.equal(row.evidence.price.state, 'extracted');
+  assert.equal(row.fields.quotedPerSqm, 75088);
+  assert.equal(row.evidence.quotedPerSqm.fragment, '75 088 Р/м?');
+  assert.equal(row.evidence.quotedPerSqm.method, 'ocr');
+  assert.equal(row.evidence.perSqm.value, 74891.77);
+  assert.match(reviewIssues(row).join(), /расходится/);
+  assert.equal(read('75 088 Р/м?').fields.price, undefined);
+  assert.equal(read('75 088 Р/мес.').fields.quotedPerSqm, undefined);
+  assert.equal(parse('Цена продажи: 3 460 000 Р\nПлощадь: 46,2 м²').fields.quotedPerSqm, undefined);
+  assert.equal(parse('75 088 Р/м?').fields.price, undefined);
+  assert.equal(parse('75 088 Р/м?').fields.quotedPerSqm, undefined);
+});
+
+test('§3 · не подставлять в цену платёж, старую цену, ставку за метр или хвост обрывка числа', () => {
+  for (const noise of ['Платёж по ипотеке:\n29 100 ₽', 'Было:\n5 700 000 ₽',
+    'Стоимость до скидки:\n5 млн ₽', 'В месяц:\n34 990 ₽', 'Цена: 4 25 000 ₽',
+    'Цена: 98 000 руб. / м 2', 'Цена: 98 000 ₽ за 1 кв. м', 'Цена: 130 000 ₽/мес']) {
+    assert.equal(parse(noise).fields.price, undefined, noise);
+  }
+  assert.equal(normalizeField('price', '98 000 ₽/м²'), null);
+  assert.equal(normalizeField('quotedPerSqm', '98 000 ₽/м²'), 98000);
+  assert.equal(parse('Цена: 98 000 руб. / м 2').fields.quotedPerSqm, 98000);
+  assert.equal(parse('Стоимость до скидки:\n5 млн ₽\nЦена: 4 400 000 ₽').fields.price, 4400000);
+});
+
+test('§3 · разные типы площади, этажность, пустые поля, дата и дробное значение остаются различимы', () => {
+  const summary = read('Общая площадь: 59,05 м?\nКухонная зона: 11,5 м?\nЖилая площадь: 32,75 м?\nЭтаж / этажность: 4/17\nПостроено: 2003');
+  const { area, kitchenArea, livingArea, floor, totalFloors, yearBuilt } = summary.fields;
+  assert.deepEqual({ area, kitchenArea, livingArea, floor, totalFloors, yearBuilt },
+    { area: 59.05, kitchenArea: 11.5, livingArea: 32.75, floor: 4, totalFloors: 17, yearBuilt: 2003 });
+  assert.equal(summary.evidence.area.state, 'extracted');
+  assert.equal(parse('На 12-м этаже').fields.floor, 12);
+  assert.equal(parse('Кухонная зона: 11,2 м²').fields.area, undefined);
+  assert.equal(parse('Площадь:\nЦена: 4 100 000').evidence.area.state, 'missing');
+  assert.equal(parse('Дата публикации: 31.04.2026').fields.publishedAt, undefined);
+  assert.equal(parse('Опубликовано вчера').fields.publishedAt, undefined);
+  assert.equal(parse('Цена: 3 910 000,65 ₽\nПлощадь: 44,55 м²').evidence.perSqm.value, 87766.57);
+});
+
+test('§3 · ссылка, ID и признаки соседнего объявления из блока рекомендаций не попадают в карточку', () => {
+  const first = 'Адрес: Казань, ул. Ключей, д. 21\nЦена: 4 400 000 ₽';
+  const neighbor = 'Похожие объявления\n\nhttps://cian.ru/sale/flat/5511773/\nАренда, 23 000 ₽\nОбщая площадь: 88 м²';
+  const mixed = first + '\n' + neighbor;
+  const row = parse(mixed);
+  assert.equal(row.fields.url, undefined);
+  assert.equal(row.fields.externalId, undefined);
+  assert.equal(row.fields.source, 'Открытый рынок');
+  assert.equal(row.fields.area, undefined);
+  assert.deepEqual(row.warnings, []);
+  assert.deepEqual(splitOffers(mixed), [first]);
+  assert.deepEqual(splitOffers('Циан · Продажа квартир\n\n' + mixed), ['Циан · Продажа квартир\n' + first]);
+  assert.equal(splitOffers(first + '\nАдрес: Казань, ул. Вишнёвая, д. 17\nПлощадь: 81 м²').length, 2);
+});
+
+test('§3 · ручная правка адреса удаляет устаревшие автоматически выделенные части', () => {
+  const a = parse('Адрес: Тольятти, ул. Холодная, д. 8/2, корп. 3');
+  const b = decideField(a, 'address', 'Самара, пер. Долгий, д. 120А', 'qa', now);
+  assert.equal(b.fields.city, 'Самара');
+  assert.equal(b.fields.house, '120А');
+  assert.equal(b.fields.street, 'пер. Долгий');
+  assert.equal(b.fields.building, undefined);
+  assert.equal(b.evidence.address.state, 'confirmed');
+  const c = decideField(b, 'address', '', 'qa', now);
+  assert.equal(c.fields.house, undefined);
+  assert.equal(c.fields.street, undefined);
+  assert.equal(c.evidence.address.state, 'rejected');
+  const d = decideField(a, 'house', '8/6', 'qa', now);
+  const e = decideField(d, 'address', 'Самара, пер. Долгий, д. 120А', 'qa', now);
+  assert.equal(e.fields.house, '8/6');
+  assert.equal(e.evidence.house.reviewIncoming, true);
+});
+
+test('§3 · одинаковые ручные подтверждения не открывают спор из-за старой альтернативы', () => {
+  const original = parse('Площадь: 40 м²');
+  const a = decideField(original, 'area', 42, 'qa', now);
+  const b = decideField(original, 'area', 42, 'qa2', now);
+  const combined = combineEvidence(a, b);
+  assert.equal(combined.fields.area, 42);
+  assert.equal(combined.evidence.area.state, 'confirmed');
+  assert.ok(combined.evidence.area.alternatives.some(item => item.value === 40));
+});
+

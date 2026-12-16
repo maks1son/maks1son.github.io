@@ -2,7 +2,7 @@ import { candidateRepository as candidates } from './candidate-repository.js';
 import { listingRepository as listings } from './listing-repository.js';
 import { aU as previewListings, Ia as normalizeListing } from './listings.js';
 import { CB as messages } from './transfer.js';
-import { parseOffer, reviewIssues, recalculate, isManualEvidence, preserveManualEvidence } from './import-listing.js';
+import { parseOffer, reviewIssues, recalculate, isManualEvidence, preserveManualEvidence, syncAddressParts } from './import-listing.js';
 import { checksum } from './import-dialog.js';
 import { en as addressKey } from './common.js';
 
@@ -65,6 +65,7 @@ export async function makeIntake(raw, options, meta, previous = []) {
       if (decision.state === 'confirmed') result.fields[key] = decision.value;
       else delete result.fields[key];
     }
+    if (isManualEvidence(result.evidence.address)) syncAddressParts(result);
     result.decisions = structuredClone(prior.decisions);
     result.reused = true;
   }
