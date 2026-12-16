@@ -6320,7 +6320,10 @@ ${wt}
       });
     }), document.querySelectorAll("[data-analog-row]").forEach(S => {
       S.addEventListener("click", j => {
-        !j.target.closest("button,a,input,label,select,[data-action]") && !window.getSelection()?.toString() && wi(S.dataset.analogRow);
+        // The modal may replace the clicked SVG before the event reaches this row.
+        // Its original path still tells us that the user activated a button.
+        if (j.composedPath().some(node => node.matches?.("button,a,input,label,select,[data-action]"))) return;
+        if (!window.getSelection()?.toString()) wi(S.dataset.analogRow);
       }), S.addEventListener("keydown", j => {
         j.target === S && (j.key === "Enter" || Le === "split" && j.key === " ") && (j.preventDefault(), wi(S.dataset.analogRow));
       });
@@ -6919,6 +6922,7 @@ ${wt}
       },
       N = (R, vt) => {
         if (!R) return;
+        if (R.name === "address" && !vt) R.setCustomValidity("");
         R.classList.toggle("field-missing", !!vt);
         const $t = R.closest(".rc-select")?.querySelector(".rc-select-trigger");
         $t && $t.classList.toggle("field-missing", !!vt);
@@ -7084,7 +7088,15 @@ ${wt}
       if (R.preventDefault(), !gt.active()) return toast("Дело изменилось в другой вкладке. Откройте форму заново.");
       if (gt.reading) return toast("Дождитесь окончания распознавания.");
       const vt = new FormData(R.target),
-        $t = (vt.get("url") || "").trim();
+        $t = (vt.get("url") || "").trim(),
+        address = String(vt.get("address") || "").trim();
+      if (!address || _(address)) {
+        const input = A.elements.namedItem("address");
+        N(input, true);
+        input.setCustomValidity("Уточните адрес объекта: одного названия города недостаточно.");
+        input.reportValidity();
+        return;
+      }
       let Tt = "Открытый рынок";
       $t.includes("avito") ? Tt = "Авито" : $t.includes("cian") ? Tt = "Циан" : $t.includes("volga") ? Tt = "Волга-Инфо" : $t.includes("domclick") && (Tt = "ДомКлик");
       const J = parseFloat(vt.get("price")),
@@ -7099,7 +7111,7 @@ ${wt}
           id: "a_" + Date.now(),
           number: w.analogs.length + 1,
           selected: S,
-          address: vt.get("address"),
+          address,
           price: J,
           area: Pt,
           floor: Ut,
