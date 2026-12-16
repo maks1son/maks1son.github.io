@@ -1356,6 +1356,8 @@ function mountWorkspace({
   function Jt(y = {}) {
     if (!e() || a?.isOpen()) return;
     if (v !== "cabinet") cabinetRender = null;
+    const task = v === "productivity" && et === v && !Ft
+      ? document.querySelector('[data-pilot-section=mine] [data-order-form=task][data-or-dirty]') : null;
     Si(), ba(), pilot.dispose();
     const w = document.getElementById("app");
     let A = document.getElementById("app-sidebar"),
@@ -1410,7 +1412,7 @@ function mountWorkspace({
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
       icons: cn
-    }), y4(), Jc(w), syncDrawer(), pilot.attach(_).then(() => {
+    }), y4(), Jc(w), syncDrawer(), pilot.attach(_, task).then(() => {
       if (returning && v === "productivity" && returning.employeeId === ot.employeeId)
         window.scrollTo({ top:returning.top, behavior:"instant" });
     }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
@@ -5647,6 +5649,7 @@ function mountWorkspace({
     }), document.getElementById("control-date-to")?.addEventListener("change", S => {
       X = "custom", Bt = S.target.value, gt();
     }), document.querySelector("[data-examples]")?.addEventListener("click", () => {
+      if (!leaveObject()) return;
       Ft = !Ft, gt();
     }), document.querySelector(".staff-expand")?.addEventListener("click", S => {
       qt = !qt, S.currentTarget.setAttribute("aria-expanded", String(qt));
@@ -8061,6 +8064,9 @@ ${wt}
     };
   }
   window.addEventListener("beforeunload", event => {
+    // At pagehide the shared workspace lock is already being released.
+    // Charge just the remaining foreground interval while writes are legal.
+    Si();
     const draft=objectDraft;
     if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
     // sessionStorage survives reload but not an ordinary tab close. The

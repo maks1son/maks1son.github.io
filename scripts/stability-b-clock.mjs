@@ -92,6 +92,10 @@ try {
   await b.locator('.or-task').filter({hasText:pending}).waitFor();
   await b.reload({waitUntil:'domcontentloaded'});await b.locator('.or-task').filter({hasText:pending}).waitFor();
   check('Выполненная и новая задача после reload',await b.evaluate(k=>JSON.parse(localStorage.getItem(k)).tasks.map(t=>[t.title,Boolean(t.completedAt)]),key),[[pending,false],['Проверить срок в Самаре',true]]);
+  await task.fill('Следующая задача');
+  await b.locator('[data-prod-scope=all]').press('Enter');
+  await b.locator('[data-or-tasks]').waitFor();
+  check('Смена фильтра дел не уничтожает черновик задачи',await task.inputValue(),'Следующая задача');
   await ctx.close();
 } catch(error) {
   results.errors.push(error.stack);
