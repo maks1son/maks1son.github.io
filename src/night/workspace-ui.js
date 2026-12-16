@@ -3212,8 +3212,8 @@ function mountWorkspace({
               <strong>Плотность таблиц ${renderInfoBadge("«Свободная» даёт больше воздуха между строками; «Компактная» умещает больше дел и аналогов на одном экране.")}</strong>
             </div>
             <div class="analogs-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${y.tableDensity === "comfortable" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
-              <button type="button" class="analogs-seg-btn ${y.tableDensity === "compact" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="compact">Компактная</button>
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "comfortable" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="comfortable" aria-pressed="${y.tableDensity === "comfortable"}">Свободная</button>
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "compact" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="compact" aria-pressed="${y.tableDensity === "compact"}">Компактная</button>
             </div>
           </div>
 
@@ -4485,8 +4485,8 @@ function mountWorkspace({
               <strong>Тексты и справочники ${renderInfoBadge("Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) сразу попадают в чистовой .docx.")}</strong>
             </div>
           </div>
-          <span class="rte-autosave-badge" id="rte-autosave-badge" title="Кнопка сохранения не требуется — изменения записываются сразу при вводе">
-            ${V("check-circle-2")} <span data-rte-status>Сохранено автоматически</span>
+          <span class="rte-autosave-badge" id="rte-autosave-badge" role="status" title="Текст сохраняется после паузы во вводе или при выходе из поля">
+            ${V("check-circle-2")} <span data-rte-status>Автосохранение</span>
           </span>
         </div>
 
@@ -5454,6 +5454,16 @@ function mountWorkspace({
         ht(), Jt({
           animate: !1
         }), toast("Настройка сохранена");
+        // The size/family/density control was replaced during the redraw.
+        // Leave the next Tab on the same row, not at the start of the page.
+        const chosen = Array.from(document.querySelectorAll(".settings-page [data-set-setting]"))
+          .find(button => button.dataset.setSetting === j && button.dataset.setVal === U);
+        if (chosen) {
+          chosen.focus({ preventScroll: true });
+          const box = chosen.getBoundingClientRect();
+          if (box.top < 64 || box.bottom > window.innerHeight - 80)
+            chosen.scrollIntoView({ block: "center", behavior: "instant" });
+        }
       });
     }), document.querySelectorAll("[data-toggle-setting]").forEach(S => {
       S.addEventListener("click", () => {
