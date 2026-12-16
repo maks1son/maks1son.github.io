@@ -142,4 +142,3 @@ try {
   await browser.close();
   await Promise.all(servers.map(server => server.close()));
 }
-

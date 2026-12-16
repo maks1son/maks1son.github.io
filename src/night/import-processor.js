@@ -1,4 +1,4 @@
-import { candidateRepository as candidates } from './candidate-repository.js';
+import { candidateRepository as candidates, snapshotCandidateBlob } from './candidate-repository.js';
 import { CB as messages } from './transfer.js';
 import { combineEvidence, splitOffers } from './import-listing.js';
 import { addressSignal, groupSignals } from './import-groups.js';
@@ -50,7 +50,9 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
       intake: { ...row.intake, network: false, message: failure(error) } });
   }
   async function process(row, signal, replacement) {
-    const source = replacement || await candidates.getOriginal(row.originalId);
+    const source = replacement ? { ...replacement, blob: await snapshotCandidateBlob(replacement.blob) } :
+      await candidates.getOriginal(row.originalId);
+    signal.throwIfAborted();
     if (!source || (!replacement && row.originalRemoved)) throw new Error(messages.missing);
     const settings = replacement ? {} : row.intake.options;
     const options = { ...settings, signal, progress: notifyState };
@@ -88,7 +90,7 @@ export function createProcessor({ reload, progress, notify, active, readRows }) 
     signal.throwIfAborted();
     if (!active()) return;
     const text = items.map(item => item.text || item.excerpt || '').join('\n\n').slice(0, 2e6);
-    if (replacement) await candidates.reattach(row, { ...replacement, text }, patches[0]);
+    if (replacement) await candidates.reattach(row, { ...source, text }, patches[0]);
     else await candidates.complete(row, patches, { text });
   }
   async function run() {

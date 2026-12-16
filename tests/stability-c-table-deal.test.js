@@ -65,4 +65,3 @@ test('§3 · Битрикс24: соседние сделки и противор
   assert.equal(parseBitrix('Этаж: 0\nОбщая площадь: -3').values.floor, undefined);
   assert.equal(parseBitrix('Этаж: 0\nОбщая площадь: -3').values.area, undefined);
 });
-
