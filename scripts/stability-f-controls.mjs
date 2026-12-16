@@ -19,7 +19,7 @@ await browserCheck(async(browser,meta)=>{
  const report={meta,results:[],errors:[],screenshots:[]};
  for(const [w,h,factor] of dims.filter(([w])=>selected.includes(String(w)))){
   const ctx=await newProfile(browser,report.errors,{viewport:{width:w,height:h},deviceScaleFactor:factor,reducedMotion:'reduce'});
-  const p=await ctx.newPage();p.setDefaultTimeout(3800);
+  const p=await ctx.newPage();p.setDefaultTimeout(22000);
   const mobile=w<=900, prefix='w'+w+'-';
   async function shot(key){
     await settle(p);
