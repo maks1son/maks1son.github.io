@@ -113,7 +113,7 @@ export function createPilotHost(host) {
     orderFocus = { orderId, ...options };
     host.navigate('orders');
   }
-  async function attach(root) {
+  async function attach(root, taskForm) {
     noticeClock.sync();
     const id = generation;
     const slots = root.querySelectorAll('[data-pilot-section]');
@@ -129,7 +129,7 @@ export function createPilotHost(host) {
       try {
         const name = slot.dataset.pilotSection;
         const mount = { import:ui.mountImport, orders: ui.mountOrders, mine: ui.mountMyWork, analytics: ui.mountOrdersAnalytics }[name];
-        const cleanup = mount(slot, ctx, orderFocus);
+        const cleanup = mount(slot, ctx, name === 'mine' ? {taskForm} : orderFocus);
         if (name === 'orders') orderFocus = {};
         if (typeof cleanup === 'function') disposers.push(cleanup);
       } catch (error) {

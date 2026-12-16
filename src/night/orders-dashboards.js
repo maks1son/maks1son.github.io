@@ -27,11 +27,13 @@ function activityQueue(row) {
   return row.caseId ? 'Продолжить дело' : 'Создать дело';
 }
 
-export function mountMyWork(root, ctx) {
+export function mountMyWork(root, ctx, {taskForm} = {}) {
   let data;
   const actor = ctx.profile.employeeId;
   const draw = (open = '', preserveTask = false) => {
-    const form = preserveTask && root.querySelector('[data-order-form="task"]');
+    const form = taskForm?.dataset.taskOwner === actor ? taskForm :
+      preserveTask && root.querySelector('[data-order-form="task"]');
+    taskForm = null;
     const focus = form && form.contains(document.activeElement) && document.activeElement;
     const tasksOpen = form && form.closest('details').open;
     data = orderData(ctx.storage);
@@ -68,7 +70,7 @@ export function mountMyWork(root, ctx) {
       ${group('Срочно и на сегодня',urgent,true)}
       <details data-or-tasks ${open === 'tasks' || current.length ? 'open' : ''}><summary>Личные задачи · ${current.length}</summary>
         ${current.map(task).join('')}
-        <form data-order-form="task" class="or-stack">
+        <form data-order-form="task" data-task-owner="${esc(actor)}" class="or-stack">
           ${field('title','Новая задача','')}
           <div class="or-pair">${field('dueDate','Срок','', 'date')}
           ${select('caseId','Связь с делом',[['','Без привязки'], ...userCases(ctx).map(c => [c.id,titleCase(c)])])}</div>
