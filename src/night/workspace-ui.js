@@ -2067,6 +2067,7 @@ function mountWorkspace({
         if (!H?.closest("dialog[open]")) return toast(W);
         H.textContent = W;
       };
+    if (H) H.textContent = "";
     try {
       if (Wt() !== y) throw new Error("Дело изменилось. Откройте актуальную карточку.");
       $i(A.id);
@@ -2093,7 +2094,7 @@ function mountWorkspace({
           }), _("Файл передан приложению для отправки.");
           return;
         } catch (lt) {
-          if (lt?.name === "AbortError") return;
+          if (lt?.name === "AbortError") return _("Передача отменена.");
         }
       }
       const gt = URL.createObjectURL(St),
