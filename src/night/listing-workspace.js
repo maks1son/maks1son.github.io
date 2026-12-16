@@ -1,7 +1,7 @@
 import "./listing-workspace.css";
 import { listingRepository as Ms } from "./listing-repository.js";
 import { indexCaseListings as In } from "./listing-migration.js";
-import { isExampleListing, br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
+import { displayRateStatistic, isExampleListing, br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
 import { ya as ze, p1 as Us } from "./documents.js";
 import { Nn as Vs, readLocation as Lt, Me as Jt, j4 as Un, en as ns } from "./common.js";
 import { Ie as q, Fe as j, Mt as D, Ka as Gt, gs as $t, os as xt, M1 as es, ko as ts, va as Ke, Ua as se, Ec as Se, He as ss, Rn as Dn, Zs as fe, Gs as kt, dU as Sn, li as On, ag as Cs, lU as mt, QV as En, uU as qn, bU as Tn, pU as Bn, wU as Rn, MU as jn, yU as Nn, hU as Kn, fU as Hn, gU as zn, vU as _n, mU as Vn } from "./queue.js";
@@ -871,9 +871,8 @@ function Kt(e) {
 const U = e => '<p class="ls-muted ls-small">' + D(e) + "</p>",
   Ar = (e, t) => t[e % 100 >= 11 && e % 100 <= 14 ? 2 : e % 10 === 1 ? 0 : e % 10 >= 2 && e % 10 <= 4 ? 1 : 2],
   an = e => j(e) + " " + Ar(e, ["цена", "цены", "цен"]),
-  rt = e => e > 0 ? ts({
-    pricePerSqm: e
-  }) : "—",
+  metric = (group, value) => displayRateStatistic(value, group.pricedRows ?? group.rows),
+  medianText = group => group.median > 0 ? ts({pricePerSqm: metric(group, group.median)}) : "—",
   Ps = e => e > 0 ? j(Math.round(e)) : "—",
   qe = (e, t) => '<strong data-ls-metric="' + e + '">' + D(t) + "</strong>",
   tt = e => e ? Ke(e) : "",
@@ -894,10 +893,10 @@ function $r(e, t = !1) {
 }
 function Zt(e, t, s = "current", r = !1) {
   const o = Xt(e.from, e.to) || "Нет точных дат",
-    a = e.pricedCount ? qe("min", Ps(e.min)) + " – " + qe("max", Ps(e.max)) + " ₽/м²" : qe("min", "—") + '<span hidden data-ls-metric="max">—</span>';
+    a = e.pricedCount ? qe("min", Ps(metric(e, e.min))) + " – " + qe("max", Ps(metric(e, e.max))) + " ₽/м²" : qe("min", "—") + '<span hidden data-ls-metric="max">—</span>';
   return `<section class="ls-metrics" data-ls-result="${s}">
     <h3>${D(t)}</h3>
-    <div class="ls-key-rate"><span>Медиана</span>${qe("median", rt(e.median))}</div>
+    <div class="ls-key-rate"><span>Медиана</span>${qe("median", medianText(e))}</div>
     <dl class="ls-measures">
       ${wt("Предложений", qe("count", j(e.count)))}
       ${wt("С ценой", qe("pricedCount", j(e.pricedCount)))}
@@ -934,7 +933,7 @@ function Rs({
   </div>`;
 }
 function xr(e) {
-  const t = e.pricedCount ? "Медиана: " + rt(e.median) : "Нет цен",
+  const t = e.pricedCount ? "Медиана: " + medianText(e) : "Нет цен",
     s = e.small ? "Малая выборка" : "";
   return `<button type="button" class="ls-insight-open ls-btn" data-ls-action="analytics-panel"
     aria-label="${D("Открыть аналитику. " + t + ". Предложений: " + j(e.count) + (s ? ". " + s : ""))}">
@@ -1020,17 +1019,17 @@ function Or(e, t = 0) {
     o = Math.ceil(e.rows.length / At),
     a = e.rows.slice(t * At, (t + 1) * At);
   return `<div class="ls-stack">
-    <div class="ls-row-title"><h3>Учтено цен: ${j(e.pricedCount)}</h3><span>${D(rt(e.median))}</span></div>
+    <div class="ls-row-title"><h3>Учтено цен: ${j(e.pricedCount)}</h3><span>${D(medianText(e))}</span></div>
     ${U("Из каждого связанного набора включено не больше одного наблюдения. Даты и цены показаны для текущего среза.")}
     <ol class="ls-counted">${a.map(d => {
     const c = r.get(d.id),
       f = s.has(d.id);
     return `<li data-ls-${f ? "counted" : "unpriced"}="${D(d.id)}">
         <div class="ls-row-title"><strong>${D($t(d.address))}</strong>
-          <strong>${f ? D(rt(d.pricePerSqm)) : "Вне медианы"}</strong></div>
+          <strong>${f ? D(ts(d)) : "Вне медианы"}</strong></div>
         ${U(Ns(d))}
         ${f ? "" : U(d.future ? "Дата в будущем." : "Не хватает площади или полной цены.")}
-        ${c ? '<p class="ls-small">' + D(c.reason) + "</p>" + c.others.map(p => '<div class="ls-omitted-row" data-ls-not-counted="' + D(p.id) + '"><strong>Не учтено повторно · ' + D($t(p.address)) + "</strong>" + U([Ns(p), p.pricePerSqm > 0 && rt(p.pricePerSqm)].filter(Boolean).join(" · ")) + "</div>").join("") : ""}
+        ${c ? '<p class="ls-small">' + D(c.reason) + "</p>" + c.others.map(p => '<div class="ls-omitted-row" data-ls-not-counted="' + D(p.id) + '"><strong>Не учтено повторно · ' + D($t(p.address)) + "</strong>" + U([Ns(p), p.pricePerSqm > 0 && ts(p)].filter(Boolean).join(" · ")) + "</div>").join("") : ""}
       </li>`;
   }).join("")}</ol>
     ${o > 1 ? '<nav class="ls-pages" aria-label="Страницы состава">' + fe("breakdown-prev", "Предыдущая страница", "prev", t ? "" : "disabled") + j(t + 1) + " из " + j(o) + fe("breakdown-next", "Следующая страница", "next", t + 1 < o ? "" : "disabled") + "</nav>" : ""}
@@ -1622,9 +1621,7 @@ function Fr(e, t) {
       y = oe ?? _.rows.reduce((B, F) => B + !at(F.coordinates), 0),
       k = n.count;
     v("summary").innerHTML = `<span class="ls-count">Предложений: <strong>${j(k)}</strong></span>
-       ${n.pricedCount ? '<span class="ls-median">Медиана: <strong>' + ts({
-      pricePerSqm: n.median
-    }) + "</strong>" + (n.pricedCount !== k ? " · " + j(n.pricedCount) + " с ценой" : "") + "</span>" : ""}
+       ${n.pricedCount ? '<span class="ls-median">Медиана: <strong>' + medianText(n) + "</strong>" + (n.pricedCount !== k ? " · " + j(n.pricedCount) + " с ценой" : "") + "</span>" : ""}
        ${m ? '<span class="ls-period">' + m + "</span>" : ""}
        ${y ? '<span class="ls-omitted">' + ss("noPlace") + (C ? " Без координат до отбора: " : " Без координат: ") + j(y) + "</span>" : ""}
        ${fe("coverage", "Как читать выборку", "help")}`;

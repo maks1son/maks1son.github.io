@@ -1,4 +1,4 @@
-import { calculateValuation as xe } from "../model.js";
+import { calculateValuation as xe, roundedOfferMeter } from "../model.js";
 import { en, Nn, D4, readLocation, Ba, ms, lf } from "./common.js";
 import { evaluateCaseQuality } from "./quality.js";
 import { ya, rs, Lf, jf, gr, Ta, vr, h1, p1 } from "./documents.js";
@@ -461,6 +461,21 @@ function Wo(t, e = "offer") {
   if (e !== "offer" && e !== "valuation" || t.priceKind !== e || !ra(t.price) && !Hr(t.price)) return null;
   const a = e === "offer" && Hr(t.price) ? t.price / t.area : t.perSqm ?? t.price / t.area;
   return Hr(a) ? a : null;
+}
+// Only presentation rounds to whole rubles. Wo and the statistical series,
+// ordering, filters, source quotes and correction inputs retain their precision.
+export function displayOfferRate(row) {
+  return Hr(row.price) && Hr(row.area) ? roundedOfferMeter(row.price, row.area) : null;
+}
+
+// A median or bound can itself be an observed rate (e.g. 2 822 083 / 33.2).
+// Correct the displayed tie using that observation, never by adding epsilon or
+// rounding the individual inputs before aggregation. Interpolations stay raw.
+export function displayRateStatistic(value, rows) {
+  if (!Hr(value) || Math.abs(value % 1 - .5) > value * Number.EPSILON) return value;
+  const source = rows?.find(row => !row.future && row.priceKind === "offer" &&
+    Hr(row.price) && Hr(row.area) && row.price / row.area === value);
+  return source ? displayOfferRate(source) : value;
 }
 const J5 = ["январ", "феврал", "март", "апрел", "ма", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
 function Y5(t, e, a) {

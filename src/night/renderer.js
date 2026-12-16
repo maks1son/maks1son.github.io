@@ -1,7 +1,7 @@
 import "../map/renderer.css";
 import { m as pt, p as Lt, c as Ct, b as ct, d as ne, w as ft, i as Mt, g as Et, z as oe, h as re, j as ie, f as se, s as ae } from "./controller.js";
 import { d as le, c as ce, l as ue, m as Ft, b as fe, a as de } from "./renderer-scene.js";
-import { Uq as he, Wo as pe, W5 as me } from "./listings.js";
+import { displayOfferRate, Uq as he, Wo as pe, W5 as me } from "./listings.js";
 import "./gis.js";
 function ge(t) {
   let r = 0,
@@ -429,6 +429,7 @@ function Ee(t, r = "offer", unit = "sqm") {
     return t.priceKind===r && Number.isFinite(t.price) && t.price>0 ? Yt.format(t.price)+" ₽" : i;
   }
   let e = pe(t, r);
+  if (r === "offer" && e != null) e = displayOfferRate(t) ?? e;
   return t.area === void 0 && (r === "adjusted" && t.priceKind === "offer" && t.selected !== !1 ? e = t.adjustedPerSqm : (r === "offer" || r === "valuation") && t.priceKind === r && (e = t.perSqm)), Number.isFinite(e) && e > 0 ? Yt.format(e) + qt : i;
 }
 function Ae(t, r = "offer", unit = "sqm") {
