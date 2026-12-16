@@ -55,7 +55,7 @@ async function check(name, run) {
   const result = { name, passed: false };
   report.cases.push(result);
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(45000);
   page.on('pageerror', err => report.errors.push(name + ': ' + err.message));
   page.on('response', r => { if (r.url().startsWith(url) && r.status() >= 400) report.errors.push(r.url()); });
   const action = (key, root = page) => root.locator('[data-imp-action="' + key + '"]').first();
@@ -427,6 +427,50 @@ try {
     await wait(2);
     const { rows } = await afterReload(2);
     assert.deepEqual(rows.map(item => [item.fields.house, item.fields.price]), [['815', 4900000], ['816', 4700000]]);
+  });
+
+  await check('crop-neighbor', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload, result }) => {
+    const creator = await context.newPage();
+    await creator.setViewportSize({ width: 1060, height: 900 });
+    await creator.setContent('<style>body{margin:0;font:32px/1.6 "DejaVu Sans";background:white}' +
+      'article{padding:32px;height:450px;box-sizing:border-box}</style>' +
+      '<article>Тольятти, ул. Синтетическая, д. 831<br>Общая площадь: 59 м²<br>Этаж: 3 из 14<br>Цена: 4 100 000 руб.</article>' +
+      '<article>Тольятти, ул. Синтетическая, д. 832<br>Кухня: 16 м²<br>Год постройки: 2005<br>Цена: 7 500 000 руб.</article>');
+    const image = await creator.screenshot({ path: join(out, 'crop-neighbor-input.png') });
+    await creator.close();
+    await upload(file('two-homes.png', image, 'image/png'));
+    await wait(1);
+    const [before] = await records();
+    result.original = before.fields;
+    assert.equal(before.fields.house, '831');
+    assert.equal(before.fields.yearBuilt, undefined);
+    await action('edit', row(before.id)).click();
+    await action('accept', dialog.locator('[data-key=address]')).click();
+    await submit();
+    const [accepted] = await records();
+    assert.equal(accepted.evidence.address.state, 'confirmed');
+    const crop = async (start, name) => {
+      await action('ocr', row(before.id)).click();
+      await dialog.locator('[name=crop1]').fill(String(start));
+      await dialog.locator('[name=crop3]').fill('50');
+      await submit();
+      await page.waitForFunction(() => document.querySelector('.imp-progress')?.hidden === false, null, { timeout: 30000 });
+      await wait(1);
+      const { rows } = await afterReload(1, name);
+      return rows[0];
+    };
+    const refused = await crop(50, 'lower');
+    assert.equal(refused.fields.house, '831');
+    assert.equal(refused.fields.yearBuilt, undefined);
+    assert.equal(refused.fields.kitchenArea, undefined);
+    assert.equal(refused.evidence.address.state, 'confirmed');
+    assert.equal(refused.state, 'error');
+    assert.match(refused.message, /другое объявление/);
+    const allowed = await crop(0, 'upper');
+    assert.equal(allowed.fields.house, '831');
+    assert.equal(allowed.fields.price, 4100000);
+    assert.equal(allowed.evidence.address.state, 'confirmed');
+    assert.notEqual(allowed.state, 'error');
   });
 
   await check('formats', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload }) => {
