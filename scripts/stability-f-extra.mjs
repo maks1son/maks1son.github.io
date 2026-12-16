@@ -90,8 +90,20 @@ await browserCheck(async(browser,meta)=>{
    r.object={id,key,area:original.objectData.area};
    await open();
    const expanded=p.locator(row+' [data-ds-sources]');
+   const initiallyClosed=await expanded.getAttribute('open')===null;
    await expanded.locator('summary').click();
-   test('source',await expanded.getAttribute('open')!==null&&(await expanded.innerText()).includes('м²'));
+   // Read only after the browser gives the native details control its
+   // visible state. It is not enough for the summary itself to be clickable.
+   const ready=await p.waitForFunction(selector=>{
+    const details=document.querySelector(selector);
+    const list=details?.querySelector('dl');
+    if(!details?.open || !list?.checkVisibility({contentVisibilityAuto:true}))return false;
+    const rect=list.getBoundingClientRect();
+    const text=details.innerText;
+    return rect.width>0&&rect.height>0&&text.includes('м²')&&{open:details.open,text};
+   },row+' [data-ds-sources]');
+   const shown=await ready.jsonValue();await ready.dispose();
+   test('source',initiallyClosed&&shown.open&&shown.text.includes('м²'),shown);
    const jump=p.locator(ds+' [data-ds-action=jump]:visible');
    if(await jump.count()){
     await jump.last().click();
