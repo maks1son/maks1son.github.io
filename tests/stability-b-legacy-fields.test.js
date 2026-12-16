@@ -23,3 +23,17 @@ test('Миграция не стирает явно заданные значе�
   assert.deepEqual([template.rooms,template.clientAddress,template.bathroom,template.inspectionAccess,template.infra],
     [2,'Пример','Раздельный','no_access',Hn]);
 });
+test('Незаполненная инфраструктура не становится подтверждённым отрицанием в Word',()=>{
+  const empty={};
+  normalizeObjectData(empty);
+  assert.deepEqual(empty.fieldSources.infra.confirmedKeys,[]);
+  const legacy={infra:{bank:false,school:true}};
+  normalizeObjectData(legacy);
+  assert.deepEqual(legacy.fieldSources.infra.confirmedKeys,['bank']);
+  const sourced={infra:{bank:false,school:true},fieldSources:{
+    infra:{source:'Осмотр',confirmedKeys:['school','services']},area:{source:'Выписка'}}};
+  normalizeObjectData(sourced);
+  assert.deepEqual(sourced.fieldSources,{
+    infra:{source:'Осмотр',confirmedKeys:['school']},area:{source:'Выписка'}});
+  assert.equal(normalizeObjectData(sourced),false);
+});

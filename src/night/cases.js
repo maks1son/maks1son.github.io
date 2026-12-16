@@ -299,8 +299,19 @@ function normalizeObjectData(t = {}, e = "", a = "") {
   let i = normalizeCompany(t);
   for (const [c, l] of Object.entries(s)) t[c] === void 0 && (t[c] = l, i = !0);
   if (!t.infra || typeof t.infra != "object" || Array.isArray(t.infra)) t.infra = {}, i = !0;
-  for (const [c, l] of Object.entries(Hn)) {
-    if (typeof t.infra[c] != "boolean") t.infra[c] = n && l, i = !0;
+  const missing = Object.keys(Hn).filter(key => typeof t.infra[key] !== "boolean");
+  if (missing.length) {
+    if (!n) {
+      // Old reports treated an explicit false as "Нет" and unchecked sample
+      // defaults as unknown. Do not turn newly introduced blanks into facts.
+      const source = t.fieldSources?.infra;
+      const confirmedKeys = Array.isArray(source?.confirmedKeys)
+        ? source.confirmedKeys.filter(key => !missing.includes(key))
+        : Object.keys(Hn).filter(key => t.infra[key] === false);
+      t.fieldSources = { ...t.fieldSources, infra:{ ...source, confirmedKeys } };
+    }
+    for (const key of missing) t.infra[key] = n && Hn[key];
+    i = !0;
   }
   return i;
 }
