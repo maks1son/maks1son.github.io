@@ -269,6 +269,7 @@ function normalizeCompany(t) {
   return e === t.company ? !1 : (t.company = e, !0);
 }
 function normalizeObjectData(t = {}, e = "", a = "") {
+  // Only the explicit demonstration template has known sample facts.
   const n = t.templateExample === !0,
     r = Se.find(c => c.id === (t.appraiserId || a)) || Se.find(c => c.name === t.appraiser) || Se[0],
     s = {
@@ -276,30 +277,31 @@ function normalizeObjectData(t = {}, e = "", a = "") {
       appraiserId: r.id,
       appraiser: r.name,
       clientPassport: n ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "",
-      clientAddress: t.address || "",
+      clientAddress: n ? t.address || "" : "",
       egrnDate: n ? "2025-11-25" : "",
       basisDoc: n ? "Договор купли-продажи от 24.03.2014г., Договор от 22.11.2025г." : "",
-      encumbrances: "Не зарегистрировано",
-      inspectionAccess: n ? "no_access" : "provided",
-      rooms: t.rooms || 2,
-      bathroom: "Раздельный",
-      balcony: t.balcony || "да",
-      furniture: t.furniture || "да",
+      encumbrances: n ? "Не зарегистрировано" : "",
+      inspectionAccess: n ? "no_access" : "",
+      rooms: n ? 2 : null,
+      bathroom: n ? "Раздельный" : "",
+      balcony: n ? "да" : "",
+      furniture: n ? "да" : "",
       domclickUrl: n ? "https://tolyatti.domclick.ru/building/komsomolskij--povolzhskij-m-n--novosadovaya-povolzhskij--1#block_stats" : "",
       buildYear: n ? "1983" : "",
       series: n ? "121" : "",
-      playground: "да",
-      sportsGround: "нет",
-      entranceSecurity: "на входе в подъезд – железная дверь, домофон",
-      parking: "стихийная парковка возле дома",
-      stopDistance: n ? "в пределах 200 м по ул. Олимпийская." : "в шаговой доступности.",
-      envDesc: "Детская площадка, зеленые насаждения, стихийная парковка возле дома"
+      playground: n ? "да" : "",
+      sportsGround: n ? "нет" : "",
+      entranceSecurity: n ? "на входе в подъезд – железная дверь, домофон" : "",
+      parking: n ? "стихийная парковка возле дома" : "",
+      stopDistance: n ? "в пределах 200 м по ул. Олимпийская." : "",
+      envDesc: n ? "Детская площадка, зеленые насаждения, стихийная парковка возле дома" : ""
     };
   let i = normalizeCompany(t);
   for (const [c, l] of Object.entries(s)) t[c] === void 0 && (t[c] = l, i = !0);
-  if (!t.infra || typeof t.infra != "object") t.infra = {
-    ...Hn
-  }, i = !0;else for (const [c, l] of Object.entries(Hn)) typeof t.infra[c] != "boolean" && (t.infra[c] = l, i = !0);
+  if (!t.infra || typeof t.infra != "object" || Array.isArray(t.infra)) t.infra = {}, i = !0;
+  for (const [c, l] of Object.entries(Hn)) {
+    if (typeof t.infra[c] != "boolean") t.infra[c] = n && l, i = !0;
+  }
   return i;
 }
 function createNewCase(t = {}) {
