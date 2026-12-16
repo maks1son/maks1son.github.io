@@ -203,3 +203,14 @@ test('§3 · копейки: половина копейки округляет�
   assert.throws(() => decideField(original, 'price', '0,001', 'synthetic'), /Проверьте поле/);
   assert.equal(original.fields.price, 4100000);
 });
+
+test('§3 · расчётная цена за метр: половина копейки и обе соседние цены, без замены заявленной ставки', () => {
+  for (const [amount, expected] of [['4 320 000,26', 80000], ['4 320 000,27', 80000.01],
+    ['4 320 000,28', 80000.01]]) {
+    const row = parse('Общая площадь: 54 м²\nЦена: ' + amount + ' ₽\nЗаявлено: 79 900 ₽/м²');
+    assert.equal(row.evidence.perSqm.value, expected, amount);
+    assert.equal(row.fields.quotedPerSqm, 79900);
+    assert.equal(row.evidence.perSqm.state, 'computed');
+    assert.equal(row.evidence.quotedPerSqm.state, 'extracted');
+  }
+});

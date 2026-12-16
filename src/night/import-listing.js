@@ -1,3 +1,4 @@
+import { roundedOfferMeter } from '../model.js';
 import { cleanUrl } from './import-deal.js';
 import { dateFragment, money, normalizeListingDate, readPrices, filterPriceNoise } from './import-notation.js';
 export { money };
@@ -323,7 +324,9 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
 export function recalculate(intake) {
   const { fields, evidence } = intake;
   if (fields.price > 0 && fields.area > 0) {
-    const value = Math.round(fields.price * 100 / fields.area) / 100;
+    // Input prices have at most two decimal places. Compute the existing
+    // kopeck-precision evidence in integer kopecks, never from a UI amount.
+    const value = roundedOfferMeter(Math.round(fields.price * 100), fields.area) / 100;
     evidence.perSqm = { value, unit: '₽/м²', fragment: `${fields.price} ÷ ${fields.area}`, source: 'Цена и площадь', method: 'formula', at: intake.createdAt, state: 'computed' };
   } else delete evidence.perSqm;
   for (const key of required) {
