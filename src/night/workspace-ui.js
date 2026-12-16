@@ -565,7 +565,7 @@ function mountWorkspace({
     editAnalog: _r,
     editProfile() {
       const y = Wt();
-      Gn(y?.objectData?.appraiserId || y?.assignedTo || "emp_anna");
+      Gn(reportAppraiser(y, Ga())?.id || "");
     },
     notify: toast
   });
@@ -3469,6 +3469,7 @@ function mountWorkspace({
     return H.some(([_]) => _ === A) || H.push([A, A]), H.map(([_, W]) => `<option value="${L(_)}"${A === _ ? " selected" : ""}>${L(W)}</option>`).join("");
   }
   function i4(y) {
+    const selectedSigner = reportAppraiser(y, Ga())?.id;
     const w = y.objectData,
       A = w.shares || [],
       H = a1(A),
@@ -3537,9 +3538,9 @@ function mountWorkspace({
             <div class="form-field">
               <label>Оценщик по делу (Таблица 7 и подпись в отчёте)</label>
               <select name="appraiserId" id="case-appraiser-select">
-                ${Ga().some(N => N.id === (w.appraiserId || y.assignedTo)) ? "" : '<option value="" selected disabled>Не указан</option>'}
+                ${selectedSigner ? "" : '<option value="" selected disabled>Не указан</option>'}
                 ${Ga().map(N => `
-                  <option value="${N.id}" ${(w.appraiserId || y.assignedTo) === N.id ? "selected" : ""}>
+                  <option value="${N.id}" ${selectedSigner === N.id ? "selected" : ""}>
                     ${N.name} (${N.roleLabel})
                   </option>
                 `).join("")}
@@ -6386,7 +6387,7 @@ ${wt}
       xs(S.target, "document");
     }), document.getElementById("btn-edit-appraiser-profile")?.addEventListener("click", () => {
       const S = Wt(),
-        U = document.getElementById("case-appraiser-select")?.value || S?.objectData?.appraiserId || S?.assignedTo;
+        U = document.getElementById("case-appraiser-select")?.value || reportAppraiser(S, Ga())?.id;
       if (!Ga().some(Y => Y.id === U)) return toast("Сначала выберите оценщика по делу.");
       if (!leaveObject()) return;
       Gn(U);
@@ -6394,7 +6395,7 @@ ${wt}
       Gn(yt.size === 1 ? [...yt][0] : ot.employeeId);
     }), document.getElementById("btn-open-appraiser-profiles-tab")?.addEventListener("click", () => {
       const S = Wt();
-      Gn(S?.objectData?.appraiserId || S?.assignedTo || "emp_anna");
+      Gn(reportAppraiser(S, Ga())?.id || "");
     }), document.getElementById("btn-open-periodic-refs-tab")?.addEventListener("click", () => {
       $ = "editor", Z = "refs", nt = !1, Jt({
         animate: !1
@@ -6404,7 +6405,7 @@ ${wt}
         const j = S.dataset.diagTarget,
           U = Wt();
         if (j === "appraiser") {
-          Gn(U?.objectData?.appraiserId || U?.assignedTo || "emp_anna");
+          Gn(reportAppraiser(U, Ga())?.id || "");
           return;
         }
         ["object", "analogs", "calculation", "report"].includes(j) && $e(() => {

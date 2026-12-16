@@ -54,7 +54,7 @@ const cases=await read("half-after/boundary-audit.json");
 const near=[main,small,signer,edge,office,cases];
 assert.ok(main.build && near.every(o=>o.build===main.build&&!o.failure));
 assert.ok(main.roundTrips.length===2&&main.roundTrips.every(r=>!r.differences.length));
-assert.ok(main.journeys.length===9&&edge.cases.length===21&&signer.cases.length===4);
+assert.ok(main.journeys.length===9&&edge.cases.length===21&&signer.cases.length===8&&signer.transfers.length===2);
 assert.ok(!office.xmlOnly&&!cases.ooxmlOnly&&!cases.centresOnly&&!cases.nominalOnly);
 const files=[...Object.values(office.office.files),...Object.values(cases.office.files)];
 assert.equal(files.length,49);

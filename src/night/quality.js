@@ -1,24 +1,41 @@
 import { calculateValuation as xe, sumSharesFraction as a1 } from "../model.js";
 
-import { Se } from "./common.js";
+import { Se, en } from "./common.js";
 
 // A case may arrive from a different workstation. An unknown employee ID is
 // not the first member of this workstation's staff. Keep a historical snapshot
 // only if it can be tied to the same signer; never match a different ID by name.
+function bySignerName(name, staff = Se) {
+  if (!name) return null;
+  const key = en(name);
+  if (!key) return null;
+  const matches = staff.filter(person => en(person.name) === key);
+  return matches.length === 1 ? matches[0] : null;
+}
 export function reportAppraiser(item, staff = Se) {
   const subject = item?.objectData;
-  const id = subject?.appraiserId || item?.assignedTo;
-  if (id) return staff.find(person => person.id === id) || null;
-  const name = subject?.appraiser;
-  return (name && staff.find(person => person.name === name)) || null;
+  const id = subject?.appraiserId;
+  // The person assigned to handle the case is not necessarily its signer.
+  // Never pick one homonym from several or use the assignee instead.
+  if (!id && en(subject?.appraiser)) return bySignerName(subject.appraiser, staff);
+  const current = staff.find(person => person.id === (id || item?.assignedTo));
+  if (!current) return null;
+  if (!subject?.appraiser || current.name === subject.appraiser) return current;
+  const named = bySignerName(subject.appraiser, staff);
+  return named && named.id !== current.id ? null : current;
 }
 export function reportSnapshot(item) {
   const subject = item?.objectData;
   const profile = subject?.appraiserProfile;
   if (!profile || ![profile.sroCert, profile.qualAttest, profile.insurance].some(x => String(x || "").trim())) return null;
-  const id = subject.appraiserId || item.assignedTo;
-  const matches = id && profile.id ? profile.id === id : profile.name && profile.name === subject.appraiser;
-  return matches ? profile : null;
+  const id = subject.appraiserId;
+  const matches = id && profile.id ? profile.id === id
+    : profile.name && en(profile.name) === en(subject.appraiser);
+  if (!matches) return null;
+  const named = bySignerName(subject.appraiser);
+  if (named && (profile.id || id) && named.id !== (profile.id || id)) return null;
+  const saved = bySignerName(profile.name);
+  return saved && (profile.id || id) && saved.id !== (profile.id || id) ? null : profile;
 }
 
 function evaluateCaseQuality(t, e, a = null) {
@@ -49,7 +66,10 @@ function evaluateCaseQuality(t, e, a = null) {
     (!Number.isFinite(xt) || xt < 1850 || xt > Dt) && k.push(`Некорректный год постройки дома («${n.buildYear}»)`);
   }
   if ((n.appraiserId || t?.assignedTo) && !reportAppraiser(t) && !reportSnapshot(t)) {
-    k.push("Оценщика из дела нет в списке, подтверждённые реквизиты не сохранены. Выберите оценщика на вкладке «Объект».");
+    const conflict = n.appraiserId && Se.some(person => person.id === n.appraiserId);
+    k.push((conflict ? "ФИО оценщика не совпадает с выбранным сотрудником."
+      : "Оценщика из дела нет в списке, подтверждённые реквизиты не сохранены.") +
+      " Выберите оценщика на вкладке «Объект».");
   }
   if (t?.fromOrder && (!n.wallMaterial || !n.finish)) k.push("Уточните материал стен и отделку объекта до выпуска отчёта");
   const z = n.tradeAdjustment != null ? Number(n.tradeAdjustment) : -6;
