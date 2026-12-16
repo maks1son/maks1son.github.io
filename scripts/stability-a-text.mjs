@@ -117,7 +117,7 @@ async function normal(ctx){
  assert.ok(text.includes(initial),'The written paragraph must occur in the Word body, not only in the editor');
  await p.locator('[data-rte-reset="'+key+'"]').click();
  await p.locator('[data-rte-key="'+key+'"]').waitFor();
- assert.equal(await control(p,key).inputValue(),first);
+ assert.equal(await control(p,key).inputValue(),first);assert.equal((await words(p))[key],undefined);
  await control(p,key).fill(later);await saved(p,key,later);
  accept=false;await p.locator('#btn-rte-reset-all').click();
  assert.equal((await words(p))[key],later);

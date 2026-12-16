@@ -5110,6 +5110,15 @@ function mountWorkspace({
         if (zt) next.objectData.appraiserProfile = W;
         if (dt) next.periodicRefs = N.periodicRefs;
       })) lt = "Файл выгружен. Реквизиты в деле не сохранены. Проверьте свободное место и повторите запись.";
+      else if (v === "case" && f === gt.id && C === "report" && $ === "editor") {
+        // The text editor remains mounted after a download. Retain its own
+        // reference for this metadata-only write, *after* verified persistence.
+        // Do not rebind handlers to another tab's revision or re-render a
+        // textarea that acquired new input while Word was being composed.
+        const position = h.findIndex(row => row.id === gt.id);
+        Object.assign(gt, h[position]);
+        h[position] = gt;
+      }
     }
     if (A) return {
       attachments: Q,
