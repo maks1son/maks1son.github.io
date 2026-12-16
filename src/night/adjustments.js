@@ -10,6 +10,16 @@ export const adjustmentNames = {
 const keys = Object.keys(adjustmentNames);
 const isManual = value => Number.isFinite(value);
 
+// Text only: describe the branch already taken in calculateValuation.
+// The generic expression has a zero denominator for both special cases.
+export function weightExplanation({selectedCount: count, totalCorrections: corrections}) {
+  if (!count) return {description:"Нет выбранных аналогов.", formula:"Вес не рассчитывается"};
+  if (count === 1) return {description:"Выбран один аналог.", formula:"Вес = 1"};
+  if (corrections === 0) return {description:"Нет учтённых поправок, веса равны.", formula:"Вес = 1 / " + count};
+  return {description:"Чем меньше учтённых поправок, тем больше вес аналога.",
+    formula:"Вес = (ΣK − Kᵢ) / (ΣK × (N − 1))"};
+}
+
 export function calculatedAdjustments(subject, offer) {
   return {
     finishAdj: finish(subject.finish, offer.finish),

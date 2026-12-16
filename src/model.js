@@ -1119,6 +1119,59 @@ export function calculateAreaAdjustment(objArea, analogArea) {
   return Math.round(ratio * 10000) / 100;
 }
 
+// A half can be a few ulps below its decimal value (34.3 × 85000).
+// Only *decide* an ambiguous rounding with exact integer arithmetic: never
+// add an epsilon to a price or feed a rounded intermediate into the next step.
+function nearHalf(value, operations = 16) {
+  return Number.isFinite(value) && Math.abs(Math.abs(value % 1) - 0.5) <=
+    Math.max(1, Math.abs(value)) * operations * Number.EPSILON;
+}
+
+function decimalFraction(value) {
+  const [digits, exponent = "0"] = Number(value).toString().split("e");
+  const shift = Number(exponent) - (digits.split(".")[1]?.length || 0);
+  const number = BigInt(digits.replace(".", ""));
+  return shift >= 0 ? [number * 10n ** BigInt(shift), 1n] : [number, 10n ** BigInt(-shift)];
+}
+
+// Math.round ties go toward +infinity; bigint division truncates toward 0.
+function roundFraction(n, d) {
+  if (d < 0n) return roundFraction(-n, -d);
+  const twice = 2n * (n % d);
+  return Number(n / d + (twice >= d ? 1n : twice < -d ? -1n : 0n));
+}
+
+function roundPrice(value, price, area, ...corrections) {
+  if (!nearHalf(value)) return Math.round(value);
+  const [p, pd] = decimalFraction(price), [a, ad] = decimalFraction(area);
+  let n = p * ad, d = pd * a;
+  for (const rate of corrections) {
+    const [r, scale] = decimalFraction(rate);
+    n *= 100n * scale + r;
+    d *= 100n * scale;
+  }
+  return roundFraction(n, d);
+}
+
+export function roundedOfferMeter(price, area) {
+  return roundPrice(price / area, price, area);
+}
+
+function roundWeightedPrice(value, rows, sumK) {
+  if (!nearHalf(value, rows.length + 4)) return Math.round(value);
+  const equal = sumK === 0 || rows.length === 1;
+  const denominator = equal ? rows.length : (rows.length - 1) * sumK;
+  const numerator = rows.reduce((sum, row) => sum + BigInt(row.finalAdjustedPrice) *
+    BigInt(equal ? 1 : sumK - row.correctionsCount), 0n);
+  return roundFraction(numerator, BigInt(denominator));
+}
+
+function roundThousands(value, base, factor, divisor = 1) {
+  if (!nearHalf(value / 1000)) return Math.round(value / 1000) * 1000;
+  const [n, nd] = decimalFraction(factor), [d, dd] = decimalFraction(divisor);
+  return roundFraction(BigInt(base) * n * dd, 1000n * nd * d) * 1000;
+}
+
 /**
  * Детальный пошаговый формульный аудит вычислений по аналогу
  * Позволяет любому оценщику сверить расчет на калькуляторе Citizen или в Excel
@@ -1127,32 +1180,32 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
   const price = Number(analog.price) || 0;
   const area = Number(analog.area) || 1;
   const rawPricePerSqm = price / area;
-  const initialPricePerSqm = Math.round(rawPricePerSqm);
+  const initialPricePerSqm = roundPrice(rawPricePerSqm, price, area);
 
   // Шаг 2. Корректировка на торг
   const tradeAdj = Number.isFinite(tradeAdjustment) ? tradeAdjustment : -6.0;
   const pTrade = rawPricePerSqm * (1 + tradeAdj / 100);
-  const priceAfterTrade = Math.round(pTrade);
+  const priceAfterTrade = roundPrice(pTrade, price, area, tradeAdj);
 
   // Шаг 3. Корректировка на отделку (справочник Лейфера)
   const finishAdj = Number.isFinite(analog.finishAdj) ? analog.finishAdj : calculateFinishAdjustment(objectData.finish, analog.finish);
   const pFinish = pTrade * (1 + finishAdj / 100);
-  const priceAfterFinish = Math.round(pFinish);
+  const priceAfterFinish = roundPrice(pFinish, price, area, tradeAdj, finishAdj);
 
   // Шаг 4. Корректировка на материал стен (справочник Лейфера)
   const wallAdj = Number.isFinite(analog.wallAdj) ? analog.wallAdj : calculateWallAdjustment(objectData.wallMaterial, analog.wallMaterial);
   const pWall = pFinish * (1 + wallAdj / 100);
-  const priceAfterWall = Math.round(pWall);
+  const priceAfterWall = roundPrice(pWall, price, area, tradeAdj, finishAdj, wallAdj);
 
   // Шаг 5. Корректировка на этаж (справочник Лейфера, таблица этажности)
   const floorAdj = Number.isFinite(analog.floorAdj) ? analog.floorAdj : calculateFloorAdjustment(objectData.floor, objectData.totalFloors, analog.floor, analog.totalFloors);
   const pFloor = pWall * (1 + floorAdj / 100);
-  const priceAfterFloor = Math.round(pFloor);
+  const priceAfterFloor = roundPrice(pFloor, price, area, tradeAdj, finishAdj, wallAdj, floorAdj);
 
   // Шаг 6. Корректировка на масштаб площади (формула Лейфера)
   const areaAdj = Number.isFinite(analog.areaAdj) ? analog.areaAdj : calculateAreaAdjustment(objectData.area, analog.area);
   const pArea = pFloor * (1 + areaAdj / 100);
-  const priceAfterArea = Math.round(pArea);
+  const priceAfterArea = roundPrice(pArea, price, area, tradeAdj, finishAdj, wallAdj, floorAdj, areaAdj);
 
   // Шаг 7. Количество ненулевых корректировок (Ki)
   let correctionsCount = 0;
@@ -1235,26 +1288,26 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
   // 1. Построчный расчёт корректировок для каждого выбранного аналога
   const rows = selected.map(analog => {
     const rawPricePerSqm = analog.price / analog.area;
-    const initialPricePerSqm = Math.round(rawPricePerSqm);
+    const initialPricePerSqm = roundPrice(rawPricePerSqm, analog.price, analog.area);
 
     const pTrade = rawPricePerSqm * (1 + tradeAdjustment / 100);
-    const priceAfterTrade = Math.round(pTrade);
+    const priceAfterTrade = roundPrice(pTrade, analog.price, analog.area, tradeAdjustment);
 
     const finishAdj = Number.isFinite(analog.finishAdj) ? analog.finishAdj : calculateFinishAdjustment(objectData.finish, analog.finish);
     const pFinish = pTrade * (1 + finishAdj / 100);
-    const priceAfterFinish = Math.round(pFinish);
+    const priceAfterFinish = roundPrice(pFinish, analog.price, analog.area, tradeAdjustment, finishAdj);
 
     const wallAdj = Number.isFinite(analog.wallAdj) ? analog.wallAdj : calculateWallAdjustment(objectData.wallMaterial, analog.wallMaterial);
     const pWall = pFinish * (1 + wallAdj / 100);
-    const priceAfterWall = Math.round(pWall);
+    const priceAfterWall = roundPrice(pWall, analog.price, analog.area, tradeAdjustment, finishAdj, wallAdj);
 
     const floorAdj = Number.isFinite(analog.floorAdj) ? analog.floorAdj : calculateFloorAdjustment(objectData.floor, objectData.totalFloors, analog.floor, analog.totalFloors);
     const pFloor = pWall * (1 + floorAdj / 100);
-    const priceAfterFloor = Math.round(pFloor);
+    const priceAfterFloor = roundPrice(pFloor, analog.price, analog.area, tradeAdjustment, finishAdj, wallAdj, floorAdj);
 
     const areaAdj = Number.isFinite(analog.areaAdj) ? analog.areaAdj : calculateAreaAdjustment(objectData.area, analog.area);
     const pArea = pFloor * (1 + areaAdj / 100);
-    const priceAfterArea = Math.round(pArea);
+    const priceAfterArea = roundPrice(pArea, analog.price, analog.area, tradeAdjustment, finishAdj, wallAdj, floorAdj, areaAdj);
 
     let correctionsCount = 0;
     if (Math.abs(tradeAdjustment) > 0.001) correctionsCount++;
@@ -1300,11 +1353,11 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
 
   // 3. Средневзвешенная цена за 1 кв.м
   const weightedPricePerSqm = rows.reduce((sum, r) => sum + r.finalAdjustedPrice * r.weight, 0);
-  const pricePerSqm = Math.round(weightedPricePerSqm);
+  const pricePerSqm = roundWeightedPrice(weightedPricePerSqm, rows, totalCorrections);
 
   // 4. Итоговая рыночная стоимость полного права собственности
   const rawTotal = pricePerSqm * objectData.area;
-  const total = Math.round(rawTotal / 1000) * 1000;
+  const total = roundThousands(rawTotal, pricePerSqm, objectData.area);
 
   // 5. Статистический контроль выборки (Таблица 22 отчёта)
   const meanPrice = Math.round(rows.reduce((sum, r) => sum + r.finalAdjustedPrice, 0) / N);
@@ -1316,7 +1369,7 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
   // 6. Расчёт стоимости долей (Таблица 12.5 отчёта)
   const shares = (objectData.shares || []).map(sh => {
     const nominal = total * (sh.num / sh.den);
-    const rounded = Math.round(nominal / 1000) * 1000;
+    const rounded = roundThousands(nominal, total, sh.num, sh.den);
     return {
       ...sh,
       nominal: Math.round(nominal),
