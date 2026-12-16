@@ -46,10 +46,11 @@ await withLocalBrowser("stability-e-halfway",async({url,dir,proof,sandbox,result
     const total=digits(await page.locator(".valuation-amount").first().innerText());
     const meter=digits((await page.locator(".valuation-meta b").first().innerText()).split("/")[0]);
     const shares=await page.locator(".valuation-share").allInnerTexts();
+    const nominal=(await page.locator(".valuation-share small").allInnerTexts()).map(digits);
     await page.locator('.case-tab-btn[data-tab="report"]').click();
     const zip=await output(page,"#btn-export-zip-sidebar");
     const bundle=await verifiedZip(zip);
-    const row={code:example.code,zip:sha(zip),total,meter};
+    const row={code:example.code,zip:sha(zip),total,meter,nominal};
     proof.cases.push(row);
     function compare(field,found,expected) {
       if(found!==expected)proof.issues.push({code:example.code,field,found,expected});
@@ -58,6 +59,7 @@ await withLocalBrowser("stability-e-halfway",async({url,dir,proof,sandbox,result
     compare("meter",meter,example.meter);
     compare("shares",shares.length,example.shares.length);
     for(const [j,part] of example.shares.entries()) {
+      if("nominal" in part)compare("nominal."+j,nominal[j],part.nominal);
       compare("share."+j,shares[j]?.replace(/\s/g,"").includes(String(part.rounded)),true);
     }
     const readme=await bundle.file("README_состав_пакета.txt").async("text");

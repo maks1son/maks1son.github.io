@@ -24,8 +24,9 @@ cache=Path(sys.argv[sys.argv.index('--reuse')+1]).resolve() if '--reuse' in sys.
 terms=['E01','E02','E03','E04','E05','E06','E07','E08','E07R']
 halfway='--halfway' in sys.argv
 if halfway:
-    terms=['H'+str(i)+suffix for suffix in ('','-LOW','-HIGH')for i in range(1,7)]
-    if '--centres-only' in sys.argv:terms=terms[:6]
+    terms=['H'+str(i)+suffix for suffix in ('','-LOW','-HIGH')for i in range(1,8)]
+    if '--centres-only' in sys.argv:terms=terms[:7]
+    if '--nominal-only' in sys.argv:terms=[code for code in terms if code.startswith('H7')]
 def originals(ext):
     paths=[source/(name+'.'+ext) for name in terms]
     for path in paths:

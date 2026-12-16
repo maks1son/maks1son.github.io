@@ -16,7 +16,8 @@ inputs=[
  ('H4','Торг: 2967550 / 33 × 0,99 = 89026,5','33',[2967550,2967566,2967533],same(-1),[1,0,0]),
  ('H5','Исходный метр: 2822083 / 33,2 = 85002,5','33.2',[2822083,2822100,2822066],same(0),[1,0,0]),
  ('H6','Веса: (90650 × 7 + 102052 × 6 + 116524 × 7)/20 = 103126,5', '55',
-    [4999990,5360849,6427124],[[-6,2,4,0,0],[-6,2,4,5,0],[-6,2,4,0,0]],[55,0,0])]
+    [4999990,5360849,6427124],[[-6,2,4,0,0],[-6,2,4,5,0],[-6,2,4,0,0]],[55,0,0]),
+ ('H7','Номиналы долей: 3001000 × 23/80 и 57/80', '40',[2961000,3001000,3041000],same(0),[1000]*3)]
 def rounded(n):return (n+Q(1,2))//1
 def thousands(n):return rounded(Q(n)/1000)*1000
 rows=[]
@@ -44,9 +45,10 @@ for code,why,size,prices,rates,change in inputs:
         product=area*meter
         total=thousands(product)
         shares=[]
-        for n,d in ([(3,22),(19,22)] if code=='H2' else [(1,1)]):
+        for n,d in ([(3,22),(19,22)] if code=='H2' else [(23,80),(57,80)] if code=='H7' else [(1,1)]):
             value=Q(total*n,d)
             shares.append(dict(num=n,den=d,exact=str(value),rounded=thousands(value)))
+            if code=='H7':shares[-1]['nominal']=rounded(value)
         rows.append(dict(code=code+label,why=why,area=float(area),offers=offers,weighted=str(weighted),
                          meter=meter,product=str(product),total=total,shares=shares))
         print(code+label,offers[0]['rubles'],str(weighted),meter,str(product),total,[s['rounded']for s in shares])

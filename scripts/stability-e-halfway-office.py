@@ -24,6 +24,7 @@ records={r['code']:r for r in data['cases']}
 assert set(records)=={f['code']for f in frozen}
 only='--ooxml-only'in sys.argv
 centres='--centres-only'in sys.argv
+nominal_only='--nominal-only'in sys.argv
 issues=[]
 results=[]
 def check(key,actual,expected,tol=None):
@@ -51,6 +52,9 @@ def word(f):
                 check(str((i,r)),tables[19][r][i-len(f['offers'])],str(expected))
         shares=[int(tables[22][6][i+1])for i in range(len(f['shares']))]
         for i,part in enumerate(f['shares']):check('share.'+str(i),shares[i],part['rounded'])
+        for i,part in enumerate(f['shares']):
+            if 'nominal' in part:
+                for r in [3,5]:check('nominal.'+str((i,r)),int(tables[22][r][i+1]),part['nominal'])
         row[kind]=dict(meter=meter,total=total,shares=shares)
 def book(f):
     path=root/('office'if kind=='Excel'else'recalculated')/(code+'.xlsx')
@@ -81,10 +85,12 @@ def book(f):
     for i,part in enumerate(f['shares']):
         check('share.'+str(i),shares[i],part['rounded'])
         check('linked.share.'+str(i),totals.cell(9+i,6).value,part['rounded'])
+        if 'nominal'in part:check('nominal.'+str(i),totals.cell(9+i,5).value,part['nominal'])
     return values
 for f in frozen:
     code=f['code']
     if centres and '-' in code:continue
+    if nominal_only and not code.startswith('H7'):continue
     row=dict(code=code,checks=0)
     kind='Word';word(f)
     kind='Excel';cached=book(f)
@@ -96,7 +102,7 @@ for f in frozen:
     row['differences']=sum(issue['case']==code for issue in issues)
     print(code,row['checks'],row['differences'])
     results.append(row)
-report=dict(build=data['build'],referenceSha256=data['referenceSha256'],ooxmlOnly=only,centresOnly=centres,
+report=dict(build=data['build'],referenceSha256=data['referenceSha256'],ooxmlOnly=only,centresOnly=centres,nominalOnly=nominal_only,
             checks=sum(row['checks']for row in results),results=results,issues=issues)
 if not only:report['office']=json.loads((root/'libreoffice.json').read_text())
 out=root/('boundary-ooxml.json' if only else 'boundary-audit.json')
