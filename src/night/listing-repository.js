@@ -1,4 +1,4 @@
-import { workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
+import { isCurrentWorkspace, workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
 import { markListingPreviewRevision, isExampleListing, br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
 import { assertListingRevision, exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
 const ee = "rusocenka-listings",
@@ -341,6 +341,43 @@ function liveReferences() {
   }
   return found;
 }
+// Only link rows are removed. A missing registry or an old workspace must
+// never be interpreted as confirmation that a case has been deleted.
+async function detachDeletedCase({usages,meta},caseId,includeVersions) {
+  const fail=()=>{throw new Error("Не удалось подтвердить удаление дела. Связи объявлений не изменены.")};
+  if (!R(caseId) || !isCurrentWorkspace()) fail();
+  const links=await O(usages.index("byCase").getAll(caseId));
+  const read=()=>workspaceStorage().getItem("rosocenka_cases_v4");
+  let raw, cases;
+  try {raw=read();cases=JSON.parse(raw)} catch {fail()}
+  if (!Array.isArray(cases) || !isCurrentWorkspace()) fail();
+  const seen=new Set();
+  for (const row of cases) {
+    if (!P(row) || typeof row.id!=="string" || !row.id.trim() || !P(row.objectData) ||
+        !Array.isArray(row.analogs) || seen.has(row.id) || row.id===caseId) fail();
+    seen.add(row.id);
+  }
+  let count=0,live=false;
+  for (const link of links) {
+    if (link.caseId!==caseId || !R(link.analogId) || link.id!==ue(caseId,link.analogId,link.versionId)) fail();
+    if (link.versionId!==null) {
+      if (!(Number.isSafeInteger(link.versionId) && link.versionId>0)) fail();
+      if (!includeVersions) continue;
+      meta.delete("v:"+link.versionId);
+    } else live=true;
+    usages.delete(link.id);
+    count++;
+  }
+  // Old in-flight migrations must not reattach the case. Live checkpoints
+  // are positional batch digests, not case IDs. Invalidate those hints only;
+  // keep every other version, the import journal and all price observations.
+  meta.delete("active");
+  if (live) meta.delete(IDBKeyRange.bound("live:","live:\uffff"));
+  if (count) x(meta);
+  await O(meta.get("active"));
+  if (!isCurrentWorkspace() || raw!==read()) fail();
+  return count;
+}
 async function undoImported(stores, receipts, pending) {
   const { listings, usages, meta } = stores;
   const summary = { removed: 0, restored: 0, kept: 0, reasons: [] };
@@ -624,6 +661,11 @@ function Oe({
     async remove(t, expected) {
       const o = await s.write(d => Q(d, p => p.id === t, false, {id:t,expected}));
       return o && m(), o;
+    },
+    async detachCaseUsages(caseId,{includeVersions=false}={}) {
+      const count=await s.write(stores=>detachDeletedCase(stores,caseId,includeVersions===true));
+      if (count) m();
+      return count;
     },
     async resetDemo() {
       const t = await s.write(o => Q(o, d => d.demo && !d.manual, !0));
