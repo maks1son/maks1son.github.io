@@ -7230,7 +7230,14 @@ ${wt}
         </div>
       </form>
     `, w.querySelector("#modal-close").onclick = () => w.close(), w.querySelector("#modal-cancel").onclick = () => w.close(), w.querySelector("#modal-appraiser-emp-select").onchange = N => {
-        A = N.target.value, H();
+        const dirty = [...N.target.form.querySelectorAll("input[name], textarea[name]")].some(field => field.value !== field.defaultValue);
+        if (dirty && !confirm("Изменения реквизитов не сохранены. Перейти к другому сотруднику и сбросить ввод?")) {
+          // Restore the native value before the custom select resyncs its label.
+          N.target.value = A;
+          return;
+        }
+        A = N.target.value, H(), Jc(w);
+        (w.querySelector(".rc-select-trigger") || w.querySelector("#modal-appraiser-emp-select"))?.focus();
       }, w.querySelector("#form-appraiser-profile").onsubmit = N => {
         N.preventDefault();
         const Q = new FormData(N.target);
