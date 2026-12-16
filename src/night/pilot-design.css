@@ -258,3 +258,37 @@
     text-wrap: balance;
   }
 }
+
+/* Список и календарь — самостоятельный уровень поверх формы. В низком окне
+   прокручивается сам список, а не поля за ним. */
+@media screen {
+  :is(.rc-date-popover, .rc-select-menu) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+  .rc-option-text { overflow-wrap: anywhere; }
+  :root[data-theme] :is(.rc-date-popover, .rc-select-menu) button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  .rc-cal-weekdays, .rc-cal-day.outside:not(.today, .selected), .rc-cal-foot-btn.muted {
+    color: #56657a;
+  }
+  :root[data-theme="dark"] :is(.rc-cal-weekdays, .rc-cal-day.outside:not(.today, .selected), .rc-cal-foot-btn.muted) {
+    color: #a4b3c8;
+  }
+  :root[data-theme="dark"] .rc-cal-foot-btn:not(.muted) { color: #93c5fd; }
+  :root[data-theme="dark"] .rc-cal-foot-btn:hover { background: #1e2d47; }
+  :root[data-theme="dark"] .rc-cal-day.selected { background: #245bc6; }
+}
+@media screen and (max-width: 316px) {
+  .rc-date-popover { padding: 8px; }
+  .rc-cal-nav, .rc-cal-day { padding-inline: 1px; }
+}
+@media screen and (max-height: 640px) {
+  .rc-date-popover { padding: 8px; }
+  .rc-cal-day { height: 28px; }
+  .rc-cal-head { margin-bottom: 4px; }
+  .rc-cal-foot { margin-top: 4px; padding-top: 4px; }
+}

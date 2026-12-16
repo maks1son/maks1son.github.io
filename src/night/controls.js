@@ -16,33 +16,64 @@ function ba() {
   } = Ye;
   t.remove(), e && (e.classList.remove("open"), e.setAttribute("aria-expanded", "false")), typeof a == "function" && a(), Ye = null;
 }
-function Pv() {
-  Fu || typeof document > "u" || (Fu = !0, document.addEventListener("mousedown", t => {
-    Ye && (Ye.el.contains(t.target) || Ye.trigger?.contains(t.target) || ba());
-  }), document.addEventListener("keydown", t => {
-    if (t.key === "Escape" && Ye) {
-      const e = Ye.trigger;
-      ba(), e?.focus();
-    }
-  }), window.addEventListener("resize", () => ba()), window.addEventListener("scroll", t => {
-    Ye && (Ye.el.contains(t.target) || ba());
-  }, !0));
+function focusInPopover(popover, item) {
+  if (!item) return;
+  item.focus({ preventScroll: true });
+  const start = item.offsetTop, end = start + item.offsetHeight;
+  if (start < popover.scrollTop) popover.scrollTop = start;
+  else if (end > popover.scrollTop + popover.clientHeight) popover.scrollTop = end - popover.clientHeight;
 }
-function Tv(t, e, {
-  matchWidth: a = !0,
-  minWidth: n = 220
-} = {}) {
-  const r = e.getBoundingClientRect(),
-    s = window.innerWidth,
-    i = window.innerHeight,
-    c = 6,
-    l = a ? Math.max(r.width, n) : n;
-  t.style.width = `${Math.min(l, s - 24)}px`;
-  const d = t.getBoundingClientRect();
-  let p = r.left;
-  p + d.width > s - 12 && (p = Math.max(12, r.right - d.width));
-  let u = r.bottom + c;
-  u + d.height > i - 12 && r.top - c - d.height > 12 && (u = r.top - c - d.height, t.classList.add("flipped")), t.style.left = `${Math.round(p)}px`, t.style.top = `${Math.round(u)}px`;
+function Pv() {
+  if (Fu || typeof document === "undefined") return;
+  Fu = true;
+  document.addEventListener("mousedown", event => {
+    if (Ye && !Ye.el.contains(event.target) && !Ye.trigger.contains(event.target)) ba();
+  });
+  document.addEventListener("keydown", event => {
+    if (!Ye) return;
+    const { el, trigger } = Ye;
+    if (!trigger.isConnected || !el.isConnected) return ba();
+    if (event.key === "Escape") {
+      // Only the top layer closes. A native dialog would discard the entire form.
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.key === "Tab") {
+      if (el.matches(".rc-date-popover")) {
+        const stops = el.querySelectorAll('button:not(:disabled):not([tabindex="-1"])');
+        const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+        if (el.contains(document.activeElement) && document.activeElement !== edge) return;
+      }
+    } else return;
+    ba();
+    // Tab can now continue to the adjacent field in the original form.
+    trigger.focus({ preventScroll: true });
+  }, true);
+  document.addEventListener("close", event => {
+    if (Ye && event.target.contains(Ye.trigger)) ba();
+  }, true);
+  window.addEventListener("resize", ba);
+  window.addEventListener("scroll", event => {
+    if (!Ye || Ye.el.contains(event.target)) return;
+    // Focus may queue a scroll event before the popover even opens.
+    const { top, left } = Ye.trigger.getBoundingClientRect();
+    if (!Ye.trigger.isConnected || Math.abs(Ye.top - top) > 1 || Math.abs(Ye.left - left) > 1) ba();
+  }, true);
+}
+function Tv(el, trigger, { matchWidth = true, minWidth = 220 } = {}) {
+  const box = trigger.getBoundingClientRect(), inset = 12, gap = 6;
+  const idealWidth = matchWidth ? Math.max(box.width, minWidth) : minWidth;
+  const limit = document.documentElement.clientWidth - inset;
+  el.style.width = Math.min(idealWidth, limit - inset) + "px";
+  el.style.maxHeight = "";
+  const below = window.innerHeight - box.bottom - gap - inset, above = box.top - gap - inset;
+  const flip = el.offsetHeight > below && above > below;
+  const height = Math.max(0, flip ? above : below);
+  if (el.offsetHeight > height) el.style.maxHeight = Math.floor(height) + "px";
+  el.classList.toggle("flipped", flip);
+  const x = box.left + el.offsetWidth <= limit ? box.left : Math.min(box.right, limit) - el.offsetWidth;
+  el.style.left = Math.round(Math.max(inset, x)) + "px";
+  el.style.top = Math.round(flip ? box.top - gap - el.offsetHeight : box.bottom + gap) + "px";
+  Ye = { el, trigger, top: box.top, left: box.left };
 }
 function zz(t = document) {
   if (typeof document > "u" || !t) return;
@@ -67,9 +98,12 @@ function zz(t = document) {
       }
       ba();
       const l = document.createElement("div");
-      l.className = "rc-select-menu", l.setAttribute("role", "listbox"), Array.from(a.options).forEach((u, m) => {
+      l.className = "rc-select-menu";
+      l.setAttribute("role", "listbox");
+      l.setAttribute("aria-label", r.getAttribute("aria-label") || "Выберите значение");
+      Array.from(a.options).forEach((u, m) => {
         const h = document.createElement("button");
-        h.type = "button", h.className = "rc-select-option" + (m === a.selectedIndex ? " selected" : ""), h.setAttribute("role", "option"), h.setAttribute("aria-selected", m === a.selectedIndex ? "true" : "false"), h.disabled = !!u.disabled;
+        h.type = "button", h.tabIndex = -1, h.className = "rc-select-option" + (m === a.selectedIndex ? " selected" : ""), h.setAttribute("role", "option"), h.setAttribute("aria-selected", m === a.selectedIndex ? "true" : "false"), h.disabled = !!u.disabled;
         const f = document.createElement("span");
         f.className = "rc-option-text", f.textContent = u.textContent.trim(), h.appendChild(f), m === a.selectedIndex && h.insertAdjacentHTML("beforeend", Bz), h.addEventListener("click", () => {
           a.selectedIndex !== m && (a.selectedIndex = m, a.value = u.value, i(), a.dispatchEvent(new Event("change", {
@@ -80,13 +114,15 @@ function zz(t = document) {
         matchWidth: !0,
         minWidth: 180
       }), r.classList.add("open"), r.setAttribute("aria-expanded", "true");
-      const p = l.querySelector(".rc-select-option.selected");
-      p && p.scrollIntoView({
-        block: "nearest"
-      }), Ye = {
-        el: l,
-        trigger: r
-      };
+      const options = [...l.querySelectorAll("button:not(:disabled)")];
+      focusInPopover(l, options.find(o => o.classList.contains("selected")) || options[0]);
+      l.addEventListener("keydown", event => {
+        const index = options.indexOf(document.activeElement);
+        const keys = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: options.length - 1 };
+        if (!Object.hasOwn(keys, event.key)) return;
+        event.preventDefault();
+        focusInPopover(l, options[keys[event.key]]);
+      });
     };
     r.addEventListener("click", l => {
       l.preventDefault(), l.stopPropagation(), c();
@@ -144,7 +180,11 @@ function Uz(t = document) {
       let p = (l || d).getFullYear(),
         u = (l || d).getMonth();
       const m = document.createElement("div");
-      m.className = "rc-date-popover", m.setAttribute("role", "dialog");
+      m.className = "rc-date-popover";
+      m.setAttribute("role", "dialog");
+      m.setAttribute("aria-label", r.getAttribute("aria-label") || "Календарь");
+      let cursor = l || d;
+      const place = () => Tv(m, r, { matchWidth: false, minWidth: 276 });
       const h = b => {
           a.value !== b && (a.value = b, i(), a.dispatchEvent(new Event("input", {
             bubbles: !0
@@ -181,7 +221,7 @@ function Uz(t = document) {
           <div class="rc-cal-head">
             <button type="button" class="rc-cal-nav" data-cal-nav="-12" title="Предыдущий год">«</button>
             <button type="button" class="rc-cal-nav" data-cal-nav="-1" title="Предыдущий месяц">‹</button>
-            <div class="rc-cal-title">${Vz[u]} ${p}</div>
+            <div class="rc-cal-title" aria-live="polite">${Vz[u]} ${p}</div>
             <button type="button" class="rc-cal-nav" data-cal-nav="1" title="Следующий месяц">›</button>
             <button type="button" class="rc-cal-nav" data-cal-nav="12" title="Следующий год">»</button>
           </div>
@@ -195,7 +235,7 @@ function Uz(t = document) {
           }) => {
             const P = Pu(E),
               K = ["rc-cal-day"];
-            return z && K.push("outside"), P === I && K.push("today"), P === C && K.push("selected"), `<button type="button" class="${K.join(" ")}" data-cal-iso="${P}">${E.getDate()}</button>`;
+            return z && K.push("outside"), P === I && K.push("today"), P === C && K.push("selected"), `<button type="button" class="${K.join(" ")}" data-cal-iso="${P}" tabindex="${P === Pu(cursor) ? "0" : "-1"}" aria-label="${qz(P)}" aria-pressed="${P === C}">${E.getDate()}</button>`;
           }).join("")}
           </div>
           <div class="rc-cal-foot">
@@ -207,7 +247,11 @@ function Uz(t = document) {
               z.stopPropagation();
               const P = Number(E.dataset.calNav),
                 K = new Date(p, u + P, 1);
-              p = K.getFullYear(), u = K.getMonth(), f();
+              p = K.getFullYear(), u = K.getMonth();
+              cursor = new Date(p, u, Math.min(cursor.getDate(), new Date(p, u + 1, 0).getDate()));
+              f();
+              place();
+              focusInPopover(m, m.querySelector('[data-cal-nav="' + P + '"]'));
             });
           }), m.querySelectorAll("[data-cal-iso]").forEach(E => {
             E.addEventListener("click", z => {
@@ -219,13 +263,28 @@ function Uz(t = document) {
             E.stopPropagation(), h("");
           });
         };
-      f(), (r.closest("dialog[open]") || document.body).appendChild(m), Tv(m, r, {
-        matchWidth: !1,
-        minWidth: 276
-      }), r.classList.add("open"), r.setAttribute("aria-expanded", "true"), Ye = {
-        el: m,
-        trigger: r
-      };
+      const focusDay = () => focusInPopover(m, m.querySelector('[data-cal-iso][tabindex="0"]'));
+      m.addEventListener("keydown", event => {
+        const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+        if (!event.target.matches("[data-cal-iso]") || !Object.hasOwn(days, event.key)) return;
+        event.preventDefault();
+        cursor = new Date(p, u, cursor.getDate() + days[event.key]);
+        if (cursor.getFullYear() !== p || cursor.getMonth() !== u) {
+          p = cursor.getFullYear(), u = cursor.getMonth();
+          f();
+          place();
+        } else {
+          event.target.tabIndex = -1;
+          m.querySelector('[data-cal-iso="' + Pu(cursor) + '"]').tabIndex = 0;
+        }
+        focusDay();
+      });
+      f();
+      (r.closest("dialog[open]") || document.body).appendChild(m);
+      place();
+      r.classList.add("open");
+      r.setAttribute("aria-expanded", "true");
+      focusDay();
     };
     r.addEventListener("click", l => {
       l.preventDefault(), l.stopPropagation(), c();
