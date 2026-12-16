@@ -857,7 +857,15 @@ function mountWorkspace({
       ft = !tt() && (pointerOpen || keyboardOpen);
       y.classList.toggle("is-expanded", O || ft);
     }
-    y.addEventListener("mouseenter", () => { pointerOpen = true; syncRail(); });
+    // Mounting the rail under a stationary cursor fires mouseenter before
+    // any user gesture. Opening then would cover the first page controls.
+    const openFromPointer = () => {
+      if (pointerOpen || tt()) return;
+      pointerOpen = true;
+      syncRail();
+    };
+    y.addEventListener("pointermove", openFromPointer, { passive: true });
+    y.addEventListener("pointerdown", openFromPointer, { passive: true });
     y.addEventListener("mouseleave", () => { pointerOpen = false; syncRail(); });
     // Desktop labels are clipped until the rail opens. Keyboard focus on a
     // permanent rail control must expose the same actions as a pointer.
