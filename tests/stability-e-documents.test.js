@@ -186,3 +186,25 @@ test("Word: одна внесённая доля 1/2 не выдаётся за 
   assert.ok(text.includes("1/2доливправе"));
   assert.ok(text.includes("2606000"));
 });
+
+test("Excel: номер строки, этаж и пояснения визуально отделены от чисел соседних колонок",async ()=>{
+  const {Iv}=await import("../src/night/excel.js");
+  const source=sample(6);
+  const zip=await JSZip.loadAsync(await Iv(source.objectData,source.analogs,{caseItem:source}));
+  const styles=await zip.file("xl/styles.xml").async("text");
+  const xfs=styles.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  const defs=xfs[2].trim().split(/\s*(?=<xf )/);
+  assert.equal(defs.length,Number(xfs[1]));
+  for(const [sheet,cells] of [[2,["A4","E4","E7","H7"]],[6,["A4","D4"]],[5,["A4"]],[1,["C30"]]]) {
+    const xml=await zip.file("xl/worksheets/sheet"+sheet+".xml").async("text");
+    for(const ref of cells) {
+      const match=xml.match(new RegExp('<c r="'+ref+'"[^>]* s="(\\d+)"'));
+      assert.ok(match,ref);
+      assert.match(defs[Number(match[1])],/horizontal="center"/,sheet+"!"+ref);
+    }
+    if(sheet===2) {
+      assert.match(xml,/<c r="D7"[^>]*><v>44<\/v>/);
+      assert.match(xml,/<c r="E7"[^>]*>[^<]*<is><t[^>]*>2\/5<\/t>/);
+    }
+  }
+});
