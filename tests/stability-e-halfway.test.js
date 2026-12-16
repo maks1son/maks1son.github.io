@@ -27,7 +27,10 @@ for(const e of examples) test("Точные границы "+e.code+" · "+e.why
   }
   compare("meter",result.pricePerSqm,e.meter);
   compare("total",result.total,e.total);
-  for(const [i,s]of e.shares.entries())compare("share "+i,result.shares[i].rounded,s.rounded);
+  for(const [i,s]of e.shares.entries()){
+    compare("share "+i,result.shares[i].rounded,s.rounded);
+    if("nominal" in s)compare("nominal "+i,result.shares[i].nominal,s.nominal);
+  }
   assert.deepEqual(fields,{});
 });
 test("Защита не округляет соседнее значение снизу как точную половину",()=>{

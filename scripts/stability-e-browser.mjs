@@ -311,7 +311,7 @@ async function compareCalculation(p,f,tag) {
   assert.equal(await p.locator(".valuation-share").count(),f.shares.length);
   for(const [i,s] of f.shares.entries()) {
     const text=norm(await p.locator(".valuation-share").nth(i).innerText());
-    for(const field of [s.num+"/"+s.den,s.rounded]) assert.ok(text.includes(norm(field)),text+" / "+field);
+    for(const field of [s.num+"/"+s.den,s.rounded,"номинал:"+s.nominal]) assert.ok(text.includes(norm(field)),text+" / "+field);
   }
 }
 async function comparePreview(p,f,tag) {

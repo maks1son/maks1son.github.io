@@ -1166,10 +1166,10 @@ function roundWeightedPrice(value, rows, sumK) {
   return roundFraction(numerator, BigInt(denominator));
 }
 
-function roundThousands(value, base, factor, divisor = 1) {
-  if (!nearHalf(value / 1000)) return Math.round(value / 1000) * 1000;
+function roundProduct(value, base, factor, divisor = 1, unit = 1000) {
+  if (!nearHalf(value / unit)) return Math.round(value / unit) * unit;
   const [n, nd] = decimalFraction(factor), [d, dd] = decimalFraction(divisor);
-  return roundFraction(BigInt(base) * n * dd, 1000n * nd * d) * 1000;
+  return roundFraction(BigInt(base) * n * dd, BigInt(unit) * nd * d) * unit;
 }
 
 /**
@@ -1357,7 +1357,7 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
 
   // 4. Итоговая рыночная стоимость полного права собственности
   const rawTotal = pricePerSqm * objectData.area;
-  const total = roundThousands(rawTotal, pricePerSqm, objectData.area);
+  const total = roundProduct(rawTotal, pricePerSqm, objectData.area);
 
   // 5. Статистический контроль выборки (Таблица 22 отчёта)
   const meanPrice = Math.round(rows.reduce((sum, r) => sum + r.finalAdjustedPrice, 0) / N);
@@ -1369,10 +1369,10 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
   // 6. Расчёт стоимости долей (Таблица 12.5 отчёта)
   const shares = (objectData.shares || []).map(sh => {
     const nominal = total * (sh.num / sh.den);
-    const rounded = roundThousands(nominal, total, sh.num, sh.den);
+    const rounded = roundProduct(nominal, total, sh.num, sh.den);
     return {
       ...sh,
-      nominal: Math.round(nominal),
+      nominal: roundProduct(nominal, total, sh.num, sh.den, 1),
       rounded,
       shareFraction: `${sh.num}/${sh.den}`,
       percentOfTotal: ((sh.num / sh.den) * 100).toFixed(2),
