@@ -7839,6 +7839,7 @@ ${wt}
                 if (!control || value === w.objectData[key] || typeof value === "object") continue;
                 control.value = String(value ?? "");
                 control.dispatchEvent(new Event("input",{bubbles:true}));
+                control.dispatchEvent(new Event("change",{bubbles:true}));
               }
               if (J.objectData.importedAppraiser) {
                 const name = J.objectData.importedAppraiser;
@@ -7854,7 +7855,7 @@ ${wt}
               }
               pendingCase = J;
               y.close();
-              toast("Подставлено полей: " + Tt);
+              toast(J.objectData.importedAppraiser ? "Данные перенесены. Проверьте выбор оценщика." : "Подставлено полей: " + Tt);
               return;
             }
             J.number = J.objectData.reportNumber || J.number;
