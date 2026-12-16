@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {syntheticCase} from './pilot-e-fixtures.mjs';
-import {caseUrl,chooseArchive,localRecords,output,settings,sha,syntheticImage,verifiedZip,withLocalBrowser} from './next-e-browser.mjs';
+import {archive,activate,expectPreview,caseUrl,chooseArchive,localRecords,output,settings,sha,syntheticImage,verifiedZip,withLocalBrowser} from './next-e-browser.mjs';
 // The independent Decimal reference predates the browser run. Only declared
 // input fields (not the reference corrections/results) are copied to the app.
 const [reference]=JSON.parse(await readFile(new URL('../tests/fixtures/stability-e-reference.json',import.meta.url)));
@@ -212,6 +212,29 @@ const docs={
   await p.locator('#btn-visit').click();await send();await p.locator('[data-vr-empty]').waitFor();
   assert.equal((await localRecords(p)).attachments.length,1);
   result('Сверка осмотра: отмена без изменений, выборочное применение поля и фото, повтор не создаёт дублей.',{photo:end.attachments[0].hash});
+  // The phone stores a visit in a composite keyspace, not a local case.
+  // Restoring that profile must not report false lost files, and it must
+  // preserve a field, a note and the exact binary material.
+  const snapshot=(await localRecords(phone)).attachments;
+  assert.deepEqual(snapshot.map(x=>x.kind).sort(),['visit-draft','visit-image']);
+  const phoneZIP=await archive(phone,url);
+  const restored=await sandbox();await initialize(restored,url,[]);
+  await settings(restored,url);await chooseArchive(restored,phoneZIP);
+  const compare=await expectPreview(restored);
+  const warning=(await compare.innerText()).match(/Вложения без связанного дела:\s*\d+\./u)?.[0]||null;
+  await activate(restored);
+  assert.deepEqual((await localRecords(restored)).attachments,snapshot);
+  await restored.goto(url+'?view=cabinet',{waitUntil:'domcontentloaded'});
+  await restored.setViewportSize({width:390,height:844});
+  await restored.locator('.data-menu summary').click();await restored.locator('#btn-visit-mobile').click();
+  await path(restored,'resume').click();
+  assert.equal(await restored.locator('[data-vs-note]').inputValue(),userNote);
+  assert.equal(await restored.locator('[data-vs-field=parking]').inputValue(),'Синтетическая площадка 72');
+  assert.equal(await restored.locator('[data-vs-caption]').first().inputValue(),'Фасад · один');
+  const reproduce=process.env.EXPECT_VISIT_WARNING==='1';
+  assert.equal(warning,reproduce?'Вложения без связанного дела: 2.':null);
+  result(reproduce?'Воспроизведено: ложное предупреждение о связанных файлах осмотра':'Профиль без дел: восстановлены задание осмотра, ввод и снимок; ложных утрат нет.',{warning,zip:sha(phoneZIP),kinds:snapshot.map(x=>x.kind)});
+  await restored.context().close();
   await phone.context().close();
  }
 };
