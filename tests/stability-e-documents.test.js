@@ -132,3 +132,21 @@ test("Word: шаблонные значения PAGEREF не выдаются з
   assert.ok(refs.every(x=>!/<w:t\b[^>]*>\s*\d+\s*<\/w:t>/.test(x)),"удалены кэшированные номера страниц примера");
   assert.match(xml,/w:fldCharType="begin" w:dirty="true"/);
 });
+test("Word: пояснение весов соответствует фактически применённой ветке, без придуманной проверки источников",async t=>{
+  const regular=sample(2);
+  const title=clean(await renderWord(t,regular.objectData,regular.analogs));
+  for (const text of ["20%-йуровень","присвоенудельныйвесравный0","суммированияабсолютныхзначений",
+    "обратнопропорционален","телефонногоразговора","прикладываютсяскриншоты","даннаяинформацияявляетсядостоверной"]) {
+    assert.ok(!title.includes(text),"Нет необоснованного утверждения: "+text);
+  }
+  assert.ok(title.includes("Вес=(ΣK−Kᵢ)/(ΣK×(N−1))"));
+  assert.ok(title.includes("ΣK=11"));
+  const equal=sample(1);
+  const same=clean(await renderWord(t,equal.objectData,equal.analogs));
+  assert.ok(same.includes("ΣK=0"));
+  assert.ok(same.includes("Вес=1/3"));
+  assert.ok(!same.includes("Вес=(ΣK−Kᵢ)"));
+  const one=clean(await renderWord(t,equal.objectData,equal.analogs.slice(0,1),{isDraft:true}));
+  assert.ok(one.includes("Вес=1"));
+  assert.ok(!one.includes("Вес=(ΣK−Kᵢ)"));
+});

@@ -1,3 +1,4 @@
+import { weightExplanation } from "./adjustments.js";
 import { numberedSelection } from "./release-snapshot.js";
 import { calculateValuation as xe } from "../model.js";
 import { Se } from "./common.js";
@@ -1287,6 +1288,32 @@ const Kl = [{
     scope: "periodic"
   }]
 }];
+// The donor describes automatic filtering, calls and evidence that may not
+// exist in the current case. Replace those sample assertions *before* filling
+// the assessor's own fields. This changes neither the method nor the template.
+function describeCalculatedWeights(xml, calculation, attachments) {
+  const {description, formula} = weightExplanation(calculation);
+  const screenshots = (attachments?.analogScreenshots || []).filter(file => file?.data).length;
+  const paragraphs = [
+    ["Анализ достоверности информации. Согласно статье 40", "Анализ достоверности информации. Для расчёта использованы предложения, включённые оценщиком в выборку."],
+    ["Для тех объектов-аналогов, отклонение в цене которых", "Веса рассчитываются по выбранным аналогам. Остальные предложения остаются в первичной выборке и в расчёте не участвуют."],
+    ["Используя доступные средства и методы, Оценщик провел анализ достоверности", "Адреса предложений и исходные цены приведены в таблице 9.2."],
+    ["В тексте отчета об оценке присутствуют ссылки на источники", screenshots ? "Количество приложенных снимков объявлений: " + screenshots + "." : "Снимки объявлений не приложены."],
+    ["Вывод: таким образом, данная информация является достоверной", "Сам по себе расчёт не подтверждает достоверность источников."],
+    ["показатель совокупной корректировки (путем суммирования", "число учтённых поправок для каждого выбранного аналога;"],
+    ["коэффициент соответствия объекту оценки (обратно пропорционален", "вес каждого выбранного аналога;"],
+    ["показатель стоимости с учетом коэффициента соответствия", "произведение скорректированной цены за квадратный метр и веса аналога;"],
+    ["средневзвешенную величину стоимости, руб.", "средневзвешенную цену за квадратный метр, округлённую до рубля."],
+    ["Наибольший вес присваивается скорректированным величинам цен", description + " Для подсчёта поправок учитываются ставки, по модулю превышающие 0,001 %."],
+    ["Весовые коэффициенты для объектов-аналогов рассчитаны по формуле", "N — число выбранных аналогов; Kᵢ — число учтённых поправок к i-му аналогу."],
+    ["Весовой коэффициент = Общее кол-во корректировок", formula],
+    ["Общее количество корректировок     кол-во аналогов", "N = " + calculation.selectedCount + "; ΣK = " + calculation.totalCorrections + "."]
+  ];
+  return wR(xml, paragraphs.map(([prefix, value]) => ({
+    test: text => text.trimStart().startsWith(prefix),
+    replacements: (_, original) => [[original, value]]
+  })));
+}
 function absentOfferInfo(rows, field, title) {
   const unknown = rows.filter(row => !String(row[field] ?? "").trim()).map(row => row.documentOrdinal);
   return unknown.length ? title + ": нет сведений для " + dv(unknown) + ". Уточните данные по источникам." : "";
@@ -1309,7 +1336,7 @@ function Po(t, e, a = {}) {
     k = t.balcony || "да",
     I = t.inspectionAccess || (t.templateExample === !0 && t.reportNumber === "19/0826-2" ? "no_access" : "provided"),
     C = I === "provided" ? "в связи с данными осмотра" : "по предоставленным материалам",
-    B = I === "provided" ? "телефонного разговора с контактными лицами, указанными в объявлении о продаже и анализа предоставленных в объявлении фотографий" : "сведений об аналогах и материалов объявлений",
+    B = "сведений об аналогах и материалов объявлений",
     E = calculatePrimaryMarketStats(e || []),
     z = a.periodicRefs || {},
     P = String(z.cityOverviews?.[u] || "").trim(),
@@ -1319,7 +1346,7 @@ function Po(t, e, a = {}) {
     G = E.count ? `Таким образом, на рынке присутствия объекта на дату оценки представлено ${E.count} ${co(E.count, "предложение", "предложения", "предложений")} к продаже квартир (первичная выборка). Общий объем рынка составляет ${nr(E.sumArea)} кв.м. или ${(E.sumPrice / 1e6).toFixed(2).replace(".", ",")} млн. руб. (в ценах предложения). Цены предложений объектов колеблются от ${Qt(E.minPrice)} до ${Qt(E.maxPrice)} руб. Площади – от ${nr(E.minArea)} кв.м. до ${nr(E.maxArea)} кв.м., среднее (медианное) значение площади составляет ${nr(E.medianArea)} кв.м.` : "Первичная выборка предложений на дату оценки отсутствует.",
     $ = Math.abs(n) < .001 ? "Корректировка на торг не вносится (0%)." : n < 0 ? `В цены всех объектов-аналогов вводится понижающая корректировка -${jo(Math.abs(n))}%.` : `В цены всех объектов-аналогов вводится повышающая корректировка ${jo(n)}%.`,
     Z = [...new Set(s.map(x => String(x.published || "").trim()).filter(Boolean))],
-    et = absentOfferInfo(s, "published", "Дата предложения") || (`Корректировка на дату предложения не проводится в связи с тем, что дата предложения продажи объектов-аналогов (${Z.length ? Z.join(", ") : l}) сопоставима с датой оценки (${c}г.) и не выходит за установленные рамки.`),
+    et = absentOfferInfo(s, "published", "Дата предложения") || ("Дата оценки: " + c + "г. Даты предложений: " + (Z.length ? Z.join(", ") : l) + ". Корректировка на дату предложения не вносилась."),
     mt = Ts(s, x => x.finish, !0),
     ht = absentOfferInfo(s, "finish", "Тип отделки") || (`Тип отделки исследуемого Объекта ${C} принимается соответствующим категории «${v}». Тип отделки всех объектов-аналогов был определен на основании ${B}, и соответствует категории ${mt}`),
     ot = Wc(s, x => x.finishAdj, "Корректировка на тип отделки не требуется."),
@@ -1440,6 +1467,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
   // enough: the first page must not be mistaken for a signed-off report.
   if (n.isDraft) Er.unshift(["ОТЧЕТ ОБ ОЦЕНКЕ №", "ПРОЕКТ (ЧЕРНОВИК) · ОТЧЕТ ОБ ОЦЕНКЕ №"]);
   l = markContentsForRefresh(l);
+  l = describeCalculatedWeights(l, s, n.attachments);
   l = l.replace(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g, paragraph =>
     fi(paragraph).trim() === "ул. Новосадовая, д. 1, кв. 49" ? paragraph : Fo(paragraph, Er));
   const Lt = t.bathroom || "Раздельный",

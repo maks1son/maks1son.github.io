@@ -1,4 +1,4 @@
-import { bindAdjustmentModes, describeAdjustmentChange } from "./adjustments.js";
+import { bindAdjustmentModes, describeAdjustmentChange, weightExplanation } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
 import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
@@ -4192,6 +4192,7 @@ function mountWorkspace({
   `;
   }
   function d4(y, w) {
+    const weights = weightExplanation(w);
     const A = ef(y, w),
       H = w.selectedCount ? A === null ? "Проверьте цены и площади перед сравнением." : w.selectedCount === 1 ? "По одному аналогу разброс не проверяется." : "" : "Для проверки выберите аналоги.";
     return `
@@ -4299,10 +4300,10 @@ function mountWorkspace({
         <div class="panel weights-rule">
           <h4>Формула весов аналогов</h4>
           <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 8px;">
-            Чем меньше поправок, тем больше вес аналога.
+            ${L(weights.description)}
           </p>
           <code>
-            Вес = (ΣK − Kᵢ) / (ΣK × (N − 1))
+            ${L(weights.formula)}
           </code>
         </div>
       </div>
