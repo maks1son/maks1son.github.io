@@ -7,7 +7,7 @@ import { createProcessor } from './import-processor.js';
 import { canRequest } from './import-files.js';
 import { groupMaterials, splitMaterials, setupImage } from './import-file-dialogs.js';
 import { canGroup } from './import-groups.js';
-import { editOffer, rubles, warningList } from './import-review.js';
+import { displayRate, editOffer, rubles, warningList } from './import-review.js';
 
 export { pasteDeal };
 const read = (root, selector) => root.querySelector(selector);
@@ -53,7 +53,7 @@ function layout() {
   </section>`;
 }
 function rowMarkup(row, preview, selected, saving, grouping) {
-  const { fields = {}, evidence = {}, excerpt, name, commit, message } = row.intake;
+  const { fields = {}, excerpt, name, commit, message } = row.intake;
   const title = fields.address || fields.url || name || 'Материал';
   const saved = row.state === 'saved';
   const grouped = !!row.intake.groupIds?.length;
@@ -62,7 +62,7 @@ function rowMarkup(row, preview, selected, saving, grouping) {
   const state = saved ? 'В базе' : row.originalRemoved ? 'Нет оригинала' : row.state === 'pending' ? 'В очереди' : row.state === 'error' ? 'Ошибка' :
     commit ? 'Запись прервана' : preview?.duplicate ? 'Уже есть' : preview?.issues.length ? 'Проверьте' : 'Готово';
   const summary = [fields.source, fields.area && fields.area + ' м²', fields.price && rubles.format(fields.price) + ' ₽',
-    evidence.perSqm && 'Расчёт: ' + rubles.format(Math.round(evidence.perSqm.value)) + ' ₽/м²'].filter(Boolean).join(' · ');
+    displayRate(row.intake)].filter(Boolean).join(' · ');
   return `<article class="imp-row" data-imp-id="${escape(row.id)}">
     <div class="imp-row-title">
       <label class="imp-check">

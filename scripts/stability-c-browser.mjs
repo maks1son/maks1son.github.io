@@ -139,6 +139,26 @@ try {
     assert.ok(!orders[0].customer);
     await snap('reload');
   });
+  await check('round-once', async ({ enter, wait, row, afterReload, snap, dialog, action }) => {
+    const prices = ['2 822 082,99', '2 822 083', '2 822 083,01'];
+    const examples = prices.map((price, i) => 'Адрес: Тольятти, ул. Синтетическая, д. ' + (560 + i) +
+      '\nОбщая площадь: 33,2 м²\nЦена: ' + price + ' ₽\nЗаявлено: 84 950 ₽/м²');
+    await enter(examples.join('\n\n'));
+    await wait(3);
+    const { rows } = await afterReload(3);
+    for (const [i, expected] of [85002, 85003, 85003].entries()) {
+      // All three round to the same *kopeck*. The compact display rounds
+      // directly to rubles and must not round from the already rounded result.
+      assert.equal(rows[i].evidence.perSqm.value, 85002.5);
+      assert.equal(rows[i].fields.quotedPerSqm, 84950);
+      const summary = await row(rows[i].id).locator('.pilot-amount').innerText();
+      assert.ok(summary.replace(/\s/g, '').includes('Расчёт:' + expected + '₽/м²'), summary);
+    }
+    await action('edit', row(rows[0].id)).click();
+    assert.match((await dialog.locator('output').innerText()).replace(/\s/g, ''), /Расчёт:85002₽\/м²/);
+    await snap('checked');
+  });
+
   await check('kopecks', async ({ enter, wait, row, action, dialog, records, afterReload, snap }) => {
     await enter('Адрес: Тольятти, ул. Синтетическая, д. 110\nЦена: 5 150 000,25 ₽\n' +
       'Общая площадь: 51 м²\nЗа метр: 99 500 ₽/м²');
@@ -150,7 +170,7 @@ try {
     assert.match(summary, /Расчёт:100980₽\/м²/);
     await action('edit', card).click();
     assert.equal(await dialog.locator('[data-key=quotedPerSqm] input').inputValue(), '99500');
-    assert.match((await dialog.locator('output').innerText()).replace(/\s/g, ''), /Расчёт:100980,4₽\/м²/);
+    assert.match((await dialog.locator('output').innerText()).replace(/\s/g, ''), /Расчёт:100980₽\/м²/);
     await snap('review');
     await dialog.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
