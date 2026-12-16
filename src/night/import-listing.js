@@ -92,7 +92,7 @@ export function beforeRecommendations(input) {
 }
 export function splitOffers(input) {
   const result = [];
-  const text = beforeRecommendations(input);
+  const text = beforeRecommendations(separateAddressColumns(compact(input)));
   // A platform banner followed by an empty line is not a separate object.
   const sections = text.split(/\n(?:[ \t]*[-=*]{3,}[ \t]*\n|[ \t]*\n)+/u);
   for (let i = 0; i < sections.length; i++) {
@@ -140,20 +140,48 @@ function joinAddressLines(lines) {
   return result;
 }
 const withoutUnitNumber = value => value.replace(/,?\s+(?:кв(?:артира)?\.?)\s*№?\s*\d+[а-яёa-z]?\s*$/iu, '');
-function houseOf(value) {
+function inspectHouse(value) {
   const full = withoutUnitNumber(String(value));
   const match = full.match(addressHouse);
-  if (!match) return null;
-  // "д. [неразборчиво], корп. 4" does not establish house number 4.
+  if (!match) return { house: null, broken: false };
   const before = full.slice(0, match.index);
-  if (/(?:^|[\s,])(?:корп(?:ус)?|стр(?:оение)?|к|лит(?:ера)?)\.?\s*$/iu.test(before)) return null;
-  return match;
+  // "д. [неразборчиво], корп. 4" does not establish house number 4.
+  if (/(?:^|[\s,])(?:корп(?:ус)?|стр(?:оение)?|к|лит(?:ера)?)\.?\s*$/iu.test(before))
+    return { house: null, broken: false };
+  // Do not truncate a house token split by OCR ("65 2А"), or glue it back.
+  // An explicit house label or comma after a street number is unambiguous.
+  const labelledNumber = /^[, \t]*(?:д(?:ом)?\.?)[ \t]*№?\s*\d/iu.test(match[0]);
+  const broken = !labelledNumber && /(?:^|[\s,])\d{1,5}[а-яёa-z]?(?:\s*[/‑–−-]\s*\d{1,5}[а-яёa-z]?)?[ \t]*$/iu.test(before);
+  return { house: broken ? null : match, broken };
+}
+const houseOf = value => inspectHouse(value).house;
+
+function floorLocation(line) {
+  const tail = line.replace(addressLabel, '');
+  if (tail === line || addressHint.test(tail)) return null;
+  const ordinal = /^(?:на[ \t]+)?(\d{1,3})(?:[ \t]*[-‑–—]?[ \t]*(?:й|м|ый))?[ \t]+этаж(?:е)?(?=$|[\s,.;])/iu.exec(tail);
+  const descriptor = /^(?:этаж(?=$|[\s:=—–])|(?:на[ \t]+)?[а-яё-]+[ \t]+этаж(?:е)?(?=$|[\s,.;]))/iu;
+  return ordinal || descriptor.test(tail) ? { text: tail, floor: ordinal?.[1] } : null;
 }
 
 function addressIdentity(line) {
+  if (floorLocation(line)) return '';
   const value = line.replace(addressLabel, '').trim();
-  if (value === line && !(addressHint.test(value) && houseOf(value))) return '';
+  if (value === line) {
+    if (!addressHint.test(value)) return '';
+    const { house, broken } = inspectHouse(value);
+    if (!house && !broken) return '';
+  }
   return value.toLowerCase().replace(/ё/gu, 'е').replace(/[,.\s]+/gu, ' ').trim();
+}
+
+// Only a true address column enables this separator. In particular do not
+// split prices or their captions in otherwise unrelated dot-separated text.
+function separateAddressColumns(text) {
+  return text.split('\n').flatMap(line => {
+    const pieces = line.split(/[ \t]+[·•][ \t]+/u);
+    return pieces.length > 1 && pieces.some(piece => addressIdentity(piece.trim())) ? pieces : [line];
+  }).join('\n');
 }
 
 // Text files can be split into separate queue items. An OCR image or PDF
@@ -161,7 +189,7 @@ function addressIdentity(line) {
 // its missing area must not be completed with a value from a different one.
 function primaryListing(text) {
   let firstAddress = '', firstUrl = '';
-  const lines = text.split('\n');
+  const lines = beforeRecommendations(separateAddressColumns(text)).split('\n');
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
     const address = addressIdentity(line);
@@ -171,7 +199,7 @@ function primaryListing(text) {
     firstAddress ||= address;
     firstUrl ||= url;
   }
-  return { text, multiple: false };
+  return { text: lines.join('\n'), multiple: false };
 }
 
 function addressParts(value, put) {
@@ -235,10 +263,14 @@ function details(line, put) {
   // Do not feed the second word of a two-field caption into the one-field
   // fallback. A missing half cannot be interpreted as the total storeys.
   const unpaired = line.replace(/(?<![\p{L}\d_])этаж(?:[ \t]+квартиры)?[ \t]*(?:\/|и)[ \t]*этажность(?:[ \t]+дома)?(?=$|[\s:=—–])/giu, ' ');
+  // Match a year that follows its own construction label first. In the
+  // reversed form never borrow the year of an identified publication date.
+  const year = line.match(/(?<![\p{L}\d_])(?:год(?: постройки| строительства| сдачи)?|построен(?: в)?)\s*[:=—–]?\s*((?:1[89]|20|21)\d{2})(?!\d|[.,/-]\d)/iu) ||
+    line.replace(datePattern, ' ').match(/(?<![\d.,/–-])((?:1[89]|20|21)\d{2})\s+год[а]?\s+(?:постройки|строительства)/iu);
+  if (year) put('yearBuilt', year[1], year[0]);
   const tests = {
     floor: /(?:^|[,;\s])(?:этаж(?: квартиры)?\s*[:=—–]?\s*(\d{1,3})(?:[-‑–]?(?:й|м))?(?![.,]\d|[ \t]*[\/⁄∕?]|[ \t]+из(?!\p{L})|[ \t]*[-–—][ \t]*[\d?])(?=$|[\s,.;])|на\s+(\d{1,3})(?:[-‑–]?м)?\s+этаже(?=$|[\s,.;]))/iu,
     totalFloors: /(?:^|[,;\s])(?:этажей[ \t]+в[ \t]+доме|этажность(?:[ \t]+дома)?|всего[ \t]+этажей)\s*[:=—–]\s*(\d{1,3})(?![.,]\d|[ \t]*[\/⁄∕?]|[ \t]+из(?!\p{L})|[ \t]*[-–—][ \t]*[\d?])(?=$|[\s,.;])/iu,
-    yearBuilt: /(?:год(?: постройки| строительства| сдачи)?|построен(?: в)?)\s*[:=—–]?\s*((?:1[89]|20|21)\d{2})|((?:1[89]|20|21)\d{2})\s+год[а]?\s+(?:постройки|строительства)/iu,
     bathroom: /(?:санузел|с\/у)\s*[:=]?\s*(раздельн[а-яё]*|совмещ[а-яё]*|[1-9]\d*)/iu,
     elevator: /(?:лифт\S*)\s*[:=]?\s*(нет|есть|да|пассажирск\w*|грузов\w*|\d+)/iu,
     balcony: /(?:балкон|лоджия)\s*[:=]?\s*(да|нет|есть|\d+)|(?:^|\s)(без балкона|балкон|лоджия)(?=[\s,.]|$)/iu,
@@ -271,7 +303,10 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
   const source = origin || info.source;
   function put(key, raw, fragment = raw, how = method, uncertain = false) {
     if (!Object.hasOwn(listingLabels, key)) return;
-    const unclearAddress = key === 'address' && how === 'ocr' && !houseOf(raw);
+    if (key === 'address' && putFloorLocation(fragment)) return;
+    const address = key === 'address' ? inspectHouse(raw) : null;
+    const uncertainHouseGlyph = how === 'ocr' && /^\d{2,}6$/u.test(address?.house?.[1] || '');
+    const unclearAddress = address && how === 'ocr' && !address.house && !address.broken;
     const value = unclearAddress ? null : normalizeField(key, raw);
     if (!present(value) && !present(raw)) return;
     const item = { value, fragment: compact(fragment).slice(0, 512), source, method: how, at: now, unit: units[key] || '', state: 'extracted' };
@@ -282,8 +317,18 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
       previous.state = 'disputed'; return;
     }
     evidence[key] = item;
-    if (!present(value) || uncertain) item.state = 'disputed';
+    if (!present(value) || uncertain || address?.broken || uncertainHouseGlyph) item.state = 'disputed';
     if (present(value)) fields[key] = value;
+  }
+  function putFloorLocation(line) {
+    const location = floorLocation(String(line));
+    if (!location) return false;
+    if (location.floor) put('floor', location.floor, line);
+    dates(location.text, put);
+    readPrices(location.text, put, ignored, method);
+    areas(location.text, put);
+    details(location.text, (key, raw) => put(key, raw, line));
+    return true;
   }
   if (info.url) put('url', info.url, rawUrl, 'link');
   if (info.adapter !== 'other') put('source', info.source, info.url || info.sourceFragment || info.source, info.url ? 'link' : method);
@@ -304,6 +349,7 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     content.push(line);
   }
   for (const line of readLabelledLines(filterPriceNoise(joinAddressLines(content), ignored), info.adapter, put)) {
+    if (putFloorLocation(line)) continue;
     dates(line, put);
     readPrices(line, put, ignored, method);
     areas(line, put);
@@ -312,7 +358,8 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     const head = address !== line;
     if (head || addressHint.test(address)) {
       address = address.split(/[,;]\s*(?=\d+\s*[-–]?\s*(?:комн|к\.|м[²2])|цена|площадь|этаж|[\d ]+\s*₽)/iu, 1)[0].trim();
-      if ((head || houseOf(address) || method === 'ocr') && address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address))
+      const { house, broken } = inspectHouse(address);
+      if ((head || house || broken || method === 'ocr') && address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address))
         put('address', address, address);
     }
     if (!fields.city && !fields.address && /^(?:тольятти|самара|сызрань|жигулёвск)(?:$|,)/iu.test(line)) put('city', line.split(',')[0]);
@@ -467,6 +514,8 @@ export function decideField(intake, key, value, employeeId, at = new Date().toIS
   const old = result.evidence[key];
   const next = normalizeField(key, value);
   if (present(value) && !present(next)) throw new Error('Проверьте поле «' + listingLabels[key] + '».');
+  if (key === 'address' && next && inspectHouse(next).broken)
+    throw new Error('Сверьте фрагменты номера дома с оригиналом и укажите полный адрес.');
   if (present(next)) result.fields[key] = next;
   else delete result.fields[key];
   const exact = variants(old).find(proof => present(next) && proof.value === next && proof.fragment);
