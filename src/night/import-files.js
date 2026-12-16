@@ -110,6 +110,44 @@ export async function readPublicOffer(input, signal) {
   return result;
 }
 
+// Uniform, dark navigation bars often disappear under a page-wide threshold:
+// OCR sees a rectangle, not the white title. Normalize *only* a full-width,
+// flat band with bright ink and no material darker than the background.
+// Do this after the existing contrast pass so body pixels remain unchanged.
+function normalizeLightHeading(canvas) {
+  const { width, height } = canvas;
+  if (width < 160 || height < 80) return;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const limit = Math.min(320, Math.floor(height / 2));
+  if (context.getImageData(3, 3, 1, 1).data[0] > 170) return;
+  const pixels = context.getImageData(0, 0, width, limit);
+  const data = pixels.data;
+  const background = data[4 * (width * 3 + 3)];
+  let bottom = 0;
+  while (bottom < limit) {
+    const start = bottom * width;
+    if (Math.abs(data[4 * (start + 3)] - background) > 10 ||
+        Math.abs(data[4 * (start + width - 4)] - background) > 10) break;
+    bottom++;
+  }
+  if (bottom < 24 || bottom === limit) return;
+  const count = width * bottom;
+  let lighter = 0, darker = 0, flat = 0;
+  for (let offset = 0; offset < count * 4; offset += 4) {
+    const difference = data[offset] - background;
+    if (Math.abs(difference) <= 10) flat++;
+    if (difference < -20) darker++;
+    if (difference > 60) lighter++;
+  }
+  if (flat < count * 0.7 || darker > count * 0.002 || lighter < count * 0.003) return;
+  const slope = 255 / (255 - background);
+  for (let offset = 0; offset < count * 4; offset += 4) {
+    const ink = (255 - data[offset]) * slope;
+    data[offset] = data[offset + 1] = data[offset + 2] = ink;
+  }
+  context.putImageData(pixels, 0, 0, 0, 0, width, bottom);
+}
+
 async function recognize(draw, count, { signal, progress }) {
   const { russianWorker } = await import('./local-ocr.js');
   const chunks = [];
@@ -126,12 +164,16 @@ async function recognize(draw, count, { signal, progress }) {
       let stop;
       try {
         await enhanceOcrImage(canvas, signal);
+        if (!tile) normalizeLightHeading(canvas);
+        signal.throwIfAborted();
         const abort = new Promise((_, reject) => {
           stop = () => reject(signal.reason);
           signal.addEventListener('abort', stop, { once: true });
         });
         const result = await Promise.race([worker.recognize(canvas), abort]);
-        chunks.push(cleanOcrText(result.data?.text || ''));
+        // Keep physical line boundaries: a comma at the end of one OCR
+        // line and a number at the start of the next are not a decimal.
+        chunks.push((result.data?.text || '').split(/\r?\n/).map(line => cleanOcrText(line)).join('\n'));
       } finally {
         if (stop) signal.removeEventListener('abort', stop);
         canvas.width = canvas.height = 0;
