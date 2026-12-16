@@ -26,8 +26,13 @@ function instrument({refuse}={}) {
         throw new DOMException("Синтетический отказ записи версии","QuotaExceededError");
       }
       if(this.name==="index") {
-        const id=args[0]?.caseId;
-        this.transaction.addEventListener("complete",()=>versions.push(id),{once:true});
+        const id=args[0]?.caseId, tx=this.transaction, complete=tx.oncomplete;
+        // Observe entry to the application's complete handler. Chromium may
+        // run its continuation before a second complete listener is called.
+        tx.oncomplete=function(event) {
+          versions.push(id);
+          return complete?.call(this,event);
+        };
       }
     }
     return add.apply(this,args);
@@ -145,7 +150,9 @@ await withLocalBrowser("stability-e-release-gate",async({url,proof,result,sandbo
     const retry=await bytesAtDownload(p,selector(kind),link);
     const newHash=sha(retry.bytes),newVersions=await state(p,id);
     const hashes=await generated(kind,retry.bytes);
-    check("quota-"+kind,"Повтор: транзакция до скачивания",retry.proof.versions,[id]);
+    check("quota-"+kind,"Повтор: транзакция до скачивания",retry.proof.links,[
+      {extension:kind==="word"?"docx":"zip",committed:[id]}
+    ]);
     check("quota-"+kind,"Повтор: один новый выпуск",newVersions.length,2);
     check("quota-"+kind,"Повтор: предыдущий выпуск не изменён",newVersions[0],previous[0]);
     check("quota-"+kind,"Повтор: не выдать старые байты за новые",kind==="zip"?newHash===stable:newHash===previous[0].integrity.wordSha256,false);
