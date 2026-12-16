@@ -125,6 +125,30 @@ async function normal(ctx){
  await p.reload();await p.locator('#case-versions').waitFor({state:'attached'});
  assert.deepEqual(await words(p),{});assert.deepEqual(await words(p,1),{});
  ctx.result('Фильтр и возврат, вставка, повторное открытие, выгрузка реального Word, сброс поля и отмена/подтверждение сброса всех текстов.',{key,docx:sha(word),prompts:prompts.length});
+ const current=await localRecords(p);
+ assert.equal(current.versions.length,1);
+ await p.locator('#case-versions').click();
+ const action=type=>p.locator('[data-v-action='+type+']').first();
+ await action('compare').click();
+ await p.locator('[data-v-action=summary]:enabled').waitFor();
+ const summary=await output(p,action('summary'));
+ const txt=summary.toString();
+ assert.match(txt,/Внутренняя сводка изменений/);assert.match(txt,/Не часть официального отчёта/);
+ assert.ok(txt.includes(initial));
+ await action('back').click();
+ await action('reissue').click();
+ const reason=p.locator('[data-v-reason]');
+ assert.ok(await action('create').isDisabled());
+ await reason.fill('Уточнить текст 1568');
+ await action('back').click();await action('resume').click();
+ assert.equal(await reason.inputValue(),'Уточнить текст 1568');
+ await action('back').click();await action('discard').click();
+ await action('reissue').waitFor();
+ await p.keyboard.press('Escape');
+ await p.reload();await p.locator('#case-versions').waitFor({state:'attached'});
+ const final=await localRecords(p);
+ assert.deepEqual(final.cases,current.cases);assert.deepEqual(final.versions,current.versions);
+ ctx.result('Выданная версия и рабочая редакция: абзац найден во внутренней сводке, незаполненная причина запрещена, возврат к вводу и отказ не создают новую карточку или версию.',{summary:sha(summary)});
  await p.context().close();
 }
 async function race(ctx){
