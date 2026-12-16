@@ -292,3 +292,14 @@
   .rc-cal-head { margin-bottom: 4px; }
   .rc-cal-foot { margin-top: 4px; padding-top: 4px; }
 }
+@media screen {
+  #new-case-issue {
+    color: #b32625;
+    font-size: max(14px, .87em);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  :root[data-theme="dark"] #new-case-issue { color: #ffa9a3; }
+  #modal-dialog #form-new-case [aria-invalid="true"] { border-color: #b32625; }
+  :root[data-theme="dark"] #modal-dialog #form-new-case [aria-invalid="true"] { border-color: #ffa9a3; }
+}
