@@ -7320,43 +7320,64 @@ ${wt}
           } catch {}
         }), _ = null), W = !1;
       };
+    // The modal element is shared by many forms. Late File, clipboard,
+    // camera and OCR results must never take ownership of a newer preview.
+    let pending = null, renderedInput = null;
+    const stopReading = () => {
+      pending?.abort();
+      pending = null;
+      H = null;
+      gt();
+    };
+    const beginReading = () => {
+      stopReading();
+      pending = new AbortController();
+      return pending.signal;
+    };
+    const current = signal => !signal.aborted && y.open && renderedInput === y.querySelector("#egrn-text-input");
     y.classList.add("modal-add-analog"), y.addEventListener("close", () => {
-      gt(), y.classList.remove("modal-add-analog");
-    }, {
-      once: !0
-    });
+      stopReading();
+      y.classList.remove("modal-add-analog");
+    }, { once: true });
     const zt = async R => {
-        if (R) {
-          gt(), H = {
-            stage: `Чтение ${R.name || "снимка"}…`,
-            pct: 6
-          }, lt();
-          try {
-            ct = R.name || "", Q = R.name || A?.sourceFormat || "Загруженный файл", A = await Nf(R, R.name || "photo.jpg", {
-              onProgress: vt => {
-                H = vt, lt();
-              }
-            }), A?.sourceFormat && (Q = `${R.name || "файл"} (${A.sourceFormat})`), St();
-          } catch (vt) {
-            A = {
-              ok: !1,
-              data: {},
-              fieldsCount: 0,
-              error: `Ошибка чтения файла: ${vt.message}`
-            };
-          } finally {
-            H = null;
-          }
-          lt();
+        if (!R) return;
+        const signal = beginReading();
+        A = null;
+        ut = {};
+        N = "";
+        ct = R.name || "";
+        Q = R.name || "Загруженный файл";
+        H = { stage: "Чтение " + (R.name || "снимка") + "…", pct: 6 };
+        lt();
+        try {
+          const parsed = await Nf(R, R.name || "photo.jpg", {
+            signal,
+            onProgress: progress => {
+              if (!current(signal)) return;
+              H = progress;
+              lt();
+            }
+          });
+          if (!current(signal)) return;
+          A = parsed;
+          if (A?.sourceFormat) Q = (R.name || "файл") + " (" + A.sourceFormat + ")";
+          St();
+        } catch (error) {
+          if (!current(signal)) return;
+          A = { ok: false, data: {}, fieldsCount: 0, error: "Ошибка чтения файла: " + error.message };
         }
+        H = null;
+        pending = null;
+        lt();
       },
       dt = async () => {
         if (N = "", !navigator.mediaDevices?.getUserMedia) {
           y.querySelector("#egrn-camera-input")?.click();
           return;
         }
+        const signal = beginReading();
         try {
-          _ = await navigator.mediaDevices.getUserMedia({
+          const stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: {
                 ideal: "environment"
@@ -7369,10 +7390,18 @@ ${wt}
               }
             },
             audio: !1
-          }), W = !0, lt();
+          });
+          if (!current(signal)) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          _ = stream;
+          W = true;
+          lt();
           const R = y.querySelector("#live-camera-video");
           R && _ && (R.srcObject = _, await R.play().catch(() => {}));
         } catch (R) {
+          if (!current(signal)) return;
           gt(), N = R?.name === "NotAllowedError" ? "Доступ к камере запрещён в браузере. Разрешите камеру или выберите фото файлом." : "Камера не найдена или занята другим приложением. Можно выбрать фото файлом.", lt();
         }
       },
@@ -7419,7 +7448,7 @@ ${wt}
         ` : ""}
 
         ${H ? `
-          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+          <div data-doc-preview data-doc-progress style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600;">
               <span>${L(H.stage)}</span>
               <span>${H.pct}%</span>
@@ -7431,11 +7460,12 @@ ${wt}
         ` : ""}
 
         <div class="form-group">
-          <label>Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
+          <label for="egrn-text-input">Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
           <textarea id="egrn-text-input" rows="4" placeholder="Вставьте текст из ЕГРН, техпаспорта БТИ, договора купли-продажи, сообщения клиента из WhatsApp/Telegram или ссылку...">${L(A?.rawText || "")}</textarea>
           <button type="button" class="btn btn-secondary" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
             Распознать текст
           </button>
+          <span data-doc-changed hidden role="status">Текст изменён. Нажмите «Распознать текст», чтобы обновить поля.</span>
         </div>
 
         ${A && !H ? vt.length ? (() => {
@@ -7444,10 +7474,11 @@ ${wt}
             incomingSource: Q
           });
           return `
-            <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
+            <div data-doc-preview style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
               <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
                 Распознано полей: ${vt.length} (${L(A.sourceFormat || (A.format === "xml" ? "XML" : "текст"))})
               </div>
+              ${A.warning ? `<p role="status">${L(A.warning)}</p>` : ""}
               <div style="display: grid; gap: 6px;">
                 ${vt.map(([Tt, J]) => `<div><span style="color: var(--text-muted);">${L(Tt)}:</span> <b>${L(J)}</b></div>`).join("")}
               </div>
@@ -7479,7 +7510,7 @@ ${wt}
             ` : ""}
           `;
         })() : `
-          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+          <div data-doc-preview style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             ${L(A.error || "Не удалось распознать данные. Попробуйте другой файл или вставьте текст вручную.")}
           </div>
         ` : ""}
@@ -7493,7 +7524,20 @@ ${wt}
       </div>
     `, typeof Sa == "function" && Sa({
           icons: cn
-        }), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
+        });
+        renderedInput = y.querySelector("#egrn-text-input");
+        renderedInput.addEventListener("input", () => {
+          if (!A && !pending && !H && !W) return;
+          stopReading();
+          A = null;
+          ct = "";
+          ut = {};
+          y.querySelector("#btn-apply-egrn").disabled = true;
+          y.querySelectorAll("[data-doc-preview], [data-document-error], .egrn-conflicts-box, .live-camera-box")
+            .forEach(element => element.remove());
+          y.querySelector("[data-doc-changed]").hidden = false;
+        });
+        y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
           y.querySelector("#egrn-file-input")?.click();
         }), y.querySelector("#egrn-file-input").onchange = $t => {
           const Tt = $t.target.files?.[0];
@@ -7502,24 +7546,29 @@ ${wt}
           const Tt = $t.target.files?.[0];
           Tt && zt(Tt);
         }, y.querySelector("#btn-cancel-camera")?.addEventListener("click", () => {
-          gt(), lt();
+          stopReading(), lt();
         }), y.querySelector("#btn-capture-shot")?.addEventListener("click", async () => {
           const $t = y.querySelector("#live-camera-video");
-          if (!$t || !$t.videoWidth) return;
+          if (!$t || !$t.videoWidth || !pending) return;
+          const signal = pending.signal;
           const Tt = document.createElement("canvas");
           Tt.width = $t.videoWidth, Tt.height = $t.videoHeight, Tt.getContext("2d").drawImage($t, 0, 0), Tt.toBlob(J => {
-            J && zt(new File([J], "camera_doc.jpg", {
+            J && current(signal) && zt(new File([J], "camera_doc.jpg", {
               type: "image/jpeg"
             }));
           }, "image/jpeg", .92);
         }), y.querySelector("#btn-egrn-clipboard")?.addEventListener("click", async () => {
+          const signal = beginReading();
+          y.querySelectorAll(".live-camera-box, [data-doc-progress]").forEach(element => element.remove());
           try {
             if (navigator.clipboard?.read) try {
               const $t = await navigator.clipboard.read();
+              if (!current(signal)) return;
               for (const Tt of $t) {
                 const J = Tt.types.find(Pt => Pt.startsWith("image/"));
                 if (J) {
                   const Pt = await Tt.getType(J);
+                  if (!current(signal)) return;
                   await zt(new File([Pt], "clipboard.png", {
                     type: J
                   }));
@@ -7527,8 +7576,10 @@ ${wt}
                 }
               }
             } catch {}
+            if (!current(signal)) return;
             if (navigator.clipboard?.readText) {
               const $t = await navigator.clipboard.readText();
+              if (!current(signal)) return;
               if ($t && $t.trim()) {
                 ct = "", Q = "Буфер обмена", A = {
                   ...Sn($t),
@@ -7540,6 +7591,7 @@ ${wt}
             }
             y.querySelector("#egrn-text-input")?.focus(), toast("Нажмите Ctrl+V, чтобы вставить текст или скриншот");
           } catch {
+            if (!current(signal)) return;
             y.querySelector("#egrn-text-input")?.focus(), toast("Браузер ограничил доступ к буферу — нажмите Ctrl+V в поле ниже");
           }
         }), y.querySelectorAll("[data-conflict-field]").forEach($t => {
@@ -7548,6 +7600,7 @@ ${wt}
           });
         }), y.querySelector("#btn-parse-egrn-text").onclick = () => {
           const $t = y.querySelector("#egrn-text-input").value;
+          stopReading();
           ct = "", Q = "Вставленный текст", A = {
             ...Sn($t),
             rawText: $t,

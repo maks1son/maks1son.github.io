@@ -1005,13 +1005,6 @@ function oa(t, e) {
   }
   return "";
 }
-function Od(t) {
-  const e = String(t || "").trim(),
-    a = e.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (a) return `${a[1]}-${a[2]}-${a[3]}`;
-  const n = e.match(/(\d{2})\.(\d{2})\.(\d{4})/);
-  return n ? `${n[3]}-${n[2]}-${n[1]}` : "";
-}
 function In(t) {
   const e = String(t || "").replace(/[\s\u00a0]/g, "").replace(",", "."),
     a = parseFloat(e);
@@ -1238,30 +1231,51 @@ function Ta({
     extractedFields: rt
   };
 }
-function Sn(t) {
-  const e = String(t || "").trim();
-  if (!e) return {
-    ok: !1,
-    format: "empty",
-    data: {},
-    fieldsCount: 0
-  };
-  const a = /^<\?xml|<extract_|<room_record|<base_data|<cad_number>/i.test(e),
-    n = {};
+function documentIssue(format, error) {
+  return { ok: false, format, data: {}, fieldsCount: 0, error };
+}
+function ambiguousDocument(format) {
+  return documentIssue(format, "В материале несколько объектов или выписок. Выберите один документ либо вставьте текст только одного объекта.");
+}
+function validShare(num, den) {
+  return /^\d+$/.test(num) && /^\d+$/.test(den) && Number.isSafeInteger(+num) &&
+    Number.isSafeInteger(+den) && +num > 0 && +den >= +num;
+}
+function Sn(t, xmlFile = false) {
+  const input = String(t || "").trim();
+  if (!input) return documentIssue("empty", "Пустой документ. Выберите другой файл или вставьте текст.");
+  const a = xmlFile || /^<\?xml|<(?:[\w-]+:)?(?:extract_|room_record\b|base_data\b|cad_number\b)/i.test(input),
+    e = a ? input.replace(/<!--[\s\S]*?-->/g, "") : input,
+    n = {}, skipped = new Set();
   if (a) {
-    const s = oa(e, ["cad_number", "cadastral_number", "CadastralNumber"]);
-    s && (n.cadastralNumber = s);
-    const i = oa(e, ["area", "Area"]),
-      c = In(i);
-    c && c >= 10 && (n.area = c);
-    const d = oa(e, ["floor", "Floor", "number_on_plan"]).match(/\d{1,2}/);
-    d && (n.floor = parseInt(d[0], 10));
-    const p = oa(e, ["readable_address", "Note", "address_note", "full_address"]);
+    // Preserve the existing field extractor. Browser XML validation precedes
+    // field lookup; never turn a truncated document into a partial success.
+    if (!e.startsWith("<") || /<!DOCTYPE\b|<!ENTITY\b/i.test(e) ||
+        typeof DOMParser !== "undefined" && new DOMParser().parseFromString(input, "application/xml").getElementsByTagName("parsererror").length)
+      return documentIssue("xml", "Нарушена структура XML. Проверьте файл выписки.");
+    const rooms = e.match(/<(?:[\w-]+:)?room_record\b[\s\S]*?<\/(?:[\w-]+:)?room_record\s*>/gi) || [];
+    if (rooms.length > 1 || (e.match(/<(?:[\w-]+:)?extract_about_property_\w+\b/gi) || []).length > 1)
+      return ambiguousDocument("xml");
+    const room = rooms[0] || e;
+    const numbers = [...room.matchAll(/<(?:[\w-]+:)?(?:cad_number|cadastral_number|CadastralNumber)\b[^>]*>\s*(\d{2}:\d{2}:\d{6,7}:\d+)\s*</gi)];
+    if (!rooms.length && new Set(numbers.map(match => match[1])).size > 1) return ambiguousDocument("xml");
+    const s = oa(room, ["cad_number", "cadastral_number", "CadastralNumber"]);
+    if (s && /^\d{2}:\d{2}:\d{6,7}:\d+$/.test(s)) n.cadastralNumber = s;
+    else if (s) skipped.add("кадастровый номер");
+    const i = oa(room, ["area", "Area"]),
+      c = Ca("area", i);
+    if (c >= 10) n.area = c;
+    else if (i) skipped.add("площадь");
+    const d = oa(room, ["floor", "Floor"]), floor = Ca("floor", d);
+    if (floor) n.floor = floor;
+    else if (d) skipped.add("этаж");
+    const p = oa(room, ["readable_address", "address_note", "full_address", "Note"]);
     p && (n.address = p);
     const u = oa(e, ["date_formation", "DateCreated", "date_extract"]),
-      m = Od(u);
-    m && (n.egrnDate = m);
-    const h = e.match(/<right_record\b[\s\S]*?<\/right_record>/gi) || [],
+      m = fn(u);
+    if (m) n.egrnDate = m;
+    else if (u) skipped.add("дату выписки");
+    const h = e.match(/<(?:[\w-]+:)?right_record\b[\s\S]*?<\/(?:[\w-]+:)?right_record\s*>/gi) || [],
       f = [];
     for (const v of h) {
       const M = oa(v, ["surname", "FamilyName"]),
@@ -1269,19 +1283,19 @@ function Sn(t) {
         I = oa(v, ["patronymic", "Patronymic"]),
         C = [M, k, I].filter(Boolean).join(" ").trim();
       if (!C) continue;
+      n.client ??= C;
       const B = oa(v, ["numerator", "Numerator"]),
-        E = oa(v, ["denominator", "Denominator"]),
-        z = parseInt(B, 10) || 1,
-        P = parseInt(E, 10) || 1;
-      f.push({
-        id: `s_${f.length + 1}`,
-        holder: C,
-        num: z,
-        den: P
-      });
+        E = oa(v, ["denominator", "Denominator"]);
+      if (!validShare(B, E)) {
+        skipped.add("доли собственности");
+        continue;
+      }
+      f.push({ id: "s_" + (f.length + 1), holder: C, num: Number(B), den: Number(E) });
     }
-    f.length && (n.shares = f, n.client = f[0].holder);
-    const g = [...e.matchAll(/<underlying_document\b[\s\S]*?<\/underlying_document>/gi)].map(v => {
+    // A partial array must not replace the complete list in the case.
+    if (f.length && f.length === h.length) n.shares = f;
+    else if (h.length) skipped.add("доли собственности");
+    const g = [...e.matchAll(/<(?:[\w-]+:)?underlying_document\b[\s\S]*?<\/(?:[\w-]+:)?underlying_document\s*>/gi)].map(v => {
       const M = oa(v[0], ["document_name", "name"]),
         k = oa(v[0], ["document_date", "date"]),
         I = oa(v[0], ["document_number", "number"]);
@@ -1294,16 +1308,20 @@ function Sn(t) {
       return C.join(" ");
     }).filter(Boolean);
     g.length && (n.basisDoc = [...new Set(g)].join(", "));
-    const b = e.match(/<restrict_record\b[\s\S]*?<\/restrict_record>/gi) || [];
+    const b = e.match(/<(?:[\w-]+:)?restrict_record\b[\s\S]*?<\/(?:[\w-]+:)?restrict_record\s*>/gi) || [];
     if (b.length) {
       const v = b.map(M => oa(M, ["restriction_encumbrance_type", "value"])).filter(Boolean);
       n.encumbrances = v.length ? [...new Set(v)].join("; ") : "Зарегистрировано ограничение (см. выписку ЕГРН)";
-    } else n.encumbrances = "Не зарегистрировано";
+    } else skipped.add("наличие или отсутствие обременений");
   } else {
     const s = e.replace(/\u00a0|\u202f/g, " "),
       i = s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
       c = i ? gr(i) : null,
-      l = s.match(/\b(\d{2}:\d{2}:\d{6,7}:\d+)\b/);
+      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(\d{2}:\d{2}:\d{6,7}:\d+)\b/giu)],
+      addresses = [...s.matchAll(/^[ \t]*(?:адрес|местоположение)(?:[ \t]+объекта)?[ \t]*:[ \t]*([^\r\n]+)/gimu)];
+    if (new Set(numbers.map(item => item[1])).size > 1 || new Set(addresses.map(item => item[1].trim().toLowerCase())).size > 1)
+      return ambiguousDocument("text");
+    const l = numbers[0] || s.match(/\b(\d{2}:\d{2}:\d{6,7}:\d+)\b/);
     l && (n.cadastralNumber = l[1]);
     const d = s.normalize("NFKC").replace(/[ ]+/g, " "),
       p = /(?:^|[,;|\t]|[ ](?=общая|общей|жилая|площадь кухни|кухня))[ \t]*(общая\s+площадь|общей\s+площадью|жилая\s+площадь|площадь\s+кухни|кухня|площадь)(?:[ \t]*,[ \t]*(?:м2|кв\.?[ \t]*м\.?))?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(?=\d)/gimu,
@@ -1318,7 +1336,8 @@ function Sn(t) {
         G = d.slice(rt, rt + 100).split(/[;|\r\n\t]|[,.]?[ ]+(?=этаж|комнат|материал|год |кадастровый|адрес|жилая|площадь|кухня)/iu, 1)[0].trim().replace(/\.$/, ""),
         $ = Ca(K, G),
         [Z, nt] = u[K];
-      $ >= Z && $ <= nt && (n[K] ??= $);
+      if ($ >= Z && $ <= nt) n[K] ??= $;
+      else skipped.add("площадь или единицу измерения");
     }
     if (!n.area && !/площадь|кухня/iu.test(d)) {
       const P = d.match(/^(?:[ \t]*|[^\n]*?квартира[, ]+)(\d+(?:[.,]\d+)?[ \t]*(?:м2|кв\.?[ \t]*м\.?))(?=[ \t]*(?:$|,))/imu),
@@ -1330,19 +1349,27 @@ function Sn(t) {
       const P = In(m[1]);
       P && P >= 2 && P <= 6 && (n.ceilingHeight = P);
     }
-    const h = s.match(/Этаж[:\s]+(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})/i) || s.match(/(\d{1,2})\s*(?:\/|из)\s*(\d{1,2})\s*(?:эт\.?|этаж)/i);
+    const h = s.match(/Этаж[:\s]+(\d{1,3})[ \t]*(?:\/|из)[ \t]*(\d{1,3})(?!\d)/i) ||
+      s.match(/(?:^|[ \t,])(\d{1,3})[ \t]*(?:\/|из)[ \t]*(\d{1,3})[ \t]*(?:эт\.?|этаж)/im);
     if (h) {
-      const P = parseInt(h[1], 10),
-        K = parseInt(h[2], 10);
-      P >= 1 && K >= P && K <= 60 && (n.floor = P, n.totalFloors = K);
+      const P = Number(h[1]), K = Number(h[2]);
+      if (P >= 1 && K >= P && K <= 60) n.floor = P, n.totalFloors = K;
+      else skipped.add("этаж и этажность");
     }
-    if (!n.floor) {
-      const P = s.match(/(?:Номер\s+этажа|Этаж)[:\s]+(?:№\s*)?(\d{1,2})/i);
-      P ? n.floor = parseInt(P[1], 10) : c?.floor && (n.floor = c.floor);
+    if (!h) {
+      const P = s.match(/(?:Номер[ \t]+этажа|Этаж)[: \t]+(?:№[ \t]*)?(\d{1,3})(?![\d.,]\d|[ \t]*(?:\/|из)|\d)/i);
+      if (P && Number(P[1]) > 0) n.floor = Number(P[1]);
+      else if (!P && c?.floor) n.floor = c.floor;
     }
     if (!n.totalFloors) {
-      const P = s.match(/(?:Этажность|Количество\s+этажей|Этажей\s+в\s+доме)[^:\n]*[:\s]+(\d{1,2})/i);
-      P ? n.totalFloors = parseInt(P[1], 10) : c?.totalFloors && (n.totalFloors = c.totalFloors);
+      const P = s.match(/(?:Этажность|Количество[ \t]+этажей|Этажей[ \t]+в[ \t]+доме)[^:\n]*?[: \t]+(\d{1,3})(?!\d)/i);
+      if (P && Number(P[1]) > 0) n.totalFloors = Number(P[1]);
+      else if (!P && c?.totalFloors) n.totalFloors = c.totalFloors;
+    }
+    if (n.floor > n.totalFloors) {
+      delete n.floor;
+      delete n.totalFloors;
+      skipped.add("этаж и этажность");
     }
     const f = s.match(/(?:Количество\s+комнат|Комнат)[:\s]+(\d)/i) || s.match(/\b(\d)\s*[-–]?\s*(?:к\.|комн|комнатная)/i);
     f ? n.rooms = parseInt(f[1], 10) : c?.rooms && (n.rooms = c.rooms);
@@ -1357,8 +1384,9 @@ function Sn(t) {
       const K = s.split(/\r?\n/).map(rt => rt.trim()).filter(Boolean).find(rt => /(?:ул\.|улица|пр-т|проспект|б-р|бульвар|ш\.|шоссе|пер\.|мкрн|самарская\s+область|г\.\s*тольятти|г\.\s*самара|г\.\s*сызрань)/i.test(rt) && !/^https?:\/\//i.test(rt) && rt.length >= 10 && rt.length <= 180);
       K ? n.address = K : c?.city && (n.address = `${c.city}, `);
     }
-    const I = s.match(/(?:Дата\s+выдачи|от|Выписка[^\n]*?)\s*(\d{2}\.\d{2}\.\d{4})/i);
-    I && (n.egrnDate = Od(I[1]));
+    const I = s.match(/(?:Дата[ \t]+(?:выдачи|выписки|формирования)|Выписка[^\n]*?)[ \t:]*(\d{2}\.\d{2}\.\d{4})(?!\d)/i);
+    if (I && fn(I[1])) n.egrnDate = fn(I[1]);
+    else if (I) skipped.add("дату выписки");
     const C = s.match(/(?:Ограничение\s+прав\s+и\s+обременение|Обременения?)[^:\n]*:\s*([^\n]+)/i);
     if (C) {
       const P = C[1].trim();
@@ -1368,28 +1396,26 @@ function Sn(t) {
     B && (n.basisDoc = B[1].trim());
     const E = s.match(/(?:Цель\s+оценки|Для\s+чего)[^:\n]*:\s*([^\n]+)/i);
     E ? n.purpose = E[1].trim() : /ипотек|сбербанк|домклик|втб|альфа-банк/i.test(s) ? n.purpose = "Для оформления ипотеки / залога в банке" : /нотариус|наследств/i.test(s) ? n.purpose = "Для нотариуса (оформление наследства)" : /опек/i.test(s) ? n.purpose = "Для органов опеки и попечительства" : /суд|раздел\s+имуществ/i.test(s) && (n.purpose = "Для суда / раздела имущества");
-    const z = [...s.matchAll(/([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+)[^\n]{0,60}?(\d+)\s*\/\s*(\d+)/g)];
-    if (z.length) n.shares = z.map((P, K) => ({
-      id: `s_${K + 1}`,
-      holder: P[1].trim(),
-      num: parseInt(P[2], 10) || 1,
-      den: parseInt(P[3], 10) || 1
-    })), n.client = n.shares[0].holder;else {
-      const P = s.match(/(?:Правообладател[ьи]|Собственник|Заказчик|Покупатель|Клиент)[^:\n]*:\s*([А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+\s+[А-ЯЁ][а-яё-]+)/i);
-      P && (n.client = P[1].trim(), n.shares = [{
-        id: "s_1",
-        holder: n.client,
-        num: 1,
-        den: 1
-      }]);
-    }
+    const client = s.match(/(?:Правообладател[ьи]|Собственник|Заказчик|Покупатель|Клиент)[^:\n]*:[ \t]*([А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+)/i);
+    if (client) n.client = client[1].trim();
+    // A buyer is not necessarily a title holder. A floor like "этаж 5/9"
+    // after a name is not a fraction of ownership.
+    const z = [...s.matchAll(/([А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+)[^;\n]{0,40}?(?:[Дд]оля|[Дд]оли)(?:[ \t]+в[ \t]+праве)?[ \t:–—-]*(\d+)[ \t]*\/[ \t]*(\d+)(?![\d/])/gu)];
+    if (z.length && z.every(P => validShare(P[2], P[3]))) {
+      n.shares = z.map((P, K) => ({
+        id: "s_" + (K + 1), holder: P[1].trim(), num: Number(P[2]), den: Number(P[3])
+      }));
+      n.client ??= n.shares[0].holder;
+    } else if (z.length) skipped.add("доли собственности");
   }
   const r = Object.keys(n).length;
   return {
     ok: r > 0,
     format: a ? "xml" : "text",
     data: n,
-    fieldsCount: r
+    fieldsCount: r,
+    ...(skipped.size ? { warning: "Не удалось подтвердить " + [...skipped].join(", ") +
+      ". Эти сведения не подставлены. Сверьте их с исходным документом." } : {})
   };
 }
 function Nd(t = {}, e = {}) {
@@ -1677,8 +1703,9 @@ async function H5(t, e, a, n) {
   };
 }
 async function Nf(t, e = "", {
-  onProgress: a
+  onProgress: a, signal
 } = {}) {
+  signal?.throwIfAborted?.();
   const n = String(e || t?.name || "").toLowerCase(),
     r = String(t?.type || "").toLowerCase(),
     s = async () => {
@@ -1692,11 +1719,11 @@ async function Nf(t, e = "", {
       stage: "Подготовка и очистка фото…",
       pct: 5
     });
-    const c = await c1(t),
+    const c = await c1(t, signal),
       {
         text: l,
         confidence: d
-      } = await l1(c, a),
+      } = await l1(c, a, signal),
       p = Bd(l),
       u = Sn(p);
     return {
@@ -1720,28 +1747,31 @@ async function Nf(t, e = "", {
       }, void 0),
       l = await c.loadAsync(await s()),
       d = Object.values(l.files).filter(f => !f.dir);
-    let p = null;
-    const u = f => !!(f?.ok && (f.data?.cadastralNumber || f.data?.address || f.data?.area || (f.fieldsCount || 0) >= 2)),
-      m = d.filter(f => /\.xml$/i.test(f.name) && !/sig/i.test(f.name));
-    for (const f of m) {
-      const g = await f.async("string"),
-        b = {
-          ...Sn(g),
-          sourceFormat: "zip/xml"
-        };
-      if (u(b)) return b;
-      (!p || (b.fieldsCount || 0) > (p.fieldsCount || 0)) && (p = b);
+    let best = null, candidate = null;
+    const collect = value => {
+      if (!best || value.fieldsCount > best.fieldsCount) best = value;
+      const significant = value.ok && (value.data.cadastralNumber || value.data.address || value.data.area || value.fieldsCount >= 2);
+      if (!significant) return true;
+      if (candidate && JSON.stringify(candidate.data) !== JSON.stringify(value.data)) return false;
+      candidate = value;
+      return true;
+    };
+    for (const f of d.filter(file => /\.xml$/i.test(file.name) && !/(?:^|\/)(?:sig|signature)\.xml$/i.test(file.name))) {
+      signal?.throwIfAborted?.();
+      const text = await f.async("string");
+      signal?.throwIfAborted?.();
+      if (!collect({ ...Sn(text, true), sourceFormat: "zip/xml" })) return ambiguousDocument("zip");
     }
-    const h = d.filter(f => /\.pdf$/i.test(f.name));
-    for (const f of h) {
-      const g = await f.async("arraybuffer"),
-        b = await Nf(g, f.name, {
-          onProgress: a
-        });
-      if (u(b)) return b;
-      (!p || (b.fieldsCount || 0) > (p.fieldsCount || 0)) && (p = b);
+    // A readable XML extract takes priority over a print copy of the same
+    // document. If no XML qualifies, do the same ambiguity check for PDFs.
+    if (candidate) return candidate;
+    for (const f of d.filter(file => /\.pdf$/i.test(file.name))) {
+      signal?.throwIfAborted?.();
+      const bytes = await f.async("arraybuffer");
+      signal?.throwIfAborted?.();
+      if (!collect(await Nf(bytes, f.name, { onProgress: a, signal }))) return ambiguousDocument("zip");
     }
-    return p || {
+    return candidate || best || {
       ok: !1,
       format: "zip_empty",
       data: {},
@@ -1769,7 +1799,7 @@ async function Nf(t, e = "", {
       const {
           text: d,
           confidence: p
-        } = await Of(c, a),
+        } = await Of(c, a, 3, signal),
         u = Bd(d),
         m = Sn(u);
       return {
@@ -1790,8 +1820,9 @@ async function Nf(t, e = "", {
     };
   }
   const i = t && typeof t.text == "function" ? await t.text() : new TextDecoder("utf-8").decode(await s());
+  signal?.throwIfAborted?.();
   return {
-    ...Sn(i),
+    ...Sn(i, n.endsWith(".xml")),
     rawText: i,
     sourceFormat: n.endsWith(".xml") ? "xml" : "text"
   };
