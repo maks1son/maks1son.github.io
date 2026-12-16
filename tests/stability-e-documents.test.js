@@ -69,7 +69,7 @@ test("Word: описание и таблицы совпадают с точны�
   assert.ok(body.includes("134,67кв.м."),"сумма площадей 44,53 + 46,25 + 43,89");
 });
 
-async function renderWord(t,objectData,analogs,options={}) {
+async function renderWord(t,objectData,analogs,options={},withPackage=false) {
   const bytes=readFileSync(new URL("../public/templates/rusocenka_apartment_template.docx",import.meta.url));
   const present=typeof globalThis.window!=="undefined",initial=globalThis.window;
   globalThis.window={};
@@ -79,7 +79,7 @@ async function renderWord(t,objectData,analogs,options={}) {
     return new Response(bytes);
   });
   const doc=await JSZip.loadAsync(await exportApartmentReport(objectData,analogs,null,options));
-  return doc.file("word/document.xml").async("text");
+  return withPackage?doc:doc.file("word/document.xml").async("text");
 }
 test("Word: совпадение исходных данных с образцом не переписывает фактические поля",async t=>{
   const {objectData,analogs}=sample(1);
@@ -301,4 +301,60 @@ test("Сотрудник и подписант: конфликт известн�
   normalizeObjectData(transferred,"420",handler.id);
   assert.equal(transferred.appraiserId,"former");
   assert.equal(reportSnapshot({objectData:transferred})?.id,"former");
+});
+test("Word: пропорциональный расчёт долей не подтверждает согласие собственников на совместную продажу",async t=>{
+  const part=sample(3);
+  const x=clean(await renderWord(t,part.objectData,part.analogs,{isDraft:false}));
+  assert.ok(!/реализуютсясовместно|посогласиювсехсобственников|согласиевсехсобственниковотсутствует/i.test(x),"Раздел долей не подтверждает согласие без входного факта");
+  assert.match(x,/Стоимостьдолирассчитываетсякакпроизведениестоимостивсегообъектанаразмердоли/);
+  assert.match(x,/коэффициент1\(0%\)/);
+  for(const amount of ["7229000","1033000","2065000","4131000"]) assert.ok(x.includes(amount),amount);
+  const whole=sample(1);
+  const solo=clean(await renderWord(t,whole.objectData,whole.analogs,{isDraft:false}));
+  assert.match(solo,/индивидуальнойсобственности/);
+  assert.doesNotMatch(solo,/посогласиювсехсобственников|коэффициент1\(0%\)/i);
+  const partial=sample(8);
+  partial.objectData.shares=[{num:1,den:2,holder:"Учебный собственник доли"}];
+  const draft=clean(await renderWord(t,partial.objectData,partial.analogs,{isDraft:true}));
+  assert.match(draft,/ПРОЕКТ\(ЧЕРНОВИК\)/);
+  assert.doesNotMatch(draft,/индивидуальнойсобственности|посогласиювсехсобственников/i);
+  assert.match(draft,/Стоимост[ьи]дол[ие]|Стоимостьдолирассчитывается/);
+  const empty=sample(8);
+  empty.objectData.shares=[];
+  const unspecified=clean(await renderWord(t,empty.objectData,empty.analogs,{isDraft:true}));
+  assert.doesNotMatch(unspecified,/индивидуальнойсобственности|посогласиювсехсобственников/i);
+});
+test("Word: диаграмма из шаблона не выдаётся за текущий анализ рынка или подтверждение отбора",async t=>{
+  const input=sample(1);
+  const doc=await renderWord(t,input.objectData,input.analogs,{isDraft:false},true);
+  const own=await doc.file("word/document.xml").async("text");
+  const x=clean(own);
+  assert.ok(/Рисунок9\.1\.Структурапредложенийрынканедвижимости\(иллюстрацияизшаблона\)/.test(x),"Диаграмма прямо помечена как шаблонная");
+  assert.doesNotMatch(x,/ОценщикомвыполненанализсостояниярынканедвижимостигородаТольятти|volga-info\.ru|74%изобщегочисла|предварительнобылиисключены«выбросы»/i);
+  assert.match(x,/Долинадиаграмменеиспользуютсяврасчётестоимости/);
+  assert.match(x,/длярасчётавыбрано3предложения/);
+  const template=await JSZip.loadAsync(readFileSync(new URL("../public/templates/rusocenka_apartment_template.docx",import.meta.url)));
+  assert.deepEqual(await doc.file("word/media/image12.png").async("nodebuffer"),
+    await template.file("word/media/image12.png").async("nodebuffer"));
+  const rel=await doc.file("word/_rels/document.xml.rels").async("text");
+  const part=rel.match(/<Relationship\b[^>]*Target="media\/image12\.png"[^>]*>/);
+  const imageId=part?.[0].match(/\bId="([^"]+)"/)?.[1];
+  assert.ok(imageId&&own.includes('r:embed="'+imageId+'"'),"Иллюстрация всё ещё встроена в документ");
+
+  const other=sample(6);
+  const byCity="Предоставленная редакция справочника города, учебный контроль № 15.";
+  const ownText="В городе Тольятти достаточно развиты все сегменты рынка недвижимости: учебный ручной обзор № 17.";
+  const sources={periodicRefs:{cityOverviews:{Тольятти:byCity}}};
+  const imageNote=/\(иллюстрацияизшаблона\)/;
+  const fromCity=clean(await renderWord(t,other.objectData,other.analogs,sources));
+  assert.ok(fromCity.includes(clean(byCity)));
+  assert.match(fromCity,imageNote);
+  other.objectData.reportTextOverrides={marketOverviewText:ownText,
+    finalSummaryText:"Учебный итог: вот фактически записанная редакция № 18."};
+  const ownOverview=clean(await renderWord(t,other.objectData,other.analogs,sources));
+  assert.ok(ownOverview.includes(clean(ownText)));
+  assert.ok(ownOverview.includes(clean(other.objectData.reportTextOverrides.finalSummaryText)));
+  assert.ok(!ownOverview.includes(clean(byCity)));
+  assert.match(ownOverview,imageNote);
+  assert.match(ownOverview,/длярасчётавыбрано3предложения/);
 });
