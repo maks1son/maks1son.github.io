@@ -1368,7 +1368,8 @@ function mountWorkspace({
       At.innerHTML = _t(St);
       const R = At.content.querySelector(".sidebar-header");
       for (gt.querySelectorAll(":scope > :not(.brand-emblem-img)").forEach(vt => vt.remove()), gt.append(...R.querySelectorAll(":scope > :not(.brand-emblem-img)")), R.remove(); gt.nextSibling;) gt.nextSibling.remove();
-      A.append(At.content), A.querySelector(".sidebar-nav").scrollTop = zt;
+      A.append(At.content);
+      if (zt) A.querySelector(".sidebar-nav").scrollTop = zt;
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
@@ -1404,13 +1405,10 @@ function mountWorkspace({
         }
       }), n.refresh();
     }
-    Q ? window.scrollTo({
-      top: 0,
-      behavior: "instant"
-    }) : ct || window.scrollTo({
-      top: ut,
-      behavior: "instant"
-    }), v === "case" && C === "object" && f && lc(f);
+    // The topmost viewport needs no scroll. Calling scrollTo after replacing
+    // the whole pane forces synchronous style/layout on a large object card.
+    if (ut && (Q || !ct)) window.scrollTo({top:Q ? 0 : ut,behavior:"instant"});
+    if (v === "case" && C === "object" && f) lc(f);
   }
   function bn(y) {
     if (!y) return "";

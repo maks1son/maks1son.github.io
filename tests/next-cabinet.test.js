@@ -34,3 +34,10 @@ test('сверка карточек оставляет уже видимые DOM
  assert.deepEqual(grid.nodes,[a,b,c]);
  assert.equal(grid.moves,1);
 });
+test('номер из буфера обмена: внешние пробелы не скрывают найденное дело и не отменяют фильтр',()=>{
+ const rows=[{id:'one',number:'Для-001',objectData:{address:'Длинная, 18'},status:'Готов'}];
+ const index=createCabinetIndex(rows);
+ assert.deepEqual(index('all','   ДЛЯ-001  '),rows);
+ assert.deepEqual(index('Готов','\u00a0длинная, 18\u00a0'),rows);
+ assert.deepEqual(index('В работе','  Для-001  '),[]);
+});

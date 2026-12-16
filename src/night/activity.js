@@ -175,8 +175,11 @@ export function saveObjectCaseRow(next,from,id) {
       return sa(next,from);
     Ku([next[old.index]]);
     const result=spliceCaseRow(before,old.ranges,old.index,JSON.stringify(next[old.index]));
-    if (!result || io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
-    if (io.getItem(Us)!=="1") io.setItem(Us,"1");
+    if (!result) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+    if (io.getItem(Us)!=="1") {
+      if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+      io.setItem(Us,"1");
+    }
     if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
     io.setItem(O1,result.raw);
     markCases(next,result.raw);
