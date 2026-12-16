@@ -135,6 +135,7 @@ function ks({
 }
 function Ie({
   remote: e = !1,
+  reloadInFooter = false,
   conflicts: t = [],
   receipt: n,
   feedback: r = "",
@@ -142,7 +143,9 @@ function Ie({
 }) {
   if (l) return '<div class="sc-banner" role="alert">Дело больше недоступно. Запись отключена.</div>';
   const p = e ? "В другой вкладке изменились черновики. Обновите список перед сохранением." : n && t.length ? "В деле выбран вариант «" + n.name + "». Сравнение основано на предыдущем расчёте." : t.length ? "Исходный расчёт изменился. Черновики относятся к старому снимку." : "",
-    h = [e && y("reload", "Обновить", {
+    // The editor already provides this action in its fixed footer. Keep it
+    // there so it is reachable both above and below a long adjustment list.
+    h = [e && !reloadInFooter && y("reload", "Обновить", {
       kind: "ls-link"
     }), t.length && y("conflicts", "Различия: " + t.length, {
       kind: "ls-link"
@@ -611,6 +614,7 @@ function qs(e, t) {
           a = m("[data-sc-alert]");
         if (a && (a.innerHTML = Ie({
           ...s,
+          reloadInFooter: i.name === "sc-edit",
           receipt: null
         })), i.name === "sc-preview") {
           U(s) && i.error("Расчёт изменился. Перед применением сверьте различия.");
@@ -681,6 +685,7 @@ function qs(e, t) {
       wide: !0,
       info: {
         ...P(),
+        reloadInFooter: true,
         receipt: null
       }
     });
