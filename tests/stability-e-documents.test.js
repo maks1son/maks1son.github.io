@@ -312,7 +312,8 @@ test("Word: пропорциональный расчёт долей не под
   const whole=sample(1);
   const solo=clean(await renderWord(t,whole.objectData,whole.analogs,{isDraft:false}));
   assert.match(solo,/индивидуальнойсобственности/);
-  assert.doesNotMatch(solo,/посогласиювсехсобственников|коэффициент1\(0%\)/i);
+  assert.doesNotMatch(solo,/посогласиювсехсобственников/i);
+  assert.match(solo,/корректировкаравна1\(0%\)/i);
   const partial=sample(8);
   partial.objectData.shares=[{num:1,den:2,holder:"Учебный собственник доли"}];
   const draft=clean(await renderWord(t,partial.objectData,partial.analogs,{isDraft:true}));
