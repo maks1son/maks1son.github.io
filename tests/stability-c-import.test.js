@@ -117,3 +117,41 @@ test('§3 · одинаковые ручные подтверждения не �
   assert.ok(combined.evidence.area.alternatives.some(item => item.value === 40));
 });
 
+
+test('§3 · номер квартиры в конце строки не превращается в дом или этаж', () => {
+  for (const suffix of [', кв. 8', ', квартира № 14', ', кв 22А']) {
+    const address = 'Казань, ул. Героев, д. 5А/1, корпус 2' + suffix;
+    const { fields } = parse('Адрес: ' + address);
+    assert.deepEqual([fields.address, fields.street, fields.house, fields.building, fields.floor],
+      [address, 'ул. Героев', '5А/1', '2', undefined]);
+  }
+  assert.equal(parse('Адрес: улица Синяя, кв. 41').fields.house, undefined);
+});
+
+test('§3 · два разных адреса без заголовков: чужая площадь не закрывает пропуск в OCR/PDF', () => {
+  const first = 'Самара, ул. Героев, д. 28\nЦена: 4 млн ₽';
+  const second = 'Самара, ул. Героев, д. 31\nПлощадь: 100 м²';
+  assert.deepEqual(splitOffers(first + '\n' + second), [first, second]);
+  for (const method of ['ocr', 'pdf', 'html']) {
+    const row = parse(first + '\n' + second, method);
+    assert.equal(row.fields.area, undefined);
+    assert.equal(row.fields.price, 4000000);
+    assert.equal(row.evidence.address.state, 'disputed');
+    assert.equal(row.evidence.perSqm, undefined);
+  }
+  const repeated = read(first + '\n' + first + '\nПлощадь: 52 м?');
+  assert.equal(repeated.fields.area, 52);
+  assert.equal(repeated.evidence.address.state, 'extracted');
+});
+
+test('§3 · относительная дата без дня съёмки оставляет оригинальный фрагмент для проверки', () => {
+  const item = parse('Опубликовано вчера');
+  assert.equal(item.fields.publishedAt, undefined);
+  assert.equal(item.evidence.publishedAt?.state, 'disputed');
+  assert.equal(item.evidence.publishedAt?.fragment, 'Опубликовано вчера');
+  assert.equal(reviewIssues(item).some(value => value.includes('Опубликовано')), true);
+  const decided = decideField(item, 'publishedAt', '2026-07-01', 'qa', now);
+  assert.equal(decided.fields.publishedAt, '2026-07-01');
+  assert.equal(decided.evidence.publishedAt.state, 'confirmed');
+});
+
