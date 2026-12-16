@@ -15,6 +15,10 @@ await mkdir(out, { recursive: true });
 // Otherwise compare only the two cores in the current production build.
 const paired = !!process.argv[4] || !!process.argv[5];
 if (paired) assert.ok(process.argv[4] && process.argv[5], 'OUTPUT 20 BASE_DIST CANDIDATE_DIST');
+const profile = process.env.STABILITY_PROFILE;
+if (profile) assert.ok(['small', 'large'].includes(profile), 'STABILITY_PROFILE=small|large');
+const fixtures = profile ? await import('./stability-a-profile.mjs') : null;
+const { insertListings } = await import('./pilot-f-fixture.mjs');
 const modes = paired ? ['baseline', 'candidate'] : ['scalar', 'simd'];
 const servers = [], origins = {};
 for (const [index, mode] of modes.entries()) {
@@ -26,7 +30,7 @@ for (const [index, mode] of modes.entries()) {
     preview: { host: '127.0.0.1', port, strictPort: true } }));
 }
 const browser = await chromium.launch({ headless: true });
-const report = { builds: {}, browser: browser.version(), node: process.version, samples: [], external: [], errors: [], cores: {},
+const report = { profile: profile || 'fresh', fixture: {}, builds: {}, browser: browser.version(), node: process.version, samples: [], external: [], errors: [], cores: {},
   path: 'input[type=file] → queue writes → OCR → visible ready state (Playwright, ms); alternating order; production preview offline' };
 const log = async () => writeFile(join(out, 'timings.json'), JSON.stringify(report, null, 2) + '\n');
 const stats = values => {
@@ -64,7 +68,57 @@ async function setup(mode) {
   const page = await context.newPage();
   page.setDefaultTimeout(90000);
   page.on('pageerror', err => report.errors.push(mode + ': ' + err.message));
+  if (fixtures) {
+    // Match the common synthetic case, order and listing workload. No photos
+    // are added to the case: measured inputs here are the fresh OCR images.
+    const empty = new URL('stability-c-empty.html', url).href;
+    await page.route(empty, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await page.goto(empty);
+    await page.evaluate(seed => {
+      if (localStorage.length) throw Error('Expected fresh isolated profile');
+      for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value);
+    // Do not let the app mirror analogs into the blank listing DB before
+    // inserting their synthetic counterparts; restore the source links below.
+    }, { ...fixtures.seed, rosocenka_cases_v4: JSON.stringify(
+      JSON.parse(fixtures.seed.rosocenka_cases_v4).map(row => ({ ...row, analogs: [] }))) });
+  }
   await page.goto(url);
+  if (fixtures) {
+    const { loadSize } = fixtures;
+    await page.locator('#app-sidebar [data-nav=listings] .nav-icon').click();
+    await page.locator('.ls-board[aria-busy=false]').waitFor();
+    const listings = await page.evaluate(insertListings, loadSize.listings);
+    assert.equal(listings.count, loadSize.listings);
+    await page.evaluate(async () => {
+      const db = await new Promise((ok, fail) => {
+        const request = indexedDB.open('rusocenka_listings');
+        request.onsuccess = () => ok(request.result);
+        request.onerror = () => fail(request.error);
+      });
+      try {
+        await new Promise((ok, fail) => {
+          const tx = db.transaction('meta', 'readwrite');
+          tx.oncomplete = ok; tx.onabort = tx.onerror = () => fail(tx.error);
+          tx.objectStore('meta').put('stability-c-synthetic-fixture-v1', 'revision');
+        });
+      } finally { db.close(); }
+    });
+    await page.locator('#app-sidebar [data-nav=all-cases] .nav-icon').click();
+    await page.locator('#search-cases-input').waitFor();
+    await page.evaluate(value => localStorage.setItem('rosocenka_cases_v4', value), fixtures.seed.rosocenka_cases_v4);
+    await page.reload();
+    await page.locator('#search-cases-input').waitFor();
+    const counts = await page.evaluate(() => {
+      const cases = JSON.parse(localStorage.getItem('rosocenka_cases_v4'));
+      const events = JSON.parse(localStorage.getItem('rosocenka_activity_v1')).events;
+      return { cases: cases.length, orders: JSON.parse(localStorage.getItem('rusocenka_orders_v1')).orders.length,
+        events: events.length, employees: new Set(events.map(event => event.employeeId)).size,
+        firstCaseAnalogs: cases[0].analogs.length };
+    });
+    report.fixture[mode] = { ...counts, listings, photos: 0 };
+    for (const key of ['cases', 'orders', 'events', 'employees']) assert.equal(counts[key], loadSize[key], key);
+    assert.equal(counts.firstCaseAnalogs, fixtures.casesForBenchmark);
+  }
   report.builds[mode] = await page.locator('[name=rusocenka-build]').getAttribute('content');
   await page.locator('#app-sidebar [data-nav=import] .nav-icon').click();
   await page.locator('[name=incoming]').waitFor();
