@@ -523,7 +523,11 @@ function JB(t) {
     }
     t.events = t.events.filter(n => !a.events.some(r => n.id === r.id && n.caseId === r.caseId));
   }
-  for (const a of t.events) !cr(a.caseId) && a.employeeId && a.timestamp && countReport(rc(t, Te(new Date(a.timestamp)), a.employeeId), a);
+  for (const event of t.events) {
+    if (!event?.employeeId || cr(event.caseId) || !event.timestamp) continue;
+    const at = new Date(event.timestamp);
+    if (Number.isFinite(+at)) countReport(rc(t, samaraDay(at), event.employeeId), event);
+  }
   return t.metricsVersion = 1, t;
 }
 const YB = new Set(defaultCases().map(t => t.id)),

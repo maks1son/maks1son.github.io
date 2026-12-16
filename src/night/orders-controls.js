@@ -20,7 +20,7 @@ export const select = (name, label, values, current) =>
 export const check = (name, value, label, checked) => `<label class="or-check">
   <input type="checkbox" name="${name}" value="${esc(value)}" ${checked ? 'checked' : ''}>${esc(label)}</label>`;
 export const statusDate = (row, today, now) =>
-  `<span class="or-due ${row.dueDate && row.dueDate <= today && reminds(row) ? 'or-alert' : ''}">${dueLabel(row, today, now)}</span>`;
+  `<span data-or-due="${esc(row.id)}" class="or-due ${row.dueDate && row.dueDate <= today && reminds(row) ? 'or-alert' : ''}">${dueLabel(row, today, now)}</span>`;
 export const submit = (label, style = '') =>
   `<button type="submit" class="or-btn ${style}">${label}</button>`;
 export const feedback = '<p class="or-warning" data-or-error role="alert" hidden></p>';

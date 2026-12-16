@@ -30,7 +30,10 @@ function activityQueue(row) {
 export function mountMyWork(root, ctx) {
   let data;
   const actor = ctx.profile.employeeId;
-  const draw = (open = '') => {
+  const draw = (open = '', preserveTask = false) => {
+    const form = preserveTask && root.querySelector('[data-order-form="task"]');
+    const focus = form && form.contains(document.activeElement) && document.activeElement;
+    const tasksOpen = form && form.closest('details').open;
     data = orderData(ctx.storage);
     const today = samaraDay(instant(ctx));
     const tasks = data.tasks.filter(t => t.employeeId === actor);
@@ -79,18 +82,25 @@ export function mountMyWork(root, ctx) {
       ${group('Завершённые заказы',finished,false)}
     </section>`;
     ctx.icons?.();
-    if (open === 'tasks') root.querySelector('[name="title"]')?.focus({ preventScroll:true });
+    if (form) {
+      root.querySelector('[data-order-form="task"]').replaceWith(form);
+      form.closest('details').open = tasksOpen || open === 'tasks';
+      if (focus) focus.focus({preventScroll:true});
+    }
+    if (open === 'tasks' && !focus) root.querySelector('[name="title"]')?.focus({ preventScroll:true });
   };
   draw();
-  return listen(root,ctx,draw,async (action,id,el) => {
+  const dispose = listen(root,ctx,draw,async (action,id,el) => {
     if (action === 'case') openCase(ctx,id);
     if (action === 'view' || action === 'all') ctx.openOrders(id);
     if (action === 'task' || action === 'task-done') {
       const current = action === 'task' ? fields(el) : data.tasks.find(t => t.id === id);
       await updateTask(current,ctx);
-      draw('tasks');
+      draw('tasks',action === 'task-done');
     }
   });
+  const unsubscribe = ctx.observeDates?.(()=>draw('',true));
+  return () => { unsubscribe?.(); dispose(); };
 }
 
 function renderNotice(n) {
@@ -120,13 +130,14 @@ function renderSettings(prefs) {
     </form></details>`;
 }
 export function mountNotifications(root,ctx) {
-  let archive = false, notices = [], prefs = {}, limit = 30;
+  let archive = false, notices = [], prefs = {}, limit = 30, day;
   const draw = (focus = '') => {
     const settingsOpen = root.querySelector('[data-or-settings]')?.open;
     const oldFocus = root.contains(document.activeElement) ? document.activeElement : null;
     const data = orderData(ctx.storage);
     prefs = data.preferences[ctx.profile.employeeId] || {};
     const today = samaraDay(instant(ctx));
+    day = today;
     const all = allNotices(data,ctx);
     notices = all.filter(n => n.archived === archive);
     const pending = all.filter(n => !n.read).length;
@@ -194,7 +205,10 @@ export function mountNotifications(root,ctx) {
     (next || root.querySelector('[aria-pressed=true]'))?.focus({ preventScroll:true });
   }, {watchStorage:!ctx.observeNotices});
   const unsubscribe = ctx.observeNotices?.(listener.refresh);
-  return () => { unsubscribe?.(); listener(); };
+  const stopDates = ctx.observeDates?.(()=>{
+    if (day !== samaraDay(instant(ctx)) && !root.querySelector('[data-or-dirty]')) listener.refresh();
+  });
+  return () => { unsubscribe?.(); stopDates?.(); listener(); };
 }
 
 export function mountOrdersAnalytics(root,ctx) {
@@ -234,7 +248,7 @@ export function mountOrdersAnalytics(root,ctx) {
     ];
     root.innerHTML = `<section class="or-hub or-list pilot-page">
       ${feedback}<div class="or-between"><h3>Заказы и время</h3>${button('all','Открыть реестр','or-link')}</div>
-      <details class="or-metrics"><summary>${printDay(filters.from)} — ${printDay(filters.to)} · Принято: ${o.accepted} · Готово заказов: ${o.finished} · Просрочено сейчас: ${o.late}</summary>
+      <details class="or-metrics"><summary>${printDay(filters.from)} — ${printDay(filters.to)} · Принято: ${o.accepted} · Готово заказов: ${o.finished} · Просрочено сейчас: <span data-or-late>${o.late}</span></summary>
       <form class="or-stack" data-order-form="period">
         <div class="or-pair">${field('from','С',filters.from,'date')}${field('to','По',filters.to,'date')}</div>
         <fieldset><legend>Сотрудники · без выбора вся команда</legend><div class="or-actions">
@@ -242,12 +256,12 @@ export function mountOrdersAnalytics(root,ctx) {
         <div>${submit('Пересчитать')}</div>
       </form>
       <small>Период включает обе даты по Самаре. Организационные заказы и дела считаются отдельно.</small>
-      <dl>${labels.map(([label,value,hint])=>`<div><dt>${esc(label)}</dt><dd><strong>${esc(value)}</strong><small>${esc(hint)}</small></dd></div>`).join('')}</dl>
+      <dl>${labels.map(([label,value,hint])=>`<div><dt>${esc(label)}</dt><dd><strong${label==='Просрочено' ? ' data-or-late' : ''}>${esc(value)}</strong><small>${esc(hint)}</small></dd></div>`).join('')}</dl>
       <small>Excel и ZIP: только зарегистрированные выгрузки, включая события из восстановленной копии. ${esc(observed)} Полнота старой истории не гарантируется.</small>
       </details></section>`;
   };
   draw();
-  return listen(root,ctx,draw,(type,id,el) => {
+  const dispose = listen(root,ctx,draw,(type,id,el) => {
     if (type === 'all') ctx.openOrders();
     if (type === 'period') {
       const { from, to } = fields(el);
@@ -258,4 +272,9 @@ export function mountOrdersAnalytics(root,ctx) {
       root.querySelector('.or-metrics summary').focus();
     }
   });
+  const unsubscribe = ctx.observeDates?.(()=>{
+    const {late} = orderMetrics(orderData(ctx.storage).orders,{...filters,now:instant(ctx)});
+    for (const count of root.querySelectorAll('[data-or-late]')) count.textContent = String(late);
+  });
+  return () => { unsubscribe?.(); dispose(); };
 }

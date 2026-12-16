@@ -70,6 +70,7 @@ export function createPilotHost(host) {
       refresh: host.refresh, openCase: host.openCase, openTarget: host.openTarget, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
       observeNotices: noticeClock.subscribe,
+      observeDates: noticeClock.subscribeDates,
       importOrder: fields => {
         if (!isCurrent()) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
         return importOrder(fields, ctx);
