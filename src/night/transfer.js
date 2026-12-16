@@ -1,3 +1,4 @@
+import { unrelatedCase, wrongCase } from "./case-identity.js";
 import { en, xr, da } from "./common.js";
 import { normalizeCompany } from "./cases.js";
 import { Af, qo, E5, rs, lr, Lf } from "./documents.js";
@@ -771,6 +772,9 @@ function validateCaseTransferPackage(t) {
   };
   Gg.has(t.app) || e.push("Это не файл РусОценки"), t.type !== Kg && e.push("Файл не является пакетом передачи дела"), t.version != null && (!Number.isFinite(Number(t.version)) || Number(t.version) > ac) && e.push("Пакет создан более новой версией приложения");
   const a = t.caseItem;
+  if (typeof a?.id === "string" && (!a.id.trim() || a.id.startsWith("order_"))) e.push("Некорректный идентификатор дела");
+  if (Array.isArray(a?.objectData)) e.push("Повреждены данные объекта");
+  if (Array.isArray(a?.analogs) && a.analogs.some(item => !item || typeof item !== "object" || Array.isArray(item))) e.push("Повреждена запись аналога");
   return !a || typeof a != "object" || Array.isArray(a) ? e.push("В пакете отсутствуют данные дела") : ((!a.id || typeof a.id != "string") && e.push("В деле отсутствует идентификатор (id)"), (!a.number || typeof a.number != "string") && !V1(a) && e.push("В деле отсутствует номер"), (!a.objectData || typeof a.objectData != "object") && e.push("В деле отсутствуют параметры объекта"), a.analogs != null && !Array.isArray(a.analogs) && e.push("Поле аналогов повреждено")), t.attachments != null && !Array.isArray(t.attachments) && e.push("Поле вложений повреждено"), {
     ok: e.length === 0,
     errors: e
@@ -810,8 +814,11 @@ function WB(t = [], e, a = {}) {
     r = Ln(e);
   normalizeCompany(r?.objectData);
   const s = n.findIndex(i => i && i.id === r.id);
-  if (s >= 0) {
-    if (a.mode === "copy") {
+  r.analogs ??= [];
+  // Case packages do not contain the order registry. Copies and independent
+  // imports cannot claim the source order; a genuine replacement keeps it.
+  if (a.mode === "copy") {
+      delete r.orderId;
       const i = new Set(n.map(d => d?.id).filter(Boolean));
       let c = `${r.id}_copy_${Date.now()}`,
         l = 2;
@@ -825,13 +832,18 @@ function WB(t = [], e, a = {}) {
         action: "copied",
         caseId: r.id
       };
-    }
+  }
+  if (s >= 0) {
+    if (unrelatedCase(n[s],r)) throw new Error(wrongCase);
+    if (n[s].orderId) r.orderId = n[s].orderId;
+    else delete r.orderId;
     return n[s] = r, {
       cases: n,
       action: "updated",
       caseId: r.id
     };
   }
+  delete r.orderId;
   return n.unshift(r), {
     cases: n,
     action: "added",

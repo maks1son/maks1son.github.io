@@ -150,3 +150,61 @@ test("Word: пояснение весов соответствует факти�
   assert.ok(one.includes("Вес=1"));
   assert.ok(!one.includes("Вес=(ΣK−Kᵢ)"));
 });
+test("Word и печать: незаполненные характеристики, осмотр и цель не превращаются в факты",async t=>{
+  const item=sample(1),{objectData,analogs}=item;
+  for(const key of ["condition","balcony","bathroom","furniture","purpose","inspectionAccess","egrnDate",
+    "series","buildYear","wallMaterial","finish"])objectData[key]="";
+  const xml=await renderWord(t,objectData,analogs,{isDraft:true});
+  const all=clean(xml);
+  const tables=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>
+    Array.from(m[0].matchAll(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g),r=>
+      Array.from(r[0].matchAll(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g),c=>clean(c[0]))));
+  for (const [table,row,col]of [[5,5,2],[12,5,1],[12,6,1],[12,9,1],[14,5,1],[14,6,1],[14,7,1],[14,8,1],
+      [18,7,2],[18,10,2],[18,11,2],[18,12,2],[18,13,2],[19,18,2],[19,21,2],[19,24,2],[19,33,2],[19,36,2]]) {
+    assert.match(tables[table][row][col],/^—$|неуказан/i,[table,row,col,tables[table][row][col]].join(" / "));
+  }
+  assert.doesNotMatch(tables[5][11][2],/Ограниченияотсутствуют|натурныйосмотр|небылпредоставлендоступ/);
+  assert.doesNotMatch(tables[14][1][0],/Актнатурного|Анализпредоставленныхфотографий/);
+  assert.ok(!all.includes("Оценщикомпроведённатурныйосмотр"));
+  assert.ok(!all.includes("Оценщикунебылпредоставлендоступвоцениваемоепомещение"));
+  assert.ok(!all.includes("длясовершениясделкикупли-продажи"));
+  assert.ok(clean(renderPrintReport(item)).includes("Цельоценки—"));
+  assert.match(Po(objectData,analogs).inspectionAccessText,/не указан/);
+  Object.assign(objectData,{purpose:"Учебная цель № 72",inspectionAccess:"no_access",bathroom:"Совмещённый",balcony:"нет"});
+  const stated=clean(await renderWord(t,objectData,analogs));
+  assert.ok(stated.includes("Учебнаяцель№72"));
+  assert.ok(stated.includes("Оценщикунебылпредоставлендоступвоцениваемоепомещение"));
+  assert.ok(stated.includes("Совмещённый"));
+});
+test("Word: одна внесённая доля 1/2 не выдаётся за 100% собственности в черновике",async t=>{
+  const {objectData,analogs}=sample(1);
+  objectData.shares=[{num:1,den:2,holder:"Учебный владелец"}];
+  const xml=await renderWord(t,objectData,analogs,{isDraft:true});
+  const text=clean(xml);
+  assert.ok(!text.includes("индивидуальнаясобственность"));
+  assert.ok(!text.includes("100%,доля1/1"));
+  assert.ok(text.includes("1/2доливправе"));
+  assert.ok(text.includes("2606000"));
+});
+
+test("Excel: номер строки, этаж и пояснения визуально отделены от чисел соседних колонок",async ()=>{
+  const {Iv}=await import("../src/night/excel.js");
+  const source=sample(6);
+  const zip=await JSZip.loadAsync(await Iv(source.objectData,source.analogs,{caseItem:source}));
+  const styles=await zip.file("xl/styles.xml").async("text");
+  const xfs=styles.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/);
+  const defs=xfs[2].trim().split(/\s*(?=<xf )/);
+  assert.equal(defs.length,Number(xfs[1]));
+  for(const [sheet,cells] of [[2,["A4","E4","E7","H7"]],[6,["A4","D4"]],[5,["A4"]],[1,["C30"]]]) {
+    const xml=await zip.file("xl/worksheets/sheet"+sheet+".xml").async("text");
+    for(const ref of cells) {
+      const match=xml.match(new RegExp('<c r="'+ref+'"[^>]* s="(\\d+)"'));
+      assert.ok(match,ref);
+      assert.match(defs[Number(match[1])],/horizontal="center"/,sheet+"!"+ref);
+    }
+    if(sheet===2) {
+      assert.match(xml,/<c r="D7"[^>]*><v>44<\/v>/);
+      assert.match(xml,/<c r="E7"[^>]*>[^<]*<is><t[^>]*>2\/5<\/t>/);
+    }
+  }
+});

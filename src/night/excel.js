@@ -156,7 +156,7 @@ function GR() {
   <cellStyleXfs count="1">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
   </cellStyleXfs>
-  <cellXfs count="17">
+  <cellXfs count="18">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="2" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
@@ -174,6 +174,7 @@ function GR() {
     <xf numFmtId="169" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="170" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
     <xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
   </cellXfs>
   <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
@@ -228,7 +229,7 @@ function JR(t, e, a) {
       l = be(i + 3),
       d = a.rows[i],
       p = s.librarySnapshot && s.url === s.librarySnapshot.url ? s.librarySnapshot : null;
-    n.rows.push(za(c, [ue("A" + c, s.documentOrdinal), Ht("B" + c, s.address), ia("C" + c, l + "12", s.price, 5), ia("D" + c, l + "13", s.area, 6), ia("E" + c, l + "14", d.rawPricePerSqm, 14), ia("F" + c, l + "24", d.finalAdjustedPrice, 8), ia("G" + c, l + "26", d.weight, 7), Tn("H" + c, ku(s.publishedAt || s.published || p?.publishedAt)), Tn("I" + c, ku(s.observedAt || p?.observedAt)), uv(s, "J" + c, r)], Math.max(Xe(s.address, 42), 40)));
+    n.rows.push(za(c, [ue("A" + c, s.documentOrdinal, 17), Ht("B" + c, s.address), ia("C" + c, l + "12", s.price, 5), ia("D" + c, l + "13", s.area, 6), ia("E" + c, l + "14", d.rawPricePerSqm, 14), ia("F" + c, l + "24", d.finalAdjustedPrice, 8), ia("G" + c, l + "26", d.weight, 7), Tn("H" + c, ku(s.publishedAt || s.published || p?.publishedAt)), Tn("I" + c, ku(s.observedAt || p?.observedAt)), uv(s, "J" + c, r)], Math.max(Xe(s.address, 42), 40)));
   }), zn({
     ...n,
     colWidths: [7, 42, 19, 14, 19, 20, 12, 16, 16, 23],
@@ -248,7 +249,7 @@ function YR(t, e, a) {
       const v = 4 + c * s.length + b,
         M = b === 0 ? t.tradeAdjustment == null ? "По умолчанию" : "Настройка дела" : Number.isFinite(i[u]) ? "Вручную · оценщик" : b === 4 ? "Формула Лейфера" : "Справочник Лейфера",
         k = typeof h == "function" ? "Объект: " + h(t) + " · аналог: " + h(i) : h;
-      n.rows.push(za(v, [ue("A" + v, i.documentOrdinal), Ht("B" + v, p, 3), ia("C" + v, l + m, d[u] / 100, 15), Ht("D" + v, M), Ht("E" + v, k), ia("F" + v, l + (m - 1), d.audit[f], 14), ia("G" + v, l + (m + 1), d.audit[g], b === 4 ? 8 : 14)], Xe(k, 42, 33)));
+      n.rows.push(za(v, [ue("A" + v, i.documentOrdinal, 17), Ht("B" + v, p, 3), ia("C" + v, l + m, d[u] / 100, 15), Ht("D" + v, M, 17), Ht("E" + v, k), ia("F" + v, l + (m - 1), d.audit[f], 14), ia("G" + v, l + (m + 1), d.audit[g], b === 4 ? 8 : 14)], Xe(k, 42, 33)));
     });
   }), zn({
     ...n,
@@ -1101,7 +1102,7 @@ function uz(t, e, a) {
     i.push({
       index: 30,
       height: 22,
-      cells: [Ht("A30", "Коэффициент вариации (V)", 11), we("B30", M, a.variationCoeff / 100, 9), we("C30", "IF(COUNT(" + b + ')<2,"Один аналог: разброс не проверен",IF(B30<=0.33,"V ≤ 33%","V > 33%"))', r.length < 2 ? "Один аналог: разброс не проверен" : a.variationPass ? "V ≤ 33%" : "V > 33%", 4)]
+      cells: [Ht("A30", "Коэффициент вариации (V)", 11), we("B30", M, a.variationCoeff / 100, 9), we("C30", "IF(COUNT(" + b + ')<2,"Один аналог: разброс не проверен",IF(B30<=0.33,"V ≤ 33%","V > 33%"))', r.length < 2 ? "Один аналог: разброс не проверен" : a.variationPass ? "V ≤ 33%" : "V > 33%", 17)]
     }), l > 3 && c.push(`C30:${d}30`), i.push({
       index: 31,
       height: 40,
@@ -1171,7 +1172,7 @@ function fz(t, e) {
     r.push({
       index: h,
       height: Math.max(Xe(d.address, 42, 34), Xe(d.source, 19), Xe(d.finish, 17), Xe(d.wallMaterial, 17)),
-      cells: [ue("A" + h, p + 1), Ht("B" + h, u ? d.selected ? "В расчёте" : "Первичная" : "Неполная"), Ht("C" + h, d.address), ue("D" + h, d.area, 6), Ht("E" + h, d.floor || d.totalFloors ? (d.floor || "—") + "/" + (d.totalFloors || "—") : ""), ue("F" + h, d.price, 5), u ? we("G" + h, "F" + h + "/D" + h, d.price / d.area, 5) : Na("G" + h), Ht("H" + h, d.wallMaterial), Ht("I" + h, d.finish), Ht("J" + h, d.source), uv(d, "K" + h, c)]
+      cells: [ue("A" + h, p + 1, 17), Ht("B" + h, u ? d.selected ? "В расчёте" : "Первичная" : "Неполная"), Ht("C" + h, d.address), ue("D" + h, d.area, 6), Ht("E" + h, d.floor || d.totalFloors ? (d.floor || "—") + "/" + (d.totalFloors || "—") : "", 17), ue("F" + h, d.price, 5), u ? we("G" + h, "F" + h + "/D" + h, d.price / d.area, 5) : Na("G" + h), Ht("H" + h, d.wallMaterial, 17), Ht("I" + h, d.finish), Ht("J" + h, d.source), uv(d, "K" + h, c)]
     });
   }), n.count) {
     const d = 5 + a.length,
@@ -1952,7 +1953,7 @@ function renderPrintReport(t, e, a = null) {
             <tr><th>Заказчик оценки</th><td>${me(n.client || "—")}</td></tr>
             <tr><th>Оценщик</th><td>${me(d)}</td></tr>
             <tr><th>Дата оценки</th><td>${Wi(n.valuationDate)}</td></tr>
-            <tr><th>Цель оценки</th><td>${me(n.purpose || "Определение рыночной стоимости")}</td></tr>
+            <tr><th>Цель оценки</th><td>${me(String(n.purpose || "").trim() || "—")}</td></tr>
           </tbody>
         </table>
       </section>

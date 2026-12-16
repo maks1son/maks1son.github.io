@@ -1,3 +1,4 @@
+import { roundedOfferMeter } from '../model.js';
 import { modal, escape, button } from './import-dialog.js';
 import { dateKeys, listingLabels, decideField, reviewIssues, needsEvidenceReview } from './import-listing.js';
 import { candidatePatch } from './import-queue.js';
@@ -8,7 +9,13 @@ const states = { disputed: 'Выберите значение', missing: 'Нет
   confirmed: 'Принято вручную', rejected: 'Отклонено', computed: 'Вычислено' };
 const primary = ['address', 'price', 'area', 'rooms', 'floor', 'totalFloors', 'url', 'observedAt'];
 const display = value => value == null ? '' : value === false ? 'Нет' : value === true ? 'Да' : String(value);
-export const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+export const rubles = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+// Like the valuation and listing views, round to whole rubles from the
+// original ratio. Rounding the already rounded evidence causes double ties.
+export function displayRate({ fields, evidence }) {
+  if (!evidence?.perSqm || !(fields?.price > 0 && fields?.area > 0)) return '';
+  return 'Расчёт: ' + rubles.format(roundedOfferMeter(fields.price, fields.area)) + ' ₽/м²';
+}
 export function warningList(issues) {
   return issues?.length ? `<ul class="imp-warning">${issues.map(issue => `<li>${escape(issue)}</li>`).join('')}</ul>` : '';
 }
@@ -116,7 +123,7 @@ export async function editOffer(row, preview, ctx) {
       ${intake.decisions.map(item => `<p>${escape(listingLabels[item.key])}: ${escape(display(item.old?.value) || '—')} → ${escape(display(item.value) || 'отклонено')} · ${escape(item.employeeId)} · ${escape(new Date(item.at).toLocaleString('ru-RU'))}</p>`).join('')}
     </details>
     <footer class="pilot-actions"><button type="submit" class="pilot-btn is-primary">Сохранить проверку</button>
-    <output>${intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : ''}</output></footer>`);
+    <output>${displayRate(intake)}</output></footer>`);
   const urls = [];
   for (const original of images) {
     if (!original?.blob || !/^image\/(?:png|jpeg|webp|bmp)$/i.test(original.blob.type)) continue;
@@ -127,17 +134,25 @@ export async function editOffer(row, preview, ctx) {
     form.querySelector('[data-original]').append(img);
   }
   const dirty = new Set();
-  function apply(key, value) {
-    intake = decideField(intake, key, value, ctx.profile?.employeeId);
+  function refreshField(key) {
     const item = form.querySelector(`[data-key="${key}"]`);
     item.querySelector('input').value = display(intake.fields[key]);
     const pane = item.querySelector('.imp-evidence');
     const moveFocus = pane.contains(document.activeElement);
     pane.innerHTML = evidenceDetails(key, intake);
     if (moveFocus) item.querySelector('input').focus({ preventScroll: true });
+  }
+  function apply(key, value) {
+    intake = decideField(intake, key, value, ctx.profile?.employeeId);
+    refreshField(key);
+    if (key === 'address') {
+      for (const part of ['city', 'district', 'microdistrict', 'street', 'house', 'building']) {
+        if (!dirty.has(part)) refreshField(part);
+      }
+    }
     dirty.delete(key);
     form.querySelector('[data-issues]').innerHTML = warningList(reviewIssues(intake));
-    form.querySelector('output').textContent = intake.evidence.perSqm ? rubles.format(intake.evidence.perSqm.value) + ' ₽/м²' : '';
+    form.querySelector('output').textContent = displayRate(intake);
     form.querySelector('[role=alert]').hidden = true;
   }
   form.oninput = event => {

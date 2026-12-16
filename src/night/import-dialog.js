@@ -109,7 +109,8 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
           <option value="">Не переносить</option>
           ${Object.entries(dealLabels).map(([key, title]) => `<option value="${key}">${title}</option>`).join('')}</select></label>`).join('');
       message.className = previous || multi ? 'imp-warning' : '';
-      message.textContent = multi ? 'Найдено несколько заказов с этими реквизитами. Уточните исходную карточку.' :
+      message.textContent = parsed.mixedIdentity ? 'В тексте разные номера или ID сделок. Вставьте одну карточку Битрикс24.' :
+        multi ? 'Найдено несколько заказов с этими реквизитами. Уточните исходную карточку.' :
         previous ? 'Сделка уже есть: ' + (previous.number || previous.address || 'без номера') +
           '. Различающиеся значения не отмечены. Проверьте и отметьте только нужные изменения.' : '';
       preview.innerHTML = `${keys.length ? keys.map(key => fieldRow(key, parsed.options[key], current[key], current.fieldSources?.[key], !!previous)).join('') :
@@ -151,8 +152,8 @@ export function pasteDeal(initial = {}, ctx, pastedText = '') {
         importKey = fingerprint;
         parsed = parseBitrix(raw, template);
         const matches = findDealMatches(orders, { ...parsed.values, importKey });
-        multi = matches.length > 1;
-        previous = matches.length === 1 ? matches[0] : null;
+        multi = parsed.mixedIdentity || matches.length > 1;
+        previous = !multi && matches.length === 1 ? matches[0] : null;
         paint(drafts, remember);
       } catch (error) { if (current === generation && dialog.open) fail(error); }
     }

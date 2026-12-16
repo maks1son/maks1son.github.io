@@ -258,3 +258,119 @@
     text-wrap: balance;
   }
 }
+
+/* Список и календарь — самостоятельный уровень поверх формы. В низком окне
+   прокручивается сам список, а не поля за ним. */
+@media screen {
+  :is(.rc-date-popover, .rc-select-menu) {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+  .rc-option-text { overflow-wrap: anywhere; }
+  :root[data-theme] :is(.rc-date-popover, .rc-select-menu) button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  .rc-cal-weekdays, .rc-cal-day.outside:not(.today, .selected), .rc-cal-foot-btn.muted {
+    color: #56657a;
+  }
+  :root[data-theme="dark"] :is(.rc-cal-weekdays, .rc-cal-day.outside:not(.today, .selected), .rc-cal-foot-btn.muted) {
+    color: #a4b3c8;
+  }
+  :root[data-theme="dark"] .rc-cal-foot-btn:not(.muted) { color: #93c5fd; }
+  :root[data-theme="dark"] .rc-cal-foot-btn:hover { background: #1e2d47; }
+  :root[data-theme="dark"] .rc-cal-day.selected { background: #245bc6; }
+}
+@media screen and (max-width: 316px) {
+  .rc-date-popover { padding: 8px; }
+  .rc-cal-nav, .rc-cal-day { padding-inline: 1px; }
+}
+@media screen and (max-height: 640px) {
+  .rc-date-popover { padding: 8px; }
+  .rc-cal-day { height: 28px; }
+  .rc-cal-head { margin-bottom: 4px; }
+  .rc-cal-foot { margin-top: 4px; padding-top: 4px; }
+}
+@media screen {
+  #new-case-issue {
+    color: #b32625;
+    font-size: max(14px, .87em);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  :root[data-theme="dark"] #new-case-issue { color: #ffa9a3; }
+  #modal-dialog #form-new-case [aria-invalid="true"] { border-color: #b32625; }
+  :root[data-theme="dark"] #modal-dialog #form-new-case [aria-invalid="true"] { border-color: #ffa9a3; }
+}
+
+/* Резерв под закреплённые команды: поле под Tab не должно скрываться
+   за «Сохранить проверку». Высота подвала растёт при переносе суммы. */
+@media screen {
+  dialog.imp-dialog { scroll-padding-block: 96px 98px; }
+}
+@media screen and (max-width: 720px) {
+  dialog.imp-dialog { scroll-padding-block: 12px 132px; }
+}
+@media screen and (max-width: 900px) {
+  /* Две строки увеличенного текста не должны выступать из кнопки,
+     когда в вертикальном листе видны не все пункты навигации. */
+  #app #app-sidebar .sidebar-nav .nav-item { flex-shrink: 0; height: auto; }
+}
+@media screen and (max-width: 316px) {
+  #app #app-sidebar .sidebar-header { gap: 5px; padding-inline: 8px; }
+  #app #app-sidebar .brand-emblem-img { width: 30px; height: 30px; }
+  #app #app-sidebar .brand-title strong { font-size: clamp(15px, 6.1vw, 18px); }
+  #app #app-sidebar .nav-item .nav-label { white-space: normal; text-align: left; overflow-wrap: anywhere; min-width: 0; }
+  /* mobile.css задаёт важные отступы для листа. При увеличенном тексте
+     отдаём часть бокового отступа длинным названиям, не уменьшая шрифт. */
+  :root:is([data-font-size="xlarge"],[data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"])
+    #app #app-sidebar .sidebar-nav .nav-item {
+      padding-inline: 6px !important; gap: 6px !important; height: auto;
+  }
+  #app .app-topbar, #app .app-topbar :is(.topbar-left, .topbar-right) { gap: 3px; }
+  #app .app-topbar { padding-inline: 6px !important; }
+  #app .app-topbar :is(#btn-top-new-case, #btn-top-word) { padding-inline: 7px; gap: 4px; }
+  #app .mobile-topbar-title strong { font-size: 14px; }
+}
+@media screen and (max-width: 292px) {
+  #app #page-container .kpi-strip-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    row-gap: 12px !important;
+  }
+  #app #page-container .kpi-strip-grid .kpi-card {
+    display: flex;
+    flex-flow: row wrap;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #app #page-container .kpi-strip-grid .kpi-card .kpi-card-body { width: auto; }
+}
+/* Статус остаётся целым даже при 390 px и увеличении до 150 %. */
+@container status-list (width < 240px) {
+  #app #page-container .portfolio-stage-grid { grid-template-columns: minmax(0,1fr) auto; column-gap: 5px; }
+  #app #page-container .portfolio-stage-card-head { grid-column: 1 / -1; }
+  #app #page-container .portfolio-stage-card-num { display: flex; justify-content: start; gap: 5px; }
+  #app #page-container .portfolio-stage-card-sum { grid-column: 2; }
+  #app #page-container .portfolio-stage-card :is(.portfolio-stage-card-num span,.portfolio-stage-card-num strong,.portfolio-stage-card-sum) {
+    font-size: calc(16px * var(--text-scale)) !important;
+  }
+}
+
+/* Не сжимать две строки ошибки до половины первой, если основная часть
+   мобильного листа длинная. Для длинных ошибок остаётся лимит 27dvh. */
+@media screen {
+  .ls-library .ls-sheet-error:not(:empty) { flex-shrink: 0; overflow-wrap: anywhere; }
+}
+@media screen and (max-width: 364px) {
+  #app #page-container .rte-card[data-rte-card="locationDistrictText"] .rte-card-head {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "tag tag" "status status" "title info";
+  }
+  #app #page-container .rte-card[data-rte-card="locationDistrictText"]
+    :is(.rte-section-badge,.rte-card-status-wrap) { justify-self: start; max-width: 100%; }
+  #app #page-container .settings-row .settings-font-seg {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  #app .settings-card .font-options { grid-template-columns: minmax(0,1fr); }
+}

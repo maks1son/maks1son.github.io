@@ -35,7 +35,12 @@ export function money(input) {
     const factor = !parsed[2] ? 1 : /^млн|миллион/u.test(parsed[2]) ? 1e6 : 1e3;
     value = valueOf(parsed[1]) * factor;
   }
-  return value > 0 && value <= 1e12 ? Math.round(value * 100) / 100 : null;
+  if (!(value > 0 && value <= 1e12)) return null;
+  // Shift the decimal point before rounding. Binary multiplication can turn
+  // 1050000.005 × 100 into 105000000.49999999. A sub-kopeck input which
+  // rounds to zero is not a valid sale price, including in manual review.
+  const cents = Math.round(Number(String(value) + 'e2'));
+  return cents > 0 ? cents / 100 : null;
 }
 
 const monthNames = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа',
@@ -52,11 +57,15 @@ export function normalizeListingDate(value) {
 }
 
 const priceLabel = /(?:текущая цена|новая цена|цена квартиры|цена объекта|цена продажи|стоимость квартиры|цена|стоимость)\s*[:=—–]?\s*$/iu;
-const quoteLabel = /(?:за\s+(?:1\s*)?(?:м[²2]|кв\.?\s*м\.?|квадратн\p{L}*\s+метр|метр)|цен[аы]\s+(?:метра|м[²2])|стоимость\s+(?:метра|м[²2]))\s*[:=—–]?\s*$/iu;
+const quoteLabel = /(?:за\s+|на\s+|(?:цен[аы]|стоимость)\s*(?:\/\s*)?)(?:(?:1|один)\s*)?(?:м\s*[²2]|кв\.?\s*м\.?|квадратн\p{L}*\s+метр[а]?|метр[а]?)\s*[:=—–]?\s*$/iu;
 const skipLabel = /(?:ежемесяч|ипотек|плат[её]ж|взнос|скидк|старая|прежн|было|ранее|кредит|комисси|реклам|рассрочк|аренд|в месяц|ставка|похожи[ех]|первоначальн|оценка (?:банка|сервиса|рынка)|стоимость оценки|услуги (?:оценщика|агента)|экономи[яю])/iu;
-const skipHeading = /^(?:ежемесячный платеж|ежемесячный платёж|ежемесячно|старая цена|прежняя цена|первоначальный взнос|оценка банка|размер скидки|ипотека|аренда|рассрочка|платёж|платеж|скидка)\s*[:.;—–]?\s*$/iu;
+const skipHeading = /^(?:ежемесячный платеж|ежемесячный платёж|ежемесячно|старая цена|прежняя цена|первоначальный взнос|оценка банка|размер скидки|ипотека|аренда|рассрочка|плат[её]ж(?: по ипотеке)?|ипотечный плат[её]ж|скидка|было|ранее|цена до скидки|стоимость до скидки|в месяц)\s*[:.;—–]?\s*$/iu;
 const priceBoundary = /\s+(?=(?:(?:текущая|новая|старая|прежняя)\s+цена|цена\s+квартиры|цена\s*[:=]|ипотека|первоначальный взнос)\s*[:=—–])/iu;
-const isPerSqm = /^\s*(?:\/|за|на)\s*(?:1\s*)?(?:м[²2]|кв\.?\s*м|квадратн\p{L}*\s+метр)/iu;
+const isPerSqm = /^\s*(?:\/|за|на)\s*(?:1\s*)?(?:м\s*[²2]|кв\.?\s*м|квадратн\p{L}*\s+метр)/iu;
+// Match a damaged *unit* only where a price per square metre is expected.
+// Never repair digits in the amount itself. An OCR reading still needs review.
+const unitHint = value => value.replace(/(?<!\p{L})м\s*\?(?=$|[\s,;:.=—–])/giu, 'м²')
+  .replace(/(?<!\d)1\.\s+(?=м\s*[²2]|кв\.?\s*м)/giu, '1 ');
 const isPeriodic = /^\s*(?:\/\s*(?:мес|сут|год)|в\s+(?:месяц|сутки)|за\s+(?:месяц|сутки)|ежемесячно|в кредит|в ипотеку|старая цена)/iu;
 const currencyTokens = value => [...value.matchAll(amountPattern)].map(match => match[0].trim());
 
@@ -82,25 +91,35 @@ export function filterPriceNoise(lines, ignored) {
   });
 }
 
-export function readPrices(line, put, ignored) {
+export function readPrices(line, put, ignored, method = 'text') {
   const masked = line.replace(/(?:\+?7|8)[\s(-]*(?:\d[\s()–-]*){10}(?!\d)/gu, ' ');
   let found = false;
   for (const match of masked.matchAll(amountPattern)) {
     const raw = match[0];
     const before = masked.slice(0, match.index).split(/[,;|](?=\s)/).at(-1).slice(-100);
     const after = masked.slice(match.index + raw.length, match.index + raw.length + 45);
-    const perSqm = isPerSqm.test(after) || quoteLabel.test(before);
+    // Tesseract reads the ruble as Р and the raised ² as ?. Do not treat
+    // this as a second sale price. Retain the source line for manual review.
+    const clearUnit = isPerSqm.test(after) || quoteLabel.test(before);
+    const damaged = !clearUnit && (isPerSqm.test(unitHint(after)) || quoteLabel.test(unitHint(before)));
+    const perSqm = clearUnit || damaged;
+    if ((damaged && method !== 'ocr') || /\d[ .]+$/u.test(before) && /^\d/u.test(raw)) {
+      ignored.push(raw.trim()); continue;
+    }
     const currentPrice = priceLabel.test(before) && !skipLabel.test(before.slice(-40));
     const excluded = (!currentPrice && skipLabel.test(before)) || isPeriodic.test(after) ||
       /−\s*$/u.test(before) || /-$/u.test(before);
     if (excluded) { ignored.push(raw.trim()); continue; }
     if (!money(raw)) continue;
     found = true;
-    put(perSqm ? 'quotedPerSqm' : 'price', raw, line);
+    put(perSqm ? 'quotedPerSqm' : 'price', raw, line, method, damaged);
   }
   if (found) return;
   const bare = masked.match(/^(.*?)\s*([₽\d][\d .,\u00a0]*)$/u);
   if (!bare || !money(bare[2]) || skipLabel.test(bare[1]) || /[−-]\s*$/u.test(bare[1])) return;
   if (quoteLabel.test(bare[1])) put('quotedPerSqm', bare[2], line);
-  else if (priceLabel.test(bare[1])) put('price', bare[2], line);
+  else if (quoteLabel.test(unitHint(bare[1]))) {
+    if (method === 'ocr') put('quotedPerSqm', bare[2], line, method, true);
+    else ignored.push(bare[2]);
+  } else if (priceLabel.test(bare[1])) put('price', bare[2], line);
 }

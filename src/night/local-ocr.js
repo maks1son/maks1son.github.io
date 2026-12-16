@@ -1,5 +1,6 @@
 import Je from "tesseract.js/dist/worker.min.js?url";
 import Ve from "tesseract.js-core/tesseract-core-lstm.wasm.js?url";
+import simdCore from "tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url";
 import { Li as Ke } from "./storage.js";
 var x = {
     exports: {}
@@ -935,10 +936,21 @@ function me(s) {
   if (n.origin !== window.location.origin) throw new Error("Для распознавания нужны локальные файлы программы.");
   return n.href;
 }
+// Tesseract's automatic core selection is bypassed when a local script URL
+// is passed. Probe the standardized SIMD extension, keeping the scalar core
+// and the same language data available in the offline package.
+function supportsSimd() {
+  // A tiny validation-only module returning v128 (i8x16.splat, i8x16.popcnt).
+  const probe = new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123,
+    3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11
+  ]);
+  return !!globalThis.WebAssembly?.validate?.(probe);
+}
 async function wr(s, n) {
   n?.throwIfAborted?.();
   const o = me(Je),
-    l = new URL(me(Ve));
+    l = new URL(me(supportsSimd() ? simdCore : Ve));
   l.search = "";
   let i,
     f,

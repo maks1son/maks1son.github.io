@@ -159,7 +159,11 @@ export function parseBitrix(text, template = {}) {
     }
     else rejected.push(key);
   }
-  return { values, options, rejected, unknown };
+  // A conflict between two amounts may be resolved per field. Different
+  // identities are not a field-level conflict: other values have no owner.
+  const mixedIdentity = ['externalId', 'number'].some(key =>
+    new Set((options[key] || []).map(item => item.value).filter(Boolean)).size > 1);
+  return { values, options, rejected, unknown, mixedIdentity };
 }
 
 export function findDealMatches(orders, fields) {

@@ -2,7 +2,7 @@ import { candidateRepository as candidates } from './candidate-repository.js';
 import { listingRepository as listings } from './listing-repository.js';
 import { aU as previewListings, Ia as normalizeListing } from './listings.js';
 import { CB as messages } from './transfer.js';
-import { parseOffer, reviewIssues, recalculate, isManualEvidence, preserveManualEvidence } from './import-listing.js';
+import { parseOffer, reviewIssues, recalculate, isManualEvidence, preserveManualEvidence, syncAddressParts } from './import-listing.js';
 import { checksum } from './import-dialog.js';
 import { en as addressKey } from './common.js';
 
@@ -23,6 +23,15 @@ export function asListing(intake) {
   }
   return record;
 }
+// A screenshot can contain several properties. Reusing the decision for
+// the whole file before comparing addresses would relabel a neighbor's crop
+// as the confirmed property. Keep persisted hashes unchanged for recovery.
+function materialKeys(intake) {
+  const keys = [intake.fingerprint, ...(intake.imageHashes || [])].filter(Boolean);
+  if (!intake.imageHashes?.length) return keys;
+  const region = intake.region || [0, 0, 100, 100];
+  return keys.map(key => key + ':' + region.join(',') + ':' + (intake.rotation || 0));
+}
 // Build once per file, not once per row of a large spreadsheet. Only an
 // identical source, image or fingerprint may inherit explicit review decisions.
 export function decisionIndex(rows) {
@@ -31,7 +40,7 @@ export function decisionIndex(rows) {
     const { intake } = row;
     if (!intake?.decisions?.length || intake.groupParent) continue;
     const source = normalizeListing(intake.fields).sourceKey;
-    const keys = [intake.fingerprint, ...(intake.imageHashes || []), source && 'source:' + source];
+    const keys = [...materialKeys(intake), source && 'source:' + source];
     for (const key of keys.filter(Boolean)) {
       if (!index.has(key) || index.get(key).updatedAt < row.updatedAt) index.set(key, row);
     }
@@ -53,11 +62,12 @@ export async function makeIntake(raw, options, meta, previous = []) {
   }
   const index = previous instanceof Map ? previous : decisionIndex(previous);
   const sourceKey = index.size && normalizeListing(parsed.fields).sourceKey;
-  const keys = [fingerprint, ...(meta.imageHashes || []), sourceKey && 'source:' + sourceKey];
+  const materials = materialKeys(result);
+  const keys = [...materials, sourceKey && 'source:' + sourceKey];
   const prior = keys.map(key => index.get(key)).filter(Boolean)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.intake;
   if (prior) {
-    const sameMaterial = fingerprint === prior.fingerprint || meta.imageHashes?.some(hash => prior.imageHashes?.includes(hash));
+    const sameMaterial = materialKeys(prior).some(key => materials.includes(key));
     for (const [key, decision] of Object.entries(prior.evidence)) {
       if (!isManualEvidence(decision)) continue;
       const incoming = result.evidence[key];
@@ -65,6 +75,7 @@ export async function makeIntake(raw, options, meta, previous = []) {
       if (decision.state === 'confirmed') result.fields[key] = decision.value;
       else delete result.fields[key];
     }
+    if (isManualEvidence(result.evidence.address)) syncAddressParts(result);
     result.decisions = structuredClone(prior.decisions);
     result.reused = true;
   }
@@ -87,7 +98,8 @@ export function previewQueue(rows, saved) {
       comparison.kind = 'same';
       comparison.existingId = existing.has(exact.listingId) ? exact.listingId : exact.intake.parentListingId;
     }
-    const issues = [...new Set([...reviewIssues(intake), ...comparison.issues])];
+    const missing = comparison.issues.includes(messages.onlyUrl) ? [messages.address, messages.area, messages.price] : [];
+    const issues = [...new Set([...reviewIssues(intake).filter(issue => !missing.includes(issue)), ...comparison.issues])];
     const choice = intake.duplicateDecision;
     const needsChoice = comparison.kind === 'ambiguous' &&
       (!choice || choice.targetId !== comparison.existingId || !['separate', 'link', 'merge'].includes(choice.decision));

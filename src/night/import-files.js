@@ -1,7 +1,7 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { F5 as extractHtml, yc as extractDocument, cleanOcrText, enhanceOcrImage } from './documents.js';
 import { cleanUrl } from './import-deal.js';
-import { identifySource, splitOffers } from './import-listing.js';
+import { identifySource, splitOffers, isRecommendation, beforeRecommendations } from './import-listing.js';
 import { checksum } from './import-dialog.js';
 import { mergeTextBlocks } from './import-overlap.js';
 export { mergeTextBlocks };
@@ -30,10 +30,16 @@ function decode(text) {
 // and image references remain strings. No CSS, scripts or embedded requests run.
 export function readHtml(source, fallbackUrl = '') {
   if (source.length > 4 * 1024 * 1024) throw new Error('Сохраните только страницу объявления, до 4 МБ.');
-  const html = source.replace(/<!--[\s\S]*?-->/g, ' ')
+  let html = source.replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<(?:s|del|strike|style|noscript|template|iframe|svg)\b[^>]*>[\s\S]*?<\/(?:s|del|strike|style|noscript|template|iframe|svg)\s*>/gi, ' ')
     .replace(/<([a-z0-9]+)\b[^>]*(?:line-through|old-price|price-old|oldPrice|previous-price)[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
-  const result = extractHtml(html);
+  for (const match of html.matchAll(/>([^<>]{1,160})(?=<)/gu)) {
+    if (isRecommendation(decode(match[1]))) { html = html.slice(0, match.index + 1); break; }
+  }
+  // The legacy extractor folds all JSON-LD objects together and rounds the
+  // first price. Feed it only the visible page and process one matching node.
+  const tags = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ');
+  const result = extractHtml(tags);
   const meta = {};
   const images = new Set();
   const addImage = value => {
@@ -41,9 +47,7 @@ export function readHtml(source, fallbackUrl = '') {
     if (url && images.size < 20) images.add(url);
   };
   if (result.url || fallbackUrl) meta.url = cleanUrl(result.url || fallbackUrl);
-  if (result.address) meta.address = result.address;
-  if (result.price) meta.price = result.price;
-  const tags = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ');
+  let tagPrice = '', tagCurrency = '';
   for (const [tag] of tags.matchAll(/<(?:meta|link|img)\b[^>]{1,4096}>/gi)) {
     const attributes = Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(["'])(.*?)\2/gi)]
       .map(([, key, , value]) => [key.toLowerCase(), decode(value)]));
@@ -51,29 +55,57 @@ export function readHtml(source, fallbackUrl = '') {
     const value = attributes.content || attributes.href;
     if (['url', 'canonical', 'og:url'].includes(key) && value && !meta.url) meta.url = cleanUrl(value);
     if (['og:image', 'image', 'twitter:image'].includes(key)) addImage(value || attributes.src);
-    if (['product:price:amount', 'price'].includes(key) && value && !meta.price) meta.price = value;
+    if (['product:price:amount', 'price'].includes(key) && value && !tagPrice) tagPrice = value;
+    if (['product:price:currency', 'priceCurrency'].includes(key) && value && !tagCurrency) tagCurrency = value;
     if (key === 'datePublished' && value) meta.publishedAt = value.slice(0, 10);
     if (key === 'dateModified' && value) meta.updatedDate = value.slice(0, 10);
   }
+  const nodes = [];
   for (const [, json] of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     let list;
     try { list = [JSON.parse(json)].flat(); } catch { continue; }
     for (const node of list.flatMap(value => value?.['@graph'] || [value])) {
       if (!node || typeof node !== 'object') continue;
-      for (const image of [node.image].flat()) addImage(image);
-      if (node.geo?.latitude != null && node.geo?.longitude != null) {
-        meta.latitude = node.geo.latitude; meta.longitude = node.geo.longitude;
-        meta.coordinateSource = meta.url || 'JSON-LD сохранённой страницы';
-      }
-      if (typeof node.description === 'string') meta.description = node.description;
-      if (node.floorSize?.value && (!node.floorSize.unitCode || node.floorSize.unitCode === 'MTK')) meta.area = node.floorSize.value;
-      if (node.numberOfRooms) meta.rooms = node.numberOfRooms;
-      if (node.yearBuilt) meta.yearBuilt = node.yearBuilt;
-      if (typeof node.datePublished === 'string') meta.publishedAt = node.datePublished.slice(0, 10);
-      if (typeof node.dateModified === 'string') meta.updatedDate = node.dateModified.slice(0, 10);
+      if (node.offers || node.address || node.price != null || node.floorSize ||
+          /^(?:Apartment|Residence|House|RealEstateListing|Product|Offer)$/i.test(node['@type'])) nodes.push(node);
     }
   }
-  const text = decode(result.text).replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim();
+  const link = node => cleanUrl(node.url || node.offers?.url || node['@id']);
+  const comparable = url => url.replace(/\/$/u, '');
+  const matching = meta.url ? nodes.filter(item => comparable(link(item)) === comparable(meta.url)) : [];
+  const node = matching.length === 1 ? matching[0] :
+    nodes.length === 1 && (!meta.url || !link(nodes[0])) ? nodes[0] : null;
+  const rubles = code => !code || /^(?:RUB|RUR|руб\.?|₽)$/iu.test(String(code).trim());
+  const fragments = [];
+  if (tagPrice && rubles(tagCurrency)) meta.price = tagPrice;
+  if (node) {
+    if (!meta.url && link(node)) meta.url = link(node);
+    const price = node.offers?.price ?? node.price;
+    const currency = node.offers?.priceCurrency || node.priceCurrency || tagCurrency;
+    if (price != null && rubles(currency)) meta.price = price;
+    else if (!rubles(currency)) delete meta.price;
+    const address = node.address || node.offers?.availableAtOrFrom?.address;
+    if (typeof address === 'string') meta.address = address;
+    else if (address?.streetAddress) meta.address = [address.addressRegion, address.addressLocality, address.streetAddress]
+      .filter(Boolean).join(', ');
+    for (const image of [node.image].flat()) addImage(image);
+    if (node.geo?.latitude != null && node.geo?.longitude != null) {
+      meta.latitude = node.geo.latitude; meta.longitude = node.geo.longitude;
+      meta.coordinateSource = meta.url || 'JSON-LD сохранённой страницы';
+    }
+    if (typeof node.name === 'string') fragments.push(node.name);
+    if (typeof node.description === 'string') {
+      meta.description = beforeRecommendations(node.description);
+      fragments.push(meta.description);
+    }
+    if (node.floorSize?.value && (!node.floorSize.unitCode || node.floorSize.unitCode === 'MTK')) meta.area = node.floorSize.value;
+    if (node.numberOfRooms) meta.rooms = node.numberOfRooms;
+    if (node.yearBuilt) meta.yearBuilt = node.yearBuilt;
+    if (typeof node.datePublished === 'string') meta.publishedAt = node.datePublished.slice(0, 10);
+    if (typeof node.dateModified === 'string') meta.updatedDate = node.dateModified.slice(0, 10);
+  }
+  const text = beforeRecommendations(decode([...fragments, result.text].join('\n')))
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim();
   if (!text && !meta.price && !meta.address) throw new Error('В HTML нет доступного текста объявления.');
   return { text, meta, images: [...images] };
 }
@@ -110,6 +142,44 @@ export async function readPublicOffer(input, signal) {
   return result;
 }
 
+// Uniform, dark navigation bars often disappear under a page-wide threshold:
+// OCR sees a rectangle, not the white title. Normalize *only* a full-width,
+// flat band with bright ink and no material darker than the background.
+// Do this after the existing contrast pass so body pixels remain unchanged.
+function normalizeLightHeading(canvas) {
+  const { width, height } = canvas;
+  if (width < 160 || height < 80) return;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const limit = Math.min(320, Math.floor(height / 2));
+  if (context.getImageData(3, 3, 1, 1).data[0] > 170) return;
+  const pixels = context.getImageData(0, 0, width, limit);
+  const data = pixels.data;
+  const background = data[4 * (width * 3 + 3)];
+  let bottom = 0;
+  while (bottom < limit) {
+    const start = bottom * width;
+    if (Math.abs(data[4 * (start + 3)] - background) > 10 ||
+        Math.abs(data[4 * (start + width - 4)] - background) > 10) break;
+    bottom++;
+  }
+  if (bottom < 24 || bottom === limit) return;
+  const count = width * bottom;
+  let lighter = 0, darker = 0, flat = 0;
+  for (let offset = 0; offset < count * 4; offset += 4) {
+    const difference = data[offset] - background;
+    if (Math.abs(difference) <= 10) flat++;
+    if (difference < -20) darker++;
+    if (difference > 60) lighter++;
+  }
+  if (flat < count * 0.7 || darker > count * 0.002 || lighter < count * 0.003) return;
+  const slope = 255 / (255 - background);
+  for (let offset = 0; offset < count * 4; offset += 4) {
+    const ink = (255 - data[offset]) * slope;
+    data[offset] = data[offset + 1] = data[offset + 2] = ink;
+  }
+  context.putImageData(pixels, 0, 0, 0, 0, width, bottom);
+}
+
 async function recognize(draw, count, { signal, progress }) {
   const { russianWorker } = await import('./local-ocr.js');
   const chunks = [];
@@ -126,12 +196,16 @@ async function recognize(draw, count, { signal, progress }) {
       let stop;
       try {
         await enhanceOcrImage(canvas, signal);
+        if (!tile) normalizeLightHeading(canvas);
+        signal.throwIfAborted();
         const abort = new Promise((_, reject) => {
           stop = () => reject(signal.reason);
           signal.addEventListener('abort', stop, { once: true });
         });
         const result = await Promise.race([worker.recognize(canvas), abort]);
-        chunks.push(cleanOcrText(result.data?.text || ''));
+        // Keep physical line boundaries: a comma at the end of one OCR
+        // line and a number at the start of the next are not a decimal.
+        chunks.push((result.data?.text || '').split(/\r?\n/).map(line => cleanOcrText(line)).join('\n'));
       } finally {
         if (stop) signal.removeEventListener('abort', stop);
         canvas.width = canvas.height = 0;

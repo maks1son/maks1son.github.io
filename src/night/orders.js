@@ -37,12 +37,15 @@ export async function writeOrders(ctx, change, persist = () => true) {
   const perform = async () => {
     if (ctx.isCurrent?.() === false) fail('Профиль или рабочее место изменились. Откройте свежую карточку.');
     const storage = ctx.storage;
-    const data = orderData(storage);
+    const before = storage.getItem(ORDER_KEY);
+    const data = readOrderData(before);
     const result = await change(data, actor(ctx), instant(ctx));
     if (!persist(result)) return result;
     if (ctx.isCurrent?.() === false) fail('Профиль или рабочее место изменились. Откройте свежую карточку.');
     try {
-      storage.setItem(ORDER_KEY, JSON.stringify(data));
+      const raw = JSON.stringify(data);
+      if (storage.getItem(ORDER_KEY) !== before) fail('Реестр заказов изменился. Обновите карточку и повторите действие.');
+      storage.setItem(ORDER_KEY, raw);
     } catch (error) {
       if (error?.name === 'QuotaExceededError') fail('Не хватает места для записи заказов. Сделайте копию и освободите место. Реестр не заменён.');
       throw error;
@@ -50,7 +53,10 @@ export async function writeOrders(ctx, change, persist = () => true) {
     if (typeof CustomEvent !== 'undefined') globalThis.window?.dispatchEvent?.(new CustomEvent('rusocenka:orders-changed'));
     return result;
   };
-  const locks = ctx.locks ?? globalThis.navigator?.locks;
+  return withOrderLock(perform,ctx.locks ?? globalThis.navigator?.locks);
+}
+
+export function withOrderLock(perform,locks=globalThis.navigator?.locks) {
   if (locks?.request) return locks.request(lockName, perform);
   if (typeof window !== 'undefined') fail('Для защиты от одновременных правок откройте приложение в браузере с Web Locks на HTTPS или localhost.');
   return perform();
@@ -235,7 +241,12 @@ export function makeOrderCase(id, revision, existingCaseId, ctx) {
     const linked = link(data,row,caseId,employeeId,at);
     changed = true;
     return linked;
-  }, () => changed);
+  }, () => changed).catch(error => {
+    if (!changed) throw error;
+    // The case has an orderId; a retry uses that reverse link, never a copy.
+    throw new Error('В деле записана связь, но заказ не обновлён. ' + error.message +
+      ' Повторите связь из этого же заказа. Второе дело не требуется.', {cause:error});
+  });
 }
 
 export function reportOrderError(ctx, type, message, caseId = null) {

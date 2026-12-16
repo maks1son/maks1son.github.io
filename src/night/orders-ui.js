@@ -3,7 +3,7 @@ import {
 } from './orders.js';
 import { bulkChange, changeOrder, changePreferences, discussionSource, saveCalendar } from './orders-flow.js';
 import { formOrderSources, hasOrderValue, normalizeOrderSources, readableSourceKeys } from './orders-source.js';
-import { deadlineInput, samaraDay, shiftDay } from './orders-time.js';
+import { deadlineInput, dueLabel, reminds, samaraDay, shiftDay } from './orders-time.js';
 import { addOrderFile, downloadOrderFile, orderFiles } from './orders-files.js';
 import { button, checks, esc, feedback, fields, listen, showIssue } from './orders-controls.js';
 import { bulkBar, defaultFilters, filterOrders, listHtml, orderView, renderRows, visibleOrders } from './orders-register.js';
@@ -144,9 +144,10 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (disposed) return;
     const current = row();
     if (type === 'inspect') type = 'view';
-    const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form => form !== node && form !== node?.form);
+    const dirty = [...root.querySelectorAll('.or-panel [data-or-dirty]')].filter(form =>
+      form !== node && form !== node?.form && !(['accept','decline'].includes(type) && form.matches('[data-or-response]')));
     if (dirty.length && type === 'bulk') throw new Error('Сначала сохраните или закройте изменения в карточке.');
-    if (dirty.length && ['back','create','edit','open','reference','view','create-case','link','take','file','status','offer','return','archive',
+    if (dirty.length && ['back','create','edit','view','create-case','link','take','file','status','offer','return','archive',
       'restore','accept','decline','withdraw','comment','question','reply','solve','reopen-question'].includes(type)
       && !(type === 'create' && state.draft) && !node?.closest('.or-warning')
       && !confirm('Закрыть несохранённые изменения в карточке?')) return;
@@ -182,8 +183,16 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
     if (type === 'create-case' || type === 'link') {
       const existing = type === 'link' ? el('[data-or-existing]').value : null;
       if (type === 'link' && !existing) throw new Error('Выберите существующее дело.');
-      const linked = await makeOrderCase(id,current.revision,existing,ctx);
-      if (!disposed) ctx.openCase(linked.caseId);
+      let linked;
+      try { linked = await makeOrderCase(id,current.revision,existing,ctx); }
+      catch (error) {
+        if (!disposed && !dirty.length && ctx.cases.some(item=>item.orderId===id)) draw('panel');
+        throw error;
+      }
+      if (!disposed) {
+        for (const form of dirty) form.removeAttribute('data-or-dirty');
+        ctx.openCase(linked.caseId);
+      }
       return;
     }
     if (type === 'paste') {
@@ -276,11 +285,36 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
 
   const dispose = listen(root, ctx, draw, action);
   const listener = { signal:dispose.signal };
-  // Возврат после полуночи/истечения точного срока без периодического опроса.
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden || el('[data-or-dirty]') || root.hasAttribute('aria-busy')) return;
-    const now = instant(ctx);
-    if (samaraDay(now) !== state.today || state.data.orders.some(o => o.dueAt && state.now <= o.dueAt && o.dueAt < now)) draw();
+  // Keep the open card, its typed values, bulk form and filters intact.
+  // Time-sensitive quick filters alone can change row membership.
+  function refreshDates() {
+    if (disposed || !state.data) return;
+    state.now = instant(ctx);
+    state.today = samaraDay(state.now);
+    const orders = new Map(state.data.orders.map(row=>[row.id,row]));
+    for (const target of root.querySelectorAll('[data-or-due]')) {
+      const row = orders.get(target.dataset.orDue);
+      if (!row) continue;
+      const label = dueLabel(row,state.today,state.now);
+      if (target.textContent !== label) target.textContent = label;
+      target.classList.toggle('or-alert',Boolean(row.dueDate && row.dueDate <= state.today && reminds(row)));
+    }
+    const todayButton = el('[data-order-action="day"].or-link');
+    if (todayButton) todayButton.dataset.id = state.today;
+    if (!['today','week','late'].includes(state.filters.quick)) return;
+    const rows = filterOrders(state.data.orders,state.filters,actor,state.today,state.now);
+    if (rows.length === state.shown.length && rows.every((row,i)=>row===state.shown[i])) return;
+    state.shown = rows;
+    const schedule = el('[data-order-form="calendar"]')?.closest('details');
+    const focused = schedule?.contains(document.activeElement) && document.activeElement;
+    el('[data-or-count]').textContent = String(rows.length);
+    el('.or-rows').innerHTML = renderRows(state,ctx);
+    if (schedule) el('[data-order-form="calendar"]')?.closest('details')?.replaceWith(schedule);
+    if (focused) focused.focus({preventScroll:true});
+    ctx.icons?.();
+  }
+  if (!ctx.observeDates) document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshDates();
   }, listener);
   root.addEventListener('input', event => {
     if (!event.target.matches('[data-or-search]')) return;
@@ -317,5 +351,6 @@ export function mountOrders(root, ctx, { orderId, newOrder = false } = {}) {
   window.addEventListener('pagehide',remember,listener);
   draw(newOrder ? 'start' : orderId ? 'panel' : '');
   if (!newOrder && !orderId && anchor) itemById(el('.or-list'),anchor)?.focus();
-  return () => { remember(); disposed = true; dispose(); };
+  const unsubscribe = ctx.observeDates?.(refreshDates);
+  return () => { remember(); disposed = true; unsubscribe?.(); dispose(); };
 }

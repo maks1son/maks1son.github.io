@@ -70,6 +70,7 @@ export function createPilotHost(host) {
       refresh: host.refresh, openCase: host.openCase, openTarget: host.openTarget, openListings: host.openListings,
       openMap: host.openMap, openOrders, listOrders: () => listOrders(storage),
       observeNotices: noticeClock.subscribe,
+      observeDates: noticeClock.subscribeDates,
       importOrder: fields => {
         if (!isCurrent()) throw new Error('Вкладка изменилась. Проверьте карточку сделки ещё раз.');
         return importOrder(fields, ctx);
@@ -112,7 +113,7 @@ export function createPilotHost(host) {
     orderFocus = { orderId, ...options };
     host.navigate('orders');
   }
-  async function attach(root) {
+  async function attach(root, taskForm) {
     noticeClock.sync();
     const id = generation;
     const slots = root.querySelectorAll('[data-pilot-section]');
@@ -128,7 +129,7 @@ export function createPilotHost(host) {
       try {
         const name = slot.dataset.pilotSection;
         const mount = { import:ui.mountImport, orders: ui.mountOrders, mine: ui.mountMyWork, analytics: ui.mountOrdersAnalytics }[name];
-        const cleanup = mount(slot, ctx, orderFocus);
+        const cleanup = mount(slot, ctx, name === 'mine' ? {taskForm} : orderFocus);
         if (name === 'orders') orderFocus = {};
         if (typeof cleanup === 'function') disposers.push(cleanup);
       } catch (error) {

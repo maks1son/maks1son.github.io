@@ -175,8 +175,11 @@ export function saveObjectCaseRow(next,from,id) {
       return sa(next,from);
     Ku([next[old.index]]);
     const result=spliceCaseRow(before,old.ranges,old.index,JSON.stringify(next[old.index]));
-    if (!result || io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
-    if (io.getItem(Us)!=="1") io.setItem(Us,"1");
+    if (!result) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+    if (io.getItem(Us)!=="1") {
+      if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
+      io.setItem(Us,"1");
+    }
     if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
     io.setItem(O1,result.raw);
     markCases(next,result.raw);
@@ -195,8 +198,7 @@ export function saveObjectCaseRow(next,from,id) {
   }
 }
 function ZB(t, e) {
-  const a = t.find(n => n.id === e);
-  return a && (a.isPinned = !a.isPinned, a.updatedAt = new Date().toISOString(), sa(t)), t;
+  return Je(t, Pe(t,e), row => { row.isPinned = !row.isPinned; });
 }
 function GB() {
   try {
@@ -213,14 +215,19 @@ function ka(t) {
 function Pe(t, e) {
   return t.find(a => a.id === e) || null;
 }
-function Je(t, e) {
-  e.updatedAt = new Date().toISOString();
-  const a = t.findIndex(n => n.id === e.id);
-  return a >= 0 ? t[a] = e : t.unshift(e), sa(t), t;
+// Keep the entire previous object graph intact until localStorage accepts
+// the CAS write. Reference equality is the caller's no-commit signal.
+function Je(cases, expected, edit) {
+  if (!expected || !cases.includes(expected)) return cases;
+  const item = structuredClone(expected);
+  edit(item);
+  item.updatedAt = new Date().toISOString();
+  const next = cases.map(row => row === expected ? item : row);
+  return sa(next, cases).ok ? next : cases;
 }
 function KB(t, e) {
   const a = t.filter(n => n.id !== e);
-  return sa(a, t).ok ? a : t;
+  return a.length !== t.length && sa(a, t).ok ? a : t;
 }
 // The local selector is not authentication. Each open tab retains its operator;
 // the stored preference only seeds a new tab in the current workspace generation.
@@ -519,7 +526,11 @@ function JB(t) {
     }
     t.events = t.events.filter(n => !a.events.some(r => n.id === r.id && n.caseId === r.caseId));
   }
-  for (const a of t.events) !cr(a.caseId) && a.employeeId && a.timestamp && countReport(rc(t, Te(new Date(a.timestamp)), a.employeeId), a);
+  for (const event of t.events) {
+    if (!event?.employeeId || cr(event.caseId) || !event.timestamp) continue;
+    const at = new Date(event.timestamp);
+    if (Number.isFinite(+at)) countReport(rc(t, samaraDay(at), event.employeeId), event);
+  }
   return t.metricsVersion = 1, t;
 }
 const YB = new Set(defaultCases().map(t => t.id)),

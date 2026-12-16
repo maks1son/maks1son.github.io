@@ -758,6 +758,18 @@ async function IN(t, e, a = "document", n = {}) {
       const f = await AN(u, a);
       h = f.file, f.compressed && (d += f.savedBytes, p++);
     }
+    // A File chosen on disk can keep its original path even after an IDB write.
+    // Read a private copy before opening the transaction, just as for photographs.
+    try {
+      const bytes = await h.arrayBuffer();
+      if (bytes.byteLength !== h.size) throw new Error();
+      h = typeof File === "function"
+        ? new File([bytes], h.name, {type: h.type, lastModified: h.lastModified})
+        : Object.assign(new Blob([bytes], {type: h.type}), {name: h.name});
+    } catch {
+      l.push(h.name + ": не удалось полностью прочитать файл. Выберите его заново.");
+      continue;
+    }
     c.push({
       id: _1(),
       caseId: t,

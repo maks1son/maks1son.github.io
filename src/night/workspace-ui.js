@@ -2,7 +2,7 @@ import { bindAdjustmentModes, describeAdjustmentChange, weightExplanation } from
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
 import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
-import { caseDraftKey, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
+import { caseDraftKey, caseDraftPrefix, hasCaseDrafts, keepObjectChoices, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, roundedOfferMeter, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
@@ -14,12 +14,14 @@ import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, bui
 import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
 import { qf, R5 } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
-import { ib, Jo } from "./queue.js";
+import { ib, Jo, gm as getCaseReleases } from "./queue.js";
+import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
+import { readPilotSections, ORDER_KEY } from "./workspace-pilot.js";
 import { gO, rN } from "./notes.js";
 import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
-import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, KB, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
+import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
 import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
@@ -35,6 +37,11 @@ function mountWorkspace({
   const n = createOfflineController();
   let r = null;
   function s(y) {
+    const heading = y.querySelector(".modal-header :is(h1,h2,h3)");
+    if (heading) {
+      heading.id ||= "modal-heading";
+      y.setAttribute("aria-labelledby", heading.id);
+    } else y.removeAttribute("aria-labelledby");
     ba(), Jc(y), typeof Sa == "function" && Sa({
       icons: cn
     }), y.addEventListener("close", () => ba(), {
@@ -71,6 +78,16 @@ function mountWorkspace({
       });
       try { window.sessionStorage.setItem(Fn(i), state); } catch {}
       t.setItem(i, state);
+      // A deep link controls the first screen. Once the operator changes
+      // screens, the old link must not override this tab's saved position.
+      if (window.location.search) {
+        const url = new URL(window.location.href), q = url.searchParams;
+        if (q.has("view") && q.get("view") !== v || q.has("tab") && q.get("tab") !== C ||
+            q.has("case") && q.get("case") !== (v === "listings" ? M : f)) {
+          for (const key of ["view","tab","case"]) q.delete(key);
+          window.history.replaceState(window.history.state,"",url);
+        }
+      }
     } catch {}
   }
   const m = p();
@@ -98,6 +115,27 @@ function mountWorkspace({
     nt = !1,
     et = null,
     mt = null;
+  function saveSetting(operation,form) {
+    try { operation(); return true; }
+    catch (error) {
+      const message = error?.message || "Не удалось сохранить данные. Повторите действие.";
+      if (!form) { toast(message); return false; }
+      let warning = form.querySelector("[data-setting-failure]");
+      if (!warning) {
+        warning = document.createElement("p");
+        warning.dataset.settingFailure = "";
+        warning.setAttribute("role","alert");
+        warning.className = "pilot-case-link";
+        form.querySelector(".modal-actions")?.before(warning);
+      }
+      warning.textContent = message;
+      warning.scrollIntoView({block:"nearest"});
+      return false;
+    }
+  }
+  function changeSetting(patch) {
+    return saveSetting(() => { G = saveUserSettings(patch); });
+  }
   function ht(y = G) {
     if (typeof document > "u") return;
     const w = document.documentElement,
@@ -142,21 +180,30 @@ function mountWorkspace({
   function tt() {
     return typeof window < "u" && window.innerWidth <= 900;
   }
+  let drawerOpener = null;
   function syncDrawer() {
     const sidebar = document.getElementById("app-sidebar");
     const open = tt() && T;
     if (sidebar) sidebar.inert = tt() && !open;
     for (const layer of document.querySelectorAll("#app > .app-main, #mobile-bottom-nav")) layer.inert = open;
-    document.getElementById("btn-mobile-menu")?.setAttribute("aria-expanded", String(open));
+    for (const toggle of document.querySelectorAll('#btn-mobile-menu,[data-mobile-menu="toggle"]')) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-controls", "app-sidebar");
+    }
   }
-  function kt(y) {
+  function kt(y, opener) {
     if (T = !!y, typeof document > "u") return;
     const w = document.getElementById("app-sidebar"),
       A = document.getElementById("mobile-sidebar-backdrop");
     w && w.classList.toggle("is-mobile-open", T), A && A.classList.toggle("is-open", T), document.body.classList.toggle("mobile-drawer-lock", T);
+    if (T) drawerOpener = opener || document.activeElement;
     syncDrawer();
     if (T) document.getElementById("btn-mobile-drawer-close")?.focus({ preventScroll: true });
-    else if (tt()) document.getElementById("btn-mobile-menu")?.focus({ preventScroll: true });
+    else if (tt()) {
+      const anchor = drawerOpener?.isConnected ? drawerOpener : document.getElementById("btn-mobile-menu");
+      drawerOpener = null;
+      anchor?.focus({ preventScroll: true });
+    }
   }
   function Lt() {
     T && kt(!1);
@@ -243,6 +290,16 @@ function mountWorkspace({
       }, 3500);
     }
   }
+  function commitCaseEdit(expected, edit) {
+    if (!expected || Pe(h, expected.id) !== expected) {
+      toast("Дело изменилось. Откройте свежую карточку и повторите действие.");
+      return false;
+    }
+    const next = Je(h, expected, edit);
+    if (next === h) return false;
+    h = next;
+    return true;
+  }
   function Wt() {
     return Pe(h, f) || h[0] || null;
   }
@@ -255,6 +312,9 @@ function mountWorkspace({
   }
   let leaveForm = () => true, objectDraft = null;
   const draftFallback = new Map();
+  const dirtyOrderInput = () => document.querySelector(
+    '[data-pilot-section="orders"] [data-or-dirty], [data-pilot-section="mine"] [data-or-dirty]'
+  );
   function objectDraftStorage() {
     try { return window.sessionStorage; } catch { return null; }
   }
@@ -451,6 +511,24 @@ function mountWorkspace({
         }), document.getElementById("btn-scenarios")?.click();
       }
     });
+  // A report textarea normally commits on blur or after a short pause. A
+  // reload can precede both, and a failed blur must not leave the editor
+  // behind or allow an older, apparently current report to be exported.
+  const textCommits = new WeakMap();
+  function flushReportText() {
+    for (const field of document.querySelectorAll(".rte-textarea[data-rte-dirty]")) {
+      if (!textCommits.get(field)?.()) return false;
+    }
+    return true;
+  }
+  window.addEventListener("click", event => {
+    if (v !== "case" || C !== "report" || $ !== "editor" ||
+        !event.target.closest?.("button, a, [role=button], #rte-only-edited, [data-nav]") ||
+        event.target.closest("[data-rte-reload], [data-rte-insert-key], dialog") || flushReportText()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    document.querySelector(".rte-textarea[data-rte-dirty]")?.focus({preventScroll:true});
+  }, true);
   function ys(y) {
     const w = document.getElementById("rte-autosave-badge");
     w && (w.classList.remove("saving"), w.classList.add("error"), w.querySelector("[data-rte-status]").textContent = "Не удалось сохранить");
@@ -797,7 +875,15 @@ function mountWorkspace({
       ft = !tt() && (pointerOpen || keyboardOpen);
       y.classList.toggle("is-expanded", O || ft);
     }
-    y.addEventListener("mouseenter", () => { pointerOpen = true; syncRail(); });
+    // Mounting the rail under a stationary cursor fires mouseenter before
+    // any user gesture. Opening then would cover the first page controls.
+    const openFromPointer = () => {
+      if (pointerOpen || tt()) return;
+      pointerOpen = true;
+      syncRail();
+    };
+    y.addEventListener("pointermove", openFromPointer, { passive: true });
+    y.addEventListener("pointerdown", openFromPointer, { passive: true });
     y.addEventListener("mouseleave", () => { pointerOpen = false; syncRail(); });
     // Desktop labels are clipped until the rail opens. Keyboard focus on a
     // permanent rail control must expose the same actions as a pointer.
@@ -1288,6 +1374,8 @@ function mountWorkspace({
   function Jt(y = {}) {
     if (!e() || a?.isOpen()) return;
     if (v !== "cabinet") cabinetRender = null;
+    const task = v === "productivity" && et === v && !Ft
+      ? document.querySelector('[data-pilot-section=mine] [data-order-form=task][data-or-dirty]') : null;
     Si(), ba(), pilot.dispose();
     const w = document.getElementById("app");
     let A = document.getElementById("app-sidebar"),
@@ -1332,7 +1420,8 @@ function mountWorkspace({
       At.innerHTML = _t(St);
       const R = At.content.querySelector(".sidebar-header");
       for (gt.querySelectorAll(":scope > :not(.brand-emblem-img)").forEach(vt => vt.remove()), gt.append(...R.querySelectorAll(":scope > :not(.brand-emblem-img)")), R.remove(); gt.nextSibling;) gt.nextSibling.remove();
-      A.append(At.content), A.querySelector(".sidebar-nav").scrollTop = zt;
+      A.append(At.content);
+      if (zt) A.querySelector(".sidebar-nav").scrollTop = zt;
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
@@ -1341,7 +1430,7 @@ function mountWorkspace({
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
       icons: cn
-    }), y4(), Jc(w), syncDrawer(), pilot.attach(_).then(() => {
+    }), y4(), Jc(w), syncDrawer(), pilot.attach(_, task).then(() => {
       if (returning && v === "productivity" && returning.employeeId === ot.employeeId)
         window.scrollTo({ top:returning.top, behavior:"instant" });
     }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
@@ -1368,13 +1457,10 @@ function mountWorkspace({
         }
       }), n.refresh();
     }
-    Q ? window.scrollTo({
-      top: 0,
-      behavior: "instant"
-    }) : ct || window.scrollTo({
-      top: ut,
-      behavior: "instant"
-    }), v === "case" && C === "object" && f && lc(f);
+    // The topmost viewport needs no scroll. Calling scrollTo after replacing
+    // the whole pane forces synchronous style/layout on a large object card.
+    if (ut && (Q || !ct)) window.scrollTo({top:Q ? 0 : ut,behavior:"instant"});
+    if (v === "case" && C === "object" && f) lc(f);
   }
   function bn(y) {
     if (!y) return "";
@@ -2020,8 +2106,12 @@ function mountWorkspace({
       Q = 0;
     try {
       const gt = _.find(At => At.id === A.id),
-        zt = gt && H.length ? await tn(gt.id) : [],
-        dt = gt ? await L4(gt, A, H.length) : "replace";
+        zt = !gt || H.length ? await tn(A.id) : [],
+        orders = t.getItem(ORDER_KEY),
+        orphan = !gt && (zt.length || (await getCaseReleases(A.id)).length ||
+          orders && [...readPilotSections({[ORDER_KEY]:orders}).orders.values()].some(order=>order.caseId === A.id)),
+        conflict = orphan ? missingCase : gt && unrelatedCase(gt,A) ? wrongCase : "",
+        dt = gt || orphan ? await L4(gt, A, H.length, conflict) : "replace";
       if (!dt) return {
         ok: !1,
         cancelled: !0
@@ -2030,7 +2120,7 @@ function mountWorkspace({
         mode: dt
       }), $i(N.caseId);
       const lt = V4(_, N.cases, {
-        isCurrent: () => h === _ && W === ot.employeeId,
+        isCurrent: () => h === _ && W === ot.employeeId && t.getItem(ORDER_KEY) === orders,
         read: () => t.getItem(Re.CASES),
         save: sa,
         restore: At => At === null ? t.removeItem(Re.CASES) : t.setItem(Re.CASES, At)
@@ -3140,8 +3230,8 @@ function mountWorkspace({
               <strong>Плотность таблиц ${renderInfoBadge("«Свободная» даёт больше воздуха между строками; «Компактная» умещает больше дел и аналогов на одном экране.")}</strong>
             </div>
             <div class="analogs-seg" role="group">
-              <button type="button" class="analogs-seg-btn ${y.tableDensity === "comfortable" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="comfortable">Свободная</button>
-              <button type="button" class="analogs-seg-btn ${y.tableDensity === "compact" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="compact">Компактная</button>
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "comfortable" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="comfortable" aria-pressed="${y.tableDensity === "comfortable"}">Свободная</button>
+              <button type="button" class="analogs-seg-btn ${y.tableDensity === "compact" ? "active" : ""}" data-set-setting="tableDensity" data-set-val="compact" aria-pressed="${y.tableDensity === "compact"}">Компактная</button>
             </div>
           </div>
 
@@ -3490,7 +3580,7 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Ограничения / обременения</label>
-              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "Не зарегистрировано")}">
+              <input type="text" name="encumbrances" value="${L(w.encumbrances ?? "")}">
             </div>
           </div>
           <div class="form-grid-4">
@@ -3500,15 +3590,15 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Общая площадь (м²)</label>
-              <input type="number" step="0.01" name="area" value="${L(w.area)}" required>
+              <input type="number" min="0.01" step="0.01" name="area" value="${L(w.area)}" required>
             </div>
             <div class="form-field">
               <label>Этаж</label>
-              <input type="number" name="floor" value="${L(w.floor)}" required>
+              <input type="number" min="1" name="floor" value="${L(w.floor)}" required>
             </div>
             <div class="form-field">
               <label>Этажность дома</label>
-              <input type="number" name="totalFloors" value="${L(w.totalFloors)}" required>
+              <input type="number" min="1" name="totalFloors" value="${L(w.totalFloors)}" required>
             </div>
           </div>
         </section>
@@ -3546,7 +3636,7 @@ function mountWorkspace({
               <label>Санузел</label>
               <select name="bathroom">
                 ${!w.bathroom ? '<option value="" selected>Не указано</option>' : ""}
-                <option value="Раздельный" ${(w.bathroom ?? "Раздельный") === "Раздельный" ? "selected" : ""}>Раздельный</option>
+                <option value="Раздельный" ${w.bathroom === "Раздельный" ? "selected" : ""}>Раздельный</option>
                 <option value="Совмещённый" ${w.bathroom === "Совмещённый" ? "selected" : ""}>Совмещённый</option>
                 <option value="Несколько" ${w.bathroom === "Несколько" ? "selected" : ""}>Несколько</option>
               </select>
@@ -3573,7 +3663,7 @@ function mountWorkspace({
               <label>Доступ при осмотре</label>
               <select name="inspectionAccess">
                 ${!w.inspectionAccess ? '<option value="" selected>Не указано</option>' : ""}
-                <option value="provided" ${(w.inspectionAccess ?? "provided") === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
+                <option value="provided" ${w.inspectionAccess === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
                 <option value="no_access" ${w.inspectionAccess === "no_access" ? "selected" : ""}>Дистанционно · по документам и фото (без доступа)</option>
               </select>
             </div>
@@ -3663,7 +3753,7 @@ function mountWorkspace({
               <label>Инфраструктура в пределах 1 км ${renderInfoBadge("Отметьте проверенные объекты. Без подтверждения в отчёте будет прочерк.")}</label>
               <div class="infra-checks-grid">
                 ${[["school", "Школа"], ["kindergarten", "Детский сад"], ["bank", "Отделение банка"], ["services", "Служба быта"], ["retail", "Торговые предприятия"], ["pharmacy", "Аптека"]].map(([N, Q]) => {
-      const ct = w.infra && typeof w.infra[N] == "boolean" ? w.infra[N] : Hn[N];
+      const ct = w.infra && typeof w.infra[N] == "boolean" ? w.infra[N] : w.templateExample === true && Hn[N];
       return `
                     <label class="infra-check-item">
                       <input type="checkbox" name="infra_${N}" ${ct ? "checked" : ""}>
@@ -4413,8 +4503,8 @@ function mountWorkspace({
               <strong>Тексты и справочники ${renderInfoBadge("Формулировки дела (жёлтая зона) и периодические справочники (зелёная зона, раз в 3–4 мес.) сразу попадают в чистовой .docx.")}</strong>
             </div>
           </div>
-          <span class="rte-autosave-badge" id="rte-autosave-badge" title="Кнопка сохранения не требуется — изменения записываются сразу при вводе">
-            ${V("check-circle-2")} <span data-rte-status>Сохранено автоматически</span>
+          <span class="rte-autosave-badge" id="rte-autosave-badge" role="status" title="Текст сохраняется после паузы во вводе или при выходе из поля">
+            ${V("check-circle-2")} <span data-rte-status>Автосохранение</span>
           </span>
         </div>
 
@@ -5013,7 +5103,24 @@ function mountWorkspace({
     const zt = W && !gt.objectData.appraiserProfile && gt.objectData.appraiserId === N.objectData.appraiserId && gt.assignedTo === N.assignedTo,
       dt = !A && !gt.periodicRefs;
     let lt = ct;
-    if ((zt || dt) && (gt === y && da(h, t.getItem(Re.CASES)) ? (zt && (gt.objectData.appraiserProfile = W), dt && (gt.periodicRefs = N.periodicRefs), h = Je(h, gt)) : lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны."), A) return {
+    if (zt || dt) {
+      if (gt !== y || !da(h, t.getItem(Re.CASES))) {
+        lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны.";
+      } else if (!commitCaseEdit(gt, next => {
+        if (zt) next.objectData.appraiserProfile = W;
+        if (dt) next.periodicRefs = N.periodicRefs;
+      })) lt = "Файл выгружен. Реквизиты в деле не сохранены. Проверьте свободное место и повторите запись.";
+      else if (v === "case" && f === gt.id && C === "report" && $ === "editor") {
+        // The text editor remains mounted after a download. Retain its own
+        // reference for this metadata-only write, *after* verified persistence.
+        // Do not rebind handlers to another tab's revision or re-render a
+        // textarea that acquired new input while Word was being composed.
+        const position = h.findIndex(row => row.id === gt.id);
+        Object.assign(gt, h[position]);
+        h[position] = gt;
+      }
+    }
+    if (A) return {
       attachments: Q,
       warning: lt
     };
@@ -5150,13 +5257,24 @@ function mountWorkspace({
     let savingObject = false;
     objectDraft = w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
     const draft = objectDraft;
+    if (w) {
+      const floor = w.elements.namedItem("floor"), floors = w.elements.namedItem("totalFloors");
+      const limitFloor = () => {
+        if (floors.valueAsNumber > 0) floor.max = floors.value;
+        else floor.removeAttribute("max");
+      };
+      floors.addEventListener("input", limitFloor);
+      floors.addEventListener("change", limitFloor);
+      limitFloor();
+    }
     if (draft?.current().rows.length) {
       y = true;
       w.dataset.dirty = "true";
       for (const field of draft.current().rows) A.add(field.name);
     }
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
-      if (!y) return true;
+      if (!flushReportText()) return false;
+      if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
       if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
         if (!draft?.stash() || !confirm("Сохранить ввод в черновике этой вкладки и выйти из формы?")) return false;
@@ -5169,7 +5287,7 @@ function mountWorkspace({
     leaveForm = leaveObject;
     document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
     document.getElementById("pilot-back-order")?.addEventListener("click", () => {
-      if (leaveObject()) pilot.openOrders(Wt()?.orderId);
+      pilot.openOrders(Wt()?.orderId);
     });
     function H(S) {
       if (!S.target.name || !draft?.accepts(S.target.name)) return;
@@ -5289,10 +5407,10 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         K = S.dataset.chartView, document.querySelectorAll("[data-chart-view]").forEach(j => j.classList.toggle("active", j === S)), N();
       });
-    }), document.getElementById("btn-mobile-menu")?.addEventListener("click", () => {
-      kt(!T);
+    }), document.getElementById("btn-mobile-menu")?.addEventListener("click", event => {
+      kt(!T, event.currentTarget);
     }), document.getElementById("btn-mobile-drawer-close")?.addEventListener("click", Lt), document.querySelectorAll('[data-mobile-menu="toggle"]').forEach(S => {
-      S.addEventListener("click", () => kt(!T));
+      S.addEventListener("click", () => kt(!T, S));
     }), document.querySelectorAll('[data-mobile-action="new-case"]').forEach(S => {
       S.addEventListener("click", () => {
         Lt(), yd();
@@ -5316,7 +5434,12 @@ function mountWorkspace({
       })), j();
     }
     document.getElementById("btn-sidebar-pin")?.addEventListener("click", S => {
-      S.stopPropagation(), O = !O, typeof t < "u" && t.setItem("rosocenka_sidebar_pinned", String(O));
+      S.stopPropagation();
+      if (!changeSetting({sidebarPinned:!O})) return;
+      O = G.sidebarPinned;
+      const pinSwitch = document.querySelector("[data-toggle-setting=sidebarPinned]");
+      pinSwitch?.classList.toggle("on",O);
+      pinSwitch?.setAttribute("aria-checked",String(O));
       const j = document.getElementById("app-sidebar");
       j && (O ? (j.classList.add("is-pinned"), j.classList.add("is-expanded")) : (j.classList.remove("is-pinned"), j.classList.toggle("is-expanded", ft)));
       const U = S.currentTarget;
@@ -5326,9 +5449,8 @@ function mountWorkspace({
     });
     const ct = () => {
       const S = G.theme === "dark" ? "light" : "dark";
-      G = saveUserSettings({
-        theme: S
-      }), ht();
+      if (!changeSetting({theme:S})) return;
+      ht();
       const j = S === "dark";
       document.querySelectorAll("#btn-sidebar-theme-toggle, #btn-settings-theme-toggle").forEach(Y => {
         Y.classList.toggle("is-dark", j), Y.setAttribute("aria-checked", String(j));
@@ -5341,14 +5463,12 @@ function mountWorkspace({
     document.getElementById("btn-sidebar-theme-toggle")?.addEventListener("click", ct), document.getElementById("btn-settings-theme-toggle")?.addEventListener("click", ct);
     const ut = () => {
       const S = document.getElementById("input-settings-new-city"),
-        j = String(S?.value || "").trim().replace(/^г\.?\s*/i, "");
+        j = String(S?.value || "").trim().replace(/^г(?:\.\s*|\s+)/iu, "");
       if (!j) return;
       const U = Array.isArray(G.customCities) ? G.customCities : [],
         Y = Array.from(new Set([...U, j]));
-      G = saveUserSettings({
-        customCities: Y,
-        defaultCity: j
-      }), Jt({
+      if (!changeSetting({customCities:Y,defaultCity:j})) return;
+      Jt({
         animate: !1
       }), toast(`Город «${j}» добавлен и выбран по умолчанию`);
     };
@@ -5358,40 +5478,43 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         const j = S.dataset.setSetting,
           U = S.dataset.setVal;
-        G = saveUserSettings({
-          [j]: U
-        }), ht(), Jt({
+        if (!changeSetting({[j]:U})) return;
+        ht(), Jt({
           animate: !1
         }), toast("Настройка сохранена");
+        // The size/family/density control was replaced during the redraw.
+        // Leave the next Tab on the same row, not at the start of the page.
+        const chosen = Array.from(document.querySelectorAll(".settings-page [data-set-setting]"))
+          .find(button => button.dataset.setSetting === j && button.dataset.setVal === U);
+        if (chosen) {
+          chosen.focus({ preventScroll: true });
+          const box = chosen.getBoundingClientRect();
+          if (box.top < 64 || box.bottom > window.innerHeight - 80)
+            chosen.scrollIntoView({ block: "center", behavior: "instant" });
+        }
       });
     }), document.querySelectorAll("[data-toggle-setting]").forEach(S => {
       S.addEventListener("click", () => {
         const j = S.dataset.toggleSetting;
         if (j === "sidebarPinned") {
-          O = !O;
-          try {
-            t.setItem("rosocenka_sidebar_pinned", String(O));
-          } catch {}
-          G = saveUserSettings({
-            sidebarPinned: O
-          }), S.classList.toggle("on", O), S.setAttribute("aria-checked", String(O));
+          if (!changeSetting({sidebarPinned:!O})) return;
+          O = G.sidebarPinned;
+          S.classList.toggle("on", O), S.setAttribute("aria-checked", String(O));
           const Y = document.getElementById("app-sidebar");
           Y && (Y.classList.toggle("is-pinned", O), Y.classList.toggle("is-expanded", O)), toast(O ? "Боковое меню закреплено" : "Боковое меню откреплено");
           return;
         }
         const U = !G[j];
-        G = saveUserSettings({
-          [j]: U
-        }), S.classList.toggle("on", U), S.setAttribute("aria-checked", String(U)), ht(), toast("Настройка сохранена");
+        if (!changeSetting({[j]:U})) return;
+        S.classList.toggle("on", U), S.setAttribute("aria-checked", String(U)), ht(), toast("Настройка сохранена");
       });
     }), document.querySelectorAll("[data-select-setting]").forEach(S => {
       S.addEventListener("change", () => {
         const j = S.dataset.selectSetting,
           U = S.value,
           Y = j === "defaultTradeAdjustment" || j === "idleTimeoutSec" ? Number(U) : U;
-        G = saveUserSettings({
-          [j]: Y
-        }), ht(), toast("Параметр по умолчанию обновлён");
+        if (!changeSetting({[j]:Y})) { S.value = String(G[j]); return; }
+        ht(), toast("Параметр по умолчанию обновлён");
       });
     }), document.getElementById("settings-emp-select")?.addEventListener("change", S => {
       ot = Ps({
@@ -5420,10 +5543,8 @@ function mountWorkspace({
       S && e4(S);
     }), document.getElementById("btn-settings-reset")?.addEventListener("click", () => {
       if (confirm("Сбросить все персональные настройки интерфейса и параметров оценки?")) {
-        G = rR(), O = !!G.sidebarPinned;
-        try {
-          t.setItem("rosocenka_sidebar_pinned", String(O));
-        } catch {}
+        if (!saveSetting(() => { G = rR(); })) return;
+        O = !!G.sidebarPinned;
         ht(), Jt({
           animate: !1
         }), toast("Настройки сброшены по умолчанию");
@@ -5445,7 +5566,8 @@ function mountWorkspace({
         const j = S.dataset.nav;
         if (j !== v) {
           if (j === "orders" || j === "import") {
-            if (leaveObject()) j === "orders" ? pilot.openOrders() : pilot.openImport();
+            if (j === "orders") pilot.openOrders();
+            else if (leaveObject()) pilot.openImport();
             return;
           }
           if (j !== "listings" && !leaveObject()) return;
@@ -5566,6 +5688,7 @@ function mountWorkspace({
     }), document.getElementById("control-date-to")?.addEventListener("change", S => {
       X = "custom", Bt = S.target.value, gt();
     }), document.querySelector("[data-examples]")?.addEventListener("click", () => {
+      if (!leaveObject()) return;
       Ft = !Ft, gt();
     }), document.querySelector(".staff-expand")?.addEventListener("click", S => {
       qt = !qt, S.currentTarget.setAttribute("aria-expanded", String(qt));
@@ -5626,13 +5749,11 @@ function mountWorkspace({
         dt();
       });
     }), document.getElementById("crumb-dashboard")?.addEventListener("click", S => {
-      S.preventDefault(), $e(() => {
-        v = "dashboard";
-      });
+      S.preventDefault();
+      if (leaveObject()) $e(() => { v = "dashboard"; });
     }), document.getElementById("crumb-cabinet")?.addEventListener("click", S => {
-      S.preventDefault(), $e(() => {
-        v = "cabinet";
-      });
+      S.preventDefault();
+      if (leaveObject()) $e(() => { v = "cabinet"; });
     }), document.querySelectorAll("[data-tab]").forEach(S => {
       S.addEventListener("click", () => {
         Lt();
@@ -5737,7 +5858,10 @@ function mountWorkspace({
         const U = S.dataset.action,
           Y = S.dataset.id;
         if (U === "toggle-pin") {
-          j.stopPropagation(), h = ZB(h, Y);
+          j.stopPropagation();
+          const next = ZB(h, Y);
+          if (next === h) return;
+          h = next;
           const wt = Pe(h, Y),
             Kt = !!(wt && wt.isPinned);
           S.classList.toggle("pinned", Kt), S.title = Kt ? "Открепить" : "Закрепить", Kt && (S.classList.remove("is-bursting"), S.offsetWidth, S.classList.add("is-bursting"), Yv(S), setTimeout(() => S.classList.remove("is-bursting"), 450));
@@ -5746,11 +5870,36 @@ function mountWorkspace({
             animate: !1
           }), 380);
         } else if (U === "open-case") Ma(Y);else if (U === "delete-case") {
-          if (Pe(h,Y)?.orderId) return toast("Дело связано с заказом. Удаление нарушит историю. Можно архивировать заказ, сохранив документы.");
-          if (confirm("Вы уверены, что хотите удалить дело, все версии отчёта и вложения?")) {
-            if (h = KB(h, Y), h.some(Kt => Kt.id === Y)) return toast("Не удалось сохранить удаление дела");
-            const wt = await Promise.allSettled([ib(Y), lN(Y)]);
-            f === Y && (f = h[0] ? h[0].id : null, ka(f)), Jt(), toast(wt.some(Kt => Kt.status === "rejected") ? "Не удалось удалить все локальные файлы" : "Дело и его версии удалены");
+          if (S.disabled) return;
+          const before=h;
+          if (hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix),Y) ||
+              [...draftFallback.values()].some(draft=>draft.caseId===Y)) {
+            return toast("Остался черновик этого дела. Сначала сохраните или удалите ввод на вкладке «Объект оценки».");
+          }
+          S.disabled=true;
+          S.setAttribute("aria-busy","true");
+          let removed=false;
+          try {
+            const {removeCabinetCase}=await import("./case-removal.js");
+            const message=await removeCabinetCase({
+              storage:t,cases:before,id:Y,
+              readVersions:getCaseReleases,readAttachments:tn,deleteVersions:ib,deleteAttachments:lN,
+              current:()=>S.isConnected && e() && h===before,
+              commit(next) {
+                removed=true;
+                h=next;
+                if (f===Y) { f=h[0]?.id || null; ka(f); }
+              }
+            });
+            if (removed && S.isConnected) Jt();
+            if (message) toast(message);
+          } catch (error) {
+            if (removed && S.isConnected) Jt();
+            toast(removed ? "Дело удалено. Проверьте оставшиеся локальные файлы." :
+              error?.message || "Не удалось проверить связи. Дело не удалено.");
+          } finally {
+            S.disabled=false;
+            S.removeAttribute("aria-busy");
           }
         } else if (U === "export-word") {
           const wt = Pe(h, Y);
@@ -5889,17 +6038,21 @@ ${wt}
     };
     document.getElementById("btn-export-zip-sidebar")?.addEventListener("click", Tt), document.getElementById("btn-keep-case-snapshot")?.addEventListener("click", () => {
       const S = Wt();
-      S && (S.objectData.appraiserSnapshotAck = !0, h = Je(h, S), Jt({
-        animate: !1
-      }), toast("Сохранены архивные реквизиты дела"));
+      if (!commitCaseEdit(S, next => { next.objectData.appraiserSnapshotAck = true; })) return;
+      Jt({animate:false});
+      toast("Сохранены архивные реквизиты дела");
     }), document.getElementById("btn-update-case-snapshot")?.addEventListener("click", () => {
       const S = Wt();
       if (!S) return;
       const j = Za(S.objectData.appraiserId || S.assignedTo || S.objectData.appraiser),
         U = Cd(j);
-      U && (S.objectData.appraiserProfile = U), delete S.objectData.appraiserSnapshotAck, h = Je(h, S), Jt({
-        animate: !1
-      }), toast("Реквизиты оценщика в деле обновлены на актуальные");
+      if (!U) return toast("Реквизиты оценщика недоступны.");
+      if (!commitCaseEdit(S, next => {
+        next.objectData.appraiserProfile = U;
+        delete next.objectData.appraiserSnapshotAck;
+      })) return;
+      Jt({animate:false});
+      toast("Реквизиты оценщика в деле обновлены на актуальные");
     }), document.querySelectorAll("[data-report-subview]").forEach(S => {
       S.addEventListener("click", () => {
         const j = S.dataset.reportSubview === "editor" ? "editor" : "overview";
@@ -5974,7 +6127,7 @@ ${wt}
         $d.textContent = `${j.length} симв. · ${C4} слов`;
       }
       const Ai = document.getElementById("rte-autosave-badge");
-      Ai && (Ai.classList.remove("saving"), Ai.querySelector("[data-rte-status]").textContent = b ? "Не удалось сохранить" : "Сохранено автоматически", Ai.classList.toggle("error", !!b));
+      Ai && (Ai.classList.remove("saving","error"), Ai.querySelector("[data-rte-status]").textContent = b ? "Не удалось сохранить" : "Сохранено автоматически", Ai.classList.toggle("error", !!b));
       const Sd = document.getElementById("btn-rte-reset-all");
       return Sd && (Sd.disabled = !document.querySelector('.rte-card[data-rte-scope="case"].is-edited')), !0;
     };
@@ -5983,6 +6136,22 @@ ${wt}
       const U = S.dataset.rteScope || "case",
         Y = Wt();
       let wt = S.value;
+      textCommits.set(S, () => {
+        clearTimeout(j);
+        if (!S.isConnected || Y !== Wt()) return false;
+        if (!S.hasAttribute("data-rte-dirty") && S.value === wt) return true;
+        if (!ne(S.dataset.rteKey, S.value, {scope: U})) return false;
+        wt = S.value;
+        _e({
+          employeeId: ot.employeeId,
+          caseId: Y.id,
+          caseNumber: Y.number,
+          actionType: "edit_report_text",
+          label: U === "periodic" ? "Обновлён справочник дела" : "Изменён текст отчёта",
+          details: S.closest(".rte-card")?.querySelector("h5")?.textContent || S.dataset.rteKey
+        });
+        return true;
+      });
       S.addEventListener("input", () => {
         S.setAttribute("data-rte-dirty", "");
         const Kt = S.dataset.rteKey,
@@ -5998,18 +6167,7 @@ ${wt}
             scope: U
           });
         }, 350);
-      }), S.addEventListener("blur", () => {
-        clearTimeout(j), !(!S.isConnected || Y !== Wt() || S.value === wt && !S.hasAttribute("data-rte-dirty")) && ne(S.dataset.rteKey, S.value, {
-          scope: U
-        }) && (wt = S.value, _e({
-          employeeId: ot.employeeId,
-          caseId: Y.id,
-          caseNumber: Y.number,
-          actionType: "edit_report_text",
-          label: U === "periodic" ? "Обновлён справочник дела" : "Изменён текст отчёта",
-          details: S.closest(".rte-card")?.querySelector("h5")?.textContent || S.dataset.rteKey
-        }));
-      });
+      }), S.addEventListener("blur", textCommits.get(S));
     }), document.querySelectorAll("[data-rte-insert-key]").forEach(S => {
       const j = S.dataset.rteInsertKey;
       S.addEventListener("mousedown", U => {
@@ -6086,7 +6244,15 @@ ${wt}
       }
       if (Y === U) return;
       const Kt = `${Y === void 0 ? "по умолчанию" : Number.isFinite(Y) ? `${Y}%` : "требовалось уточнение"} → ${U}%`;
-      dd(j, "Торг", [Kt]), j.objectData.tradeAdjustment = U, h = Je(h, j), _e({
+      if (!commitCaseEdit(j, next => {
+        dd(next, "Торг", [Kt]);
+        next.objectData.tradeAdjustment = U;
+      })) {
+        if (he) he.value = Y === undefined ? -6 : Number.isFinite(Y) ? Y : "";
+        if (ie) ie.value = Number.isFinite(Y) ? Y : -6;
+        return;
+      }
+      _e({
         employeeId: ot.employeeId,
         caseId: j.id,
         caseNumber: j.number,
@@ -6127,16 +6293,16 @@ ${wt}
       });
     }), document.querySelectorAll("[data-checklist-key]").forEach(S => {
       S.addEventListener("change", j => {
-        const U = j.target.dataset.checklistKey,
-          Y = Wt();
-        if (!Y) return;
-        Y.checklist || (Y.checklist = {
-          egrn: !1,
-          inspection: !1,
-          market: !1,
-          leifer: !1,
-          shares: !1
-        }), Y.checklist[U] = j.target.checked, h = Je(h, Y), _e({
+        const U = j.target.dataset.checklistKey, previous = Wt();
+        if (!commitCaseEdit(previous, next => {
+          next.checklist ??= {egrn:false,inspection:false,market:false,leifer:false,shares:false};
+          next.checklist[U] = j.target.checked;
+        })) {
+          j.target.checked = Boolean(previous?.checklist?.[U]);
+          return;
+        }
+        const Y = Wt();
+        _e({
           employeeId: ot.employeeId,
           caseId: Y.id,
           caseNumber: Y.number,
@@ -6247,7 +6413,7 @@ ${wt}
             U.assignedTo = wt.id;
           }
         }
-        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "Не зарегистрировано").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "Раздельный", U.objectData.balcony = j.get("balcony") ?? "да", U.objectData.furniture = j.get("furniture") ?? "да", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "provided";
+        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "", U.objectData.balcony = j.get("balcony") ?? "", U.objectData.furniture = j.get("furniture") ?? "", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "";
         const Kt = String(j.get("inspectionDate") || "").trim();
         Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
         for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
@@ -6526,13 +6692,48 @@ ${wt}
       _e({ employeeId:ot.employeeId, caseId:item.id, caseNumber:item.number, actionType:"save_object",
         label:"Обновлены подтверждённые поля сделки", details:"Битрикс24" });
     });
-    y.querySelector("#form-new-case").onsubmit = A => {
+    const form = y.querySelector("#form-new-case");
+    // Don't overwrite the accepted Bitrix fields with an unrelated validation
+    // warning at the far end of a scrollable sheet.
+    const issue = document.createElement("div");
+    issue.id = "new-case-issue";
+    issue.setAttribute("role", "alert");
+    issue.tabIndex = -1;
+    let invalid = null;
+    const clearIssue = () => {
+      invalid?.removeAttribute("aria-invalid");
+      invalid?.removeAttribute("aria-describedby");
+      invalid = null;
+      issue.remove();
+    };
+    const warn = (message, name) => {
+      invalid = name ? form.elements.namedItem(name) : null;
+      if (invalid) {
+        invalid.setAttribute("aria-invalid", "true");
+        invalid.setAttribute("aria-describedby", issue.id);
+        invalid.closest(".form-group").append(issue);
+      } else form.querySelector(".modal-actions").before(issue);
+      issue.textContent = message;
+      (invalid || issue).focus({ preventScroll: true });
+      (invalid?.closest(".form-group") || issue).scrollIntoView({ block: "center", behavior: "instant" });
+    };
+    form.addEventListener("input", event => {
+      if (event.target === invalid || (invalid?.name === "floor" && event.target.name === "totalFloors")) clearIssue();
+    });
+    form.onsubmit = A => {
       A.preventDefault();
+      clearIssue();
       const H = new FormData(A.target),
         _ = y.querySelector("#check-include-sample-analogs").checked;
-      if (Number(H.get("floor")) > Number(H.get("totalFloors")) || Number(H.get("floor")) < 1 || !(Number(H.get("area")) > 0)) {
-        y.querySelector("[data-deal-note]").textContent = "Проверьте площадь, этаж и этажность.";
-        return;
+      for (const [field, message] of [
+        ["number", "Введите номер отчёта или дела."], ["address", "Введите адрес объекта."],
+        ["cadastralNumber", "Введите кадастровый номер."], ["client", "Укажите заказчика оценки."]
+      ]) if (!String(H.get(field) || "").trim()) return warn(message, field);
+      if (!(Number(H.get("area")) > 0)) return warn("Площадь должна быть больше нуля.", "area");
+      if (Number(H.get("floor")) < 1) return warn("Этаж должен быть не ниже первого.", "floor");
+      if (Number(H.get("totalFloors")) < 1) return warn("Укажите число этажей в доме.", "totalFloors");
+      if (Number(H.get("floor")) > Number(H.get("totalFloors"))) {
+        return warn("Этаж квартиры выше этажности дома. Исправьте одно из двух значений.", "floor");
       }
       let W = createNewCase({
           appraiser: Za(H.get("assignedTo")).name,
@@ -6553,6 +6754,15 @@ ${wt}
           analogs: _ ? defaultAnalogs() : []
         });
       _ || Object.assign(W.objectData, {
+        // The applicant is not evidence of ownership. Inspection facts
+        // and legal assertions absent from this form must stay unset.
+        shares: [],
+        condition: "",
+        bathroom: "",
+        balcony: "",
+        furniture: "",
+        encumbrances: "",
+        purpose: "",
         envDesc: "",
         stopDistance: "",
         parking: "",
@@ -6568,13 +6778,16 @@ ${wt}
         }
       }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
       try { W = applyDeal(W); }
-      catch (error) {
-        y.querySelector("[data-deal-note]").textContent = error.message;
+      catch (error) { return warn(error.message); }
+      const normalNumber = value => String(value ?? "").normalize("NFC").trim().toLowerCase();
+      if (!_ && h.some(row => !cr(row.id) && normalNumber(row.number) === normalNumber(W.number)) &&
+          !confirm("Дело с таким номером уже есть. Создать ещё одно отдельное дело, не изменяя прежнее?")) {
+        y.querySelector('[name="number"]')?.focus();
         return;
       }
       const next = [W, ...h];
       const saved = sa(next, h);
-      if (!saved.ok) return toast(saved.error);
+      if (!saved.ok) return warn(saved.error);
       Ft = _, h = next, _e({
         employeeId: ot.employeeId,
         caseId: W.id,
@@ -7016,9 +7229,10 @@ ${wt}
       const N = y.querySelector("#btn-apply-auto-select");
       N && _.ok && N.addEventListener("click", () => {
         const Q = new Set(_.after.ids);
-        w.analogs.forEach(ct => {
-          ct.selected = Q.has(ct.id);
-        }), h = Je(h, w), _e({
+        if (!commitCaseEdit(w, next => {
+          for (const row of next.analogs) row.selected = Q.has(row.id);
+        })) return;
+        _e({
           employeeId: ot.employeeId,
           caseId: w.id,
           caseNumber: w.number,
@@ -7034,6 +7248,7 @@ ${wt}
     const w = document.getElementById("modal-dialog");
     let A = y || "emp_anna";
     const H = () => {
+      const base = t.getItem(Re.APPRAISER_PROFILES);
       const _ = Ga(),
         W = _.find(N => N.id === A) || _[0];
       A = W.id, w.innerHTML = `
@@ -7098,11 +7313,18 @@ ${wt}
         </div>
       </form>
     `, w.querySelector("#modal-close").onclick = () => w.close(), w.querySelector("#modal-cancel").onclick = () => w.close(), w.querySelector("#modal-appraiser-emp-select").onchange = N => {
-        A = N.target.value, H();
+        const dirty = [...N.target.form.querySelectorAll("input[name], textarea[name]")].some(field => field.value !== field.defaultValue);
+        if (dirty && !confirm("Изменения реквизитов не сохранены. Перейти к другому сотруднику и сбросить ввод?")) {
+          // Restore the native value before the custom select resyncs its label.
+          N.target.value = A;
+          return;
+        }
+        A = N.target.value, H(), Jc(w);
+        (w.querySelector(".rc-select-trigger") || w.querySelector("#modal-appraiser-emp-select"))?.focus();
       }, w.querySelector("#form-appraiser-profile").onsubmit = N => {
         N.preventDefault();
         const Q = new FormData(N.target);
-        saveAppraiserProfileOverride(A, {
+        if (!saveSetting(() => saveAppraiserProfileOverride(A, {
           sroName: String(Q.get("sroName") || "").trim(),
           sroCert: String(Q.get("sroCert") || "").trim(),
           qualAttest: String(Q.get("qualAttest") || "").trim(),
@@ -7113,7 +7335,8 @@ ${wt}
           email: String(Q.get("email") || "").trim(),
           snils: String(Q.get("snils") || "").trim(),
           mailAddress: String(Q.get("mailAddress") || "").trim()
-        }), w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
+        },base),N.target)) return;
+        w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
       };
     };
     H(), s(w);
@@ -7327,43 +7550,64 @@ ${wt}
           } catch {}
         }), _ = null), W = !1;
       };
+    // The modal element is shared by many forms. Late File, clipboard,
+    // camera and OCR results must never take ownership of a newer preview.
+    let pending = null, renderedInput = null;
+    const stopReading = () => {
+      pending?.abort();
+      pending = null;
+      H = null;
+      gt();
+    };
+    const beginReading = () => {
+      stopReading();
+      pending = new AbortController();
+      return pending.signal;
+    };
+    const current = signal => !signal.aborted && y.open && renderedInput === y.querySelector("#egrn-text-input");
     y.classList.add("modal-add-analog"), y.addEventListener("close", () => {
-      gt(), y.classList.remove("modal-add-analog");
-    }, {
-      once: !0
-    });
+      stopReading();
+      y.classList.remove("modal-add-analog");
+    }, { once: true });
     const zt = async R => {
-        if (R) {
-          gt(), H = {
-            stage: `Чтение ${R.name || "снимка"}…`,
-            pct: 6
-          }, lt();
-          try {
-            ct = R.name || "", Q = R.name || A?.sourceFormat || "Загруженный файл", A = await Nf(R, R.name || "photo.jpg", {
-              onProgress: vt => {
-                H = vt, lt();
-              }
-            }), A?.sourceFormat && (Q = `${R.name || "файл"} (${A.sourceFormat})`), St();
-          } catch (vt) {
-            A = {
-              ok: !1,
-              data: {},
-              fieldsCount: 0,
-              error: `Ошибка чтения файла: ${vt.message}`
-            };
-          } finally {
-            H = null;
-          }
-          lt();
+        if (!R) return;
+        const signal = beginReading();
+        A = null;
+        ut = {};
+        N = "";
+        ct = R.name || "";
+        Q = R.name || "Загруженный файл";
+        H = { stage: "Чтение " + (R.name || "снимка") + "…", pct: 6 };
+        lt();
+        try {
+          const parsed = await Nf(R, R.name || "photo.jpg", {
+            signal,
+            onProgress: progress => {
+              if (!current(signal)) return;
+              H = progress;
+              lt();
+            }
+          });
+          if (!current(signal)) return;
+          A = parsed;
+          if (A?.sourceFormat) Q = (R.name || "файл") + " (" + A.sourceFormat + ")";
+          St();
+        } catch (error) {
+          if (!current(signal)) return;
+          A = { ok: false, data: {}, fieldsCount: 0, error: "Ошибка чтения файла: " + error.message };
         }
+        H = null;
+        pending = null;
+        lt();
       },
       dt = async () => {
         if (N = "", !navigator.mediaDevices?.getUserMedia) {
           y.querySelector("#egrn-camera-input")?.click();
           return;
         }
+        const signal = beginReading();
         try {
-          _ = await navigator.mediaDevices.getUserMedia({
+          const stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: {
                 ideal: "environment"
@@ -7376,10 +7620,18 @@ ${wt}
               }
             },
             audio: !1
-          }), W = !0, lt();
+          });
+          if (!current(signal)) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          _ = stream;
+          W = true;
+          lt();
           const R = y.querySelector("#live-camera-video");
           R && _ && (R.srcObject = _, await R.play().catch(() => {}));
         } catch (R) {
+          if (!current(signal)) return;
           gt(), N = R?.name === "NotAllowedError" ? "Доступ к камере запрещён в браузере. Разрешите камеру или выберите фото файлом." : "Камера не найдена или занята другим приложением. Можно выбрать фото файлом.", lt();
         }
       },
@@ -7426,7 +7678,7 @@ ${wt}
         ` : ""}
 
         ${H ? `
-          <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+          <div data-doc-preview data-doc-progress style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-weight: 600;">
               <span>${L(H.stage)}</span>
               <span>${H.pct}%</span>
@@ -7438,11 +7690,12 @@ ${wt}
         ` : ""}
 
         <div class="form-group">
-          <label>Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
+          <label for="egrn-text-input">Текст документа, заявки или ссылка (можно вставить Ctrl+V)</label>
           <textarea id="egrn-text-input" rows="4" placeholder="Вставьте текст из ЕГРН, техпаспорта БТИ, договора купли-продажи, сообщения клиента из WhatsApp/Telegram или ссылку...">${L(A?.rawText || "")}</textarea>
           <button type="button" class="btn btn-secondary" id="btn-parse-egrn-text" style="align-self: flex-start; margin-top: 6px;">
             Распознать текст
           </button>
+          <span data-doc-changed hidden role="status">Текст изменён. Нажмите «Распознать текст», чтобы обновить поля.</span>
         </div>
 
         ${A && !H ? vt.length ? (() => {
@@ -7451,10 +7704,11 @@ ${wt}
             incomingSource: Q
           });
           return `
-            <div style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
+            <div data-doc-preview style="background: var(--bg-subtle, #f8fafc); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 16px; font-size: 15.5px;">
               <div style="font-weight: 700; color: var(--primary); margin-bottom: 8px;">
                 Распознано полей: ${vt.length} (${L(A.sourceFormat || (A.format === "xml" ? "XML" : "текст"))})
               </div>
+              ${A.warning ? `<p role="status">${L(A.warning)}</p>` : ""}
               <div style="display: grid; gap: 6px;">
                 ${vt.map(([Tt, J]) => `<div><span style="color: var(--text-muted);">${L(Tt)}:</span> <b>${L(J)}</b></div>`).join("")}
               </div>
@@ -7486,7 +7740,7 @@ ${wt}
             ` : ""}
           `;
         })() : `
-          <div style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
+          <div data-doc-preview style="background: var(--amber-light); border: 1px solid var(--amber-border); border-radius: 10px; padding: 12px 14px; font-size: 15px; color: var(--text-dark);">
             ${L(A.error || "Не удалось распознать данные. Попробуйте другой файл или вставьте текст вручную.")}
           </div>
         ` : ""}
@@ -7500,7 +7754,20 @@ ${wt}
       </div>
     `, typeof Sa == "function" && Sa({
           icons: cn
-        }), y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
+        });
+        renderedInput = y.querySelector("#egrn-text-input");
+        renderedInput.addEventListener("input", () => {
+          if (!A && !pending && !H && !W) return;
+          stopReading();
+          A = null;
+          ct = "";
+          ut = {};
+          y.querySelector("#btn-apply-egrn").disabled = true;
+          y.querySelectorAll("[data-doc-preview], [data-document-error], .egrn-conflicts-box, .live-camera-box")
+            .forEach(element => element.remove());
+          y.querySelector("[data-doc-changed]").hidden = false;
+        });
+        y.querySelector("#modal-close").onclick = () => y.close(), y.querySelector("#modal-cancel").onclick = () => y.close(), y.querySelector("#btn-egrn-choose-file")?.addEventListener("click", () => {
           y.querySelector("#egrn-file-input")?.click();
         }), y.querySelector("#egrn-file-input").onchange = $t => {
           const Tt = $t.target.files?.[0];
@@ -7509,24 +7776,29 @@ ${wt}
           const Tt = $t.target.files?.[0];
           Tt && zt(Tt);
         }, y.querySelector("#btn-cancel-camera")?.addEventListener("click", () => {
-          gt(), lt();
+          stopReading(), lt();
         }), y.querySelector("#btn-capture-shot")?.addEventListener("click", async () => {
           const $t = y.querySelector("#live-camera-video");
-          if (!$t || !$t.videoWidth) return;
+          if (!$t || !$t.videoWidth || !pending) return;
+          const signal = pending.signal;
           const Tt = document.createElement("canvas");
           Tt.width = $t.videoWidth, Tt.height = $t.videoHeight, Tt.getContext("2d").drawImage($t, 0, 0), Tt.toBlob(J => {
-            J && zt(new File([J], "camera_doc.jpg", {
+            J && current(signal) && zt(new File([J], "camera_doc.jpg", {
               type: "image/jpeg"
             }));
           }, "image/jpeg", .92);
         }), y.querySelector("#btn-egrn-clipboard")?.addEventListener("click", async () => {
+          const signal = beginReading();
+          y.querySelectorAll(".live-camera-box, [data-doc-progress]").forEach(element => element.remove());
           try {
             if (navigator.clipboard?.read) try {
               const $t = await navigator.clipboard.read();
+              if (!current(signal)) return;
               for (const Tt of $t) {
                 const J = Tt.types.find(Pt => Pt.startsWith("image/"));
                 if (J) {
                   const Pt = await Tt.getType(J);
+                  if (!current(signal)) return;
                   await zt(new File([Pt], "clipboard.png", {
                     type: J
                   }));
@@ -7534,8 +7806,10 @@ ${wt}
                 }
               }
             } catch {}
+            if (!current(signal)) return;
             if (navigator.clipboard?.readText) {
               const $t = await navigator.clipboard.readText();
+              if (!current(signal)) return;
               if ($t && $t.trim()) {
                 ct = "", Q = "Буфер обмена", A = {
                   ...Sn($t),
@@ -7547,6 +7821,7 @@ ${wt}
             }
             y.querySelector("#egrn-text-input")?.focus(), toast("Нажмите Ctrl+V, чтобы вставить текст или скриншот");
           } catch {
+            if (!current(signal)) return;
             y.querySelector("#egrn-text-input")?.focus(), toast("Браузер ограничил доступ к буферу — нажмите Ctrl+V в поле ниже");
           }
         }), y.querySelectorAll("[data-conflict-field]").forEach($t => {
@@ -7555,6 +7830,7 @@ ${wt}
           });
         }), y.querySelector("#btn-parse-egrn-text").onclick = () => {
           const $t = y.querySelector("#egrn-text-input").value;
+          stopReading();
           ct = "", Q = "Вставленный текст", A = {
             ...Sn($t),
             rawText: $t,
@@ -7608,6 +7884,7 @@ ${wt}
     const y = document.getElementById("modal-dialog"),
       w = Wt(),
       A = an(w?.objectData?.address) || "Тольятти";
+    let base = t.getItem(Re.PERIODIC_REFS);
     let H = getPeriodicRefs();
     const _ = [...new Set(["Тольятти", "Самара", "Сызрань", "Новокуйбышевск", "Жигулёвск", A, ...Object.keys(H.cityOverviews || {})])];
     let W = _.includes(A) ? A : "Тольятти";
@@ -7669,11 +7946,12 @@ ${wt}
           }
         }, W = ct.target.value, N();
       }, y.querySelector("#btn-reset-periodic").onclick = () => {
-        confirm("Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?") && (H = eR(), N(), toast("Справочники зелёной зоны сброшены"));
+        confirm("Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?") &&
+          saveSetting(() => { H = eR(base); base = null; },y.querySelector("#form-periodic-refs")) && (N(), toast("Справочники зелёной зоны сброшены"));
       }, y.querySelector("#form-periodic-refs").onsubmit = ct => {
         ct.preventDefault();
         const ut = new FormData(ct.target);
-        savePeriodicRefs({
+        if (!saveSetting(() => savePeriodicRefs({
           macroPeriod: String(ut.get("macroPeriod") || "").trim(),
           companyPolicy: String(ut.get("companyPolicy") || "").trim(),
           statrieltUrl: String(ut.get("statrieltUrl") || "").trim(),
@@ -7681,12 +7959,17 @@ ${wt}
             ...H.cityOverviews,
             [W]: String(ut.get("cityOverview") || "").trim()
           }
-        }), y.close(), toast("Справочники зелёной зоны сохранены");
+        },base),ct.target)) return;
+        y.close(), toast("Справочники зелёной зоны сохранены");
       };
     };
     N(), s(y);
   }
   let Kn;
+  function idleLimitMs() {
+    const seconds = Number(G.idleTimeoutSec);
+    return (seconds === 30 || seconds === 60 || seconds === 90 ? seconds : 45) * 1000;
+  }
   function Si(y = Date.now()) {
     if (!e() || a?.isOpen()) {
       Kn = {
@@ -7706,13 +7989,23 @@ ${wt}
       focused: w && !H,
       at: y
     }, !W?.focused || y <= W.at || y - W.at > 15e3) return;
-    const N = Math.max(0, Math.min(y, ee + 45e3) - W.at);
+    const N = Math.max(0, Math.min(y, ee + idleLimitMs()) - W.at);
     yu(W.employeeId, !0, N / 1e3, W.caseId, W.at), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId, W.at + N);
   }
   function setupActivityTracker() {
+    // A preference changed in another local tab must not reset the form or
+    // charge a previously elapsed interval at the new inactivity limit.
+    window.addEventListener("storage", event => {
+      if (event.key !== Fn("rosocenka_settings_v1") || !e()) return;
+      const { idleTimeoutSec } = getUserSettings();
+      if (idleTimeoutSec !== G.idleTimeoutSec) {
+        Si();
+        G = { ...G, idleTimeoutSec };
+      }
+    });
     const y = () => {
       const w = Date.now();
-      w - ee >= 45e3 && Si(w), ee = w;
+      w - ee >= idleLimitMs() && Si(w), ee = w;
     };
     for (const w of ["keydown", "pointerdown", "input", "scroll", "pointermove"]) window.addEventListener(w, y, {
       passive: !0
@@ -7723,7 +8016,7 @@ ${wt}
     setInterval(() => {
       if (!e() || a?.isOpen()) return;
       Si();
-      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < 45e3,
+      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < idleLimitMs(),
         A = document.getElementById("sidebar-live-time");
       if (A) {
         const H = F(),
@@ -7767,6 +8060,7 @@ ${wt}
   function bindObjectDraft(form, caseId, employeeId) {
     const key = Fn(caseDraftKey(caseId,employeeId));
     const storage = objectDraftStorage();
+    keepObjectChoices(form,Wt()?.objectData);
     const original = editableFormFields(form);
     for (const [name,{label}] of original) {
       const field=form.elements.namedItem(name);
@@ -7792,11 +8086,11 @@ ${wt}
     const paint = () => {
       note.hidden = conflict && !record.parked.length || !record.rows.length && !record.parked.length;
       const msg = note.querySelector("[data-object-draft-message]");
-      const text = !persisted ? "Не удалось записать черновик. Ввод доступен только пока открыто приложение."
+      const text = !persisted ? "Черновик только в памяти. Не обновляйте и не закрывайте вкладку."
         : record.rows.length
-          ? restored ? "Черновик восстановлен в этой вкладке. Для изменения дела сохраните форму."
-            : "Ввод записан в черновик этой вкладки. Дело пока не изменено."
-          : "Отложенные поля не изменили сохранённое дело.";
+          ? restored ? "Черновик восстановлен. Сохраните изменения до закрытия вкладки."
+            : "Черновик до закрытия вкладки. Дело пока не изменено."
+          : "Отложенные поля хранятся до закрытия вкладки. Дело не изменено.";
       if (msg.textContent !== text) msg.textContent = text;
       note.querySelector("[data-object-parked]").hidden = !record.parked.length;
       note.dataset.draftStatus = persisted ? "stored" : "memory";
@@ -7848,7 +8142,7 @@ ${wt}
       h = xn();
       v = "cabinet";
       Jt({animate:false});
-      toast("Черновик остался в этой вкладке.");
+      toast("Черновик доступен до закрытия этой вкладки.");
     };
     note.querySelector("[data-object-discard]").onclick = () => {
       if (!confirm("Удалить несохранённый ввод только в этой вкладке? Сохранённое дело не изменится.")) return;
@@ -7928,8 +8222,15 @@ ${wt}
     };
   }
   window.addEventListener("beforeunload", event => {
+    // At pagehide the shared workspace lock is already being released.
+    // Charge just the remaining foreground interval while writes are legal.
+    Si();
     const draft=objectDraft;
-    if (draft?.form.isConnected && draft.current().rows.length && !draft.stash()) {
+    if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
+    // sessionStorage survives reload but not an ordinary tab close. The
+    // browser decides whether to show the native warning and its wording.
+    if (!flushReportText() || dirtyOrderInput() || draftFallback.size || hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
+        draft?.form.isConnected && (draft.current().rows.length || draft.current().parked.length)) {
       event.preventDefault();
       event.returnValue="";
     }
@@ -7952,6 +8253,16 @@ ${wt}
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
     if (y.key === Fn(Re.PROFILE)) return;
+    if (y.key === Fn(Re.APPRAISER_PROFILES)) Qg();
+    if (e() && v === "settings" && document.querySelector('#staff-add [name="name"]')?.value &&
+        [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
+      if (y.key === Fn(Re.CASES)) h = xn();
+      return toast("Данные обновлены в другой вкладке. Ввод сотрудника сохранён на экране.");
+    }
+    if (e() && dirtyOrderInput() && [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
+      if (y.key === Fn(Re.CASES)) h = xn();
+      return;
+    }
     if (e() && y.key === Fn(Re.CASES) && (v === "orders" || v === "import")) {
       h = xn();
       return;

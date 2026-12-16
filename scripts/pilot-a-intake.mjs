@@ -137,7 +137,21 @@ try {
   await submitDeal(); await action('take').waitFor();
   const second = await ctx.newPage();
   await second.goto(url);
-  await second.locator('#app-sidebar').hover();
+  // A collapsed rail clips the labels, not its layout rectangle. Its box
+  // centre belongs to the order page. Aim at the visible icon, as in team.
+  const ordersIcon = second.locator('#app-sidebar [data-nav=orders] .nav-icon');
+  await ordersIcon.waitFor();
+  const target = await ordersIcon.evaluate(icon => {
+    const rail = icon.closest('#app-sidebar'), box = rail.getBoundingClientRect();
+    const r = icon.getBoundingClientRect(), x = r.x+r.width/2, y = r.y+r.height/2;
+    const hit = document.elementFromPoint(x,y);
+    return {x,y,insideIcon:icon.contains(hit),insideRail:rail.contains(hit),
+      railWidth:box.width,boxCentreInside:rail.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))};
+  });
+  assert.equal(target.insideRail,true);
+  assert.equal(target.insideIcon,true);
+  console.log('PASS видимая цель наведения второй вкладки',JSON.stringify(target));
+  await ordersIcon.hover();
   await second.locator('[data-role-switch=appraiser]').click();
   await second.waitForFunction(()=>JSON.parse(sessionStorage.getItem('rosocenka_profile_v1'))?.role==='appraiser');
   assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('rosocenka_profile_v1')).employeeId),'emp_anna');
