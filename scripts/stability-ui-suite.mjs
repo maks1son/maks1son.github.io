@@ -9,7 +9,7 @@ import {join,resolve} from 'node:path';
 import {preview} from 'vite';
 const cases=[
  'a-identity','a-disk','e-file','a-settings','a-profile-edit','a-secondary','a-album','a-text','a-controls','a-navigation','a-dirty',
- 'b-orders','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual','b-legacy-fields','b-idle','b-infra',
+ 'b-orders','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual','b-legacy-fields','b-idle','b-infra','b-workday',
  'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation','d-direct','d-regions','d-add','c-description','e-signer'
 ];
 const [folder,what]=process.argv.slice(2);

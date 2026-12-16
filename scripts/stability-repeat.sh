@@ -13,7 +13,7 @@ old2=$(cdroot "${3:?Checkout at 2064583}")
 data=$(cdroot "${4:?Directory with prior/ and independent/}")
 mkdir -p "${5:?New results directory}"
 dst=$(cdroot "$5"); phase=${6:-all}
-case "$phase" in all|extra|ui|storage|migration|imports|quality|endurance) ;; *) echo 'Unknown part' >&2;exit 64;;esac
+case "$phase" in all|extra|ui|storage|maps|migration|imports|quality|endurance) ;; *) echo 'Unknown part' >&2;exit 64;;esac
 test -f dist/index.html; git diff --quiet HEAD -- .
 node -e 'if(process.versions.node.split(".")[0]!=="22") process.exit(2)'
 for old in "$old0" "$old1" "$old2";do test -s "$old/dist/index.html";git -C "$old" diff --quiet HEAD -- .;done
@@ -52,6 +52,12 @@ if [[ "$phase" = ui || "$phase" = all ]];then
 fi
 if [[ "$phase" = storage || "$phase" = all ]];then
  PORT=58514 run usages node scripts/stability-d-usages.mjs .
+ run earlier-storage node scripts/pilot-d-storage.mjs
+fi
+if [[ "$phase" = maps || "$phase" = all ]];then
+ for script in pilot-d-camera pilot-d-examples pilot-d-map next-d-map-facade; do
+  run "$script" node scripts/stability-a-check.mjs . "scripts/$script.mjs" "$dst/$script" 58510
+ done
 fi
 if [[ "$phase" = migration || "$phase" = all ]];then
  for old in "$old0" "$old1" "$old2"; do
