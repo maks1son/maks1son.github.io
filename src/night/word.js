@@ -8,6 +8,40 @@ import { NB } from "./transfer.js";
 import { pi, nc, bu, Ke, xn, sa, ka, getCurrentProfile, Ps, getActivityStore, saveActivityStore } from "./activity.js";
 import { getAppraiserProfileOverrides, Yg, Xg } from "./settings.js";
 
+// Do not close a profile/reference editor, change the live theme, or show
+// success unless the current workspace accepted the write.
+function persistPreference(key, value, expected, pinned) {
+  if (!Ke()) throw new Error("Не удалось сохранить: хранилище недоступно.");
+  const io = workspaceStorage(), before = io.getItem(key);
+  if (expected !== undefined && before !== expected)
+    throw new Error("Данные изменились в другой вкладке. Ваш ввод не записан. Скопируйте его и откройте свежие данные.");
+  if (before !== null && value !== null) {
+    let saved;
+    try { saved = JSON.parse(before); } catch {}
+    if (!saved || typeof saved !== "object" || Array.isArray(saved))
+      throw new Error("Сохранённые данные повреждены. Запись остановлена; проверьте резервную копию.");
+  }
+  const sidebar = "rosocenka_sidebar_pinned", raw = value === null ? null : JSON.stringify(value);
+  const oldPin = pinned === undefined ? undefined : io.getItem(sidebar);
+  const store = (name, data) => data === null ? io.removeItem(name) : io.setItem(name, data);
+  let changedPin = false;
+  try {
+    if (pinned !== undefined && oldPin !== String(pinned)) {
+      store(sidebar,String(pinned));
+      changedPin = true;
+    }
+    if (io.getItem(key) !== before) throw new Error("Данные изменились в другой вкладке. Повторите после обновления.");
+    store(key, raw);
+    if (io.getItem(key) !== raw) throw new Error("Запись не подтверждена. Проверьте данные в другой вкладке.");
+  } catch (error) {
+    if (changedPin && io.getItem(sidebar) === String(pinned) && io.getItem(key) === before) {
+      try { store(sidebar,oldPin); }
+      catch { throw new Error("Не удалось сохранить настройки и восстановить состояние меню. Проверьте его после обновления."); }
+    }
+    if (error?.name === "QuotaExceededError") throw new Error("Недостаточно места. Данные не сохранены. Освободите место и повторите.");
+    throw error;
+  }
+}
 function Qg() {
   const t = getAppraiserProfileOverrides(),
     e = Se.filter(a => !a.id.startsWith("local_"));
@@ -23,9 +57,9 @@ function QB(t) {
   if (Se.some(r => r.name.toLowerCase() === e.toLowerCase())) throw Error("Такой сотрудник уже есть");
   const a = Xg("local_" + crypto.randomUUID(), e),
     n = getAppraiserProfileOverrides();
-  return n[a.id] = a, workspaceStorage().setItem(pi, JSON.stringify(n)), Se.push(a), a;
+  return n[a.id] = a, persistPreference(pi,n), Se.push(a), a;
 }
-function saveAppraiserProfileOverride(t, e) {
+function saveAppraiserProfileOverride(t, e, expected) {
   if (!t) return null;
   const a = getAppraiserProfileOverrides(),
     n = Se.find(s => s.id === t) || {},
@@ -34,11 +68,7 @@ function saveAppraiserProfileOverride(t, e) {
       ...e
     };
   a[t] = r;
-  try {
-    Ke() && workspaceStorage().setItem(pi, JSON.stringify(a));
-  } catch (s) {
-    console.error("Error saving appraiser profile:", s);
-  }
+  persistPreference(pi,a,expected);
   return {
     ...n,
     ...r
@@ -82,7 +112,7 @@ function getPeriodicRefs() {
   }
   return t;
 }
-function savePeriodicRefs(t) {
+function savePeriodicRefs(t, expected) {
   const e = {
     ...getPeriodicRefs(),
     ...(t || {}),
@@ -91,17 +121,11 @@ function savePeriodicRefs(t) {
       ...(t?.cityOverviews && typeof t.cityOverviews == "object" ? t.cityOverviews : {})
     }
   };
-  try {
-    Ke() && workspaceStorage().setItem(nc, JSON.stringify(e));
-  } catch (a) {
-    console.error("Error saving periodic refs:", a);
-  }
+  persistPreference(nc,e,expected);
   return e;
 }
-function eR() {
-  try {
-    Ke() && workspaceStorage().removeItem(nc);
-  } catch {}
+function eR(expected) {
+  persistPreference(nc,null,expected);
   return getPeriodicRefs();
 }
 function aR() {
@@ -164,17 +188,11 @@ function saveUserSettings(t = {}) {
     ...getUserSettings(),
     ...t
   };
-  try {
-    Ke() && workspaceStorage().setItem(R1, JSON.stringify(e));
-  } catch (a) {
-    console.warn("Error saving settings:", a);
-  }
+  persistPreference(R1,e,undefined,t.sidebarPinned);
   return e;
 }
 function rR() {
-  try {
-    Ke() && workspaceStorage().removeItem(R1);
-  } catch {}
+  persistPreference(R1,null,undefined,false);
   return {
     ...Rl
   };

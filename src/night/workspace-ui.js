@@ -115,6 +115,27 @@ function mountWorkspace({
     nt = !1,
     et = null,
     mt = null;
+  function saveSetting(operation,form) {
+    try { operation(); return true; }
+    catch (error) {
+      const message = error?.message || "Не удалось сохранить данные. Повторите действие.";
+      if (!form) { toast(message); return false; }
+      let warning = form.querySelector("[data-setting-failure]");
+      if (!warning) {
+        warning = document.createElement("p");
+        warning.dataset.settingFailure = "";
+        warning.setAttribute("role","alert");
+        warning.className = "pilot-case-link";
+        form.querySelector(".modal-actions")?.before(warning);
+      }
+      warning.textContent = message;
+      warning.scrollIntoView({block:"nearest"});
+      return false;
+    }
+  }
+  function changeSetting(patch) {
+    return saveSetting(() => { G = saveUserSettings(patch); });
+  }
   function ht(y = G) {
     if (typeof document > "u") return;
     const w = document.documentElement,
@@ -5368,7 +5389,12 @@ function mountWorkspace({
       })), j();
     }
     document.getElementById("btn-sidebar-pin")?.addEventListener("click", S => {
-      S.stopPropagation(), O = !O, typeof t < "u" && t.setItem("rosocenka_sidebar_pinned", String(O));
+      S.stopPropagation();
+      if (!changeSetting({sidebarPinned:!O})) return;
+      O = G.sidebarPinned;
+      const pinSwitch = document.querySelector("[data-toggle-setting=sidebarPinned]");
+      pinSwitch?.classList.toggle("on",O);
+      pinSwitch?.setAttribute("aria-checked",String(O));
       const j = document.getElementById("app-sidebar");
       j && (O ? (j.classList.add("is-pinned"), j.classList.add("is-expanded")) : (j.classList.remove("is-pinned"), j.classList.toggle("is-expanded", ft)));
       const U = S.currentTarget;
@@ -5378,9 +5404,8 @@ function mountWorkspace({
     });
     const ct = () => {
       const S = G.theme === "dark" ? "light" : "dark";
-      G = saveUserSettings({
-        theme: S
-      }), ht();
+      if (!changeSetting({theme:S})) return;
+      ht();
       const j = S === "dark";
       document.querySelectorAll("#btn-sidebar-theme-toggle, #btn-settings-theme-toggle").forEach(Y => {
         Y.classList.toggle("is-dark", j), Y.setAttribute("aria-checked", String(j));
@@ -5393,14 +5418,12 @@ function mountWorkspace({
     document.getElementById("btn-sidebar-theme-toggle")?.addEventListener("click", ct), document.getElementById("btn-settings-theme-toggle")?.addEventListener("click", ct);
     const ut = () => {
       const S = document.getElementById("input-settings-new-city"),
-        j = String(S?.value || "").trim().replace(/^г\.?\s*/i, "");
+        j = String(S?.value || "").trim().replace(/^г(?:\.\s*|\s+)/iu, "");
       if (!j) return;
       const U = Array.isArray(G.customCities) ? G.customCities : [],
         Y = Array.from(new Set([...U, j]));
-      G = saveUserSettings({
-        customCities: Y,
-        defaultCity: j
-      }), Jt({
+      if (!changeSetting({customCities:Y,defaultCity:j})) return;
+      Jt({
         animate: !1
       }), toast(`Город «${j}» добавлен и выбран по умолчанию`);
     };
@@ -5410,9 +5433,8 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         const j = S.dataset.setSetting,
           U = S.dataset.setVal;
-        G = saveUserSettings({
-          [j]: U
-        }), ht(), Jt({
+        if (!changeSetting({[j]:U})) return;
+        ht(), Jt({
           animate: !1
         }), toast("Настройка сохранена");
       });
@@ -5420,30 +5442,24 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         const j = S.dataset.toggleSetting;
         if (j === "sidebarPinned") {
-          O = !O;
-          try {
-            t.setItem("rosocenka_sidebar_pinned", String(O));
-          } catch {}
-          G = saveUserSettings({
-            sidebarPinned: O
-          }), S.classList.toggle("on", O), S.setAttribute("aria-checked", String(O));
+          if (!changeSetting({sidebarPinned:!O})) return;
+          O = G.sidebarPinned;
+          S.classList.toggle("on", O), S.setAttribute("aria-checked", String(O));
           const Y = document.getElementById("app-sidebar");
           Y && (Y.classList.toggle("is-pinned", O), Y.classList.toggle("is-expanded", O)), toast(O ? "Боковое меню закреплено" : "Боковое меню откреплено");
           return;
         }
         const U = !G[j];
-        G = saveUserSettings({
-          [j]: U
-        }), S.classList.toggle("on", U), S.setAttribute("aria-checked", String(U)), ht(), toast("Настройка сохранена");
+        if (!changeSetting({[j]:U})) return;
+        S.classList.toggle("on", U), S.setAttribute("aria-checked", String(U)), ht(), toast("Настройка сохранена");
       });
     }), document.querySelectorAll("[data-select-setting]").forEach(S => {
       S.addEventListener("change", () => {
         const j = S.dataset.selectSetting,
           U = S.value,
           Y = j === "defaultTradeAdjustment" || j === "idleTimeoutSec" ? Number(U) : U;
-        G = saveUserSettings({
-          [j]: Y
-        }), ht(), toast("Параметр по умолчанию обновлён");
+        if (!changeSetting({[j]:Y})) { S.value = String(G[j]); return; }
+        ht(), toast("Параметр по умолчанию обновлён");
       });
     }), document.getElementById("settings-emp-select")?.addEventListener("change", S => {
       ot = Ps({
@@ -5472,10 +5488,8 @@ function mountWorkspace({
       S && e4(S);
     }), document.getElementById("btn-settings-reset")?.addEventListener("click", () => {
       if (confirm("Сбросить все персональные настройки интерфейса и параметров оценки?")) {
-        G = rR(), O = !!G.sidebarPinned;
-        try {
-          t.setItem("rosocenka_sidebar_pinned", String(O));
-        } catch {}
+        if (!saveSetting(() => { G = rR(); })) return;
+        O = !!G.sidebarPinned;
         ht(), Jt({
           animate: !1
         }), toast("Настройки сброшены по умолчанию");
@@ -7133,6 +7147,7 @@ ${wt}
     const w = document.getElementById("modal-dialog");
     let A = y || "emp_anna";
     const H = () => {
+      const base = t.getItem(Re.APPRAISER_PROFILES);
       const _ = Ga(),
         W = _.find(N => N.id === A) || _[0];
       A = W.id, w.innerHTML = `
@@ -7201,7 +7216,7 @@ ${wt}
       }, w.querySelector("#form-appraiser-profile").onsubmit = N => {
         N.preventDefault();
         const Q = new FormData(N.target);
-        saveAppraiserProfileOverride(A, {
+        if (!saveSetting(() => saveAppraiserProfileOverride(A, {
           sroName: String(Q.get("sroName") || "").trim(),
           sroCert: String(Q.get("sroCert") || "").trim(),
           qualAttest: String(Q.get("qualAttest") || "").trim(),
@@ -7212,7 +7227,8 @@ ${wt}
           email: String(Q.get("email") || "").trim(),
           snils: String(Q.get("snils") || "").trim(),
           mailAddress: String(Q.get("mailAddress") || "").trim()
-        }), w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
+        },base),N.target)) return;
+        w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
       };
     };
     H(), s(w);
@@ -7707,6 +7723,7 @@ ${wt}
     const y = document.getElementById("modal-dialog"),
       w = Wt(),
       A = an(w?.objectData?.address) || "Тольятти";
+    let base = t.getItem(Re.PERIODIC_REFS);
     let H = getPeriodicRefs();
     const _ = [...new Set(["Тольятти", "Самара", "Сызрань", "Новокуйбышевск", "Жигулёвск", A, ...Object.keys(H.cityOverviews || {})])];
     let W = _.includes(A) ? A : "Тольятти";
@@ -7768,11 +7785,12 @@ ${wt}
           }
         }, W = ct.target.value, N();
       }, y.querySelector("#btn-reset-periodic").onclick = () => {
-        confirm("Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?") && (H = eR(), N(), toast("Справочники зелёной зоны сброшены"));
+        confirm("Сбросить периодические справочники зелёной зоны к исходным значениям шаблона?") &&
+          saveSetting(() => { H = eR(base); base = null; },y.querySelector("#form-periodic-refs")) && (N(), toast("Справочники зелёной зоны сброшены"));
       }, y.querySelector("#form-periodic-refs").onsubmit = ct => {
         ct.preventDefault();
         const ut = new FormData(ct.target);
-        savePeriodicRefs({
+        if (!saveSetting(() => savePeriodicRefs({
           macroPeriod: String(ut.get("macroPeriod") || "").trim(),
           companyPolicy: String(ut.get("companyPolicy") || "").trim(),
           statrieltUrl: String(ut.get("statrieltUrl") || "").trim(),
@@ -7780,7 +7798,8 @@ ${wt}
             ...H.cityOverviews,
             [W]: String(ut.get("cityOverview") || "").trim()
           }
-        }), y.close(), toast("Справочники зелёной зоны сохранены");
+        },base),ct.target)) return;
+        y.close(), toast("Справочники зелёной зоны сохранены");
       };
     };
     N(), s(y);
