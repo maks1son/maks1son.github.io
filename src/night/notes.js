@@ -1352,6 +1352,13 @@ function nN(t, e) {
         return E && ft() ? O(!1) : Rt();
     }
   }
+  // A browser reload bypasses the panel's own discard confirmation.
+  window.addEventListener("beforeunload", event => {
+    if (c.open && E && ft()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  }, {signal:n});
   return i.addEventListener("click", it => {
     const It = it.target.closest("button");
     if (It) try {

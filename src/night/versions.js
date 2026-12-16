@@ -1157,6 +1157,13 @@ function MB(t, e) {
         return s.name === "v-reissue" && M.trim() ? X(!1) : D();
     }
   }
+  // A browser reload bypasses the panel's own discard confirmation.
+  window.addEventListener("beforeunload", event => {
+    if (s.open && (s.name === "v-reissue" || s.name === "v-discard") && M?.trim()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  }, {signal:n});
   return r.addEventListener("click", st => {
     const Ft = st.target.closest("button");
     Ft && Promise.resolve().then(() => yt(Ft)).catch(qt => {

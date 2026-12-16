@@ -36,7 +36,17 @@ function mountWorkspace({
   let a = null;
   const n = createOfflineController();
   let r = null;
+  // These existing modal forms submit explicitly. Do not treat their
+  // unconfirmed fields as case data or replay them in a different case.
+  const pendingModalInput = new WeakSet();
+  document.addEventListener("input", event => {
+    const modal = event.target.closest?.("#modal-dialog[open]");
+    if (modal && event.target.closest("#form-new-case, #form-appraiser-profile, #form-periodic-refs")) {
+      pendingModalInput.add(modal);
+    }
+  });
   function s(y) {
+    pendingModalInput.delete(y);
     const heading = y.querySelector(".modal-header :is(h1,h2,h3)");
     if (heading) {
       heading.id ||= "modal-heading";
@@ -8248,7 +8258,10 @@ ${wt}
     if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
     // sessionStorage survives reload but not an ordinary tab close. The
     // browser decides whether to show the native warning and its wording.
-    if (!flushReportText() || dirtyOrderInput() || draftFallback.size || hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
+    if (!flushReportText() || dirtyOrderInput() || draftFallback.size ||
+        pendingModalInput.has(document.querySelector("#modal-dialog[open]")) ||
+        document.querySelector('#staff-add [name="name"]')?.value.trim() ||
+        hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
         draft?.form.isConnected && (draft.current().rows.length || draft.current().parked.length)) {
       event.preventDefault();
       event.returnValue="";
