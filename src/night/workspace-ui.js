@@ -142,21 +142,30 @@ function mountWorkspace({
   function tt() {
     return typeof window < "u" && window.innerWidth <= 900;
   }
+  let drawerOpener = null;
   function syncDrawer() {
     const sidebar = document.getElementById("app-sidebar");
     const open = tt() && T;
     if (sidebar) sidebar.inert = tt() && !open;
     for (const layer of document.querySelectorAll("#app > .app-main, #mobile-bottom-nav")) layer.inert = open;
-    document.getElementById("btn-mobile-menu")?.setAttribute("aria-expanded", String(open));
+    for (const toggle of document.querySelectorAll('#btn-mobile-menu,[data-mobile-menu="toggle"]')) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-controls", "app-sidebar");
+    }
   }
-  function kt(y) {
+  function kt(y, opener) {
     if (T = !!y, typeof document > "u") return;
     const w = document.getElementById("app-sidebar"),
       A = document.getElementById("mobile-sidebar-backdrop");
     w && w.classList.toggle("is-mobile-open", T), A && A.classList.toggle("is-open", T), document.body.classList.toggle("mobile-drawer-lock", T);
+    if (T) drawerOpener = opener || document.activeElement;
     syncDrawer();
     if (T) document.getElementById("btn-mobile-drawer-close")?.focus({ preventScroll: true });
-    else if (tt()) document.getElementById("btn-mobile-menu")?.focus({ preventScroll: true });
+    else if (tt()) {
+      const anchor = drawerOpener?.isConnected ? drawerOpener : document.getElementById("btn-mobile-menu");
+      drawerOpener = null;
+      anchor?.focus({ preventScroll: true });
+    }
   }
   function Lt() {
     T && kt(!1);
@@ -5282,10 +5291,10 @@ function mountWorkspace({
       S.addEventListener("click", () => {
         K = S.dataset.chartView, document.querySelectorAll("[data-chart-view]").forEach(j => j.classList.toggle("active", j === S)), N();
       });
-    }), document.getElementById("btn-mobile-menu")?.addEventListener("click", () => {
-      kt(!T);
+    }), document.getElementById("btn-mobile-menu")?.addEventListener("click", event => {
+      kt(!T, event.currentTarget);
     }), document.getElementById("btn-mobile-drawer-close")?.addEventListener("click", Lt), document.querySelectorAll('[data-mobile-menu="toggle"]').forEach(S => {
-      S.addEventListener("click", () => kt(!T));
+      S.addEventListener("click", () => kt(!T, S));
     }), document.querySelectorAll('[data-mobile-action="new-case"]').forEach(S => {
       S.addEventListener("click", () => {
         Lt(), yd();
