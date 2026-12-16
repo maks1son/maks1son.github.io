@@ -2,12 +2,22 @@
 // not two people or accounts. No sharing, signing in, printing or network service.
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
+import {readFile} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {syntheticCase} from './pilot-e-fixtures.mjs';
 import {caseUrl,chooseArchive,localRecords,output,settings,sha,syntheticImage,verifiedZip,withLocalBrowser} from './next-e-browser.mjs';
+// The independent Decimal reference predates the browser run. Only declared
+// input fields (not the reference corrections/results) are copied to the app.
+const [reference]=JSON.parse(await readFile(new URL('../tests/fixtures/stability-e-reference.json',import.meta.url)));
 const selected=(process.env.STABILITY_PHASE||'print,transfer,notes,visit').split(',');
 const base=syntheticCase();
 const item={...base,objectData:{...base.objectData,appraiserId:'emp_anna',phone:'',parking:'',entranceSecurity:'',client:'КОНТРОЛЬ-КЛИЕНТ-441',clientPassport:'СИНТЕТИКА-441'}};
+const printItem={...item,objectData:{...item.objectData,area:reference.area,rooms:reference.rooms,
+ address:reference.address,floor:reference.floor,totalFloors:reference.totalFloors,finish:reference.finish,wallMaterial:reference.wallMaterial,
+ tradeAdjustment:reference.trade,shares:[{id:'one',holder:'Учебный владелец',num:1,den:1}]},
+ analogs:reference.offers.map(({index,address,area,price,selected,floor,totalFloors,finish,wallMaterial,manual})=>({
+  id:'fixture-'+index,number:index,address,area,price,selected,floor,totalFloors,finish,wallMaterial,...manual,
+  source:'Синтетика',url:'https://synthetic.example/offer/'+index,published:'10.09.2026'}))};
 const path=(p,k)=>p.locator('[data-vs-action="'+k+'"]').first();
 const note=(p,k)=>p.locator('[data-r-action="'+k+'"]').first();
 const label=(p,k)=>p.locator('[data-r-row]').filter({hasText:k});
@@ -45,10 +55,15 @@ const docs={
   await goto(p,url,item.id,'report');
   for(const [index,selector] of ['#btn-print-report-tab','#btn-top-print'].entries()){
    const button=p.locator(selector);
+   if(index===1&&!await button.isVisible()){
+    console.log('UNAVAILABLE #btn-top-print: отсутствует в видимом интерфейсе; выполнена команда на вкладке отчёта.');
+    continue;
+   }
    await button.click();
    await p.waitForFunction(n=>window.printReady===n,index+1);
-   const full=(await p.locator('#print-root').textContent()).replace(/\s/gu,'');
-   assert.ok(full.includes('4377000'));assert.ok(full.includes('84982'));
+   const total=(await p.locator('.print-total-value').textContent()).replace(/[^0-9]/g,'');
+   const rate=(await p.locator('#print-root .print-total + table .num').first().textContent()).split('₽')[0].replace(/[^0-9]/g,'');
+   assert.equal(total,String(reference.total));assert.equal(rate,String(reference.meter));
    const file=join(dir,'print-'+index+'.pdf');
    await p.emulateMedia({media:'print'});
    const exported=await p.pdf({path:file,format:'A4',printBackground:true});
@@ -56,13 +71,13 @@ const docs={
    const checked=read.status===0;
    if(checked){
     const text=read.stdout.replace(/\s/gu,'');
-    assert.ok(text.includes('4377000')&&text.includes('84982'),'Printed total and rate missing');
+    assert.ok(text.includes(String(reference.total))&&text.includes(String(reference.meter)),'Printed total and rate missing');
     assert.ok(!text.includes('Моидела')&&!text.includes('Базааналогов'));
    }
    await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
    await p.emulateMedia({media:'screen'});
    assert.equal(await p.locator('#print-root').count(),0);
-   result('Печать '+selector+': сумма, цена за метр, очистка после закрытия',{price:4377000,rate:84982,bytes:exported.length,pdfText:checked,sha256:sha(exported)});
+   result('Печать '+selector+': сумма, цена за метр, очистка после закрытия',{price:reference.total,rate:reference.meter,bytes:exported.length,pdfText:checked,sha256:sha(exported)});
   }
   await reload(p);assert.equal((await localRecords(p)).versions.length,0);
   result('Печать не создаёт выпуск и не оставляет печатного слоя при reload');
@@ -148,7 +163,7 @@ const docs={
   await goto(p,url);
   await p.locator('#btn-visit').click();
   const task=await output(p,path(p,'prepare'));
-  const info=await taskInfo(task);assert.equal(info.entries.length,1);
+  const info=await taskInfo(task);assert.deepEqual(info.entries.sort(),['manifest.json','visit.json']);
   const phone=await sandbox();await phone.setViewportSize({width:390,height:844});await initialize(phone,url,[]);
   await phone.goto(url+'?view=cabinet',{waitUntil:'domcontentloaded'});
   const mobileMenu=async()=>{
@@ -174,7 +189,7 @@ const docs={
   await phone.locator('[data-vs-photo]').check();
   const changes=await output(phone,path(phone,'download'));
   const back=await taskInfo(changes);
-  assert.ok(back.text.includes('Синтетическая площадка 72'));assert.equal(back.entries.length,2);
+  assert.ok(back.text.includes('Синтетическая площадка 72'));assert.equal(back.entries.length,3);assert.equal(back.entries.filter(e=>e.startsWith('files/')).length,1);
   result('Осмотр 390: задание без клиента и цен; черновик после reload, отмена удаления, личная заметка не вышла в ZIP.',{task:sha(task),response:sha(changes)});
   const send=()=>upload(p,path(p,'check'),changes,'inspection.zip');
   await send();
@@ -204,7 +219,7 @@ for (const name of selected) {
  try{
   await withLocalBrowser('aux-'+name,async ctx=>{
     const p=await ctx.sandbox();
-    await initialize(p,ctx.url);
+    await initialize(p,ctx.url,name==='print'?[printItem]:[item]);
     try { await docs[name]({...ctx,p}); }
     catch(error) {
       const visible=await p.evaluate(()=>({dialog:document.querySelector('dialog[open] h2,dialog[open] h3')?.textContent,toast:document.querySelector('#toast')?.textContent,

@@ -25,8 +25,8 @@ assert root/'src/night/workspace-ui.js' in sources and root/'src/app.js' not in 
 controls=defaultdict(set);labels=defaultdict(set);events=defaultdict(set)
 safe=r'[A-Za-z][A-Za-z0-9_-]{0,62}'
 attr=re.compile(r"""\b(data-(?:(?:[a-z]+-)?action|nav|(?:case-)?tab|order-form|role-switch|(?:[a-z]+-)?filter|transfer-mode|report-subview|(?:toggle|set|select)-setting|diag-target|ctrl-period|or-section))=["']([\wА-Яа-яЁё -]{1,60})["']""")
-control_id=re.compile(r"""(?<![\w-])id=["']("""+safe+""")[\"']""")
-handler=re.compile(r"""getElementById\(["']("""+safe+""")[\"']\)\??\.(?:addEventListener|on\w+)""")
+control_id=re.compile(r"""(?<![\w-])id=["']("""+safe+r""")[\"']""")
+handler=re.compile(r"""getElementById\(["']("""+safe+r""")[\"']\)\??\.(?:addEventListener|on\w+)""")
 element=re.compile(r"""<(button|select|input|textarea|summary|form|a)\b[^>]{0,680}>""",re.S)
 factories={
  'notes.js':{'r-action':['hn','Dr','no']},
