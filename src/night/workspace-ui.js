@@ -7779,6 +7779,10 @@ ${wt}
     N(), s(y);
   }
   let Kn;
+  function idleLimitMs() {
+    const seconds = Number(G.idleTimeoutSec);
+    return (seconds === 30 || seconds === 60 || seconds === 90 ? seconds : 45) * 1000;
+  }
   function Si(y = Date.now()) {
     if (!e() || a?.isOpen()) {
       Kn = {
@@ -7798,13 +7802,23 @@ ${wt}
       focused: w && !H,
       at: y
     }, !W?.focused || y <= W.at || y - W.at > 15e3) return;
-    const N = Math.max(0, Math.min(y, ee + 45e3) - W.at);
+    const N = Math.max(0, Math.min(y, ee + idleLimitMs()) - W.at);
     yu(W.employeeId, !0, N / 1e3, W.caseId, W.at), yu(W.employeeId, !1, (y - W.at - N) / 1e3, W.caseId, W.at + N);
   }
   function setupActivityTracker() {
+    // A preference changed in another local tab must not reset the form or
+    // charge a previously elapsed interval at the new inactivity limit.
+    window.addEventListener("storage", event => {
+      if (event.key !== Fn("rosocenka_settings_v1") || !e()) return;
+      const { idleTimeoutSec } = getUserSettings();
+      if (idleTimeoutSec !== G.idleTimeoutSec) {
+        Si();
+        G = { ...G, idleTimeoutSec };
+      }
+    });
     const y = () => {
       const w = Date.now();
-      w - ee >= 45e3 && Si(w), ee = w;
+      w - ee >= idleLimitMs() && Si(w), ee = w;
     };
     for (const w of ["keydown", "pointerdown", "input", "scroll", "pointermove"]) window.addEventListener(w, y, {
       passive: !0
@@ -7815,7 +7829,7 @@ ${wt}
     setInterval(() => {
       if (!e() || a?.isOpen()) return;
       Si();
-      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < 45e3,
+      const w = Kn.focused && !cr(Kn.caseId) && Date.now() - ee < idleLimitMs(),
         A = document.getElementById("sidebar-live-time");
       if (A) {
         const H = F(),
