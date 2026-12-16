@@ -9,7 +9,7 @@ import {archive,activate,expectPreview,caseUrl,chooseArchive,localRecords,output
 // The independent Decimal reference predates the browser run. Only declared
 // input fields (not the reference corrections/results) are copied to the app.
 const [reference]=JSON.parse(await readFile(new URL('../tests/fixtures/stability-e-reference.json',import.meta.url)));
-const selected=(process.env.STABILITY_PHASE||'print,transfer,notes,visit').split(',');
+const selected=(process.env.STABILITY_PHASE||'print,transfer,notes,inspect,visit').split(',');
 const base=syntheticCase();
 const item={...base,objectData:{...base.objectData,appraiserId:'emp_anna',phone:'',parking:'',entranceSecurity:'',client:'КОНТРОЛЬ-КЛИЕНТ-441',clientPassport:'СИНТЕТИКА-441'}};
 const printItem={...item,objectData:{...item.objectData,area:reference.area,rooms:reference.rooms,
@@ -158,6 +158,53 @@ const docs={
   await evidence(other,'notes-duplicate');
   result('В JSON только выбранная общая заметка; чистый приём и повтор без дублирования.',{sha256:sha(json)});
   await other.context().close();
+  await reload(p);await p.locator('#case-notes').click();
+  const reply='Ответ о проверке 5790';
+  await label(p,second).locator('[data-r-action=reply]').click();
+  await p.locator('[data-r-body]').fill(reply);await note(p,'save').click();
+  await label(p,reply).waitFor();
+  assert.ok(await label(p,reply).evaluate(node=>node.hasAttribute('data-r-reply')));
+  await note(p,'add').click();await p.locator('[data-r-body]').fill('Не сохранять 2835');
+  await note(p,'back').click();await note(p,'discard').click();
+  await label(p,first).locator('[data-r-action=edit]').click();
+  await p.locator('[data-r-visibility]').selectOption('shared');await note(p,'save').click();
+  await note(p,'cancel-share').click();
+  assert.equal(await p.locator('[data-r-body]').inputValue(),first+' · уточнено');
+  await note(p,'back').click();await note(p,'discard').click();
+  await reload(p);await p.locator('#case-notes').click();
+  assert.equal(await label(p,'Не сохранять 2835').count(),0);
+  await label(p,reply).waitFor();
+  assert.equal(await label(p,first).locator('[data-r-action=reply]').count(),0);
+  await label(p,first).locator('[data-r-action=edit]').click();
+  await p.locator('[data-r-visibility]').selectOption('shared');await note(p,'save').click();
+  await note(p,'share').click();await label(p,first).locator('[data-r-action=reply]').waitFor();
+  await reload(p);await p.locator('#case-notes').click();
+  await label(p,first).locator('[data-r-action=reply]').waitFor();
+  const target=await label(p,first).getAttribute('data-r-field');
+  await label(p,first).locator('[data-r-action=locate]').click();
+  await p.locator('[data-r-row]').first().waitFor({state:'hidden'});
+  await p.waitForFunction(target=>document.activeElement?.name===target,target,{timeout:10000});
+  result('Заметка: ответ, отмена передачи и отказ от ввода не изменяют личную область; перевод в общую только после подтверждения. Проверены привязка ответа и фокус поля.',{target});
+ },
+ async inspect({p,url,result,evidence}){
+  const original=await archive(p,url);
+  const old=await localRecords(p);
+  const action=k=>p.locator('[data-wb-action="'+k+'"]').first();
+  const [dialog]=await Promise.all([p.waitForEvent('filechooser'),action('inspect').click()]);
+  await dialog.setFiles([]);
+  await action('pick').waitFor();
+  await upload(p,action('pick'),original,'control.zip');
+  await p.locator('[data-wb-inspected]').waitFor();
+  assert.ok((await p.locator('[data-wb-inspected]').innerText()).includes(sha(original)));
+  assert.equal(await action('activate').count(),0);
+  await evidence(p,'inspect-no-write');
+  await action('cancel').click();
+  await upload(p,action('inspect'),original.subarray(0,456),'short.zip');
+  await p.locator('[data-wb-failed]').waitFor();await action('cancel').click();
+  await reload(p);await p.locator('[data-wb-current]').waitFor();
+  const now=await localRecords(p);
+  assert.deepEqual(now.cases,old.cases);assert.deepEqual(now.versions,old.versions);
+  result('Проверить копию: отмена файлового диалога, повторный выбор, совпадение SHA без восстановления, обрезанный ZIP отклонён. После reload дела и версии неизменны.',{sha:sha(original)});
  },
  async visit({p,url,result,sandbox,evidence}){
   await goto(p,url);
