@@ -515,6 +515,71 @@ try {
     assert.notEqual(allowed.state, 'error');
   });
 
+  for (const plan of [false, true]) await check(plan ? 'wide-plan' : 'wide-price', async ({ context, upload, wait, records, result, afterReload, action, dialog, row }) => {
+    // A wide property card with a picture, an isolated bid, a quotation and a separate floor pair.
+    // The test input is made independently of the labelled holdout corpora and the parser.
+    const creator = await context.newPage();
+    await creator.setViewportSize({ width: 1180, height: 670 });
+    await creator.setContent('<style>body{margin:0;color:#25344a;background:#f6f7fa;font:23px/1.5 "DejaVu Sans"}' +
+      'header{padding:10px 40px;font-weight:bold;color:#27638a;background:#e6f4fb}main{padding:16px 40px}' +
+      'h1{font-size:35px;margin:6px 0}article{display:flex;gap:26px;margin:16px 0}' +
+      'section{height:196px;width:650px;background:#dce7ed;border-radius:20px}' +
+      'div{width:205px;height:104px;background:white;border:2px solid #477f96;border-radius:9px;margin:32px 76px}' +
+      'aside{background:white;border:1px solid #dfe3ef;border-radius:20px;padding:12px 24px}' +
+      'strong{display:block;font-size:39px}p{margin:10px 0}</style>' +
+      (plan ? '<style>section{position:relative;}div:before,div:after,section:after{content:"";position:absolute;background:#39778a}' +
+        'div:before{left:189px;top:34px;width:2px;height:104px}div:after{left:78px;top:90px;width:205px;height:2px}' +
+        'section:after{right:86px;top:34px;width:126px;height:110px;border-radius:14px;background:#c6d0dc;border-top:4px solid #fff}</style>' : '') +
+      '<header>◆ Циан</header><main>Квартиры · Продажа · Вторичное жильё' +
+      '<h1>3-комнатная квартира, 72 м²</h1>Тольятти, улица Тестового Сквера, д. 71' +
+      '<article><section><div></div></section><aside><strong>8 930 000 ₽</strong>' + (plan ? '124 000' : '124 028') + ' ₽/м²</aside></article>' +
+      '<b>О квартире</b><p>Общая площадь: 72 м²　 Этаж / этажность: 17/21</p>Окна выходят во двор.</main>');
+    const image = await creator.screenshot({ path: join(out, plan ? 'wide-plan-input.png' : 'wide-price-input.png') });
+    await creator.close();
+    await upload(file('wide.png', image, 'image/png'));
+    await wait(1);
+    const [before] = await records();
+    result.original = before.fields;
+    const { rows, originals } = await afterReload(1);
+    assert.deepEqual(rows[0].fields, before.fields);
+    assert.equal(originals.length, 1);
+    assert.equal(before.fields.price, 8930000);
+    assert.equal(before.evidence.price.method, 'ocr');
+    assert.equal(before.fields.quotedPerSqm, plan ? 124000 : 124028);
+    assert.equal(before.fields.area, 72);
+    assert.equal(before.fields.floor, 17);
+    assert.equal(before.fields.totalFloors, 21);
+    await action('edit', row(before.id)).click();
+    assert.equal(await dialog.locator('[data-key=price] input').inputValue(), '8930000');
+  });
+
+  await check('ocr-layout', async ({ upload, wait, records, result, afterReload, action, dialog, row }) => {
+    // All three PNGs are synthetic. They were sealed before the first run on 9123815;
+    // this is an OPEN regression test, not the independent acceptance sample.
+    const expected = [
+      ['R3-avito-12', 6260000, 138803, 45.1, 5, 12, 'Авито'],
+      ['R3-domclick-12', 11300000, undefined, 88.3, 22, 25, 'ДомКлик'],
+      ['R3-volga-13', 7410000, undefined, 76.2, 5, undefined, 'Открытый рынок']
+    ];
+    await upload(expected.map(([label]) => resolve('tests/fixtures/stability-layout/' + label + '.png')));
+    await wait(expected.length);
+    const before = await records();
+    const { rows, originals } = await afterReload(expected.length);
+    assert.deepEqual(rows.map(x => x.fields), before.map(x => x.fields));
+    assert.equal(originals.length, expected.length);
+    const actual = result.original = expected.map(([label]) => {
+      const current = rows.find(r => r.name === label + '.png');
+      const {price, quotedPerSqm, area, floor, totalFloors, source} = current.fields;
+      return [label, price, quotedPerSqm, area, floor, totalFloors, source];
+    });
+    assert.deepEqual(actual, expected);
+    for (const record of rows) assert.equal(record.evidence.price.method, 'ocr');
+    const card = rows.find(r => r.name === expected[1][0] + '.png');
+    await action('edit', row(card.id)).click();
+    for (const [field, n] of [['price', 11300000], ['floor', 22], ['totalFloors', 25]])
+      assert.equal(await dialog.locator('[data-key=' + field + '] input').inputValue(), String(n));
+  });
+
   await check('formats', async ({ context, page, upload, wait, records, row, action, dialog, submit, afterReload }) => {
     const docs = await syntheticFiles(context);
     await upload([docs.webp, docs.bmp, docs.rotated]);
