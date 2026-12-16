@@ -477,6 +477,14 @@ function we(e, t) {
   function F(s) {
     !h() || !a.open || (n(s?.message || "Проверьте текст предложения."), s?.rowId ? f(o(s.rowId)?.querySelector("[data-ds-select]"), "start") : r.editing && f(b("[data-ds-manual]"), "center"));
   }
+  // Escape and the in-app close already confirm discarded changes. A
+  // native reload or tab close needs the same protection; never autosave a
+  // selection to the report. Abort removes this handler with the panel.
+  window.addEventListener("beforeunload", event => {
+    if (!h() || !a.open || !r?.dirty) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }, { signal: p });
   return m.addEventListener("focusin", s => {
     s.target.closest("[data-ds-group]") && j();
   }, {
