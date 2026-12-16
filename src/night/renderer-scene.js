@@ -1460,15 +1460,27 @@ function record(t, n, o, e) {
   }
   t.volumes++, n.visualSource === "schematic" ? t.schematic++ : n.visualSource === "levels" ? t.fromLevels++ : t.fromHeight++;
 }
+// Keep painter order in each cell. The precise roof/facade and depth tests
+// still run in reverse order, but never scan the whole city per house label.
+function hitCandidates(items,projection) {
+  const {width,height}=projection, step=64;
+  if (items.length<64) return null;
+  const cols=Math.floor(width/step)+1, grid=[], empty=[];
+  for (const item of items) {
+    if (!item.shape) continue;
+    const minX=Math.floor(Math.max(0,item.left)/step), maxX=Math.floor(Math.min(width,item.right)/step);
+    const minY=Math.floor(Math.max(0,item.top)/step), maxY=Math.floor(Math.min(height,item.bottom)/step);
+    for(let y=minY;y<=maxY;y++) for(let x=minX;x<=maxX;x++) (grid[y*cols+x]??=[]).push(item);
+  }
+  return (x,y)=>x<0 || y<0 || x>width || y>height ? items :
+    grid[Math.floor(y/step)*cols+Math.floor(x/step)] || empty;
+}
 function Un(t, n) {
   const o = kn();
   let e = null;
   function r(s) {
     if (!e || !s) return null;
-    const {
-      items: i,
-      p: c
-    } = e;
+    const c=e.p, i=e.candidates ? e.candidates(s[0],s[1]) : e.items;
     let l = null;
     for (let d = i.length - 1; d >= 0; d--) {
       const h = i[d];
@@ -1614,6 +1626,7 @@ function Un(t, n) {
       j = Array.from(L.values()).sort((P, A) => P.height - A.height);
     e = {
       items: z,
+      candidates: y && I.size ? hitCandidates(z,i) : null,
       p: i,
       groups: j
     };
@@ -1631,16 +1644,25 @@ function Un(t, n) {
         E = 8 * Math.max(1, l.factor);
       (r([D, C]) || r([D - E, C - E]) || r([D + E, C - E]) || r([D - E, C + E]) || r([D + E, C + E])) && h.splice(P, 1);
     }
+    const clip=i.turnWindow;
+    const paintItems=clip ? z.filter(item=>{
+      if (!item.shape || item.cathedral) return true;
+      // Include the complete cast shadow (.47h, .17h), raised bases and
+      // outline/roof details even if the building itself lies offscreen.
+      const pad=20+item.height*.51*i.scale+item.base*i.up;
+      return item.right+pad>=clip.left && item.left-pad<=clip.right &&
+        item.bottom+pad>=clip.top && item.top-pad<=clip.bottom;
+    }) : z;
     if (s.save(), s.lineJoin = "round", s.globalAlpha *= tt(12.65, 13.43, u), Xn(s, i, j, l), s.save(), s.transform(...i.matrix), y && u >= 15.65) for (const {
       shape: P,
       height: A,
       base: D,
       focus: C
-    } of z) !A || A * i.up < .32 || d && !C && u < 17.45 || (P.shadow ??= Nn(P, A, D), s.fillStyle = l.penumbra, s.fill(P.shadow), !(D || d) && (s.strokeStyle = l.penumbra, s.lineWidth = H(2.5 * i.scale, 1.8, 8) / i.scale, s.stroke(P.path), s.strokeStyle = l.contact, s.lineWidth = H(1.12 * i.scale, .84, 3.8) / i.scale, s.stroke(P.path)));
+    } of paintItems) !A || A * i.up < .32 || d && !C && u < 17.45 || (P.shadow ??= Nn(P, A, D), s.fillStyle = l.penumbra, s.fill(P.shadow), !(D || d) && (s.strokeStyle = l.penumbra, s.lineWidth = H(2.5 * i.scale, 1.8, 8) / i.scale, s.stroke(P.path), s.strokeStyle = l.contact, s.lineWidth = H(1.12 * i.scale, .84, 3.8) / i.scale, s.stroke(P.path)));
     s.fillStyle = l.footprint, s.strokeStyle = l.roofEdge, s.lineWidth = (u > 15.3 ? .85 : .45) / i.scale;
-    for (const P of z) !P.shape || P.height || (s.fill(P.shape.path, "evenodd"), u >= 14.4 && s.stroke(P.shape.path));
+    for (const P of paintItems) !P.shape || P.height || (s.fill(P.shape.path, "evenodd"), u >= 14.4 && s.stroke(P.shape.path));
     s.restore();
-    for (const P of z) {
+    for (const P of paintItems) {
       const {
         shape: A,
         height: D,
@@ -1835,7 +1857,7 @@ function se(t) {
   }
   return e;
 }
-function ie(t, n, o, e, r, a, s, i, c) {
+function ie(t, n, o, e, r, a, s, i, c, labelsOnly = false) {
   const l = n.camera.zoom,
     d = Math.max(3, 6 * n.scale + 4),
     h = l < 11.35 ? qt : l < 12.35 ? xt : l < 14.15 ? tn : l < 15.15 || s && l < 16 ? qn : null,
@@ -1852,7 +1874,12 @@ function ie(t, n, o, e, r, a, s, i, c) {
       } = k.properties,
       w = xn[M] ?? (M.endsWith("_link") ? 3 : 1),
       I = r(k);
-    if (I.diagonal * n.scale < (w === -2 && l < 12 ? 18 : 1.1) || !n.visible(I, 0, d) || (f.has(w) || f.set(w, new Path2D()), f.get(w).addPath(I.path), !v || k.properties.background || l < 11.85 || w < (l < 13 ? 4 : l < 14 ? 3 : s ? 2 : 1))) continue;
+    if (I.diagonal * n.scale < (w === -2 && l < 12 ? 18 : 1.1) || !n.visible(I, 0, d)) continue;
+    if (!labelsOnly) {
+      if (!f.has(w)) f.set(w,new Path2D());
+      f.get(w).addPath(I.path);
+    }
+    if (!c || !v || k.properties.background || l < 11.85 || w < (l < 13 ? 4 : l < 14 ? 3 : s ? 2 : 1)) continue;
     const L = I.rings[0]?.points;
     if (!L || L.length < 2) continue;
     const T = w + ":" + v;
@@ -1871,7 +1898,9 @@ function ie(t, n, o, e, r, a, s, i, c) {
     const w = t.measureText(k).width;
     for (const I of se(v)) b.push(...oe(I, k, c, M, w));
   }
-  b.sort((k, M) => M.size - k.size || M.score - k.score), i.push(...b), t.lineCap = t.lineJoin = "round";
+  b.sort((k, M) => M.size - k.size || M.score - k.score), i.push(...b);
+  if (labelsOnly) return;
+  t.lineCap = t.lineJoin = "round";
   function p(k, M, v) {
     t.strokeStyle = M, t.lineWidth = v / n.scale, t.stroke(k);
   }
@@ -2283,9 +2312,11 @@ function Se(t) {
     u = 0,
     direct = 0,
     directActive = false,
+    lastLevelStep = -Infinity,
     readyView = null;
   function b() {
     c = h = readyView = null, g = directActive = !1;
+    lastLevelStep = -Infinity;
   }
   s.addEventListener("contextrestored", b);
   function p(v, w, I, L, T, z, j) {
@@ -2343,6 +2374,7 @@ function Se(t) {
       v.beginPath();
       v.rect(box.x,box.y,box.width,box.height);
       v.clip();
+      expanded.turnWindow={left:box.x-l,top:box.y-d,right:box.x-l+box.width,bottom:box.y-d+box.height};
     }
     v.fillStyle=L.ground;
     v.fillRect(0,0,w.width,w.height);
@@ -2354,12 +2386,49 @@ function Se(t) {
       return labels;
     }finally{v.restore()}
   }
+  // Below the building threshold a level turn changes only the orientation
+  // of the ground, not its geometry. Rasterize the full circular sweep once
+  // into the existing canvas, at least at device scale. Do not rotate text:
+  // road-label candidates use the actual projected lines at every heading.
+  function cityTurn(ctx,view,data,theme,heat,ratio,key) {
+    const box=view.viewportBox, {camera,width,height}=view;
+    const edgeX=Math.max(width/2-box.x,box.x+box.width-width/2);
+    const edgeY=Math.max(height/2-box.y,box.y+box.height-height/2);
+    const size=Math.ceil(2*Math.hypot(edgeX,edgeY))+16;
+    const scale=rasterScale({width:size,height:size},ratio*1.35,"ready");
+    if (scale<ratio) return null;
+    if (!c || c.key!==key || c.w!==size || c.scale!==scale || c.q.x0!==view.x0 ||
+        c.q.y0!==view.y0 || c.q.camera.zoom!==camera.zoom) {
+      const q=gt({...camera,bearing:0},size,size);
+      const side=Math.ceil(size*scale);
+      if (s.width!==side) s.width=side;
+      if (s.height!==side) s.height=side;
+      i.setTransform(scale,0,0,scale,0,0);
+      i.fillStyle=theme.ground;
+      i.fillRect(0,0,side/scale,side/scale);
+      const labels=p(i,q,null,theme,false,heat,data);
+      c={key,q,labels,w:size,h:size,scale,mode:"turn"};
+      f++;
+    } else u++;
+    const labels=c.labels.slice(), expanded=pe(view,"ready");
+    ctx.save();
+    try {
+      ctx.beginPath(); ctx.rect(box.x,box.y,box.width,box.height); ctx.clip();
+      ctx.transform(view.c,-view.s,view.s,view.c,width/2,height/2);
+      ctx.drawImage(s,0,0,size*scale,size*scale,-size/2,-size/2,size,size);
+      ie(ctx,expanded,t,theme,r,expanded.bounds(Math.max(10,6*expanded.scale+4)),false,labels,view,true);
+    } finally {ctx.restore();}
+    h=a.draw(ctx,expanded,data,theme,false,labels,{pixelRatio:ratio,constrained:o});
+    return labels;
+  }
   function m(v, w, I, L, T, z, j = !1) {
     w.moving = T;
     const P = T ? j ? "pan" : "ground" : "ready",
       A = re(I);
     directActive=false;
     const camera=w.camera, turned=readyView && (camera.bearing!==readyView.bearing || camera.pitch!==readyView.pitch);
+    const levelTurn=turned && !camera.pitch && !readyView.pitch && camera.zoom<12.65 && w.viewportBox && !I.print &&
+      camera.zoom===readyView.zoom && camera.center.every((v,i)=>v===readyView.center[i]);
     if(P==="ready") readyView=camera;
     if (g = !i || !!i.isContextLost?.(), g) {
       c = null, l = d = 0, v.fillStyle = L.ground, v.fillRect(0, 0, w.width, w.height);
@@ -2370,9 +2439,18 @@ function Se(t) {
       }), f++, K;
     }
     const D = cacheKey(w, I, L, A, z, P);
+    if (P==="ready" && levelTurn) {
+      // A single click on North (or a drag ending) should cost one ordinary
+      // vector paint, not the creation and immediate discard of a sweep.
+      const now=performance.now(), repeat=c?.mode==="turn" || now-lastLevelStep<=600;
+      lastLevelStep=now;
+      if (repeat) {
+        const labels=cityTurn(v,w,I,L,A,z,"turn:"+D);
+        if (labels) return labels;
+      }
+    } else lastLevelStep=-Infinity;
     if (!c || D!==c.key || !be(c,w)) {
-      // The software 2D whole-city trace did not benefit; retain its cache.
-      if (P==="ready" && camera.pitch>.3 && turned) {
+      if (P==="ready" && turned && camera.pitch>.3) {
         const labels=renderReady(v,w,I,L,A,z);
         if (labels) {
           c=null;
@@ -2427,7 +2505,8 @@ function Se(t) {
     reset: b,
     destroy: M,
     hitBuilding: S,
-    visibleOnly: () => directActive,
+    visibleOnly: () => directActive || c?.mode==="turn",
+    needsSettle: () => c?.mode==="turn",
     metrics: k
   };
 }
