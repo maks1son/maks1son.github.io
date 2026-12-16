@@ -35,6 +35,11 @@ function mountWorkspace({
   const n = createOfflineController();
   let r = null;
   function s(y) {
+    const heading = y.querySelector(".modal-header :is(h1,h2,h3)");
+    if (heading) {
+      heading.id ||= "modal-heading";
+      y.setAttribute("aria-labelledby", heading.id);
+    } else y.removeAttribute("aria-labelledby");
     ba(), Jc(y), typeof Sa == "function" && Sa({
       icons: cn
     }), y.addEventListener("close", () => ba(), {
@@ -6528,13 +6533,48 @@ ${wt}
       _e({ employeeId:ot.employeeId, caseId:item.id, caseNumber:item.number, actionType:"save_object",
         label:"Обновлены подтверждённые поля сделки", details:"Битрикс24" });
     });
-    y.querySelector("#form-new-case").onsubmit = A => {
+    const form = y.querySelector("#form-new-case");
+    // Don't overwrite the accepted Bitrix fields with an unrelated validation
+    // warning at the far end of a scrollable sheet.
+    const issue = document.createElement("div");
+    issue.id = "new-case-issue";
+    issue.setAttribute("role", "alert");
+    issue.tabIndex = -1;
+    let invalid = null;
+    const clearIssue = () => {
+      invalid?.removeAttribute("aria-invalid");
+      invalid?.removeAttribute("aria-describedby");
+      invalid = null;
+      issue.remove();
+    };
+    const warn = (message, name) => {
+      invalid = name ? form.elements.namedItem(name) : null;
+      if (invalid) {
+        invalid.setAttribute("aria-invalid", "true");
+        invalid.setAttribute("aria-describedby", issue.id);
+        invalid.closest(".form-group").append(issue);
+      } else form.querySelector(".modal-actions").before(issue);
+      issue.textContent = message;
+      (invalid || issue).focus({ preventScroll: true });
+      (invalid?.closest(".form-group") || issue).scrollIntoView({ block: "center", behavior: "instant" });
+    };
+    form.addEventListener("input", event => {
+      if (event.target === invalid || (invalid?.name === "floor" && event.target.name === "totalFloors")) clearIssue();
+    });
+    form.onsubmit = A => {
       A.preventDefault();
+      clearIssue();
       const H = new FormData(A.target),
         _ = y.querySelector("#check-include-sample-analogs").checked;
-      if (Number(H.get("floor")) > Number(H.get("totalFloors")) || Number(H.get("floor")) < 1 || !(Number(H.get("area")) > 0)) {
-        y.querySelector("[data-deal-note]").textContent = "Проверьте площадь, этаж и этажность.";
-        return;
+      for (const [field, message] of [
+        ["number", "Введите номер отчёта или дела."], ["address", "Введите адрес объекта."],
+        ["cadastralNumber", "Введите кадастровый номер."], ["client", "Укажите заказчика оценки."]
+      ]) if (!String(H.get(field) || "").trim()) return warn(message, field);
+      if (!(Number(H.get("area")) > 0)) return warn("Площадь должна быть больше нуля.", "area");
+      if (Number(H.get("floor")) < 1) return warn("Этаж должен быть не ниже первого.", "floor");
+      if (Number(H.get("totalFloors")) < 1) return warn("Укажите число этажей в доме.", "totalFloors");
+      if (Number(H.get("floor")) > Number(H.get("totalFloors"))) {
+        return warn("Этаж квартиры выше этажности дома. Исправьте одно из двух значений.", "floor");
       }
       let W = createNewCase({
           appraiser: Za(H.get("assignedTo")).name,
@@ -6570,13 +6610,10 @@ ${wt}
         }
       }), W.objectData.tradeAdjustment = Number(G.defaultTradeAdjustment ?? -6), W.objectData.housingClass = G.defaultHousingClass || "массовое жилье советской постройки", W.objectData.inspectionAccess = G.defaultInspectionAccess || "provided", _ && (W.id = "example_" + W.id);
       try { W = applyDeal(W); }
-      catch (error) {
-        y.querySelector("[data-deal-note]").textContent = error.message;
-        return;
-      }
+      catch (error) { return warn(error.message); }
       const next = [W, ...h];
       const saved = sa(next, h);
-      if (!saved.ok) return toast(saved.error);
+      if (!saved.ok) return warn(saved.error);
       Ft = _, h = next, _e({
         employeeId: ot.employeeId,
         caseId: W.id,
