@@ -54,9 +54,10 @@ export function normalizeListingDate(value) {
 const priceLabel = /(?:текущая цена|новая цена|цена квартиры|цена объекта|цена продажи|стоимость квартиры|цена|стоимость)\s*[:=—–]?\s*$/iu;
 const quoteLabel = /(?:за\s+(?:1\s*)?(?:м[²2]|кв\.?\s*м\.?|квадратн\p{L}*\s+метр|метр)|цен[аы]\s+(?:метра|м[²2])|стоимость\s+(?:метра|м[²2]))\s*[:=—–]?\s*$/iu;
 const skipLabel = /(?:ежемесяч|ипотек|плат[её]ж|взнос|скидк|старая|прежн|было|ранее|кредит|комисси|реклам|рассрочк|аренд|в месяц|ставка|похожи[ех]|первоначальн|оценка (?:банка|сервиса|рынка)|стоимость оценки|услуги (?:оценщика|агента)|экономи[яю])/iu;
-const skipHeading = /^(?:ежемесячный платеж|ежемесячный платёж|ежемесячно|старая цена|прежняя цена|первоначальный взнос|оценка банка|размер скидки|ипотека|аренда|рассрочка|платёж|платеж|скидка)\s*[:.;—–]?\s*$/iu;
+const skipHeading = /^(?:ежемесячный платеж|ежемесячный платёж|ежемесячно|старая цена|прежняя цена|первоначальный взнос|оценка банка|размер скидки|ипотека|аренда|рассрочка|плат[её]ж(?: по ипотеке)?|ипотечный плат[её]ж|скидка|было|ранее|цена до скидки|стоимость до скидки|в месяц)\s*[:.;—–]?\s*$/iu;
 const priceBoundary = /\s+(?=(?:(?:текущая|новая|старая|прежняя)\s+цена|цена\s+квартиры|цена\s*[:=]|ипотека|первоначальный взнос)\s*[:=—–])/iu;
-const isPerSqm = /^\s*(?:\/|за|на)\s*(?:1\s*)?(?:м[²2]|кв\.?\s*м|квадратн\p{L}*\s+метр)/iu;
+const isPerSqm = /^\s*(?:\/|за|на)\s*(?:1\s*)?(?:м\s*[²2]|кв\.?\s*м|квадратн\p{L}*\s+метр)/iu;
+const damagedSqm = /^\s*\/\s*м\s*\?(?=$|[\s,;])/iu;
 const isPeriodic = /^\s*(?:\/\s*(?:мес|сут|год)|в\s+(?:месяц|сутки)|за\s+(?:месяц|сутки)|ежемесячно|в кредит|в ипотеку|старая цена)/iu;
 const currencyTokens = value => [...value.matchAll(amountPattern)].map(match => match[0].trim());
 
@@ -82,21 +83,27 @@ export function filterPriceNoise(lines, ignored) {
   });
 }
 
-export function readPrices(line, put, ignored) {
+export function readPrices(line, put, ignored, method = 'text') {
   const masked = line.replace(/(?:\+?7|8)[\s(-]*(?:\d[\s()–-]*){10}(?!\d)/gu, ' ');
   let found = false;
   for (const match of masked.matchAll(amountPattern)) {
     const raw = match[0];
     const before = masked.slice(0, match.index).split(/[,;|](?=\s)/).at(-1).slice(-100);
     const after = masked.slice(match.index + raw.length, match.index + raw.length + 45);
-    const perSqm = isPerSqm.test(after) || quoteLabel.test(before);
+    // Tesseract reads the ruble as Р and the raised ² as ?. Do not treat
+    // this as a second sale price. Retain the source line for manual review.
+    const damaged = damagedSqm.test(after);
+    const perSqm = isPerSqm.test(after) || quoteLabel.test(before) || damaged;
+    if ((damaged && method !== 'ocr') || /\d[ .]+$/u.test(before) && /^\d/u.test(raw)) {
+      ignored.push(raw.trim()); continue;
+    }
     const currentPrice = priceLabel.test(before) && !skipLabel.test(before.slice(-40));
     const excluded = (!currentPrice && skipLabel.test(before)) || isPeriodic.test(after) ||
       /−\s*$/u.test(before) || /-$/u.test(before);
     if (excluded) { ignored.push(raw.trim()); continue; }
     if (!money(raw)) continue;
     found = true;
-    put(perSqm ? 'quotedPerSqm' : 'price', raw, line);
+    put(perSqm ? 'quotedPerSqm' : 'price', raw, line, method, damaged);
   }
   if (found) return;
   const bare = masked.match(/^(.*?)\s*([₽\d][\d .,\u00a0]*)$/u);
