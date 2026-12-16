@@ -7670,6 +7670,9 @@ ${wt}
         }
       },
       lt = () => {
+        // Opening, cancelling or denying the camera redraws this form. Keep
+        // typed-only input, never a stale result from a previous file.
+        const typed = !A && !H && renderedInput?.isConnected ? renderedInput.value : "";
         const R = A?.data || {},
           vt = [R.cadastralNumber && ["Кадастровый номер", R.cadastralNumber], R.address && ["Адрес", R.address], R.rooms && ["Комнат", String(R.rooms)], R.area && ["Общая площадь", `${R.area} м²`], R.livingArea && ["Жилая площадь", `${R.livingArea} м²`], R.kitchenArea && ["Кухня", `${R.kitchenArea} м²`], R.floor && ["Этаж", R.totalFloors ? `${R.floor} / ${R.totalFloors}` : String(R.floor)], !R.floor && R.totalFloors && ["Этажность дома", String(R.totalFloors)], R.buildYear && ["Год постройки", String(R.buildYear)], R.wallMaterial && ["Материал стен", R.wallMaterial], R.finish && ["Отделка", R.finish], R.balcony && ["Балкон / лоджия", R.balcony === "да" ? "Есть" : "Нет"], R.bathroom && ["Санузел", R.bathroom], R.ceilingHeight && ["Высота потолков", `${R.ceilingHeight} м`], R.egrnDate && ["Дата документа", R.egrnDate], R.client && ["Заказчик / собственник", R.client], R.shares?.length && ["Доли собственности", R.shares.map($t => `${$t.holder} (${$t.num}/${$t.den})`).join("; ")], R.basisDoc && ["Документ-основание", R.basisDoc], R.encumbrances && ["Обременения", R.encumbrances], R.purpose && ["Цель оценки", R.purpose]].filter(Boolean);
         y.innerHTML = `
@@ -7790,6 +7793,10 @@ ${wt}
           icons: cn
         });
         renderedInput = y.querySelector("#egrn-text-input");
+        if (typed) {
+          renderedInput.value = typed;
+          y.querySelector("[data-doc-changed]").hidden = false;
+        }
         renderedInput.addEventListener("input", () => {
           if (!A && !pending && !H && !W) return;
           stopReading();
