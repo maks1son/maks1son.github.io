@@ -71,9 +71,10 @@ export function identifySource(input, text = '') {
 const relatedHeading = /^(?:похожие (?:объявления|квартиры|предложения|объекты)|вам может понравиться|другие предложения в доме|смотрите также)(?:\s*[:.]\s*.*)?$/iu;
 const addressLabel = /^(?:адрес(?: объекта)?|расположение|местоположение)\s*[:=]\s*/iu;
 
+export const isRecommendation = line => relatedHeading.test(line.trim());
 export function beforeRecommendations(input) {
   const lines = compact(input).split('\n');
-  const end = lines.findIndex(line => relatedHeading.test(line.trim()));
+  const end = lines.findIndex(isRecommendation);
   return (end < 0 ? lines : lines.slice(0, end)).join('\n').trim();
 }
 export function splitOffers(input) {
@@ -209,7 +210,7 @@ function details(line, put) {
 export function parseOffer(input, { now = new Date().toISOString(), method = 'text', meta = {}, origin = '' } = {}) {
   const text = beforeRecommendations(input);
   const fields = {}, evidence = {}, ignored = [], decisions = [], warnings = [];
-  const rawUrl = text.match(/https?:\/\/[^\s<>"';)]+/iu)?.[0]?.replace(/[.,]$/, '') || meta.url;
+  const rawUrl = meta.url || text.match(/https?:\/\/[^\s<>"';)]+/iu)?.[0]?.replace(/[.,]$/, '');
   const info = identifySource(rawUrl, text);
   const source = origin || info.source;
   function put(key, raw, fragment = raw, how = method, uncertain = false) {

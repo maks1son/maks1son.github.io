@@ -238,7 +238,10 @@ export function mountImport(root, ctx) {
         await splitMaterials(row, rows); await reload(); break;
       case 'parse':
         if (/(?:битрикс24|bitrix24|id\s+сделки|номер\s+заказа|сделка\s*[№#]|\/crm\/deal\/)/iu.test(input.value)) return deal();
-        return addText(input.value);
+        target.disabled = true;
+        try { await addText(input.value); }
+        finally { target.disabled = false; }
+        break;
       case 'open': return ctx.openListings(ctx.caseId);
       case 'source': return (await import('./import-source.js')).openImportSource(row.listingId);
       case 'select': excluded.clear(); return reload();
