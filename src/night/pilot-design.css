@@ -312,11 +312,22 @@
 @media screen and (max-width: 720px) {
   dialog.imp-dialog { scroll-padding-block: 12px 132px; }
 }
+@media screen and (max-width: 900px) {
+  /* Две строки увеличенного текста не должны выступать из кнопки,
+     когда в вертикальном листе видны не все пункты навигации. */
+  #app #app-sidebar .sidebar-nav .nav-item { flex-shrink: 0; height: auto; }
+}
 @media screen and (max-width: 316px) {
   #app #app-sidebar .sidebar-header { gap: 5px; padding-inline: 8px; }
   #app #app-sidebar .brand-emblem-img { width: 30px; height: 30px; }
   #app #app-sidebar .brand-title strong { font-size: clamp(15px, 6.1vw, 18px); }
-  #app #app-sidebar .nav-item .nav-label { white-space: normal; text-align: left; }
+  #app #app-sidebar .nav-item .nav-label { white-space: normal; text-align: left; overflow-wrap: anywhere; min-width: 0; }
+  /* mobile.css задаёт важные отступы для листа. При увеличенном тексте
+     отдаём часть бокового отступа длинным названиям, не уменьшая шрифт. */
+  :root:is([data-font-size="xlarge"],[data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"])
+    #app #app-sidebar .sidebar-nav .nav-item {
+      padding-inline: 6px !important; gap: 6px !important; height: auto;
+  }
   #app .app-topbar, #app .app-topbar :is(.topbar-left, .topbar-right) { gap: 3px; }
   #app .app-topbar { padding-inline: 6px !important; }
   #app .app-topbar :is(#btn-top-new-case, #btn-top-word) { padding-inline: 7px; gap: 4px; }

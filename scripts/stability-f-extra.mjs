@@ -227,6 +227,13 @@ await browserCheck(async(browser,meta)=>{
     await click(p,'[data-mobile-menu=toggle]');await settle(p);
     const close=p.locator('#btn-mobile-drawer-close');const target=await close.evaluate(inspect);
     test('max-scale-drawer',target.active&&target.visible&&target.overflow===0,target);
+    const labels=await p.locator('#app-sidebar .sidebar-nav .nav-item .nav-label:visible').evaluateAll(nodes=>nodes.map(el=>{
+     const text=document.createRange();text.selectNodeContents(el);
+     const r=text.getBoundingClientRect(), l=el.getBoundingClientRect(), a=el.closest('.nav-item').getBoundingClientRect();
+     return {text:el.textContent.trim(),width:Math.round(l.width),content:Math.round(r.width),
+      fits:r.left>=l.left-1.5&&r.right<=l.right+1.5&&r.top>=a.top-1.5&&r.bottom<=a.bottom+1.5};
+    }));
+    test('max-scale-labels',labels.length>=4&&labels.every(item=>item.fits),labels);
     await p.screenshot({path:join(output,w+'-drawer.jpg'),type:'jpeg',quality:86,animations:'disabled'});
     await p.keyboard.press('Escape');
     test('max-scale-return',await focused(p,'[data-mobile-menu=toggle]'));
