@@ -1,6 +1,7 @@
 // The personal queue is IndexedDB-backed. Exercise its visible controls on an
 // actual Vite preview, with a second browser tab and a synthetic Word release.
 import assert from 'node:assert/strict';
+import {Se} from '../src/night/common.js';
 import {createNewCase,defaultCases} from '../src/night/cases.js';
 import {withLocalBrowser,output,localRecords,sha} from './next-e-browser.mjs';
 if (process.argv[3]) process.env.QA_DIR=process.argv[3];
@@ -17,7 +18,12 @@ await withLocalBrowser('stability-b-workday',async({url,proof,sandbox,evidence,c
   const actor='emp_lyuda',other='emp_masha',number='Л-702',id='case_workday_702',due='2026-12-31';
   const main=defaultCases()[0];
   Object.assign(main,{id,number,status:'В работе',isPinned:false,assignedTo:actor,createdAt:'2026-12-21T11:00:00Z'});
-  Object.assign(main.objectData,{templateExample:false,reportNumber:number,appraiserId:actor,
+  // A clean release must start with a consistent signer. The source example
+  // has a different name. The conflicting ID/name pair belongs in the
+  // dedicated signer tests, where issuing a non-draft is explicitly rejected.
+  const employee=Se.find(person=>person.id===actor);
+  assert.ok(employee?.name);
+  Object.assign(main.objectData,{templateExample:false,reportNumber:number,appraiserId:actor,appraiser:employee.name,
     address:'г. Тольятти, ул. Синтетическая, д. 72',fieldSources:{area:{source:'Тестовый акт Бета'}}});
   const secondary=createNewCase({id:'case_workday_701',number:'Л-701',status:'Черновик',assignedTo:actor,
     address:'г. Тольятти, ул. Синтетическая, д. 71',createdAt:'2026-12-21T11:01:00Z',analogs:[]});
