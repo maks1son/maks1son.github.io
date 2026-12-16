@@ -336,10 +336,12 @@ export function assertListingRevision(records,id,expected) {
     throw new Error("Объявление изменилось. Сохраните свой ввод отдельно и заново откройте карточку для сравнения.");
   }
 }
-// Do not include inferred map coordinates or district: these can differ after enrichment.
+// Timestamps alone cannot distinguish corrections in the same millisecond.
+// Geography may already be enriched in the UI: ignore only those derived fields.
+const inferredFields=new Set(["mapLocation","district","approximateLocation"]);
 function relationToken(row) {
   return row && y(JSON.stringify([row.id,row.updatedAt,row.linkedIds,[...row.mergedIds].sort(),
-    row.observations.map(o=>[o.id,o.correctedAt,o.sourceKey,o.address,o.observedAt,o.price,o.area,o.floor])
+    row.observations.map(o=>[o.id,Object.keys(o).sort().filter(key=>!inferredFields.has(key)).map(key=>[key,o[key]])])
       .sort((a,b)=>a[0]===b[0] ? 0 : a[0]<b[0] ? -1 : 1)]));
 }
 export { C as listingOrigin, exampleFingerprint, relationToken, X as a, L as b, Z as c, T as d, W as e, ee as f, J as g, w as h, A as i, Y as p, E as r, y as s, U as u };
