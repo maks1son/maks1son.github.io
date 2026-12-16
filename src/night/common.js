@@ -6,7 +6,7 @@ function Gu(t, e) {
   const a = document.createElement("dialog");
   return a.className = "inspection-task", a.innerHTML = "<h3></h3>" + e, a.setAttribute("aria-label", t), a.querySelector("h3").textContent = t, document.body.append(a), a;
 }
-function L4(t, e, a) {
+function L4(t, e, a, conflict = "") {
   const n = Gu("Это дело уже есть", `
     <p data-transfer-case></p><p data-transfer-effect></p>
     <form method="dialog">
@@ -14,10 +14,14 @@ function L4(t, e, a) {
       <button value="replace" data-transfer-mode="replace" class="btn btn-secondary">Заменить дело</button>
       <button value="cancel" data-transfer-mode="cancel" class="btn btn-secondary">Отмена</button>
     </form>`);
-  return n.querySelector("[data-transfer-case]").textContent = "№ " + t.number + " · " + (e.objectData?.address || "Без адреса"), n.querySelector("[data-transfer-effect]").textContent = a ? "Копия сохранит оба дела. При замене данные дела и текущие вложения будут заменены содержимым файла. Новых вложений: " + a + "." : "В этом файле нет вложений. При замене вложения текущего дела останутся на месте.", new Promise((r, s) => {
+  const display = item => "№ " + item.number + " · " + (item.objectData?.address || "Без адреса");
+  n.querySelector("[data-transfer-case]").textContent = (t ? "Здесь: " + display(t) + ". " : "") + "В файле: " + display(e) + ".";
+  n.querySelector("[data-transfer-mode=replace]").disabled = !!conflict;
+  n.querySelector("[data-transfer-effect]").textContent = conflict ? conflict + " Сохраните отдельную копию или отмените перенос." : a ? "Копия сохранит оба дела. При замене данные дела и текущие вложения будут заменены содержимым файла. Новых вложений: " + a + "." : "В этом файле нет вложений. При замене вложения текущего дела останутся на месте.";
+  return new Promise((r, s) => {
     n.addEventListener("close", () => {
       const i = n.returnValue;
-      n.remove(), r(i === "copy" || i === "replace" ? i : null);
+      n.remove(), r(i === "copy" || !conflict && i === "replace" ? i : null);
     }, {
       once: !0
     });

@@ -14,7 +14,9 @@ import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, bui
 import { rs, lr, o1, _5, Ta, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
 import { qf, R5 } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
-import { ib, Jo } from "./queue.js";
+import { ib, Jo, gm as getCaseReleases } from "./queue.js";
+import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
+import { readPilotSections, ORDER_KEY } from "./workspace-pilot.js";
 import { gO, rN } from "./notes.js";
 import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
@@ -2029,8 +2031,12 @@ function mountWorkspace({
       Q = 0;
     try {
       const gt = _.find(At => At.id === A.id),
-        zt = gt && H.length ? await tn(gt.id) : [],
-        dt = gt ? await L4(gt, A, H.length) : "replace";
+        zt = !gt || H.length ? await tn(A.id) : [],
+        orders = t.getItem(ORDER_KEY),
+        orphan = !gt && (zt.length || (await getCaseReleases(A.id)).length ||
+          orders && [...readPilotSections({[ORDER_KEY]:orders}).orders.values()].some(order=>order.caseId === A.id)),
+        conflict = orphan ? missingCase : gt && unrelatedCase(gt,A) ? wrongCase : "",
+        dt = gt || orphan ? await L4(gt, A, H.length, conflict) : "replace";
       if (!dt) return {
         ok: !1,
         cancelled: !0
@@ -2039,7 +2045,7 @@ function mountWorkspace({
         mode: dt
       }), $i(N.caseId);
       const lt = V4(_, N.cases, {
-        isCurrent: () => h === _ && W === ot.employeeId,
+        isCurrent: () => h === _ && W === ot.employeeId && t.getItem(ORDER_KEY) === orders,
         read: () => t.getItem(Re.CASES),
         save: sa,
         restore: At => At === null ? t.removeItem(Re.CASES) : t.setItem(Re.CASES, At)

@@ -1,5 +1,7 @@
 // Old JSON is a partial import, never a full file archive. Stage it in a new
 // generation through the same preview/verify/rollback pipeline as ZIP.
+import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
+import { readPilotSections } from "./workspace-pilot.js";
 import { normalizeCompany } from "./cases.js";
 import { BB as validateLegacyCases } from "./transfer.js";
 import { recoveryFingerprint } from "./workspace-package.js";
@@ -86,6 +88,22 @@ export async function readLegacyWorkspaceInput(file, current, options = {}) {
   }
   const payload = parseLegacy(await file.text());
   signal?.throwIfAborted();
+  const prior = new Map(JSON.parse(current.local[caseKey] || "[]").map(item => [item.id,item]));
+  const orders = readPilotSections(current.local).orders;
+  const retained = new Set([
+    ...current.databases.attachments.attachments.map(({value})=>value.caseId),
+    ...current.databases.versions.index.map(({value})=>value.caseId),
+    ...Array.from(orders.values(), order=>order.caseId)
+  ]);
+  for (const item of payload.cases) {
+    if (!item.id.trim() || item.id.startsWith("order_")) throw new Error("Повреждён идентификатор дела в JSON.");
+    const saved = prior.get(item.id);
+    if (!saved && retained.has(item.id)) throw new Error(missingCase + " Откройте JSON в пустом профиле или используйте полный архив.");
+    if (saved && unrelatedCase(saved,item)) throw new Error(wrongCase + " Для проверки откройте JSON в пустом профиле.");
+    if (saved?.orderId) item.orderId = saved.orderId;
+    else if (item.orderId && orders.get(item.orderId)?.caseId !== item.id) delete item.orderId;
+    item.analogs ??= [];
+  }
   const local = {...current.local,[caseKey]:JSON.stringify(payload.cases),[initializedKey]:"1"};
   const cases = new Set(payload.cases.map(item => item.id));
   if (!cases.has(local[activeKey])) {
