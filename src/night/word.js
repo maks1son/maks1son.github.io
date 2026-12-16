@@ -55,10 +55,12 @@ function Qg() {
 function QB(t) {
   const e = t.trim().replace(/\s+/g, " ");
   if (!Yg.test(e) || e.length > 100) throw Error("Введите фамилию и имя буквами");
+  const before = workspaceStorage().getItem(pi);
+  Qg(); // Another tab can have persisted a new operator before its storage event arrives.
   if (Se.some(r => r.name.toLowerCase() === e.toLowerCase())) throw Error("Такой сотрудник уже есть");
   const a = Xg("local_" + crypto.randomUUID(), e),
     n = getAppraiserProfileOverrides();
-  return n[a.id] = a, persistPreference(pi,n), Se.push(a), a;
+  return n[a.id] = a, persistPreference(pi,n,before), Se.push(a), a;
 }
 function saveAppraiserProfileOverride(t, e, expected) {
   if (!t) return null;

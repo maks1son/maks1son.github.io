@@ -8253,6 +8253,12 @@ ${wt}
     w && (w.classList.add("save-error"), w.title = b), A && (A.textContent = "Ошибка сохранения"), !ja?.instance?.isOpen() && !aa.isOpen() && !rn.isOpen() && toast(`Ошибка сохранения: ${b}`);
   }), window.addEventListener("storage", y => {
     if (y.key === Fn(Re.PROFILE)) return;
+    if (y.key === Fn(Re.APPRAISER_PROFILES)) Qg();
+    if (e() && v === "settings" && document.querySelector('#staff-add [name="name"]')?.value &&
+        [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
+      if (y.key === Fn(Re.CASES)) h = xn();
+      return toast("Данные обновлены в другой вкладке. Ввод сотрудника сохранён на экране.");
+    }
     if (e() && dirtyOrderInput() && [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
       if (y.key === Fn(Re.CASES)) h = xn();
       return;

@@ -8,8 +8,8 @@ import {mkdir,open,readFile,writeFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {preview} from 'vite';
 const cases=[
- 'a-identity','a-disk','e-file','a-settings','a-profile-edit','a-secondary','a-album','a-text',
- 'b-orders','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual',
+ 'a-identity','a-disk','e-file','a-settings','a-profile-edit','a-secondary','a-album','a-text','a-controls',
+ 'b-orders','b-controls','b-saves','b-clock','b-activity','b-deletion','b-manual','b-legacy-fields','b-idle',
  'd-case','d-scenarios','d-library','d-plan','d-rate','d-rotation'
 ];
 const [folder,what]=process.argv.slice(2);
