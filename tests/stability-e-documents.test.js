@@ -94,3 +94,17 @@ test("Word: совпадение исходных данных с образцо
   assert.ok(clean(xml).includes("Осмотр19.08.2026:66,8м²проверены."));
   assert.ok(clean(xml).includes("20.08.2026г."));
 });
+test("Word: пустые сведения регистрации и обременений не дают утверждений о заказчике",async t=>{
+  const {objectData,analogs}=sample(1);
+  Object.assign(objectData,{clientPassport:"",clientAddress:"",basisDoc:"",encumbrances:""});
+  const xml=await renderWord(t,objectData,analogs);
+  const tables=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>clean(m[0]));
+  assert.ok(!tables[6].includes("ПредоставленыЗаказчиком"));
+  assert.ok(!tables[6].includes(clean(objectData.address)));
+  assert.ok(!tables[13].includes("Незарегистрировано"));
+  assert.ok(!tables[13].includes("документы,предоставленныеЗаказчиком"));
+  Object.assign(objectData,{clientPassport:"Документ учебный 31",clientAddress:"Условный адрес 19",
+    basisDoc:"Заявление учебное 82",encumbrances:"Не зарегистрировано"});
+  const entered=clean(await renderWord(t,objectData,analogs));
+  for(const key of ["clientPassport","clientAddress","basisDoc","encumbrances"])assert.ok(entered.includes(clean(objectData[key])),key);
+});

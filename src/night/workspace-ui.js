@@ -3849,15 +3849,21 @@ function mountWorkspace({
   `;
   }
   function od(y, w, A, H) {
+    const origin = field => Number.isFinite(y[field]) ? "вручную" : "Лейфер";
+    const weightFormula = !y.selected ? "Вне расчёта · вес не присвоен"
+      : w.selectedCount === 1 ? "w = 1 (единственный аналог)"
+      : w.totalCorrections === 0 ? "w = 1 / " + w.selectedCount + " (равные веса)"
+      : "w = (Σk − ki) / ((N − 1) × Σk) = (" + w.totalCorrections + " − " + w.correctionsCount + ") / " +
+        ((w.selectedCount - 1) * w.totalCorrections);
     return `
     <div class="analog-audit-card">
       <div class="audit-card-top">
         <div class="audit-card-title">
-          <div class="audit-tag">${V("calculator")} Формульный аудит расчёта (ФСО №7 + Лейфер)</div>
+          <div class="audit-tag">${V("calculator")} Пошаговая сверка расчёта</div>
           <h4>Аналог №${H}: ${L(y.address)}</h4>
         </div>
         <div class="audit-card-badge">
-          ${V("check-circle")} Верификация: Citizen / Excel (округление шагов до 0,01 ₽)
+          Показано до 0,01 ₽ · без округления между шагами
         </div>
       </div>
 
@@ -3893,7 +3899,7 @@ function mountWorkspace({
         <!-- Шаг 3: Отделка -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 3</div>
-          <div class="step-title">Поправка на отделку (Лейфер)</div>
+          <div class="step-title">Поправка на отделку (${origin("finishAdj")})</div>
           <div class="step-math">
             <code>P₂ = P₁ × (1 + Отделка%) = ${w.pTrade.toFixed(2)} × (1 ${w.finishAdj >= 0 ? "+" : "-"} ${(Math.abs(w.finishAdj) / 100).toFixed(4)})</code>
           </div>
@@ -3901,13 +3907,13 @@ function mountWorkspace({
             <span class="exact-val">${er(w.pFinish)}</span>
             <span class="round-val">(в таблице: ${Ae(w.priceAfterFinish)})</span>
           </div>
-          <div class="step-note">Объект: «${w.objFinish}» vs Аналог: «${w.analogFinish}» (${We(w.finishAdj)}, Лейфер).</div>
+          <div class="step-note">Объект: «${L(w.objFinish || "—")}»; аналог: «${L(w.analogFinish || "—")}» (${We(w.finishAdj)}, ${origin("finishAdj")}).</div>
         </div>
 
         <!-- Шаг 4: Материал стен -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 4</div>
-          <div class="step-title">Поправка на материал стен (Лейфер)</div>
+          <div class="step-title">Поправка на материал стен (${origin("wallAdj")})</div>
           <div class="step-math">
             <code>P₃ = P₂ × (1 + Стены%) = ${w.pFinish.toFixed(2)} × (1 ${w.wallAdj >= 0 ? "+" : "-"} ${(Math.abs(w.wallAdj) / 100).toFixed(4)})</code>
           </div>
@@ -3915,13 +3921,13 @@ function mountWorkspace({
             <span class="exact-val">${er(w.pWall)}</span>
             <span class="round-val">(в таблице: ${Ae(w.priceAfterWall)})</span>
           </div>
-          <div class="step-note">Объект: «${w.objWallMaterial}» vs Аналог: «${w.analogWallMaterial}» (${We(w.wallAdj)}, Лейфер).</div>
+          <div class="step-note">Объект: «${L(A.wallMaterial || "—")}»; аналог: «${L(y.wallMaterial || "—")}» (${We(w.wallAdj)}, ${origin("wallAdj")}).</div>
         </div>
 
         <!-- Шаг 5: Этаж -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 5</div>
-          <div class="step-title">Поправка на этаж (Лейфер)</div>
+          <div class="step-title">Поправка на этаж (${origin("floorAdj")})</div>
           <div class="step-math">
             <code>P₄ = P₃ × (1 + Этаж%) = ${w.pWall.toFixed(2)} × (1 ${w.floorAdj >= 0 ? "+" : "-"} ${(Math.abs(w.floorAdj) / 100).toFixed(4)})</code>
           </div>
@@ -3929,21 +3935,21 @@ function mountWorkspace({
             <span class="exact-val">${er(w.pFloor)}</span>
             <span class="round-val">(в таблице: ${Ae(w.priceAfterFloor)})</span>
           </div>
-          <div class="step-note">Объект: ${w.objFloor}/${w.objTotalFloors} эт. vs Аналог: ${w.analogFloor}/${w.analogTotalFloors} эт. (${We(w.floorAdj)}, Лейфер).</div>
+          <div class="step-note">Объект: ${w.objFloor}/${w.objTotalFloors} эт.; аналог: ${w.analogFloor}/${w.analogTotalFloors} эт. (${We(w.floorAdj)}, ${origin("floorAdj")}).</div>
         </div>
 
         <!-- Шаг 6: Масштаб -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 6</div>
-          <div class="step-title">Поправка на масштаб площади (Лейфер)</div>
+          <div class="step-title">Поправка на масштаб площади (${origin("areaAdj")})</div>
           <div class="step-math">
-            <code>K_s = (${w.analogArea} / ${w.objArea})^0,10 - 1 = ${We(w.areaAdj)}</code>
+            <code>${Number.isFinite(y.areaAdj) ? "K_s = " : "K_s = (" + w.analogArea + " / " + w.objArea + ")^0,10 − 1 ≈ "}${We(w.areaAdj)}</code>
           </div>
           <div class="step-value">
             <span class="exact-val">${er(w.pArea)}</span>
             <span class="round-val">(в таблице: ${Ae(w.priceAfterArea)})</span>
           </div>
-          <div class="step-note">Степенная функция масштабирования Лейфера для многоквартирных домов.</div>
+          <div class="step-note">${Number.isFinite(y.areaAdj) ? "Применена ручная поправка вместо расчётной." : "Расчётная поправка округляется до сотой доли процента."}</div>
         </div>
 
         <!-- Шаг 7: Вес в выборке -->
@@ -3951,18 +3957,18 @@ function mountWorkspace({
           <div class="step-badge">Шаг 7</div>
           <div class="step-title">Взвешивание в выборке (wi)</div>
           <div class="step-math">
-            <code>w = (Σk - ki) / ((N - 1) × Σk) = (${w.totalCorrections} - ${w.correctionsCount}) / (${(w.selectedCount - 1) * w.totalCorrections || 1})</code>
+            <code>${weightFormula}</code>
           </div>
           <div class="step-value">
-            <span class="exact-val" style="color: var(--primary);">${Ls(w.weight)}</span>
+            <span class="exact-val" style="color: var(--primary);">${y.selected ? Ls(w.weight) : "—"}</span>
             <span class="round-val">(поправок Ki = ${w.correctionsCount} из 5)</span>
           </div>
-          <div class="step-note">Принцип обратных весов: чем меньше корректировок, тем выше вес аналога.</div>
+          <div class="step-note">${y.selected ? "Чем меньше ненулевых поправок, тем выше вес." : "Значения показаны для сравнения и не влияют на итог."}</div>
         </div>
       </div>
 
       <div class="audit-card-footer">
-        ${V("shield-check")} <span>Формулы сверены. Промежуточные результаты округлены до сотых по правилам финансовой математики. Оценщик может сверить результат на калькуляторе.</span>
+        ${V("shield-check")} <span>Между шагами сохраняется полная точность. После последней поправки цена за м² округляется до рубля. Взвешенная цена за м² округляется до рубля, стоимость объекта — до тысячи.</span>
       </div>
     </div>
   `;
@@ -4632,7 +4638,7 @@ function mountWorkspace({
             </div>
 
             <div class="report-address">${L(A.address)}</div>
-            <p class="report-details">${L(A.propertyType)} · ${ln(A.area)} · КН ${L(A.cadastralNumber)}</p>
+            <p class="report-details">${L(A.propertyType)} · ${ln(A.area)} · КН ${L(A.cadastralNumber || "не указан")}</p>
 
             <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 18px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
               <div>
