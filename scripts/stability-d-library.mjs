@@ -2,6 +2,7 @@
 import {createRequire} from 'node:module';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const url=new URL(process.argv[2]||'http://127.0.0.1:58504/');
 assert.ok(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname));
@@ -83,6 +84,57 @@ try {
   await detail(page,merged);
   check(await page.locator('.ls-history a').count()===2,'В объединённой карточке сохранены оба источника после перезагрузки');
   await shot(page,'history');await ls(page,'close');
+  // A second, independent profile already has just one of these publications.
+  // Import must attach its partner using the local ID; it must not overwrite
+  // a later explicit split or allow a corrupted file through preview.
+  await ls(page,'backup');
+  const [backup]=await Promise.all([page.waitForEvent('download'),ls(page,'export')]);
+  const chunks=[];for await(const chunk of await backup.createReadStream())chunks.push(chunk);
+  const bytes=Buffer.concat(chunks),parsed=JSON.parse(bytes.toString());
+  const {sha256,...payload}=parsed;
+  assert.equal(sha256,createHash('sha256').update(JSON.stringify(payload)).digest('hex'));
+  evidence.listingBackup={sha256,bytes:bytes.length,records:payload.listings.length,examples:payload.listings.filter(e=>e.demo).length};
+  check(payload.listings.filter(e=>!e.demo).length===3&&payload.listings.filter(e=>e.mergedInto).length===1&&!payload.cases,'Скачанная копия: три рабочие публикации и одно объединение, без дел; контрольная сумма совпала');
+  await ls(page,'close');await closed(page);
+  const dest=await browser.newContext({locale:'ru-RU',timezoneId:'Europe/Samara',viewport:{width:1440,height:900},serviceWorkers:'block',reducedMotion:'reduce'});
+  await dest.clock.setFixedTime(new Date('2026-03-26T14:00:00Z'));
+  await dest.route(/^https?:\/\//,route=>{
+    if(new URL(route.request().url()).origin===url.origin)return route.continue();
+    evidence.blocked.push(new URL(route.request().url()).origin);return route.abort();
+  });
+  second=await dest.newPage();await entry(second);await count(second,0);
+  const local=await add(second,base,false);
+  assert.notEqual(local,first);
+  await reload(second,1);
+  const preview=async(buffer,valid=true)=>{
+    await ls(second,'backup');
+    const [chooser]=await Promise.all([second.waitForEvent('filechooser'),ls(second,'import')]);
+    await chooser.setFiles({name:'synthetic.json',mimeType:'application/json',buffer});
+    const result=second.locator('[data-ls-restore]');
+    await result.filter({hasText:valid?'Проверка файла':'Файл не принят'}).waitFor();
+    return result.innerText();
+  };
+  const broken=structuredClone(parsed);broken.listings[0].observations[0].price+=1;
+  await preview(Buffer.from(JSON.stringify(broken)),false);
+  check(!await second.locator('[data-ls-action=restore]').count(),'JSON с изменённой суммой отклонён до записи');
+  await ls(second,'close');await reload(second,1);
+  evidence.listingBackup.preview=await preview(bytes);
+  await shot(second,'restore-preview');await second.keyboard.press('Escape');await closed(second);
+  await reload(second,1);
+  check((await rowText(second,local)).includes('5000000'),'Отмена предпросмотра оставила только исходную местную запись');
+  await preview(bytes);await ls(second,'restore');await closed(second);await loaded(second);
+  await reload(second,2);
+  const restored=await row(second,local).count()?local:other;
+  await detail(second,restored);
+  check(await second.locator('.ls-history a').count()===2,'Восстановление связало публикацию с другой локальной записью без раздвоения цены');
+  await shot(second,'restore-history');await ls(second,'unlink');await closed(second);await reload(second,3);
+  assert.ok((await rowText(second,local)).includes('5000000'));
+  assert.ok((await rowText(second,other)).includes('5100000'));
+  evidence.listingBackup.conflict=await preview(bytes);
+  check(/Конфликты/.test(evidence.listingBackup.conflict)&&!await second.locator('[data-ls-action=restore]').count(),
+    'Повторное открытие старой копии не отменяет ручное разъединение');
+  await shot(second,'restore-conflict');await ls(second,'close');await reload(second,3);
+  await dest.close();second=null;
   await ls(page,'filters');await page.locator('#ls-filters [name=source]').selectOption('Циан');await ls(page,'apply-filters');
   await page.waitForFunction(id=>document.querySelector('[data-ls-row="'+id+'"]')?.innerText.replace(/\s/g,'').includes('5000000'),merged);
   check((await rowText(page,merged)).includes('5000000'),'Фильтр площадки возвращает цену своей публикации, а не последнюю объединённую');
