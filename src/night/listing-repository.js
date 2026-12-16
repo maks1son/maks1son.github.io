@@ -1,6 +1,6 @@
 import { workspaceStorage, Z3 as X, ii as de, oU as le, de as O, G3 as F } from "./storage.js";
 import { markListingPreviewRevision, isExampleListing, br as ie, Ia as ae, Qq as _, tU as ce } from "./listings.js";
-import { exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
+import { assertListingRevision, exampleFingerprint, fixturePolicyKey, fixturePolicyVersion, relationToken, b as B, r as Z, i as R, u as ue, c as N, s as M, d as fe, e as q, p as ge, a as pe, f as H, g as ye, h as he } from "./listing-repository-model.js";
 const ee = "rusocenka-listings",
   P = e => e && typeof e == "object" && !Array.isArray(e),
   D = e => typeof e == "string" && Number.isFinite(Date.parse(e)) && new Date(e).toISOString() === e,
@@ -195,15 +195,42 @@ function $(e, n) {
       s.added++, s.ids.push(c.id);
     }
   }
-  for (const c of a.touched) l.push(a.byId.get(c));
-  for (const c of h) {
-    const t = u.byId.get(c);
-    l.push({
-      ...t,
-      linkedIds: t.linkedIds.filter(o => h.has(o)),
-      mergedInto: h.has(t.mergedInto) ? t.mergedInto : null
+  // Legacy JSON is additive. A relation straddling a new and a local
+  // publication needs both ends (including IDs remapped by source), not just
+  // the imported half. Never undo a local split or create multi-level merges.
+  const additions = new Map();
+  for (const id of h) additions.set(id,{...u.byId.get(id),linkedIds:[],mergedInto:null});
+  const get = id => additions.get(id) || a.byId.get(id);
+  const parents = new Set(e.listings.map(row=>row.mergedInto).filter(Boolean));
+  const put = row => {
+    if (h.has(row.id)) additions.set(row.id,row);
+    else {
+      if (!a.touched.has(row.id)) {s.duplicates--; s.updated++;}
+      a.update(row);
+    }
+  };
+  for (const source of n.listings) for (const peer of new Set(source.linkedIds)) {
+    if (source.id >= peer) continue;
+    const left=get(m.get(source.id)), right=get(m.get(peer));
+    if (!left || !right) continue; // already counted as a rejected publication
+    const child=source.mergedInto===peer ? left : u.byId.get(peer).mergedInto===source.id ? right : null;
+    const parent=child===left ? right : left;
+    if (!h.has(left.id) && !h.has(right.id)) {
+      if (!left.linkedIds.includes(right.id) || (child ? child.mergedInto!==parent.id :
+        left.mergedInto===right.id || right.mergedInto===left.id)) s.conflicts++;
+      continue;
+    }
+    if (left.id===right.id || child && (child.mergedInto || parent.mergedInto || parents.has(child.id))) {
+      s.conflicts++;
+      continue;
+    }
+    if (child) parents.add(parent.id);
+    for (const [row,other] of [[left,right],[right,left]]) put({
+      ...row,linkedIds:[...row.linkedIds,other.id],mergedInto:row===child ? parent.id : row.mergedInto
     });
   }
+  for (const id of a.touched) l.push(a.byId.get(id));
+  for (const row of additions.values()) l.push(row);
   const j = new Map(e.usages.map(c => [c.id, c]));
   for (const c of n.usages) {
     const t = m.get(c.listingId),
@@ -403,9 +430,10 @@ async function Q({
   usages: n,
   removed: s,
   meta: a
-}, u, g = !1) {
-  const v = await E(e),
-    m = v.filter(u),
+}, u, g = !1, guard) {
+  const v = await E(e);
+  if (guard?.expected) assertListingRevision(v,guard.id,guard.expected);
+  const m = v.filter(u),
     r = new Set(m.map(l => l.id)),
     h = await Promise.all(m.map(l => O(n.index("byListing").getAllKeys(l.id))));
   for (const l of m) {
@@ -529,6 +557,11 @@ function Oe({
     }) => {
       const [i, k] = await W(f, [t, o]);
       if (!i || !k) throw new Error("Объявление удалено. Обновите список.");
+      if (p && expected) {
+        const children = await O(f.index("byParent").getAll(t));
+        assertListingRevision([i,...children],t,expected[0]);
+        if (expected[1]) assertListingRevision([k,...await O(f.index("byParent").getAll(o))],o,expected[1]);
+      }
       if (p) for (const [b, w] of [[i, k], [k, i]]) b.linkedIds = b.linkedIds.filter(S => S !== w.id), b.mergedInto === w.id && (b.mergedInto = null);else {
         const b = await O(f.index("byParent").getAll(o));
         if (expected) {
@@ -587,9 +620,9 @@ function Oe({
     link: (t, o, {
       merge: d = !1, expected
     } = {}) => I(t, o, d, !1, expected),
-    unlink: (t, o) => I(t, o, !1, !0),
-    async remove(t) {
-      const o = await s.write(d => Q(d, p => p.id === t));
+    unlink: (t, o, expected) => I(t, o, !1, !0, expected),
+    async remove(t, expected) {
+      const o = await s.write(d => Q(d, p => p.id === t, false, {id:t,expected}));
       return o && m(), o;
     },
     async resetDemo() {
