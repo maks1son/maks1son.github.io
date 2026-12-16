@@ -53,7 +53,10 @@ export async function writeOrders(ctx, change, persist = () => true) {
     if (typeof CustomEvent !== 'undefined') globalThis.window?.dispatchEvent?.(new CustomEvent('rusocenka:orders-changed'));
     return result;
   };
-  const locks = ctx.locks ?? globalThis.navigator?.locks;
+  return withOrderLock(perform,ctx.locks ?? globalThis.navigator?.locks);
+}
+
+export function withOrderLock(perform,locks=globalThis.navigator?.locks) {
   if (locks?.request) return locks.request(lockName, perform);
   if (typeof window !== 'undefined') fail('Для защиты от одновременных правок откройте приложение в браузере с Web Locks на HTTPS или localhost.');
   return perform();

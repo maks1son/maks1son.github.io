@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {createNewCase} from '../src/night/cases.js';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const url=new URL(process.argv[2]||'http://127.0.0.1:58502/');
 assert.ok(['localhost','127.0.0.1'].includes(url.hostname));
@@ -61,7 +62,10 @@ const confirmNav=async(go,accept=false)=>{
   const prompts=[];
   const onDialog=async dlg=>{prompts.push(dlg.message()); if(accept) await dlg.accept();else await dlg.dismiss();};
   page.on('dialog',onDialog);
-  try {await go();} finally {page.off('dialog',onDialog);}
+  try {
+    await go();
+    await el('[data-action=delete-case][aria-busy=true]').waitFor({state:'detached'});
+  } finally {page.off('dialog',onDialog);}
   return prompts;
 };
 const closeAttempt=async()=>{
@@ -169,6 +173,51 @@ try {
   check('После исправления формы этаж сохраняется',[(await cases())[0].objectData.floor,(await cases())[0].objectData.totalFloors],[5,9]);
   await page.reload({waitUntil:'domcontentloaded'});await card();
   check('Сохранение не рвёт связь с заказом',[(await cases())[0].orderId,(await orders())[0].caseId],[(await orders())[0].id,id]);
+  // One linked case, one independent case and one case with unfinished input.
+  // Synthetic setup only; deletion, confirmation, quota error, draft and retry
+  // are exercised on the visible cabinet actions.
+  const [unlinked,unfinished]=['case_b_delete','case_b_input'].map((id,i)=>createNewCase({
+    id,number:'УД-'+i,address:'Испытательная улица, '+i,assignedTo:'emp_lyuda',analogs:[],area:52}));
+  await page.evaluate(rows=>{
+    const key='rosocenka_cases_v4';
+    localStorage.setItem(key,JSON.stringify([...JSON.parse(localStorage.getItem(key)),...rows]));
+  },[unlinked,unfinished]);
+  await page.goto(url.href+'?view=cabinet',{waitUntil:'domcontentloaded'});
+  const remove=id=>el('[data-action=delete-case][data-id="'+id+'"]').first();
+  const ids=async()=> (await cases()).map(row=>row.id);
+  const three=[id,unlinked.id,unfinished.id];
+  await remove(id).waitFor();
+  const linkedPrompts=await confirmNav(()=>remove(id).click());
+  check('Удаление связанного дела запрещено без разрыва связи',[linkedPrompts.length,await ids(),(await el('#toast').innerText()).includes('связано с заказом')],[0,three,true]);
+  const cancelled=await confirmNav(()=>remove(unlinked.id).click());
+  check('Отмена удаления оставляет дело в списке',[cancelled.length,await ids()],[1,three]);
+  await reject('rosocenka_cases_v4');
+  await confirmNav(()=>remove(unlinked.id).click(),true);
+  check('Отказ записи удаления: нет ложного подтверждения',[await ids(),(await el('#toast').innerText()).includes('Не удалось сохранить удаление')],[three,true]);
+  await page.reload({waitUntil:'domcontentloaded'});await remove(unlinked.id).waitFor();
+  await confirmNav(()=>remove(unlinked.id).click(),true);
+  await remove(unlinked.id).waitFor({state:'detached'});
+  await page.reload({waitUntil:'domcontentloaded'});await remove(id).waitFor();
+  check('Повтор после отказа удалил только выбранное дело',await ids(),[id,unfinished.id]);
+  const openUnfinished=async()=>{await el('[data-card-open-case="'+unfinished.id+'"]').first().press('Enter');await card();};
+  await openUnfinished();await field('area').fill('62');
+  await el('[data-object-leave]').click();await remove(unfinished.id).waitFor();
+  await confirmNav(()=>remove(unfinished.id).click(),true);
+  const remains=(await ids()).includes(unfinished.id);
+  check('Удаление не оставляет недоступный черновик',[remains,(await el('#toast').innerText()).includes('черновик')],[true,true]);
+  await shot('12-draft-delete');
+  if(remains){
+    await openUnfinished();
+    check('После отмены удаления доступен черновик 62 при сохранённых 52',
+      [await field('area').inputValue(),(await cases()).find(row=>row.id===unfinished.id).objectData.area],['62',52]);
+    await confirmNav(()=>el('[data-object-discard]').click(),true);
+    await nav('all-cases');
+    await confirmNav(()=>remove(unfinished.id).click(),true);
+    await remove(unfinished.id).waitFor({state:'detached'});
+    await page.reload({waitUntil:'domcontentloaded'});await remove(id).waitFor();
+    check('Удаление после явного отказа от черновика не изменяет связанное дело',
+      [await ids(),(await cases())[0].objectData.area,(await orders())[0].caseId],[[id],68,id]);
+  }
   await ctx.close();
 } catch(error) {
   results.errors.push(error.stack);
