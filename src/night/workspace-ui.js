@@ -511,6 +511,24 @@ function mountWorkspace({
         }), document.getElementById("btn-scenarios")?.click();
       }
     });
+  // A report textarea normally commits on blur or after a short pause. A
+  // reload can precede both, and a failed blur must not leave the editor
+  // behind or allow an older, apparently current report to be exported.
+  const textCommits = new WeakMap();
+  function flushReportText() {
+    for (const field of document.querySelectorAll(".rte-textarea[data-rte-dirty]")) {
+      if (!textCommits.get(field)?.()) return false;
+    }
+    return true;
+  }
+  window.addEventListener("click", event => {
+    if (v !== "case" || C !== "report" || $ !== "editor" ||
+        !event.target.closest?.("button, a, [role=button], #rte-only-edited, [data-nav]") ||
+        event.target.closest("[data-rte-reload], [data-rte-insert-key], dialog") || flushReportText()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    document.querySelector(".rte-textarea[data-rte-dirty]")?.focus({preventScroll:true});
+  }, true);
   function ys(y) {
     const w = document.getElementById("rte-autosave-badge");
     w && (w.classList.remove("saving"), w.classList.add("error"), w.querySelector("[data-rte-status]").textContent = "Не удалось сохранить");
@@ -5246,6 +5264,7 @@ function mountWorkspace({
       for (const field of draft.current().rows) A.add(field.name);
     }
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
+      if (!flushReportText()) return false;
       if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
       if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
@@ -6099,7 +6118,7 @@ ${wt}
         $d.textContent = `${j.length} симв. · ${C4} слов`;
       }
       const Ai = document.getElementById("rte-autosave-badge");
-      Ai && (Ai.classList.remove("saving"), Ai.querySelector("[data-rte-status]").textContent = b ? "Не удалось сохранить" : "Сохранено автоматически", Ai.classList.toggle("error", !!b));
+      Ai && (Ai.classList.remove("saving","error"), Ai.querySelector("[data-rte-status]").textContent = b ? "Не удалось сохранить" : "Сохранено автоматически", Ai.classList.toggle("error", !!b));
       const Sd = document.getElementById("btn-rte-reset-all");
       return Sd && (Sd.disabled = !document.querySelector('.rte-card[data-rte-scope="case"].is-edited')), !0;
     };
@@ -6108,6 +6127,22 @@ ${wt}
       const U = S.dataset.rteScope || "case",
         Y = Wt();
       let wt = S.value;
+      textCommits.set(S, () => {
+        clearTimeout(j);
+        if (!S.isConnected || Y !== Wt()) return false;
+        if (!S.hasAttribute("data-rte-dirty") && S.value === wt) return true;
+        if (!ne(S.dataset.rteKey, S.value, {scope: U})) return false;
+        wt = S.value;
+        _e({
+          employeeId: ot.employeeId,
+          caseId: Y.id,
+          caseNumber: Y.number,
+          actionType: "edit_report_text",
+          label: U === "periodic" ? "Обновлён справочник дела" : "Изменён текст отчёта",
+          details: S.closest(".rte-card")?.querySelector("h5")?.textContent || S.dataset.rteKey
+        });
+        return true;
+      });
       S.addEventListener("input", () => {
         S.setAttribute("data-rte-dirty", "");
         const Kt = S.dataset.rteKey,
@@ -6123,18 +6158,7 @@ ${wt}
             scope: U
           });
         }, 350);
-      }), S.addEventListener("blur", () => {
-        clearTimeout(j), !(!S.isConnected || Y !== Wt() || S.value === wt && !S.hasAttribute("data-rte-dirty")) && ne(S.dataset.rteKey, S.value, {
-          scope: U
-        }) && (wt = S.value, _e({
-          employeeId: ot.employeeId,
-          caseId: Y.id,
-          caseNumber: Y.number,
-          actionType: "edit_report_text",
-          label: U === "periodic" ? "Обновлён справочник дела" : "Изменён текст отчёта",
-          details: S.closest(".rte-card")?.querySelector("h5")?.textContent || S.dataset.rteKey
-        }));
-      });
+      }), S.addEventListener("blur", textCommits.get(S));
     }), document.querySelectorAll("[data-rte-insert-key]").forEach(S => {
       const j = S.dataset.rteInsertKey;
       S.addEventListener("mousedown", U => {
@@ -8182,7 +8206,7 @@ ${wt}
     if (draft?.form.isConnected && draft.current().rows.length) draft.stash();
     // sessionStorage survives reload but not an ordinary tab close. The
     // browser decides whether to show the native warning and its wording.
-    if (dirtyOrderInput() || draftFallback.size || hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
+    if (!flushReportText() || dirtyOrderInput() || draftFallback.size || hasCaseDrafts(objectDraftStorage(),Fn(caseDraftPrefix)) ||
         draft?.form.isConnected && (draft.current().rows.length || draft.current().parked.length)) {
       event.preventDefault();
       event.returnValue="";
