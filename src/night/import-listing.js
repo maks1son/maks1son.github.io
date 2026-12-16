@@ -127,7 +127,15 @@ function joinAddressLines(lines) {
   return result;
 }
 const withoutUnitNumber = value => value.replace(/,?\s+(?:кв(?:артира)?\.?)\s*№?\s*\d+[а-яёa-z]?\s*$/iu, '');
-const houseOf = value => withoutUnitNumber(String(value)).match(addressHouse);
+function houseOf(value) {
+  const full = withoutUnitNumber(String(value));
+  const match = full.match(addressHouse);
+  if (!match) return null;
+  // "д. [неразборчиво], корп. 4" does not establish house number 4.
+  const before = full.slice(0, match.index);
+  if (/(?:^|[\s,])(?:корп(?:ус)?|стр(?:оение)?|к|лит(?:ера)?)\.?\s*$/iu.test(before)) return null;
+  return match;
+}
 
 function addressIdentity(line) {
   const value = line.replace(addressLabel, '').trim();
@@ -183,7 +191,7 @@ function areas(line, put) {
   }
   for (const match of line.matchAll(/(?:^|[\s,:])(общая(?:\s+площадь)?|площадь(?:\s+квартиры)?|жилая(?:\s+площадь)?|площадь\s+кухни|кухня|кухни|кухонная\s+зона)?\s*[:=]?\s*(\d{1,4}(?:[.,]\d+)?)\s*(м[²2]|кв\.?\s*м\.?)?(?=$|[,\s;])/giu)) {
     if (!match[1] && !match[3]) continue;
-    if (/(?:₽|руб\.?|за|\/)\s*$/iu.test(line.slice(0, match.index))) continue;
+    if (/(?:₽|руб\.?|за|на|\/|цена|стоимость)\s*$/iu.test(line.slice(0, match.index))) continue;
     const label = match[1] || '';
     put(/жил/iu.test(label) ? 'livingArea' : /кух/iu.test(label) ? 'kitchenArea' : 'area', match[2], line);
   }
@@ -283,7 +291,7 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     const head = address !== line;
     if (head || addressHint.test(address)) {
       address = address.split(/[,;]\s*(?=\d+\s*[-–]?\s*(?:комн|к\.|м[²2])|цена|площадь|этаж|[\d ]+\s*₽)/iu, 1)[0].trim();
-      if ((head || houseOf(address)) && address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address))
+      if ((head || houseOf(address) || method === 'ocr') && address && !/^площадь\s*[:=]?\s*\d+(?:[,.]\d+)?\s*м[²2]/iu.test(address))
         put('address', address, address);
     }
     if (!fields.city && !fields.address && /^(?:тольятти|самара|сызрань|жигулёвск)(?:$|,)/iu.test(line)) put('city', line.split(',')[0]);

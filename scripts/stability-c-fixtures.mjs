@@ -31,6 +31,49 @@ export async function syntheticFiles(context) {
     members.docx = file('offer.docx', await doc.generateAsync({ type: 'nodebuffer' }),
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     members.txt = file('plain.txt', lines(616).join('\n'), 'text/plain');
+    await page.setContent(sample(617));
+    const extra = await page.screenshot();
+    const converted = await page.evaluate(async base64 => {
+      const png = new Image();
+      png.src = 'data:image/png;base64,' + base64;
+      await png.decode();
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      const width = canvas.width = png.naturalWidth;
+      const height = canvas.height = png.naturalHeight;
+      context.drawImage(png, 0, 0);
+      const webp = canvas.toDataURL('image/webp', 0.96).split(',')[1];
+      // A 24-bit BMP fixture; widths are aligned to four bytes.
+      const pixels = context.getImageData(0, 0, width, height).data;
+      const stride = Math.ceil(3 * width / 4) * 4;
+      const bytes = new Uint8Array(54 + height * stride);
+      const view = new DataView(bytes.buffer);
+      const word = (offset, value) => view.setUint16(offset, value, true);
+      const dword = (offset, value) => view.setUint32(offset, value, true);
+      word(0, 0x4d42); dword(2, bytes.length); dword(10, 54); dword(14, 40);
+      dword(18, width); dword(22, height); word(26, 1); word(28, 24);
+      dword(34, stride * height);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const source = (y * width + x) * 4;
+          const destination = 54 + (height - y - 1) * stride + x * 3;
+          bytes[destination] = pixels[source + 2];
+          bytes[destination + 1] = pixels[source + 1];
+          bytes[destination + 2] = pixels[source];
+        }
+      }
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 32768)
+        binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+      canvas.width = height; canvas.height = width;
+      context.translate(0, width);
+      context.rotate(-Math.PI / 2);
+      context.drawImage(png, 0, 0);
+      return { webp, bitmap: btoa(binary), rotated: canvas.toDataURL('image/png').split(',')[1] };
+    }, extra.toString('base64'));
+    members.webp = file('offer.webp', Buffer.from(converted.webp, 'base64'), 'image/webp');
+    members.bmp = file('offer.bmp', Buffer.from(converted.bitmap, 'base64'), 'image/bmp');
+    members.rotated = file('rotated.png', Buffer.from(converted.rotated, 'base64'), 'image/png');
     members.bad = file('broken.pdf', 'Не PDF', 'application/pdf');
     members.unsupported = file('unsupported.xyz', 'Данные', 'application/octet-stream');
     return members;

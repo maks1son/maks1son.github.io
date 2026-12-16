@@ -52,12 +52,15 @@ export function normalizeListingDate(value) {
 }
 
 const priceLabel = /(?:текущая цена|новая цена|цена квартиры|цена объекта|цена продажи|стоимость квартиры|цена|стоимость)\s*[:=—–]?\s*$/iu;
-const quoteLabel = /(?:за\s+(?:1\s*)?(?:м[²2]|кв\.?\s*м\.?|квадратн\p{L}*\s+метр|метр)|цен[аы]\s+(?:метра|м[²2])|стоимость\s+(?:метра|м[²2]))\s*[:=—–]?\s*$/iu;
+const quoteLabel = /(?:за\s+|на\s+|(?:цен[аы]|стоимость)\s*(?:\/\s*)?)(?:(?:1|один)\s*)?(?:м\s*[²2]|кв\.?\s*м\.?|квадратн\p{L}*\s+метр[а]?|метр[а]?)\s*[:=—–]?\s*$/iu;
 const skipLabel = /(?:ежемесяч|ипотек|плат[её]ж|взнос|скидк|старая|прежн|было|ранее|кредит|комисси|реклам|рассрочк|аренд|в месяц|ставка|похожи[ех]|первоначальн|оценка (?:банка|сервиса|рынка)|стоимость оценки|услуги (?:оценщика|агента)|экономи[яю])/iu;
 const skipHeading = /^(?:ежемесячный платеж|ежемесячный платёж|ежемесячно|старая цена|прежняя цена|первоначальный взнос|оценка банка|размер скидки|ипотека|аренда|рассрочка|плат[её]ж(?: по ипотеке)?|ипотечный плат[её]ж|скидка|было|ранее|цена до скидки|стоимость до скидки|в месяц)\s*[:.;—–]?\s*$/iu;
 const priceBoundary = /\s+(?=(?:(?:текущая|новая|старая|прежняя)\s+цена|цена\s+квартиры|цена\s*[:=]|ипотека|первоначальный взнос)\s*[:=—–])/iu;
 const isPerSqm = /^\s*(?:\/|за|на)\s*(?:1\s*)?(?:м\s*[²2]|кв\.?\s*м|квадратн\p{L}*\s+метр)/iu;
-const damagedSqm = /^\s*\/\s*м\s*\?(?=$|[\s,;])/iu;
+// Match a damaged *unit* only where a price per square metre is expected.
+// Never repair digits in the amount itself. An OCR reading still needs review.
+const unitHint = value => value.replace(/(?<!\p{L})м\s*\?(?=$|[\s,;:.=—–])/giu, 'м²')
+  .replace(/(?<!\d)1\.\s+(?=м\s*[²2]|кв\.?\s*м)/giu, '1 ');
 const isPeriodic = /^\s*(?:\/\s*(?:мес|сут|год)|в\s+(?:месяц|сутки)|за\s+(?:месяц|сутки)|ежемесячно|в кредит|в ипотеку|старая цена)/iu;
 const currencyTokens = value => [...value.matchAll(amountPattern)].map(match => match[0].trim());
 
@@ -92,8 +95,9 @@ export function readPrices(line, put, ignored, method = 'text') {
     const after = masked.slice(match.index + raw.length, match.index + raw.length + 45);
     // Tesseract reads the ruble as Р and the raised ² as ?. Do not treat
     // this as a second sale price. Retain the source line for manual review.
-    const damaged = damagedSqm.test(after);
-    const perSqm = isPerSqm.test(after) || quoteLabel.test(before) || damaged;
+    const clearUnit = isPerSqm.test(after) || quoteLabel.test(before);
+    const damaged = !clearUnit && (isPerSqm.test(unitHint(after)) || quoteLabel.test(unitHint(before)));
+    const perSqm = clearUnit || damaged;
     if ((damaged && method !== 'ocr') || /\d[ .]+$/u.test(before) && /^\d/u.test(raw)) {
       ignored.push(raw.trim()); continue;
     }
@@ -109,5 +113,8 @@ export function readPrices(line, put, ignored, method = 'text') {
   const bare = masked.match(/^(.*?)\s*([₽\d][\d .,\u00a0]*)$/u);
   if (!bare || !money(bare[2]) || skipLabel.test(bare[1]) || /[−-]\s*$/u.test(bare[1])) return;
   if (quoteLabel.test(bare[1])) put('quotedPerSqm', bare[2], line);
-  else if (priceLabel.test(bare[1])) put('price', bare[2], line);
+  else if (quoteLabel.test(unitHint(bare[1]))) {
+    if (method === 'ocr') put('quotedPerSqm', bare[2], line, method, true);
+    else ignored.push(bare[2]);
+  } else if (priceLabel.test(bare[1])) put('price', bare[2], line);
 }
