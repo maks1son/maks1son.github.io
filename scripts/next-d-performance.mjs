@@ -7,6 +7,7 @@ import {loadSize as defaultSize,workload,digest,insertListings,stats} from './pi
 // The stability runs use the same test and clock at both SHAs. Only a
 // separate explicit flag selects the small roster and a heavier target card.
 const variant=process.env.STABILITY_PROFILE;
+const tracing=!!process.env.STABILITY_TRACE;
 const small=variant==='small';
 const loadSize=small ? {cases:12,orders:16,employees:builtinEmployees.length,events:120,listings:120,photos:0} : defaultSize;
 const iterations=Number(process.env.NEXT_D_RUNS||24), warm=4;
@@ -66,7 +67,7 @@ const eventIds=activity.events.map(event=>event.id);
 assert.equal(new Set(activity.events.map(event=>event.employeeId)).size,loadSize.employees);
 
 const casesForBenchmark=cases[0].analogs.length;
-function instrument() {
+function instrument(trace) {
   const metrics={current:null,long:[]};
   const get=Storage.prototype.getItem, set=Storage.prototype.setItem;
   const parse=JSON.parse, stringify=JSON.stringify;
@@ -92,7 +93,7 @@ function instrument() {
   JSON.parse=function(value,...args) {
     if(!metrics.current || typeof value!=='string' || value.length<16384) return parse.call(this,value,...args);
     const start=now(), result=parse.call(this,value,...args);
-    record('parse',Array.isArray(result)?'array':result?.events?'events':result?.orders?'orders':'object',start,value.length);
+    record('parse',Array.isArray(result)?'array':result?.events?'events':result?.orders?'orders':'object',start,value.length,trace ? new Error().stack?.slice(0,600) : undefined);
     return result;
   };
   JSON.stringify=function(value,...args) {
@@ -106,12 +107,19 @@ function instrument() {
     for(const entry of entries.getEntries()) metrics.long.push({start:entry.startTime,ms:entry.duration,name:entry.name});
   }).observe({type:'longtask',buffered:true});
 
+  function beginEvent() {
+    // Separate blur/autosave work before the click from click → setItem.
+    const current=metrics.current, eventStart=now();
+    if(current.phases.length) current.preEvent=current.phases;
+    current.phases=[]; current.firstDom=null;
+    current.start=eventStart;
+  }
   document.addEventListener('click',event=>{
     const action=event.target.closest?.('[data-filter],#btn-save-obj,[data-card-open-case]');
-    if(action&&metrics.current) metrics.current.start=now();
+    if(action&&metrics.current) beginEvent();
   },true);
   document.addEventListener('input',event=>{
-    if(event.target.matches?.('#search-cases-input,[data-ls-query]')&&metrics.current) metrics.current.start=now();
+    if(event.target.matches?.('#search-cases-input,[data-ls-query]')&&metrics.current) beginEvent();
   },true);
   const afterHandler=event=>{
     if(metrics.current&&event.target.closest?.('[data-filter],#btn-save-obj,[data-card-open-case],#search-cases-input,[data-ls-query]'))
@@ -130,6 +138,8 @@ function instrument() {
   });
   window.nextDBenchmark={
     start(name,want){metrics.current={name,want,start:now(),phases:[]};},
+    done(){return metrics.current?.phases.some(x=>x.phase==='setItem'&&x.key==='rosocenka_cases_v4') &&
+      document.getElementById('btn-save-obj')?.getAttribute('aria-busy')!=='true';},
     frame(){return new Promise(done=>requestAnimationFrame(done));},
     finish(){
       const result=metrics.current;
@@ -159,7 +169,9 @@ await browserCheck(async(browser,meta)=>{
   const p=await context.newPage();
   p.setDefaultTimeout(45000);
   await p.clock.setFixedTime(new Date('2026-12-10T08:30:00Z'));
-  await p.addInitScript(instrument);
+  await p.addInitScript(instrument,tracing);
+  const profiler=tracing?await context.newCDPSession(p):null;
+  if(profiler) await profiler.send('Profiler.enable');
   try {
     const empty=new URL('next-d-empty.html',url).href;
     await p.route(empty,route=>route.fulfill({contentType:'text/html',body:'<!doctype html>'}));
@@ -212,12 +224,23 @@ await browserCheck(async(browser,meta)=>{
           .map(k=>[k,[result.results[name][k].median,result.results[name][k].p95]]))));
       }
     }
-    const start=(name,want)=>p.evaluate(({name,want})=>window.nextDBenchmark.start(name,want),{name,want});
-    const finish=()=>p.evaluate(async()=>{
+    const start=async(name,want)=>{
+      if(profiler) await profiler.send('Profiler.start');
+      await p.evaluate(({name,want})=>window.nextDBenchmark.start(name,want),{name,want});
+    };
+    const finish=async()=>{
+      const record=await p.evaluate(async()=>{
       await window.nextDBenchmark.frame();
       await window.nextDBenchmark.frame();
       return window.nextDBenchmark.finish();
-    });
+      });
+      if(profiler) {
+        const {profile}=await profiler.send('Profiler.stop');
+        record.hot=profile.nodes.filter(node=>node.hitCount>0).sort((a,b)=>b.hitCount-a.hitCount).slice(0,50)
+          .map(({callFrame:f,hitCount:n})=>[n,f.functionName,f.url.split('/').at(-1),f.lineNumber+1,f.columnNumber+1]);
+      }
+      return record;
+    };
     async function cases(){
       await nav(p,'Мои дела','#search-cases-input');
     }
@@ -249,6 +272,11 @@ await browserCheck(async(browser,meta)=>{
         assert.equal(await p.locator('.cases-grid .case-card').count(),1);
         return sample;
       },{event:'real Playwright input; wait for unique row, then two RAFs'});
+      if(variant) {
+        await p.locator('#search-cases-input').fill('  QA-0001  ');
+        result.checks.paddedMatches=await p.locator('[data-card-open-case="case_qa_1"]').count();
+        if(!tracing && process.env.STABILITY_FIXED) assert.equal(result.checks.paddedMatches,1);
+      }
       await p.locator('#search-cases-input').fill('');
       await p.locator('.cases-grid .case-card').nth(loadSize.cases-1).waitFor();
       await measure('caseFilter',async index=>{
@@ -278,6 +306,7 @@ await browserCheck(async(browser,meta)=>{
         await p.locator('#form-case-object [name=client]').fill(want);
         await start('caseSave',want);
         await p.locator('#btn-save-obj').click();
+        await p.waitForFunction(()=>window.nextDBenchmark.done());
         const sample=await finish();
         assert.ok(Number.isFinite(dataWrite(sample)),'Native persistent write missing');
         const committed=await p.evaluate(()=>JSON.parse(window.nextDBenchmark.raw('rosocenka_cases_v4'))
@@ -300,7 +329,7 @@ await browserCheck(async(browser,meta)=>{
         const sample=await finish();
         assert.equal(await p.locator('.ls-list [data-ls-row]').count(),1);
         return sample;
-      },{event:'actual Playwright input and 18 ms search scheduling; 20 000 working rows'});
+      },{event:'actual Playwright input and search scheduling; working rows in sizes.listings'});
     }
     if(modes.includes('exit')){
       await caseObject();
