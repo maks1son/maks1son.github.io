@@ -186,7 +186,8 @@ async function Y(t, {
     if (b) {
       const z = u.entries[b - 1];
       s(z?.name === o.name && Object.keys(z).length === 3 && z.size === o.size && z.sha256 === U), o.name.startsWith("files/") && s(o.name === "files/" + U + ".bin"), V.set(o.name, {
-        blob: S,
+        // File.slice may still refer to the chosen path; keep only the bytes just verified.
+        blob: new Blob([m]),
         size: o.size,
         crc: o.crc,
         sha256: U
