@@ -4258,7 +4258,7 @@ function mountWorkspace({
                     <div class="analog-row-actions">
                       <button type="button" class="btn-icon-subtle ${Tt ? "active" : ""}" data-action="toggle-audit" data-id="${L(lt.id)}" title="${Tt ? "Скрыть ход расчёта" : "Пошаговая сверка расчёта"}">${V(Tt ? "chevron-up" : "calculator")}</button>
                       <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${L(lt.id)}" title="Редактировать">${V("pencil")}</button>
-                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${L(lt.id)}" title="Удалить">${V("x")}</button>
+                      <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${L(lt.id)}" title="Удалить аналог №${At} из дела" aria-label="Удалить аналог №${At} из дела">${V("x")}</button>
                     </div>
                   </td>
                 </tr>
@@ -6339,7 +6339,12 @@ ${wt}
         const j = S.dataset.id,
           U = Wt();
         if (!U) return;
-        const saved = Er(U, U.analogs.filter(row => row.id !== j));
+        const index = U.analogs.findIndex(row => row.id === j);
+        if (index < 0 || U.analogs.some((row, i) => row.id === j && i !== index))
+          return toast("Не удалось однозначно определить аналог. Обновите дело.");
+        const address = U.analogs[index].address || "Без адреса";
+        if (!confirm(`Удалить аналог №${index + 1} из дела?\n${address}\nЧтобы только исключить его из расчёта, снимите отметку в таблице.`)) return;
+        const saved = Er(U, U.analogs.filter((_, i) => i !== index));
         if (!saved.ok) return toast(saved.error);
         Jt(); toast("Аналог удалён из таблицы");
       });
@@ -7131,7 +7136,8 @@ ${wt}
       const _ = R5(w.objectData, w.analogs || [], {
           targetCount: A
         }),
-        W = Q => `${Number(Q || 0).toFixed(1).replace(".", ",")}%`;
+        W = Q => `${Number(Q || 0).toFixed(1).replace(".", ",")}%`,
+        sourceNumber = new Map((w.analogs || []).map((analog, index) => [analog, index + 1]));
       y.innerHTML = `
       <div class="modal-header">
         <h3>Автоподбор лучших аналогов</h3>
@@ -7182,11 +7188,11 @@ ${wt}
 
           <div class="auto-select-list-title">Выбранные аналоги (${_.selectedAnalogs.length}):</div>
           <div class="auto-select-list">
-            ${_.selectedAnalogs.map((Q, ct) => `
+            ${_.selectedAnalogs.map(Q => `
               <div class="auto-select-item">
                 <span class="score-pill score-${Q.grade}">${Q.score}%</span>
                 <div class="auto-select-item-body">
-                  <div class="auto-select-item-addr">${ct + 1}. ${L(Q.analog.address)}</div>
+                  <div class="auto-select-item-addr">№${sourceNumber.get(Q.analog)} · ${L(Q.analog.address)}</div>
                   <div class="auto-select-item-meta">
                     ${Q.analog.area} м² · ${Q.analog.floor}/${Q.analog.totalFloors} эт. · ${pe(Q.analog.price)} · ${L(Q.reasons.join(" · "))}
                   </div>
@@ -7200,7 +7206,7 @@ ${wt}
               <summary>Автоматически отсеяны (${_.excludedReasons.length})</summary>
               <ul>
                 ${_.excludedReasons.map(Q => `
-                  <li><b>${L(Q.analog.address || "Без адреса")}</b> — ${L(Q.reason)}</li>
+                  <li><b>№${sourceNumber.get(Q.analog)} · ${L(Q.analog.address || "Без адреса")}</b> — ${L(Q.reason)}</li>
                 `).join("")}
               </ul>
             </details>
