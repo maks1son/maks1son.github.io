@@ -1728,7 +1728,10 @@ function Je(t, {
     c?.({
       drawMs: performance.now() - $,
       moving: X
-    }), st && !X && (st = !1, rememberView()), (L || j < G) && n();
+    }), st && !X && (st = !1, rememberView());
+    // One ordinary full-vector frame once heading stops changing. Subsequent
+    // input coalesces with this RAF, never dropping the requested angle.
+    if (L || j < G || g.needsSettle()) n();
   }
   // A selected address is anchored to the unobstructed map, not the canvas
   // centre. The details panel can resize even when the canvas does not.
