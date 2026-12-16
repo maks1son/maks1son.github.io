@@ -73,6 +73,16 @@ function mountWorkspace({
       });
       try { window.sessionStorage.setItem(Fn(i), state); } catch {}
       t.setItem(i, state);
+      // A deep link controls the first screen. Once the operator changes
+      // screens, the old link must not override this tab's saved position.
+      if (window.location.search) {
+        const url = new URL(window.location.href), q = url.searchParams;
+        if (q.has("view") && q.get("view") !== v || q.has("tab") && q.get("tab") !== C ||
+            q.has("case") && q.get("case") !== (v === "listings" ? M : f)) {
+          for (const key of ["view","tab","case"]) q.delete(key);
+          window.history.replaceState(window.history.state,"",url);
+        }
+      }
     } catch {}
   }
   const m = p();
