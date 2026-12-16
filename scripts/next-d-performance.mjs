@@ -277,7 +277,14 @@ await browserCheck(async(browser,meta)=>{
       const selector='#form-case-object [name=client]';
       await p.locator(selector).fill(want);
       const dialogs=[];
-      p.on('dialog',async dialog=>{dialogs.push({type:dialog.type(),message:dialog.message()});await dialog.dismiss();});
+      // Cancel leaving via the menu; for the two subsequent intentional
+      // reloads accept the browser warning (dismiss would cancel navigation).
+      let reloading=false;
+      p.on('dialog',async dialog=>{
+        const proceed=reloading && dialog.type()==='beforeunload';
+        dialogs.push({type:dialog.type(),message:dialog.message(),proceed});
+        if(proceed) await dialog.accept(); else await dialog.dismiss();
+      });
       await p.locator('#app-sidebar button[title="Мои дела"]').first().evaluate(el=>el.click());
       const status=await p.evaluate(({selector,want})=>({
         current:document.querySelector(selector)?.value||null,
@@ -292,6 +299,7 @@ await browserCheck(async(browser,meta)=>{
         await p.waitForFunction(expected=>JSON.parse(window.nextDBenchmark.raw('rosocenka_cases_v4'))
           .find(x=>x.id==='case_qa_0')?.objectData.client===expected,want);
       }
+      reloading=true;
       await p.reload({waitUntil:'domcontentloaded'});
       await caseObject();
       result.checks.reopenedLastInput=await p.locator(selector).inputValue()===want;
