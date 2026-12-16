@@ -77,7 +77,9 @@ function recorder(dir){
  function store(data,timestamp){
    const t=Number.isFinite(timestamp)?timestamp*1000-epoch:Date.now()-epoch;
    if(!Number.isFinite(timestamp))timestampFallbacks++;
-   if(frames.at(-1) && t-frames.at(-1).time<110)return;
+   // CDP шлёт кадры только при изменениях. Прореживание через два кадра
+   // теряет последнее состояние коротких переходов на медленной VM.
+   if(frames.length&&t<=frames.at(-1).time)return;
    const file='frame-'+String(frames.length).padStart(5,'0')+'.jpg';
    frames.push({file,time:t});
    pending.push(writeFile(join(dir,file),data));
@@ -89,13 +91,14 @@ function recorder(dir){
        await session.send('Page.stopScreencast');
        await session.detach();
      }
+     await page.bringToFront();
      session=await page.context().newCDPSession(page);
      const sn=session;
      sn.on('Page.screencastFrame',({data,sessionId,metadata})=>{
        sn.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
        store(Buffer.from(data,'base64'),metadata.timestamp);
      });
-     await sn.send('Page.startScreencast',{format:'jpeg',quality:76,maxWidth:width,maxHeight:height,everyNthFrame:2});
+     await sn.send('Page.startScreencast',{format:'jpeg',quality:76,maxWidth:width,maxHeight:height,everyNthFrame:1});
    },
    async chapter(page,label){
      await page.mouse.move(width-22,height-18);
@@ -116,7 +119,7 @@ function recorder(dir){
      assert.ok(frames.length>0,'Ни одного кадра записи');
      assert.ok(timestampFallbacks===0,'Нет меток времени браузера');
      const timeline=frames.flatMap(({file,time},i)=>['file '+file,'duration '+
-       (Math.max(.001,((frames[i+1]?.time??stop)-time)/1000)).toFixed(3)]);
+       (Math.max(.000001,((frames[i+1]?.time??stop)-time)/1000)).toFixed(6)]);
      timeline.push('file '+frames.at(-1).file);
      await writeFile(join(dir,'timeline.txt'),timeline.join('\n')+'\n');
      await writeFile(join(dir,'chapters.json'),JSON.stringify({frames,chapters,timestampFallbacks},null,2)+'\n');
@@ -352,6 +355,7 @@ await browserCheck(async(browser,meta)=>{
    await p.locator('#form-case-object').waitFor();
    await tab(p,'report');
    await click(p,'#case-versions');
+   await video.chapter(p,'После восстановления: открыто то же дело, запрошены оригиналы из истории');
    const recoveredWord=await received(p,originalLink(0,'word'));
    const recoveredExcel=await received(p,originalLink(0,'excel'));
    const recoveredZip=await received(p,originalLink(0,'zip'));
@@ -371,7 +375,7 @@ await browserCheck(async(browser,meta)=>{
    result.artifacts={word:sha(recoveredWord),excel:sha(recoveredExcel),zip:sha(recoveredZip),backup:sha(backup)};
    assert.notEqual(result.artifacts.word,result.draft.word);
    assert.notEqual(result.artifacts.excel,result.draft.excel);
-   await video.chapter(p,'После восстановления: открыто то же дело, оригиналы совпали по SHA-256');
+   result.checks.push('После восстановления: оригиналы совпали по SHA-256');
    result.checks.push('Заказ → дело → документ и фото → импорт → карта → поправка → расчёт → черновик → выпуск → архив → восстановление');
  }catch(e){errors.push({reason:(e.stack||e.message).slice(0,1750)});
    if(p)await p.screenshot({path:join(output,'tour-failure.jpg'),quality:80,type:'jpeg'}).catch(()=>{});
