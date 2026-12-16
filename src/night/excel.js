@@ -1848,6 +1848,9 @@ async function exportReportPackage(t, e = null, a = {}) {
 const me = t => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
   Wi = t => {
     if (!t) return "—";
+    // A calendar day on the form is not an instant at midnight UTC.
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t));
+    if (day) return day[3] + "." + day[2] + "." + day[1];
     const e = new Date(t);
     return Number.isNaN(e.getTime()) ? me(t) : `${String(e.getDate()).padStart(2, "0")}.${String(e.getMonth() + 1).padStart(2, "0")}.${e.getFullYear()}`;
   },
@@ -1884,9 +1887,9 @@ function renderPrintReport(t, e, a = null) {
     c = n.reportNumber || t.number,
     l = r.total ? zl(r.total) : "",
     d = e?.name || n.appraiser || "—",
-    p = r.rows.map((m, h) => `
+    p = numberedSelection(t.analogs, r.rows).map(m => `
     <tr>
-      <td class="num">${h + 1}</td>
+      <td class="num">${m.documentOrdinal}</td>
       <td>
         <div>${me(m.address)}</div>
         <div class="muted">${me(m.source || "Открытый рынок")}${m.url ? ` · ${me(m.url)}` : ""}</div>
@@ -1927,7 +1930,7 @@ function renderPrintReport(t, e, a = null) {
           <div class="muted">ООО «РусОценка» · г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</div>
         </div>
         <div class="print-meta">
-          <div>Отчёт об оценке</div>
+          <div>${s.canMarkReady ? "Отчёт об оценке" : "ПРОЕКТ (ЧЕРНОВИК) · Отчёт об оценке"}</div>
           <div class="print-report-no">№ ${me(c)}</div>
           <div>от ${Wi(n.reportDate || t.updatedAt)}</div>
         </div>

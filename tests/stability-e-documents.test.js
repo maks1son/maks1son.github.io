@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import JSZip from "jszip";
+import { register } from "node:module";
+
+// Only emulate Vite's static URL/CSS imports, not the document generators.
+register("data:text/javascript," + encodeURIComponent(
+  'export function load(url, ctx, next){ if(url.endsWith("?url") || url.endsWith(".css")) return {format:"module", source:"export default "+JSON.stringify(url),shortCircuit:true}; return next(url,ctx) }'
+));
+const { renderPrintReport }=await import("../src/night/excel.js");
+const { Po, exportApartmentReport }=await import("../src/night/word.js");
+import { ln } from "../src/night/common.js";
+
+const cases=JSON.parse(readFileSync(new URL("./fixtures/stability-e-reference.json",import.meta.url)));
+const clean=x=>x.replace(/<[^>]*>/g,"").replace(/\s/g,"");
+function sample(index) {
+  const f=cases[index-1],{area,rooms,floor,totalFloors,finish,wallMaterial,address}=f;
+  return {id:"test-"+index,number:"С-"+(200+index),fromOrder:true,status:"Готов",
+    objectData:{area,rooms,floor,totalFloors,finish,wallMaterial,address,tradeAdjustment:f.trade,
+      condition:"хорошее",balcony:"да",reportNumber:"С-"+(200+index),client:"Учебный клиент "+f.code,
+      cadastralNumber:f.draft?"":"63:09:0102030:"+(9099+index),valuationDate:"2026-12-16",reportDate:"2026-12-17",
+      shares:f.shares.map(({num,den},i)=>({num,den,holder:"Учебный владелец "+(i+1)}))},
+    analogs:f.offers.map(({index,price,address,area,floor,totalFloors,finish,wallMaterial,selected,manual})=>
+      ({id:String(index),price,address,area,floor,totalFloors,finish,wallMaterial,selected,...manual,
+        url:"https://example.test/flat/"+index,published:"14.12.2026"}))};
+}
+
+test("Печать: дата оценки и составления не зависят от часового пояса устройства",()=>{
+  const tz=process.env.TZ;
+  try {
+    process.env.TZ="America/New_York";
+    const text=clean(renderPrintReport(sample(2)));
+    assert.ok(text.includes("Датаоценки16.12.2026"),text.slice(0,440));
+    assert.ok(text.includes("от17.12.2026"));
+  } finally { if(tz===undefined)delete process.env.TZ;else process.env.TZ=tz; }
+});
+test("Печать: после исключения №2 остаются первичные номера 1, 3, 4",()=>{
+  const table=renderPrintReport(sample(6)).split('class="print-table print-analogs"')[1].split("</table>")[0];
+  const numbers=Array.from(table.matchAll(/<tr>\s*<td class="num">(\d+)<\/td>/g),r=>Number(r[1]));
+  assert.deepEqual(numbers,[1,3,4]);
+});
+test("Печать: неполный отчёт при наличии суммы маркируется как черновой, готовый не маркируется",()=>{
+  assert.equal(/ПРОЕКТ|ЧЕРНОВИК/.test(renderPrintReport(sample(1))),false);
+  assert.equal(/ПРОЕКТ|ЧЕРНОВИК/.test(renderPrintReport(sample(8))),true);
+});
+test("Просмотр: площадь введена с точностью до сотой м²",()=>{
+  assert.equal(ln(44.37),"44,37 м²");
+  assert.equal(ln(44.3),"44,3 м²");
+  assert.equal(ln(44),"44,0 м²");
+});
+test("Word: абзацы не приписывают аналогам неизвестное состояние, наличие балкона или дату объявления",()=>{
+  const {objectData,analogs}=sample(2);
+  analogs[0].published="";
+  const sections=Po(objectData,analogs);
+  for (const key of ["conditionText","balconyText","dateExplanation"]) {
+    assert.ok(/не указан|нет сведений|нет данных|не подтвержд/i.test(sections[key]),key+": "+sections[key]);
+  }
+});
+test("Word: описание и таблицы совпадают с точными площадями до сотых, итог не меняется", async t=>{
+  const {objectData,analogs}=sample(2);
+  const xml=await renderWord(t,objectData,analogs);
+  const body=clean(xml);
+  const tables=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>clean(m[0]));
+  assert.ok(body.includes("4297000"));
+  for(const size of ["44,37","44,53","46,25","43,89"]) for(const n of [18,19,20]) {
+    assert.ok(tables[n]?.includes(size),n+" / "+size);
+  }
+  assert.ok(body.includes("134,67кв.м."),"сумма площадей 44,53 + 46,25 + 43,89");
+});
+
+async function renderWord(t,objectData,analogs) {
+  const bytes=readFileSync(new URL("../public/templates/rusocenka_apartment_template.docx",import.meta.url));
+  const present=typeof globalThis.window!=="undefined",initial=globalThis.window;
+  globalThis.window={};
+  t.after(()=>{if(present) globalThis.window=initial;else delete globalThis.window;});
+  t.mock.method(globalThis,"fetch",async path=>{
+    assert.equal(path,"/templates/rusocenka_apartment_template.docx");
+    return new Response(bytes);
+  });
+  const doc=await JSZip.loadAsync(await exportApartmentReport(objectData,analogs));
+  return doc.file("word/document.xml").async("text");
+}
+test("Word: совпадение исходных данных с образцом не переписывает фактические поля",async t=>{
+  const {objectData,analogs}=sample(1);
+  analogs[0].area=66.8;
+  analogs[0].price=3506000;
+  objectData.valuationDate="2026-08-20";
+  objectData.reportDate="2026-08-21";
+  objectData.reportTextOverrides={conditionText:"Осмотр 19.08.2026: 66,8 м² проверены."};
+  const xml=await renderWord(t,objectData,analogs);
+  const primary=Array.from(xml.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>/g),m=>clean(m[0]))[15];
+  assert.ok(primary.includes("66,83506000"),primary.slice(0,320));
+  assert.ok(clean(xml).includes("Осмотр19.08.2026:66,8м²проверены."));
+  assert.ok(clean(xml).includes("20.08.2026г."));
+});
