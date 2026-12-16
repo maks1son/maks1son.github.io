@@ -2778,6 +2778,7 @@ function mountWorkspace({
       cases: N.map(S => S.caseItem),
       employeeId: ot.employeeId,
       scope: Rt,
+      observeDates: Ft ? undefined : pilot.context().observeDates,
       details: St.map(({
         caseItem: S,
         res: j,

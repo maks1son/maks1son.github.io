@@ -2,6 +2,7 @@ import { createElement as km, ArrowLeft as Am, ArrowUpDown as Cm, ArrowUpRight a
 import { en, Nn, fs, si, Ba, ms, pe, Ae } from "./common.js";
 import { F3, O3, displayOfferRate } from "./listings.js";
 import { materializeRelease } from "./release-snapshot.js";
+import { samaraDay } from "./orders-time.js";
 import { de, ii, lm, dm, Sl, is, oi, mm, ci, checkReleaseIndex } from "./storage.js";
 
 const cU = () => ci.read(["index"], ({
@@ -995,6 +996,9 @@ function nO(t) {
   const e = t.dueState === "today" ? "Сегодня" : t.dueState === "overdue" ? "Просрочено · " + va(t.due) : t.dueState === "upcoming" ? va(t.due) : "";
   return Ll([e, t.priority && aO.get(t.priority)]) || "Срок и приоритет";
 }
+function priorityCaption(number, text) {
+  return "Срок и приоритет · " + number + (text === "Срок и приоритет" ? "" : " · " + text);
+}
 function rO(t, e, a) {
   const n = [e.total > 0 ? os(e.total) : "В расчёте", e.total > 0 && e.pricePerSqm > 0 ? Ae(e.pricePerSqm) : "", a?.area > 0 ? Fe(a.area) + " м²" : ""],
     r = e.checks > 0 ? `Проверки ${e.passed} из ${e.checks}` : "",
@@ -1029,7 +1033,7 @@ function iO(t, e = {}, a = {}) {
     <div class="w-actions">
       ${l ? eo("resume", "Продолжить · " + (d ? c.label : l.label), "w-direct", "next", d ? p : "") : ""}
       ${c && !d ? eo("next", c.label, "w-direct", l ? "" : "next", p) : ""}
-      ${eo("priority", i, "w-schedule", "calendar", `data-w-due-state="${Mt(t.dueState)}" data-w-rank="${Mt(t.priority)}" aria-label="Срок и приоритет · ${Mt(n)}${i === "Срок и приоритет" ? "" : " · " + Mt(i)}" aria-haspopup="dialog"`)}
+      ${eo("priority", i, "w-schedule", "calendar", `data-w-due-state="${Mt(t.dueState)}" data-w-rank="${Mt(t.priority)}" aria-label="${Mt(priorityCaption(n,i))}" aria-haspopup="dialog"`)}
     </div>
   </article>`;
 }
@@ -1272,9 +1276,12 @@ function uO(t, e) {
       });
     }
   }
+  let displayedDay;
   function et(pt, xt, Dt) {
+    displayedDay = samaraDay();
     const Rt = F3(c, pt, {
         employeeId: l,
+        today: displayedDay,
         qualityById: h
       }),
       ee = Rt.map(bt => iO(bt, m.get(bt.caseId), u.get(bt.caseId)?.objectData)).join("");
@@ -1389,6 +1396,25 @@ function uO(t, e) {
   }, {
     signal: n
   });
+  // The personal queue shares the order clock. Date changes do not affect
+  // row order, so preserve the focused button, details and any open dialog.
+  const stopDates = e.observeDates?.(now => {
+    const today = samaraDay(now);
+    if (!d() || !B || today === displayedDay) return;
+    displayedDay = today;
+    for (const [index, item] of M.entries()) {
+      if (!item.due) continue;
+      const state = item.due === today ? "today" : item.due < today ? "overdue" : "upcoming";
+      if (item.dueState === state) continue;
+      const button = B.children[index]?.querySelector("[data-w-action=priority]");
+      if (!button) continue;
+      item.dueState = state;
+      const text = nO(item);
+      button.dataset.wDueState = state;
+      button.querySelector("span").textContent = text;
+      button.setAttribute("aria-label", priorityCaption(x1(item, m.get(item.caseId)), text));
+    }
+  });
   const yt = i.subscribe(() => {
       d() && !D && ot();
     }),
@@ -1420,7 +1446,7 @@ function uO(t, e) {
       r.hide(), b.open && ht(Ic);
     },
     dispose() {
-      a.abort(), yt?.(), b.open && (b.setBusy(!1), b.close());
+      a.abort(), yt?.(), stopDates?.(), b.open && (b.setBusy(!1), b.close());
     }
   };
 }
