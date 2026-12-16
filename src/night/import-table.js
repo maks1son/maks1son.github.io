@@ -5,18 +5,20 @@ const MAX_ROWS = 10000, MAX_COLUMNS = 256, MAX_CELLS = 250000, MAX_CHARS = 8 * 1
 const invalid = message => { throw new Error(message); };
 const trim = value => String(value ?? '').replace(/^\uFEFF/, '').trim();
 const normalized = value => trim(value).toLowerCase().replace(/ё/g, 'е')
-  .replace(/\s*[,(]?\s*(?:руб\.?|м[²2]|кв\.?\s*м\.?|₽)\)?$/iu, '').replace(/\s+/g, ' ').trim();
+  .replace(/\s*,?\s*(?:₽|руб\.?)\s*\/\s*м\s*[²2]$/iu, ' за м²')
+  .replace(/\s*[,(]?\s*(?:руб\.?|₽)\)?$/iu, '')
+  .replace(/\s*[,(]?\s*(?:м[²2]|кв\.?\s*м\.?)\)?$/iu, '').replace(/\s+/g, ' ').trim();
 
 const aliases = {
   url: ['url', 'прямая ссылка', 'ссылка на объявление', 'объявление'],
   source: ['источник', 'источник объявления', 'сайт'], externalId: ['id', 'идентификатор', 'код объявления'],
   address: ['адрес дома', 'расположение', 'местоположение', 'адрес объекта'],
   area: ['площадь', 'площадь квартиры', 's общая', 'общая', 's', 'площадь общая'],
-  livingArea: ['жилая', 'жилая пл.'], kitchenArea: ['площадь кухни'],
-  floor: ['эт.', 'этаж/этажность', 'этаж / этажность'], totalFloors: ['этажей', 'этажей в доме', 'всего этажей'],
+  livingArea: ['жилая', 'жилая пл.'], kitchenArea: ['площадь кухни', 'кухонная зона'],
+  floor: ['эт.', 'этаж/этажность', 'этаж / этажность'], totalFloors: ['этажей', 'этажей в доме', 'всего этажей', 'этажность дома'],
   rooms: ['комнаты', 'количество комнат', 'комнатность', 'комн.'],
-  price: ['цена предложения', 'стоимость', 'стоимость квартиры', 'стоимость продажи', 'цена квартиры', 'цена продажи'],
-  quotedPerSqm: ['цена за метр', 'стоимость квадратного метра', 'цена за м²', 'цена за 1 м²', 'цена за кв.м.', 'руб/м²', '₽/м²'],
+  price: ['текущая цена', 'цена предложения', 'стоимость', 'стоимость квартиры', 'стоимость продажи', 'цена квартиры', 'цена продажи'],
+  quotedPerSqm: ['стоимость за 1 м²', 'стоимость за м²', 'цена за метр', 'стоимость квадратного метра', 'цена за м²', 'цена за 1 м²', 'цена за кв.м.', 'руб/м²', '₽/м²'],
   publishedAt: ['дата публикации', 'дата размещения'], observedAt: ['дата', 'зафиксировано', 'дата наблюдения'],
   yearBuilt: ['год', 'год строительства'], wallMaterial: ['стены', 'тип дома', 'материал'],
   finish: ['ремонт'], elevator: ['лифт в доме'], balcony: ['балкон', 'лоджия'], district: ['район города']
@@ -56,13 +58,14 @@ export function parseDelimited(text, delimiter = detectSeparator(text)) {
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       push(); rows.push(row); row = [];
-      if (rows.length >= MAX_ROWS) invalid('Разделите таблицу на части до 10 000 строк.');
+      if (rows.length > MAX_ROWS) invalid('Разделите таблицу на части до 10 000 строк.');
     } else if (ch === '"' && !value.trim() && !afterQuote) { quoted = true; value = ''; }
     else if (afterQuote && ch.trim()) invalid('После закрывающей кавычки ожидается разделитель.');
     else if (!afterQuote) value += ch;
   }
   if (quoted) invalid('Незакрытые кавычки. Проверьте разделитель и содержимое файла.');
   if (row.length || value || afterQuote) { push(); rows.push(row); }
+  if (rows.length > MAX_ROWS) invalid('Разделите таблицу на части до 10 000 строк.');
   return rows;
 }
 export function tableRows(rows, first, mapping) {
@@ -76,15 +79,29 @@ export function tableRows(rows, first, mapping) {
     if (!cells.some(cell => trim(cell))) continue;
     const meta = {};
     let error = '';
+    if (cells.slice(rows[first].length).some(cell => trim(cell))) {
+      // Do not guess which value shifted when a delimiter was not quoted.
+      rowsData.push({ sourceIndex: i, rowNumber: i + 1, meta, excerpt: cells.join(' | '),
+        error: 'Данных больше, чем столбцов в заголовке. Проверьте разделитель и кавычки.' });
+      continue;
+    }
+    const addFloors = max => {
+      if (meta.totalFloors && meta.totalFloors !== max) {
+        delete meta.totalFloors;
+        error = 'В строке разные значения этажности. Проверьте оба столбца.';
+      } else meta.totalFloors = max;
+    };
     for (const [index, key] of mapping.entries()) {
       if (!key || !Object.hasOwn(listingLabels, key)) continue;
       const value = trim(cells[index]);
       if (!value) continue;
+      if (value === '#ОШИБКА XLSX') { error = 'В ячейке Excel ошибка. Проверьте исходную строку.'; continue; }
       if (value.startsWith('=')) { error = 'Формула не выполнена. Вставьте её результат как значение.'; continue; }
       if (key === 'floor' && /^\d+\s*(?:из|\/)\s*\d+$/iu.test(value)) {
         const [floor, max] = value.split(/\s*(?:из|\/)\s*/iu);
-        meta.floor = floor; meta.totalFloors = max;
-      } else meta[key] = value;
+        meta.floor = floor; addFloors(max);
+      } else if (key === 'totalFloors') addFloors(value);
+      else meta[key] = value;
     }
     if (!meta.address && meta.street && meta.house) {
       meta.address = [meta.city, meta.street, meta.house, meta.building && 'корп. ' + meta.building].filter(Boolean).join(', ');
@@ -111,7 +128,7 @@ function indexOfColumn(ref) {
   return [...letters].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 }
 function excelDate(serial, oldSystem) {
-  if (!Number.isFinite(serial) || serial < 1 || serial >= 2958466 || (!oldSystem && serial === 60)) return '';
+  if (!Number.isFinite(serial) || serial < (oldSystem ? 0 : 1) || serial >= 2958466 - (oldSystem ? 1462 : 0) || (!oldSystem && Math.floor(serial) === 60)) return '';
   const days = Math.floor(serial) + (oldSystem ? 1462 : serial < 60 ? 1 : 0);
   return new Date(Date.UTC(1899, 11, 30) + days * 86400000).toISOString().slice(0, 10);
 }
@@ -162,17 +179,21 @@ async function readXlsx(blob) {
       for (const row of all(sheet, 'row')) {
         const line = Number(row.getAttribute('r') || rows.length + 1);
         if (!Number.isInteger(line) || line < 1 || line > MAX_ROWS) invalid('Проверьте номера строк. Максимум — 10 000.');
+        if (rows[line - 1]) invalid('В файле повторяется номер строки XLSX.');
         const values = [];
         for (const cell of all(row, 'c')) {
           const index = cell.hasAttribute('r') ? indexOfColumn(cell.getAttribute('r')) : values.length;
           if (index >= MAX_COLUMNS || ++count > MAX_CELLS) invalid('Слишком много столбцов или ячеек.');
           const type = cell.getAttribute('t');
-          const raw = joined(cell, 'v');
+          const raw = joined(cell, 'v').trim();
+          if (Object.hasOwn(values, index) || cell.hasAttribute('r') && Number(cell.getAttribute('r').match(/\d+$/u)?.[0]) !== line)
+            invalid('Повторяющийся или неверный адрес ячейки XLSX.');
           // Формулы никогда не вычисляются. Даже кэшированный результат требует явной замены.
           values[index] = all(cell, 'f').length ? '=формула' :
             type === 'inlineStr' ? joined(cell, 't') :
-              type === 's' ? shared[Number(raw)] ?? '' : type === 'e' ? '' :
-                dates[Number(cell.getAttribute('s') || 0)] && raw ? excelDate(Number(raw), oldSystem) : raw;
+              type === 'e' ? '#ОШИБКА XLSX' : !raw ? '' :
+                type === 's' ? (/^\d+$/u.test(raw) ? shared[Number(raw)] : null) ?? '#ОШИБКА XLSX' :
+                  dates[Number(cell.getAttribute('s') || 0)] ? excelDate(Number(raw), oldSystem) || '#ОШИБКА XLSX' : raw;
         }
         rows[line - 1] = values;
       }
