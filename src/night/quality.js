@@ -1,5 +1,26 @@
 import { calculateValuation as xe, sumSharesFraction as a1 } from "../model.js";
 
+import { Se } from "./common.js";
+
+// A case may arrive from a different workstation. An unknown employee ID is
+// not the first member of this workstation's staff. Keep a historical snapshot
+// only if it can be tied to the same signer; never match a different ID by name.
+export function reportAppraiser(item, staff = Se) {
+  const subject = item?.objectData;
+  const id = subject?.appraiserId || item?.assignedTo;
+  if (id) return staff.find(person => person.id === id) || null;
+  const name = subject?.appraiser;
+  return (name && staff.find(person => person.name === name)) || null;
+}
+export function reportSnapshot(item) {
+  const subject = item?.objectData;
+  const profile = subject?.appraiserProfile;
+  if (!profile || ![profile.sroCert, profile.qualAttest, profile.insurance].some(x => String(x || "").trim())) return null;
+  const id = subject.appraiserId || item.assignedTo;
+  const matches = id && profile.id ? profile.id === id : profile.name && profile.name === subject.appraiser;
+  return matches ? profile : null;
+}
+
 function evaluateCaseQuality(t, e, a = null) {
   const n = t?.objectData || {},
     r = t?.analogs || [],
@@ -26,6 +47,9 @@ function evaluateCaseQuality(t, e, a = null) {
     const xt = Number(String(n.buildYear).match(/\d{4}/)?.[0]),
       Dt = new Date().getFullYear() + 3;
     (!Number.isFinite(xt) || xt < 1850 || xt > Dt) && k.push(`Некорректный год постройки дома («${n.buildYear}»)`);
+  }
+  if ((n.appraiserId || t?.assignedTo) && !reportAppraiser(t) && !reportSnapshot(t)) {
+    k.push("Оценщика из дела нет в списке, подтверждённые реквизиты не сохранены. Выберите оценщика на вкладке «Объект».");
   }
   if (t?.fromOrder && (!n.wallMaterial || !n.finish)) k.push("Уточните материал стен и отделку объекта до выпуска отчёта");
   const z = n.tradeAdjustment != null ? Number(n.tradeAdjustment) : -6;

@@ -461,7 +461,10 @@ await withLocalBrowser("stability-e",async({url,dir,proof,sandbox,evidence,resul
     else {dialogErrors.push(d.message());await d.dismiss();}
   });
   await mkdir(join(dir,"office"),{recursive:true});
-  await page.clock.install({time:new Date(day+"T10:00:00Z")});
+  // Separate byte-for-byte restoration from legitimate new work in an
+  // active report: keep Date.now() constant on both sides, not setTimeout.
+  const instant=new Date(day+"T10:00:00Z");
+  await page.clock.setFixedTime(instant);
   await settings(page,url);
   proof.build=await page.locator("meta[name=rusocenka-build]").getAttribute("content");
   await page.locator("#page-container [data-role-switch=appraiser]").click();
@@ -583,6 +586,7 @@ await withLocalBrowser("stability-e",async({url,dir,proof,sandbox,evidence,resul
   await page.context().close();
   const fresh=await sandbox();
   fresh.setDefaultTimeout(90000);
+  await fresh.clock.setFixedTime(instant);
   await settings(fresh,url);
   assert.equal((await localRecords(fresh)).versions.length,0);
   for(let pass=1;pass<=2;pass++) {
