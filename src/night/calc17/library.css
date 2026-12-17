@@ -3,7 +3,7 @@
 @media screen and (min-width: 901px) {
   #app #app-sidebar:not(.is-pinned,.is-expanded) #c17-library {
     width:calc(var(--sidebar-collapsed-w) - 20px); min-width:0; clip-path:none;
-    overflow:hidden; flex-shrink:0;
+    overflow:hidden;
   }
   #app #app-sidebar:not(.is-pinned,.is-expanded) #c17-library .nav-label {display:none;}
   #app #app-sidebar #c17-library {transition:background-color 120ms ease;}
