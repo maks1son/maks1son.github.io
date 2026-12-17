@@ -1,6 +1,7 @@
 import { bindConditions, button, esc, select, textInput } from "./source-controls.js";
 import { numberOrNull, sourceRights, sourceTypes, defaultUnits, checkRule } from "./library-model.js";
 import { readOriginal } from "./library-store.js";
+import { isBargainingCitation, isFloorCitation } from "./engine-published-criteria.js";
 const fields=["publisher","title","edition","year","author","study","publicationDate","periodFrom","periodTo","validFrom","validTo",
   "method","territory","segment","market","activity","propertyType","expertGroup","url","page","table","row","column",
   "type","direction","factorId","notes","rights","rightsNote","expression","matrixType","exclusions"];
@@ -25,6 +26,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
   if(s.type==="formula")s.formulaK=s.value;
   const factorList=Object.fromEntries(factors.map(f=>[f.id,f.label]));
   if(s.factorId && !Object.hasOwn(factorList,s.factorId))factorList[s.factorId]=s.factorLabel || s.factorId;
+  const dateAudit=isBargainingCitation(s)||isFloorCitation(s);
   const field=(key,label,extra="",fallback="")=>textInput(key,label,s[key]??fallback,extra);
   const num=(key,label)=>field(key,label,'inputmode="decimal" autocomplete="off"');
   const when=(key,label)=>field(key,label,'type="date"');
@@ -82,6 +84,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
         </fieldset>
         <fieldset class="kb-grid">
           <legend>Даты и территория</legend>
+          ${dateAudit ? when("announcementDate","Дата анонса")+when("asOfDate","Результаты на дату")+area("dateEvidence","Основание сверки дат",s.dateEvidence,"Ссылка, страница или реквизиты первоисточника") : ""}
           ${when("publicationDate","Дата публикации")}${field("territory","Территория")}
           ${when("periodFrom","Наблюдения с")}${when("periodTo","Наблюдения по")}
           ${when("validFrom","Применять с")}${when("validTo","Применять по")}
@@ -99,7 +102,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
           <summary>Автор, ссылка и примечания</summary>
           <div class="kb-grid">
             ${field("author","Авторы")}${field("year","Год издания",'inputmode="numeric"')}
-            ${field("url","Ссылка на первоисточник",'type="url"')}
+            ${field("url",dateAudit?"Ссылка на вторичную цитату":"Ссылка на источник",'type="url"')}
             ${area("notes","Примечания",s.notes)}
           </div>
         </details>
@@ -237,6 +240,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
         get("checked").focus();throw new Error("Для таблицы нажмите «Сверить и перенести», затем подтвердите сверку внизу карточки. Можно заполнить строку вручную или сохранить черновик.");
       }
       const input=Object.fromEntries(fields.map(key=>[key,get(key).value.trim()]));
+      if(dateAudit)for(const key of ["announcementDate","asOfDate","dateEvidence"])input[key]=get(key).value.trim();
       const t=input.type;
       input.verified=verified;input.factorLabel=factorList[input.factorId];
       if(s.catalogueId)input.catalogueId=s.catalogueId;

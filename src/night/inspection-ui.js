@@ -136,7 +136,7 @@ const w = (e, i, {
   O = e => '<p class="ls-muted ls-small">' + m(e) + "</p>",
   le = (e, i) => i.findIndex(a => a.id === e) + 1,
   Se = (e, i) => e.map(a => `<option${a === i ? " selected" : ""} value="${m(a)}">${m(a)}</option>`).join(""),
-  de = e => e === "no_access" ? "По предоставленным материалам" : "";
+  de = e => e === "customer_photos" ? "Фотографии заказчика" : ["no_access","remote"].includes(e) ? "По предоставленным материалам" : "";
 function te(e, i, {
   alt: a = "",
   rotation: u = e.rotation,

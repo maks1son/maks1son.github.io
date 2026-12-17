@@ -1,4 +1,5 @@
 import "./listing-workspace.css";
+import {settlementAnchor} from "./region-labels.js";
 import { listingRepository as Ms } from "./listing-repository.js";
 import { indexCaseListings as In } from "./listing-migration.js";
 import { displayRateStatistic, isExampleListing, br as ne, Qf as be, vl as Ls, Z5 as An, f3 as Wt, Ia as $n, Wo as Ws, Va as at, vo as xn, listingEvidenceFields, tU as compareOffers, Kq as Ln, G5 as Gs, K5 as Cn, Xq as ht, aU as gt, eU as Ds, qq as Rt, y3 as Wn } from "./listings.js";
@@ -745,6 +746,10 @@ function wr(e, t) {
   return `<form id="ls-editor" class="ls-stack" autocomplete="off">
     ${s ? '<p class="ls-muted">' + s + "</p>" : ""}
     ${se("address", "Город, улица и дом", e.address, 'maxlength="250" placeholder="Тольятти, б-р Орджоникидзе, 13"')}
+    <details class="ls-offer-location"><summary>Координаты дома</summary>
+      ${Re(se("listingLat","Широта",Lt(e)?.coordinates[1]??"",Bs),se("listingLon","Долгота",Lt(e)?.coordinates[0]??"",Bs))}
+      <label><input type="checkbox" name="confirmLocation" value="yes"> Точка дома проверена</label>
+    </details>
     ${Re(se("price", "Цена, ₽", Fs(e.price), Bs), se("area", "Площадь, м²", Fs(e.area), Bs))}
     ${Re(se("observedAt", "Дата фиксации", e.observedAt, Ts), se("publishedAt", "Дата публикации", e.publishedAt, Ts))}
     ${se("priceChangedAt","Когда цена изменилась (если известно)",e.priceChangedAt,Ts)}
@@ -765,6 +770,18 @@ function yr(e, t, s) {
     ...e,
     published: !t.publishedAt && !e.publishedAt ? t.published : ""
   });
+  if (Object.hasOwn(e,"listingLat") || Object.hasOwn(e,"listingLon")) {
+    const lat=(e.listingLat||"").trim(),lon=(e.listingLon||"").trim(),old=Lt(t);
+    const num=x=>/^[+−-]?\d+(?:[.,]\d+)?$/u.test(x)?Number(x.replace(",",".").replace("−","-")):NaN;
+    const pos=[num(lon),num(lat)];
+    if(!lat&&!lon){delete r.mapLocation;}
+    else if(!Un(pos) || Math.abs(pos[1])>85 || !r.address)throw new Error("Проверьте адрес и обе координаты дома: сначала широту, затем долготу.");
+    else if(!(old && ns(t.address)===ns(r.address) && old.coordinates.every((v,i)=>v===pos[i]))){
+      if(e.confirmLocation!=="yes")throw new Error("Подтвердите точку дома по источнику или очистите координаты.");
+      r.mapLocation={coordinates:pos,precision:"manual",confirmed:true,addressKey:ns(r.address),source:"Отмечено вручную",at:new Date().toISOString()};
+      delete r.approximateLocation;
+    }
+  }
   for (const [o, a] of Object.entries({
     price: "цену в рублях",
     area: "площадь",
@@ -1914,7 +1931,7 @@ function Fr(e, t) {
     const sources = [...new Map(sr(l).filter(item=>item.hasScreenshot || item.imageHashes?.length || item.descriptionSignature).map(item=>[item.sourceListingId,item])).values()];
     const materials = t.openImportSource && sources.length ? '<div class="ls-stack">'+ sources.map(item=>q("open-material","Исходный материал · "+item.source,"attach","ls-link",kt(item.sourceListingId))).join("")+"</div>" : "";
     const caption = original ? U("Открыто из дела. Фильтры и выбор сохранены. Цена в деле не меняется.") :
-      m.coordinates && re.has(n) ? q("show-on-map","Показать на карте","city","ls-link",kt(n)) : "";
+      re.has(n) && (m.coordinates || settlementAnchor(m.address)) ? q("show-on-map",m.coordinates ? "Показать адрес на карте" : "Показать город · без точки дома","city","ls-link",kt(n)) : U("Точка дома не указана.");
     const primary = original ? ue("open-analog","Вернуться в дело","back",kt(a.analogId)) : ue("select-detail", k ? "Снять выбор" : "Выбрать", k ? "close" : "check");
     G("detail", original ? "Исходное объявление" : "Объявление", caption + Nn(m, l, sr(l), k, y, S, Je()) + materials, q("close", "Закрыть", "", "ls-secondary") + primary, {
       controls: !m.demo && m.observationId ? fe("correct", "Исправить поля объявления", "edit", 'data-ls-id="' + D(m.observationId) + '"') : ""
@@ -2571,7 +2588,7 @@ function vt(e, t) {
   let r;
   if (t && s) {
     const o = Lt(e);
-    r = o && !ze(s).foreign && Un(o.coordinates, t.meta?.bbox) && (o.precision === "house" || o.precision === "manual" && o.confirmed) && t.districtAt(o.coordinates) ? {
+    r = o && !e.approximateLocation && Un(o.coordinates) && Math.abs(o.coordinates[1])<=85 && (o.precision === "house" || o.precision === "manual" && o.confirmed) ? {
       ...o,
       addressKey: ns(s)
     } : Pr(t, s);
@@ -2579,7 +2596,7 @@ function vt(e, t) {
   return r ? {
     ...e,
     mapLocation: r,
-    district: t.districtAt(r.coordinates)
+    district: !ze(s).foreign && t.districtAt(r.coordinates) || e.district || ""
   } : e.mapLocation ? {
     ...e,
     mapLocation: void 0,

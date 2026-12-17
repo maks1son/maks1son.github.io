@@ -52,7 +52,7 @@ function fixture() {
       f07:{mode:'manual',type:'percent',value:i===2?0:2,reason:i===2?'Исключение в ячейке.':'Есть отличие.',
         sourceNote:'Учебная справка №3',overlapReason:'Разные признаки.'}
     }]))};
-  const objectData={area:50,rooms:2,address:'г. Учебный, дом 17',reportNumber:'Т-17',reportDate:'2026-05-08',
+  const objectData={segment:'квартира',area:50,rooms:2,address:'г. Учебный, дом 17',reportNumber:'Т-17',reportDate:'2026-05-08',
     client:'Учебный заказчик',company:'Учебная компания',appraiser:'Учебный оценщик',purpose:'Учебная сверка',
     valuationDate:'2026-05-07',tradeAdjustment:-99,calc17,
     shares:[{id:'s1',num:1,den:2,holder:'Участник А'},{id:'s2',num:1,den:2,holder:'Участник Б'}]};
@@ -61,7 +61,7 @@ function fixture() {
 
 test('CALC17 G · неизменный шаблон и таблица 12.2: шаги, пропущенный аналог, принятый ноль и согласование 14–17',async t=>{
   template(t);
-  assert.equal(createHash('sha256').update(donor).digest('hex'),'31fd64c60d9716e31e220e8c3a9b847d01536c9690bea40bdb5a1c4e2b212f6f');
+  assert.equal(createHash('sha256').update(donor).digest('hex'),'babd79851b0bda582b23d400c41ef0063e4250e6a12d3bf878da0b444eafda8f');
   const item=fixture(),original=structuredClone(item);
   const result=run(item);
   assert.equal(result.total,4767000,result.issues.join('; '));

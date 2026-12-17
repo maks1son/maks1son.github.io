@@ -1,3 +1,4 @@
+import {legacyChapters} from './night/calc17/export-word.js';
 import { fitMapSnapshots } from './map/word-slots.js';
 import JSZip from 'jszip';
 import { calculateValuation, calculatePrimaryMarketStats, TEAM_MEMBERS } from './model.js';
@@ -649,8 +650,8 @@ function declineCityGen(cityName) {
 function extractLocationInfo(address) {
   const addr = String(address || '');
   const cityMatch = addr.match(/г\.\s*([А-ЯЁа-яё-]+)/);
-  const city = cityMatch ? `г. ${cityMatch[1]}` : 'г. Тольятти';
-  const cityGen = cityMatch ? `города ${declineCityGen(cityMatch[1])}` : 'города Тольятти';
+  const city = cityMatch ? `г. ${cityMatch[1]}` : 'населённом пункте';
+  const cityGen = cityMatch ? `города ${declineCityGen(cityMatch[1])}` : 'населённого пункта';
 
   const mkrMatch = addr.match(/(?:мкрн?|микрорайон)\s+([А-ЯЁа-яё0-9-]+)/i);
   const distMatch = addr.match(/([А-ЯЁа-яё-]+)\s+район/i);
@@ -967,7 +968,7 @@ function replaceMapImagesInDocx(zip, relsXml, maps) {
 async function appendAttachmentsToDocx(zip, xml, relsXml, attachments) {
   const photos = (attachments?.photos || []).filter(p => p && p.data);
   const documents = attachments?.documents || [];
-  const maps = (attachments?.maps || []).filter(m => m && m.data);
+  const maps = (attachments?.maps || []).filter(m => m && m.data).map(m=>({...m,...readImageDimensions(m.data,m.mime)}));
   const analogScreenshots = (attachments?.analogScreenshots || []).filter(s => s && s.data);
 
   if ((maps.length || attachments?.omitSampleMaps) && relsXml) {
@@ -1508,10 +1509,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
       replaceRowCells(tr, c => {
         if (rIdx === 1 && c[1]) c[1] = setCellText(c[1], clientName);
         if (rIdx === 2 && c[1]) {
-          const passport = objectData.clientPassport
-            || (clientName === 'Иванова Елена Ивановна'
-              ? 'Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области'
-              : 'Предоставлены Заказчиком');
+          const passport = objectData.clientPassport || 'Не указаны';
           c[1] = setCellText(c[1], passport);
         }
         if (rIdx === 3 && c[1]) c[1] = setCellText(c[1], objectData.clientAddress || address);
@@ -2245,33 +2243,33 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     ['19/0826-2', reportNum],
     ['19.08.2026', valDateRu],
     ['20.08.2026', repDateRu],
-    ['Ивановой Елене Ивановне', declineFioRu(clientName, 'dat')],
-    ['Ивановой Елены Ивановны', declineFioRu(clientName, 'gen')],
-    ['Ивановой Еленой Ивановной', declineFioRu(clientName, 'ins')],
-    ['Иванова Елена Ивановна', clientName],
+    ['Макетовой Алисе Учебновне', declineFioRu(clientName, 'dat')],
+    ['Макетовой Алисы Учебновны', declineFioRu(clientName, 'gen')],
+    ['Макетовой Алисой Учебновной', declineFioRu(clientName, 'ins')],
+    ['Макетова Алиса Учебновна', clientName],
     ['Орловой Анной Александровной', declineFioRu(appraiserName, 'ins')],
     ['Орловой Анне Александровне', declineFioRu(appraiserName, 'dat')],
     ['Орловой Анны Александровны', declineFioRu(appraiserName, 'gen')],
     ['Орлова Анна Александровна', appraiserName],
-    ['Разрезова Александра Михайловича', declineFioRu(s1, 'gen')],
-    ['Разрезову Александру Михайловичу', declineFioRu(s1, 'dat')],
-    ['Разрезовым Александром Михайловичем', declineFioRu(s1, 'ins')],
-    ['Разрезов Александр Михайлович', s1],
-    ['Разрезова Дмитрия Александровича', declineFioRu(s2, 'gen')],
-    ['Разрезову Дмитрию Александровичу', declineFioRu(s2, 'dat')],
-    ['Разрезовым Дмитрием Александровичем', declineFioRu(s2, 'ins')],
-    ['Разрезов Дмитрий Александрович', s2],
-    ['Разрезовой Ксении Александровны', declineFioRu(s3, 'gen')],
-    ['Разрезовой Ксении Александровне', declineFioRu(s3, 'dat')],
-    ['Разрезовой Ксенией Александровной', declineFioRu(s3, 'ins')],
-    ['Разрезова Ксения Александровна', s3],
-    ['Матвеева Максима Антоновича', declineFioRu(s4, 'gen')],
-    ['Матвееву Максиму Антоновичу', declineFioRu(s4, 'dat')],
-    ['Матвеевым Максимом Антоновичем', declineFioRu(s4, 'ins')],
-    ['Матвеев Максим Антонович', s4],
-    ['63:09:0201045:5015', cadNum],
-    ['г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Новосадовая, д. 1, кв. 49', address],
-    ['Самарская область, г. Тольятти, Комсомольский район, ул. Новосадовая, д. 1, кв. 49', address],
+    ['Формова Мирона Учебновича', declineFioRu(s1, 'gen')],
+    ['Формову Мирону Учебновичу', declineFioRu(s1, 'dat')],
+    ['Формовым Мироном Учебновичем', declineFioRu(s1, 'ins')],
+    ['Формов Мирон Учебнович', s1],
+    ['Листова Мирона Учебновича', declineFioRu(s2, 'gen')],
+    ['Листову Мирону Учебновичу', declineFioRu(s2, 'dat')],
+    ['Листовым Мироном Учебновичем', declineFioRu(s2, 'ins')],
+    ['Листов Мирон Учебнович', s2],
+    ['Эскизовой Алисы Учебновны', declineFioRu(s3, 'gen')],
+    ['Эскизовой Алисе Учебновне', declineFioRu(s3, 'dat')],
+    ['Эскизовой Алисой Учебновной', declineFioRu(s3, 'ins')],
+    ['Эскизова Алиса Учебновна', s3],
+    ['Снимкова Мирона Учебновича', declineFioRu(s4, 'gen')],
+    ['Снимкову Мирону Учебновичу', declineFioRu(s4, 'dat')],
+    ['Снимковым Мироном Учебновичем', declineFioRu(s4, 'ins')],
+    ['Снимков Мирон Учебнович', s4],
+    ['00:00:0000000:0000', cadNum],
+    ['г. Тольятти, Комсомольский район, мкрн Поволжский, ул. Учебная, д. 00, кв. ОБРАЗЕЦ-01', address],
+    ['[АДРЕС ОБЪЕКТА]', address],
     ['ул. Новосадовая, д. 1, кв. 49', shortAddress],
     ['66,8', areaStr],
     ['3-комнатная', `${rooms}-комнатная`],
@@ -2286,7 +2284,24 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   ];
 
   xml = replaceInAllParagraphs(xml, globalReplacements);
+  xml=replaceInAllParagraphs(xml,[
+    ['Заказчиком предоставлена информация и документы, указанные в таблице 5.1.','Источники документов указаны для каждого материала в таблице 5.1.'],
+    ['Перечень предоставленной Заказчиком информации и документов','Документы дела и источники их получения']
+  ]);
+  // A checked, depersonalised template uses stable IDs, not a former signer's name.
+  const neutralSlots = {
+    '16CAA021': 'Заключение подготовлено оценщиком ' + declineFioRu(appraiserName, 'ins') + '. Отчёт № ' + reportNum + ' от ' + repDateRu + '.',
+    '1D03461C': appraiserInitials, '3B3EBED4': 'Оценщик: ' + appraiserInitials,
+    '6331BFC1': 'Оценщик: ' + appraiserInitials,
+    '0859A12C': 'Оценщик: ' + appraiserName + '. Организация: ' + companyFullName + '.',
+    '3733BC1D': customLocationDistrictText || textDrafts.locationDistrictText,
+    '491F8BAD': finalSummaryText, '72A14001':'', '2F216465':'', '2F153E40':'', '2C604256':'',
+  };
+  xml = xml.replace(/<w:p\b[^>]*\bw14:paraId="([0-9A-F]+)"[^>]*>[\s\S]*?<\/w:p>/gu,
+    (p,id) => Object.hasOwn(neutralSlots,id) ? replaceInParagraphXml(p,[['Реквизиты дела',neutralSlots[id] || '']]) : p);
 
+
+  xml = legacyChapters(xml, objectData, {paragraph:buildTextParagraph,macroPeriod:options.periodicRefs?.macroPeriod,marketOverview:customCityOverview});
   // 12. Фотографии и документы дела (Приложения № 4 и № 2, продолжение)
   if (options.attachments) {
     const withAttachments = await appendAttachmentsToDocx(zip, xml, relsXml, options.attachments);
@@ -2307,6 +2322,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
   for (const hfName of headerFooterNames) {
     const hfXml = await zip.file(hfName).async('string');
     const patchedHf = replaceInAllParagraphs(hfXml, [
+      ['[РЕКВИЗИТЫ ОЦЕНЩИКА]', headerBrand],
       ['ООО «РусОценка»', headerBrand],
     ]);
     if (patchedHf !== hfXml) {

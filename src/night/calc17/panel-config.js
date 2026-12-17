@@ -1,3 +1,4 @@
+import { floorFacts, boundFloorFacts, floorAnchor, quotedFloor } from './engine-published-criteria.js';
 import { FACTORS } from "./catalog.js";
 import { sumSharesFraction } from "../../model.js";
 import { getConfig, selected, numberOf, allFactors, contextOf, characteristic, asNum, own, safeKey, weightNames, uid, copyForEdit, calc, eligible, sourceTitle } from "./panel-core.js";
@@ -5,11 +6,11 @@ import { h,num,rub,pct,wt,hint,warn,fold,heading,btn,idBtn,line,grid,field,decim
 
 const contextLabels = {
   city:"Населённый пункт", population:"Численность населения", market:"Рынок", activity:"Активность рынка",
-  housingClass:"Класс жилья", expertGroup:"Категория экспертов", segment:"Сегмент", propertyType:"Тип объекта",
+  housingClass:"Класс жилья аналогов по умолчанию", expertGroup:"Категория экспертов", segment:"Сегмент", propertyType:"Тип объекта",
   populationSource:"Основание численности и дата", cityClass:"Категория города", territory:"Территория источника",
   country:"Страна", region:"Регион", municipality:"Муниципальное образование", adminStatus:"Статус",
   district:"Район", priceZone:"Ценовая зона", distanceCenter:"Расстояние до центра", transport:"Транспорт",
-  liquidity:"Ликвидность", priceType:"Тип цены", offerDate:"Дата предложения", dealDate:"Дата сделки",
+  liquidity:"Ликвидность", priceType:"Тип цены аналогов по умолчанию", offerDate:"Дата предложения", dealDate:"Дата сделки",
 };
 const lists = { market:["Первичный","Вторичный"],activity:["Активный","Неактивный"],priceType:["Предложение","Сделка"] };
 const dates = ["offerDate","dealDate","valuationDate"];
@@ -70,6 +71,18 @@ function charValues(s) {
   if (!Object.hasOwn(rows,s.record)) rows[s.record]={};
   return rows[s.record];
 }
+function quotedForm(record, bag) {
+  const inputs=boundFloorFacts(record,bag), floor=Number(record?.floor), total=Number(record?.totalFloors);
+  const yesNo = [["","Не установлено"],["Да","Да"],["Нет","Нет"]];
+  const keys=floor===1 ? ["statDemand","statConversion","statEntrance"] :
+    [...(floor===2 ? ["statCommercialBelow"]:[]),...(floor===total && total>=2 ? ["statLift","statTechnical"]:[])];
+  const row=quotedFloor(record,bag);
+  const brief=row==="граница" ? "Диапазоны пересекаются. Нужна другая сверенная строка или ручное решение." :
+    row==="другая строка" ? "Этого этажа нет среди четырёх доступных средних. Нужна отдельная строка." :
+    row ? "Строка источника: "+row+"." : !floor || !total ? "В карточке нужны этаж и этажность дома." :
+      "Строка не определена. Проверьте признаки; совпадение только по этажу недостаточно.";
+  return fold("Этаж · СтатРиелт",hint(brief)+grid(...keys.map(k=>select("stat:"+k,floorFacts[k],yesNo,inputs[k]??(k==="statLift"&&["Да","Нет"].includes(record?.elevator)?record.elevator:"")))));
+}
 function propertiesForm(s) {
   const cfg=getConfig(s.next);
   const record=s.next.analogs.find(a=>a.id===s.record);
@@ -84,6 +97,8 @@ function propertiesForm(s) {
   return [
     select("record","Карточка",[["","Объект оценки"],...s.next.analogs.map((a,i)=>[a.id,`№ ${i+1} · ${a.address || "Без адреса"}`])],s.record),
     hint("Значения для сравнения по фактору. Исходные поля карточки показаны в подсказках и не заменяются."),
+    quotedForm(record || s.next.objectData,bag),
+    ...(record ? [field("prop:housingClass","Класс квартиры-аналога для скидки",bag.housingClass??"",{placeholder:record.housingClass||"По общим условиям"})] : []),
     grid(...cfg.factors.map(input)),
     groupNames.map(n=>fold(n,grid(...rows.filter(f=>f.group===n).map(input)),false,`data-list="${h(n)}"`)).join(""),
   ].join("");
@@ -170,6 +185,12 @@ function configChange(s,el) {
     const data=charValues(s);
     if (!value.trim()) delete data[key];
     else data[key]=value.trim();
+  }
+  if(prefix==="stat" && Object.hasOwn(floorFacts,key)){
+    const data=charValues(s), record=s.next.analogs.find(a=>a.id===s.record) || s.next.objectData;
+    if(data.statFloorAnchor!==floorAnchor(record)){for(const k of Object.keys(floorFacts)) delete data[k];}
+    data.statFloorAnchor=floorAnchor(record);
+    if(value==="Да"||value==="Нет")data[key]=value;else delete data[key];
   }
   if (prefix==="base" || prefix==="excl") {
     const f=cfg.factors.find(f=>f.id===key);

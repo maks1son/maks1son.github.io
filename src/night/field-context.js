@@ -1,14 +1,18 @@
 // Read labelled fragments independently. A page may contain several unrelated records.
 export function labelledText(text) {
   return text.replace(/[\u00a0\u202f]/g," ")
-    .replace(/(?<!общая|жилая|количество|почтовый|юридический)[ \t;|]+(?=(?:дата (?:оценки|составления отч[её]та|выписки|выдачи|рождения)|код подразделения|заказчик|паспорт|адрес(?: регистрации| объекта)?|цель оценки|этаж(?:ность)?|кадастровый номер|(?:общая |жилая )?площадь(?: кухни)?|обременения|комнат|материал стен)\s*:)/gi,"\n")
+    .replace(/(?<!общая|жилая|количество|почтовый|юридический)[ \t;|]+(?=(?:дата (?:оценки|составления отч[её]та|выписки|выдачи|рождения)|код подразделения|заказчик|паспорт|адрес(?: регистрации| объекта)?|цель оценки|этаж(?:ность)?|кадастровый номер|(?:общая |жилая )?площадь(?: кухни)?|обременения|комнат|материал стен)\s*:)/gi,(separator,pos,input)=>{
+      const earlier=input.slice(input.lastIndexOf("\n",pos-1)+1,pos);
+      // In free prose «предыдущая дата выдачи: …» is not a new label.
+      return /[;|]/.test(separator) || /[:№\d]/u.test(earlier) ? "\n" : separator;
+    })
     .replace(/,\s*\n\s*(?=(?:кв\.|д\.|ул\.|корп\.)\s*\d?)/gi,", ");
 }
 
 export function readPersonalFields(text, date, skipped) {
   const values = {};
-  function unique(pattern,label) {
-    const choices = new Set([...text.matchAll(pattern)].map(m=>m[1].trim()));
+  function unique(pattern,label,source=text) {
+    const choices = new Set([...source.matchAll(pattern)].map(m=>m[1].trim()));
     if (choices.size>1) skipped.add(label);
     return choices.size===1 ? [...choices][0] : "";
   }
@@ -20,16 +24,31 @@ export function readPersonalFields(text, date, skipped) {
   const unrelated = /(?:собственник|покупатель|продавец|правообладатель|представитель|заказчик|клиент)\s*:/i.test(text);
   if (!unrelated && fio) values.client=fio;
   if (!unrelated && !fio && name.every(part=>part && !/^(имя|фамилия|отчество|пол)$/i.test(part))) values.client=name.join(" ");
-  let number = unique(/^[ \t]*(?:паспорт(?: рф| заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*\d{6})(?!\d)/gim,"серию и номер");
+  // A mixed scan can contain several people. Scope an explicitly named customer
+  // passport to its block; do not borrow even a plausible date from another person.
+  const lines = text.split(/\r?\n/);
+  const customerHeader = /^[ \t]*паспорт(?: рф)? заказчика(?: серия)?(?=[ \t:№]|$)/iu;
+  const boundaries = /^[ \t]*(?:(?:паспорт(?:ные данные)?[ \t]+(?:собственника|правообладателя|покупателя|продавца|представителя|оценщика)|собственник|правообладатель|покупатель|продавец|представитель|заказчик|клиент|оценщик)(?=[ \t:(]|$)|(?:раздел|страница)[ \t]+\d+)/iu;
+  const headers = lines.map((line,i)=>customerHeader.test(line) ? i : -1).filter(i=>i>=0);
+  let personal = text;
+  const namedForeign = lines.some(line=>boundaries.test(line) && !/^[ \t]*(?:заказчик|клиент)(?=[ \t:(]|$)/iu.test(line));
+  if (headers.length===1) {
+    const start=headers[0], rest=lines.slice(start+1), end=rest.findIndex(line=>boundaries.test(line)||customerHeader.test(line));
+    personal=[lines[start],...rest.slice(0,end<0?rest.length:end)].join("\n");
+  } else if (headers.length>1 || namedForeign) {
+    personal="";
+    if (headers.length>1) skipped.add("серию и номер");
+  }
+  let number = unique(/^[ \t]*(?:паспорт(?: рф)?(?: заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*\d{6})(?!\d)/gim,"серию и номер",personal);
   if (!number && !skipped.has("серию и номер")) {
-    const series=unique(/^[ \t]*(?:паспорт )?серия(?: паспорта)?[ :]+(\d{2} ?\d{2})[ \t]*$/gim,"серию и номер");
-    const serial=unique(/^[ \t]*номер паспорта[ :№]+(\d{6})[ \t]*$/gim,"серию и номер");
+    const series=unique(/^[ \t]*(?:паспорт )?серия(?: паспорта)?[ :]+(\d{2} ?\d{2})[ \t]*$/gim,"серию и номер",personal);
+    const serial=unique(/^[ \t]*номер паспорта[ :№]+(\d{6})[ \t]*$/gim,"серию и номер",personal);
     if(series && serial) number=series+serial;
   }
-  const issuer = unique(/^[ \t]*(?:паспорт выдан|кем выдан(?: паспорт)?|выдан)[ :]+([а-яё][^\n;]{3,180})/gim,"орган выдачи");
-  const code = unique(/код подразделения[ :_]*(\d{3}-\d{3})(?!\d)/gi,"код подразделения");
-  const issued = unique(/дата выдачи(?: паспорта)?[ :_]*(?:\n\s*)?(\d\d?\.\d\d?\.\d{4})(?!\d)/gi,"дату выдачи");
-  if ((number || issuer && code && /паспорт/i.test(text)) && !/паспорт (?:собственника|продавца|представителя)|(?:покупатель|продавец|правообладатель|собственник)\s*:/i.test(text)
+  const issuer = unique(/^[ \t]*(?:паспорт выдан|кем выдан(?: паспорт)?|выдан)[ :]+([а-яё][^\n;]{3,180})/gim,"орган выдачи",personal);
+  const code = unique(/^[ \t]*(?:дата выдачи(?: паспорта)?[ :_]*\d\d?\.\d\d?\.\d{4}[ \t]+)?код подразделения[ :_]*(\d{3}-\d{3})(?!\d)/gim,"код подразделения",personal);
+  const issued = unique(/^[ \t]*дата выдачи(?: паспорта)?[ :_]*(?:\n\s*)?(\d\d?\.\d\d?\.\d{4})(?!\d)/gim,"дату выдачи",personal);
+  if ((number || issuer && code && /паспорт/i.test(personal))
       && ![...skipped].some(k=>["серию и номер","орган выдачи","код подразделения","дату выдачи"].includes(k))) {
     const digits=number.replace(/\D/g,"");
     values.clientPassport=[digits && digits.replace(/^(..)(..)(......)$/,"$1 $2 $3"),issuer && "выдан "+issuer,

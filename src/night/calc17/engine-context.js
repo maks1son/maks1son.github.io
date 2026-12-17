@@ -1,3 +1,4 @@
+import { quotedFloor, isFloorCitation, isBargainingCitation, floorFacts } from './engine-published-criteria.js';
 // Only valuation facts belong in a decision snapshot. Do not duplicate client
 // identities, legal documents, media or an entire case (including decisions).
 const nativeKeys = [
@@ -39,7 +40,7 @@ function facts(record, overrides, subject) {
   if (Number.isInteger(floor) && Number.isInteger(total) && floor >= 1 && floor <= total && total > 1) {
     floorBand = floor === 1 ? "Первый" : floor === total ? "Верхний" : floor <= 9 ? "Средний 2–9" : "Другой";
   }
-  return { ...aliases, ...overrides, ...values, floorBand };
+  return { ...aliases, ...values, ...overrides, floorBand, unitKind:record?.objectCard?.layout??null, statFloorRow: quotedFloor(record, overrides) };
 }
 
 function select(record, keys) {
@@ -54,12 +55,14 @@ export function ruleContext(objectData, analog, factorId) {
   const city = objectData?.city || String(objectData?.address ?? '').match(/(?:^|,\s*)(?:г\.|город)\s*([^,]+)/iu)?.[1]?.trim();
   return {
     ...select(objectData, nativeKeys),
-    segment: objectData?.segment || 'квартира',
+    segment: objectData?.segment || (/комнат[ауы]/iu.test(objectData?.propertyType) || objectData?.objectCard?.layout === 'room' ? 'комната' : /квартир/iu.test(objectData?.propertyType) || ['studio','apartment'].includes(objectData?.objectCard?.layout) ? 'квартира' : null),
     city: city || null,
     offerDate: analog?.offerDate || analog?.publishedAt || analog?.date || null,
     dealDate: analog?.dealDate ?? null,
-    priceType: analog?.priceType ?? null,
     ...cfg.context,
+    // A known transaction or class of the comparable overrides the case-level default.
+    priceType: analog?.priceType || cfg.context?.priceType || null,
+    housingClass: analog?.housingClass || analogFields.housingClass || cfg.context?.housingClass || null,
     valuationDate: objectData?.valuationDate ?? cfg.context?.valuationDate ?? null,
     factorId,
     subject: facts(objectData, subjectFields, true),
@@ -72,12 +75,17 @@ export function ruleContext(objectData, analog, factorId) {
 // An unrelated edit must not invalidate every decision in a large case.
 function ruleInputs(source, context) {
   const paths = new Set();
-  for (const key of ['territory', 'segment', 'market', 'activity', 'propertyType', 'expertGroup']) {
+  for (const key of ['territory', 'segment', 'market', 'activity', 'propertyType', 'expertGroup','country','city','region','district','housingClass','priceType']) {
     if (source[key] == null || source[key] === '') continue;
     paths.add(key);
+    if (key === 'territory') paths.add('country');
     if (key === 'territory' && !context.territory) {
       paths.add('city'); paths.add('region'); paths.add('country');
     }
+  }
+  if (isFloorCitation(source)||isBargainingCitation(source)) for(const path of ['segment','priceType','subject.propertyType','analog.propertyType','subject.unitKind','analog.unitKind'])paths.add(path);
+  if (isFloorCitation(source)) for (const side of ['subject','analog']) {
+    for (const key of ['statFloorRow','floor','totalFloors','elevator', ...Object.keys(floorFacts)]) paths.add(side + '.' + key);
   }
   let remaining = 512;
   function walk(node, depth) {

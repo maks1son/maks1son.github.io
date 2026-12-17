@@ -7,7 +7,7 @@ const RECORDS = PREFIX + 'state';
 const RECORD = new URL('__rusocenka_static__/manifest', ROOT).href;
 const VERSION = /^[a-f0-9]{64}$/;
 const TEMPLATE = 'templates/rusocenka_apartment_template.docx';
-const TEMPLATE_HASH = '31fd64c60d9716e31e220e8c3a9b847d01536c9690bea40bdb5a1c4e2b212f6f';
+const TEMPLATE_HASH = 'babd79851b0bda582b23d400c41ef0063e4250e6a12d3bf878da0b444eafda8f';
 const FIXED = new Set(['index.html', 'manifest.webmanifest', TEMPLATE, 'images/dashboard-hero.jpg',
   'images/rusocenka-emblem.png', 'fonts/manrope-cyrillic.woff2', 'fonts/manrope-latin.woff2',
   'map/togliatti/index.html', 'map/togliatti/manifest.json', 'map/togliatti/licenses.txt',

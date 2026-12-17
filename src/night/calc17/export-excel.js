@@ -335,12 +335,12 @@ function statsSheet(tools,view) {
   metric('Минимум, ₽/м²',valid(full,'MIN('+prices+')'),r.minPrice,'Наименьшая скорректированная цена.',style.money);
   metric('Максимум, ₽/м²',valid(full,'MAX('+prices+')'),r.maxPrice,'Наибольшая скорректированная цена.',style.money);
   const squares = rows.reduce((sum,row)=>sum+(row.finalAdjustedPrice-r.meanPrice)**2,0);
-  metric('Отклонение, ₽/м²',valid('COUNT('+range('J')+')='+cnt,'SQRT(SUM('+range('J')+')/MAX(1,B4-1))'),
-    Math.sqrt(squares/Math.max(1,rows.length-1)),'Сумма квадратов отклонений от округлённого среднего, делённая на N − 1, под корнем.');
-  metric('Отклонение до рубля',valid(all('B11'),'ROUND(B11,0)'),r.stdDev,'Числитель коэффициента вариации.',style.money);
-  metric('Вариация V',valid('AND('+all('B7','B12')+',B7>0)','B12/B7'),r.variationCoeff/100,'Отклонение / среднее.',style.percentage);
+  metric('Отклонение, ₽/м²',valid('AND(B4>1,COUNT('+range('J')+')='+cnt+')','SQRT(SUM('+range('J')+')/(B4-1))'),
+    rows.length>1 ? Math.sqrt(squares/(rows.length-1)) : '','Сумма квадратов отклонений от округлённого среднего, делённая на N − 1, под корнем.');
+  metric('Отклонение до рубля',valid(all('B11'),'ROUND(B11,0)'),rows.length>1 ? r.stdDev : '','Числитель коэффициента вариации.',style.money);
+  metric('Вариация V',valid('AND('+all('B7','B12')+',B7>0)','B12/B7'),rows.length>1 && Number.isFinite(r.variationCoeff) ? r.variationCoeff/100 : '','Отклонение / среднее.',style.percentage);
   tab.add([text('Порог метода',style.label),number(0.33,style.percentage),'Превышение требует анализа причин.']);
-  metric('Проверка разброса','IF(COUNT(B13:B14)<>2,"Проверить данные",IF(B4<2,"Один аналог",IF(B13>B14,"Выше порога","В пределах порога")))',
+  metric('Проверка разброса','IF(B4=1,"Один аналог",IF(COUNT(B13:B14)<>2,"Проверить данные",IF(B13>B14,"Выше порога","В пределах порога")))',
     rows.length<2 ? 'Один аналог' : r.variationPass ? 'В пределах порога' : 'Выше порога',
     'По одному аналогу нельзя судить об однородности выборки.',17);
   metric('Сумма модулей, ₽/м²',valid('COUNT('+range('I')+')='+cnt,'SUM('+range('I')+')'),r.grossAdjustment,'Все изменения без учёта знака.');
@@ -406,7 +406,7 @@ function totalSheet(tools,view) {
   metric('Площадь, м²',valid('AND('+all(AREA)+','+AREA+'>0)',AREA),+view.subject.area,'Из карточки объекта.');
   metric('Стоимость до округления, ₽',valid(all('B6','B7'),'B6*B7'),r.rawTotal,'Цена 1 м² × площадь.',style.moneyRaw);
   metric(r.partialShares ? 'Полное право, ₽' : 'Рыночная стоимость, ₽',valid('AND(COUNT(B8)=1,B8>=500)','ROUND(B8,-3)'),r.total,'Округление до тысячи рублей.',style.primary);
-  metric('Вариация V',ref(7,'B13'),r.variationCoeff/100,'Контрольный порог метода: 33%.',style.percentage);
+  metric('Вариация V',valid(all(ref(7,'B13')),ref(7,'B13')),r.selectedCount>1 && Number.isFinite(r.variationCoeff) ? r.variationCoeff/100 : '','Контрольный порог метода: 33%.',style.percentage);
   metric('Проверка расчёта','IF(COUNT(B9)=1,"Итог рассчитан","Проверить данные")','Итог рассчитан',
     'Если итог пуст, проверьте цены, площади, действующие параметры и веса.',17);
   if (view.shares.length) {

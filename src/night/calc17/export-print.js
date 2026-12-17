@@ -14,7 +14,7 @@ export function printCalculation(view, escape) {
     columns.map(label=>'<th>'+e(label)+'</th>').join('')+'</tr></thead><tbody>'+
     data.map(row=>'<tr>'+row.map((v,i)=>'<td'+(numeric.includes(i)?' class="num"':'')+'>'+e(v)+'</td>').join('')+'</tr>').join('')+
     '</tbody></table>';
-  const lead = '<style media="print">'+
+  const lead = '<style>.print-calc17 .decision{white-space:pre-wrap;overflow-wrap:anywhere;}</style><style media="print">'+
     '.print-calc17{overflow-wrap:anywhere;word-break:normal;color:#101828;background:#fff;}'+
     '.print-calc17 h3{font-size:10.5pt;margin:11pt 0 4pt;break-after:avoid;}'+
     '.print-calc17 p{margin:3pt 0 5pt;orphans:3;widows:3;}'+
@@ -57,8 +57,8 @@ export function printCalculation(view, escape) {
       rows.map(a=>[a.documentOrdinal,number(a.correctionsCount),number(a.netAdjustment,4),number(a.grossAdjustment,4),
         number(a.finalAdjustedPrice),number(a.weight,8),number(Number.isFinite(a.weight) ? a.finalAdjustedPrice*a.weight : null,6)]),[0,1,2,3,4,5,6]),
     Number.isFinite(r.meanPrice) && table(['Среднее','Медиана','Минимум','Максимум','Отклонение','Вариация'],
-      [[number(r.meanPrice),number(r.medianPrice),number(r.minPrice),number(r.maxPrice),number(r.stdDev),percent(r.variationCoeff)]],[0,1,2,3,4,5]),
-    Number.isFinite(r.variationCoeff) && p(variationText(r)),
+      [[number(r.meanPrice),number(r.medianPrice),number(r.minPrice),number(r.maxPrice),number(r.selectedCount>1 ? r.stdDev : null),percent(r.selectedCount>1 ? r.variationCoeff : null)]],[0,1,2,3,4,5]),
+    (r.selectedCount === 1 || Number.isFinite(r.variationCoeff)) && p(variationText(r)),
     Number.isFinite(r.total) && p('Средневзвешенная цена: '+number(r.exactWeightedPrice,6)+' ₽/м². До рубля: '+
       number(r.pricePerSqm)+' ₽/м² × '+number(+subject.area,6)+' м² = '+number(r.rawTotal,6)+
       ' ₽. После округления до тысячи: '+number(r.total)+' ₽.')

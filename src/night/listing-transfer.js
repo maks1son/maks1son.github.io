@@ -101,7 +101,7 @@ function sn(n, r, s, t, i) {
     },
     A = $(r.objectData, t) && $(n, t),
     y = X(b.analogs[0], b, r, {
-      local: A
+      local: A, fromLibrary: true
     });
   if (!y.analog || y.duplicate) return {
     id: n.id,

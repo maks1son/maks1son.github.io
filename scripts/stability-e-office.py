@@ -102,7 +102,7 @@ def document(path,f):
         must('Подпись соответствует таблице 7',any('Оценщик' in text(p) and signature in norm(text(p))for p in doc.findall('.//{*}p')))
         for label in ('УчебныйполискомпанииРО-','Учебноеобъединениеоценки—','Учебныйобзор,редакция'):
             must('Редакция реквизитов '+label,label+edition in body and label+other not in body)
-        for key in ('19/0826-2','63:09:0201045:5015','Новосадовая,д.1,кв.49','ИвановаЕленаИвановна'):
+        for key in ('19/0826-2','63:00:0000000:9001','Новосадовая,д.1,кв.49','ИвановаЕленаИвановна'):
             must('Нет реквизитов исходного примера: '+key,key not in body)
         for old in worksheet:
             if old['code']!=f['code']:

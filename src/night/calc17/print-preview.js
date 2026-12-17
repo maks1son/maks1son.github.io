@@ -7,16 +7,16 @@ export function previewPrint(root,dispose) {
   const wasInert=app.inert;
   const controls=document.createElement("nav");
   controls.className="c17-print-bar";
-  controls.innerHTML=`<strong>Предпросмотр</strong>
+  controls.innerHTML=`<strong>Краткая версия</strong>
     <button type="button" class="btn btn-primary" data-c17-print>Печать / PDF</button>
     <button type="button" class="btn btn-secondary" data-c17-close-print>Закрыть</button>`;
   root.prepend(controls);
   const paper=root.querySelector(".print-doc");
   paper.tabIndex=0;
-  paper.setAttribute("aria-label","Содержание отчёта");
+  paper.setAttribute("aria-label","Содержание краткой версии");
   root.setAttribute("role","dialog");
   root.setAttribute("aria-modal","true");
-  root.setAttribute("aria-label","Предпросмотр печати");
+  root.setAttribute("aria-label","Предпросмотр краткой версии для печати");
   root.classList.add("c17-preview");
   app.inert=true;
   document.body.classList.add("c17-reading");

@@ -1,3 +1,4 @@
+import { isMapSnapshot } from "../map/word-slots.js";
 import { reportView, reportAttachments, requireExportable, characteristic, quantity, safeUrl } from "./calc17/export-data.js";
 import { calcWord, calcAppendix, trimTemplateNotes, legacyWord, adjustmentDrafts } from "./calc17/export-word.js";
 import { objectCardReport, objectDocumentTemplate, objectReportConflict } from "./object-card-report.js";
@@ -8,7 +9,7 @@ import { numberedSelection } from "./release-snapshot.js";
 import { roundedOfferMeter, calculateValuation as xe } from "../model.js";
 import { Se } from "./common.js";
 import { calculatePrimaryMarketStats } from "./market.js";
-import { documentLabel } from "./document-label.js";
+import { documentLabel, documentCopyStatus } from "./document-label.js";
 import { yf, o1, pdfCopyPages } from "./documents.js";
 import { workspaceStorage, oi } from "./storage.js";
 import { NB } from "./transfer.js";
@@ -213,9 +214,6 @@ function rR() {
   persistPreference(R1,keep,undefined,false);
   return {...Rl,...keep};
 }
-function Mu(t) {
-  return /^Тольятти-план-\d{4}-\d\d-\d\d-\d{6}\.png$/u.test(t);
-}
 function sR(t) {
   const e = [];
   let a = 0,
@@ -244,7 +242,7 @@ function wu(t, e) {
   return "<w:p><w:pPr>" + (e ? "<w:keepNext/>" : "") + '<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>' + t + "</w:t></w:r></w:p>";
 }
 function oR(t, e, a, n, r, s = !1, i = {}) {
-  if (!s && !n.some(p => Mu(p.name))) return {
+  if (!s && !n.some(p => isMapSnapshot(p))) return {
     xml: e,
     relsXml: a
   };
@@ -253,7 +251,7 @@ function oR(t, e, a, n, r, s = !1, i = {}) {
     d = new Set();
   for (const [p, u] of r.entries()) {
     const m = n[p],
-      h = m && !Mu(m.name);
+      h = m && !isMapSnapshot(m);
     if (h && !i.manual) continue;
     const f = c.findIndex(I => I.content.includes('r:embed="' + u.rid + '"')),
       g = c[f],
@@ -846,7 +844,7 @@ function SR(t, e) {
     return c.join("");
   });
 }
-const kR = "31fd64c60d9716e31e220e8c3a9b847d01536c9690bea40bdb5a1c4e2b212f6f";
+const kR = "babd79851b0bda582b23d400c41ef0063e4250e6a12d3bf878da0b444eafda8f";
 async function AR(t) {
   if (!globalThis.crypto?.subtle) throw new Error("Проверка шаблона Word недоступна. Откройте приложение через HTTPS или localhost.");
   const e = new Uint8Array(await crypto.subtle.digest("SHA-256", t));
@@ -1165,6 +1163,14 @@ function signerFragments(xml,signer,reportNumber,date,keepLogo) {
   const role = person.position && !/^оценщик$/iu.test(person.position) ? "Оценщик · " + person.position : "Оценщик";
   const sign = signerParagraph("Оценщик     " + signature,{align:"center",before:120});
   const fields = new Map([
+    // The sources in §5.1 can come from different parties. A supplied file
+    // never establishes a signature, an interview, legal authenticity or completeness.
+    ["49B08315",signerParagraph("Источники документов указаны для каждого материала в таблице 5.1.",{size:22})],
+    ["38E28D98",signerParagraph("Таблица 5.1. Документы дела и источники их получения",{size:22,align:"center",keep:true})],
+    ["362D1490",signerParagraph("Документы объекта, их реквизиты и сведения о том, кем они предоставлены, приведены в таблице 5.1.",{size:22})],
+    ["7A7AA58F",""],["4E2E6991",""],["63FDDE56",""],["1D47693A",""],["579CA3B2",""],
+    ["2F40C466",signerParagraph("Наличие копии в приложении не подтверждает наличие подписи или печати на оригинале.",{size:22})],
+    ["62BB43A3",""],["451EA21A",""],["433D89C6",""],["2ADB51F7",""],["3AE42CD3",""],
     ["6755015F",signerParagraph(role,{align:"right",size:21,keep:true,after:55})],
     ["43227C31",signerParagraph(name,{align:"right",size:24,bold:true,keep:true,after:90})],
     ["1D03461C",signerParagraph(signature,{align:"right",size:21,after:180})],
@@ -1257,6 +1263,7 @@ function signerAppendix(zip,xml,rels,signer,nextRel,nextDrawing) {
 }
 
 async function zR(t, e, a, n, signer) {
+  const copyCounts = new Map();
   const r = n?.reportPhotos ?? n?.photos ?? [],
     s = n?.documents || [],
     i = (n?.maps || []).filter(u => u && u.data),
@@ -1359,7 +1366,8 @@ async function zR(t, e, a, n, signer) {
       } catch (error) {
         if (count) throw new Error(title + " — не удалось вставить все страницы PDF.", {cause:error});
       }
-      if (!count) h.push(buildTextParagraph(title + " — копия не вставлена. Приложите вручную или загрузите читаемый PDF, JPG или PNG."));
+      copyCounts.set(file, count);
+      if (!count) h.push(buildTextParagraph(title + " — " + documentCopyStatus(file,0)));
     }
     const nextHeading = e.slice(m.start, m.end);
     const separateHeading = nextHeading.includes("<w:pageBreakBefore") ? nextHeading
@@ -1371,7 +1379,8 @@ async function zR(t, e, a, n, signer) {
   }
   return {
     xml: e,
-    relsXml: a
+    relsXml: a,
+    copyCounts
   };
 }
 const Kl = [{
@@ -1574,7 +1583,7 @@ function Po(t, e, a = {}) {
     pt = [...new Set(s.map(x => x.balcony))],
     xt = absentOfferInfo(s, "balcony", "Балкон или лоджия") || (k === "—" ? "Сведения о балконе или лоджии объекта не указаны." : pt.length === 1 && pt[0] === k ? k === "нет" ? "Объект оценки и все объекты-аналоги не обеспечены балконом/лоджией, корректировка не требуется." : "Объект оценки и все объекты-аналоги обеспечены балконом/лоджией, корректировка не требуется." : `Наличие балкона/лоджии: объект оценки – ${k}; у объектов-аналогов: ${Ts(s, x => x.balcony, !1)} Корректировка не требуется.`),
     Dt = `Тогда, рыночная стоимость ${card.genitive} ${m}, общей площадью ${f} кв.м., расположенного по адресу: ${d}, составляет (округленно, в размере полного права собственности):`,
-    Rt = t.signerSnapshot != null ? signerPolicy(t) : String(z.companyPolicy || "").trim() || "Профессиональная ответственность Исполнителя застрахована на сумму 100 000 000 (сто миллионов) рублей в АО «Альфа Страхование». Полис страхования №6570R/776/500017/26. Срок действия с 22.05.2026 г. по 21.05.2027г.",
+    Rt = t.signerSnapshot != null ? signerPolicy(t) : String(z.companyPolicy || "").trim(),
     ee = String(z.macroPeriod || "").trim() || "в июле 2026 года",
     Yt = z.statrieltUrl === bu.statrieltUrl || result.calc17 ? "" : safeUrl(z.statrieltUrl);
   return {
@@ -1735,7 +1744,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     return q;
   }))), l = ze(l, 6, F => F.map((Et, _t) => ve(Et, q => {
     if (_t === 1 && q[1] && (q[1] = Zt(q[1], f)), _t === 2 && q[1]) {
-      const Ot = t.clientPassport || (tt && f === "Иванова Елена Ивановна" ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "Не указаны");
+      const Ot = t.clientPassport || "Не указаны";
       q[1] = Zt(q[1], Ot);
     }
     return _t === 3 && q[1] && (q[1] = Zt(q[1], t.clientAddress || "Не указан")), q;
@@ -1897,7 +1906,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     const Ot = cv(_t);
     return q === 42 ? ve(_t, ae => (ae[2] && (ae[2] = Zt(ae[2], Qt(Ft))), ae)) : q === 43 ? ve(_t, ae => (ae[2] && (ae[2] = Zt(ae[2], `${Qt(yt)}
 Округленно ${Qt(Bt)}`)), ae)) : Ot.length >= 8 ? ve(_t, ae => (oe[q] && (ae[2] = Zt(ae[2], oe[q])), Qe[q] && Et(ae, 3, Qe[q]), ae)) : Ot.length === 7 && Qe[q] ? ve(_t, ae => (Et(ae, 2, Qe[q]), ae)) : _t;
-  })), Nt(20, qt, (F, Et) => F.map((_t, q) => ve(_t, Ot => (q === 1 ? (Ot[1] = Zt(Ot[1], rt), Et(Ot, 2, ae => nr(ae.area))) : q === 2 ? (Ot[1] = Zt(Ot[1], K > 0 ? Math.pow(K, -.1).toFixed(4).replace(".", ",") : "—"), Et(Ot, 2, ae => Math.pow(ae.area, -.1).toFixed(4).replace(".", ","))) : q === 3 && Et(Ot, 2, ae => wn(ae.areaAdj)), Ot)))), Nt(21, qt, (F, Et) => F.map((_t, q) => ve(_t, Ot => (q === 1 && Et(Ot, 1, ae => Qt(ae.finalAdjustedPrice)), q === 2 && Ot[1] && (Ot[1] = Zt(Ot[1], Qt(s.meanPrice || Ft))), q === 3 && Ot[1] && (Ot[1] = Zt(Ot[1], Qt(s.stdDev || 0))), q === 4 && Ot[1] && (Ot[1] = Zt(Ot[1], wn(s.variationCoeff || 0))), Ot))));
+  })), Nt(20, qt, (F, Et) => F.map((_t, q) => ve(_t, Ot => (q === 1 ? (Ot[1] = Zt(Ot[1], rt), Et(Ot, 2, ae => nr(ae.area))) : q === 2 ? (Ot[1] = Zt(Ot[1], K > 0 ? Math.pow(K, -.1).toFixed(4).replace(".", ",") : "—"), Et(Ot, 2, ae => Math.pow(ae.area, -.1).toFixed(4).replace(".", ","))) : q === 3 && Et(Ot, 2, ae => wn(ae.areaAdj)), Ot)))), Nt(21, qt, (F, Et) => F.map((_t, q) => ve(_t, Ot => (q === 1 && Et(Ot, 1, ae => Qt(ae.finalAdjustedPrice)), q === 2 && Ot[1] && (Ot[1] = Zt(Ot[1], Qt(s.meanPrice || Ft))), q === 3 && Ot[1] && (Ot[1] = Zt(Ot[1], qt.length>1 && Number.isFinite(s.stdDev) ? Qt(s.stdDev) : "—")), q === 4 && Ot[1] && (Ot[1] = Zt(Ot[1], qt.length>1 && Number.isFinite(s.variationCoeff) ? wn(s.variationCoeff) : "—")), Ot))));
   const Ct = {
     1: () => Qt(Bt),
     2: F => F.shareFraction,
@@ -1935,19 +1944,19 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     gn = sn || String(ye.cityOverviews?.[Un] || "").trim(),
     Wn = [{
       test: F => F.startsWith("В городе Тольятти достаточно развиты все сегменты рынка недвижимости"),
-      replacements: (F, Et) => [[Et, gn || "Сведения о первичной выборке предложений этого дела приведены в разделе 9.4. Диаграмма ниже является иллюстрацией из шаблона, а не данными на дату оценки."]]
+      replacements: (F, Et) => [[Et, gn || "Сведения о первичной выборке предложений этого дела приведены в разделе 9.4."]]
     }, {
       test: F => F.startsWith("На дату оценки представлены предложения таких сегментов рынка:"),
-      replacements: (F, Et) => [[Et, "На иллюстрации показаны следующие категории предложений:"]]
+      replacements: (F, Et) => [[Et, "Категории объектов недвижимости:"]]
     }, {
       test: F => F.startsWith("Структура имеющихся предложений представлена на рисунке ниже"),
-      replacements: (F, Et) => [[Et, "Рисунок ниже показывает условный пример распределения предложений по категориям."]]
+      replacements: (F, Et) => [[Et, "Данные о структуре рынка в деле не представлены."]]
     }, {
       test: F => F.trim() === "Рисунок 9.1. Структура предложений рынка недвижимости",
-      replacements: (F, Et) => [[Et, F.trim() + " (иллюстрация из шаблона)"]]
+      replacements: (F, Et) => [[Et, ""]]
     }, {
       test: F => F.startsWith("Рынок жилой недвижимости является наиболее развитым в г. Тольятти"),
-      replacements: (F, Et) => [[Et, "Доли на диаграмме не используются в расчёте стоимости."]]
+      replacements: (F, Et) => [[Et, "Распределение рынка по категориям не используется в расчёте стоимости."]]
     }, {
       test: F => F.startsWith("Нелинейная оценка в наибольшей степени соответствует стандарту рыночной стоимости"),
       replacements: (F, Et) => [[Et, "Ниже приведён справочный пример понижающей поправки на условия реализации доли. Он не применяется в данном расчёте:"]]
@@ -2059,7 +2068,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       replacements: (F, Et) => [[Et, "Результаты анализа выбранных предложений приведены в таблице 12.4."]]
     }, {
       test: F => F.startsWith("Вывод: Коэффициент вариации не превышает допуска"),
-      replacements: (F, Et) => [[Et, qt.length < 2 ? "Вывод: одного аналога недостаточно для оценки разброса цен. Нулевое значение в таблице не подтверждает достаточность выборки." : "Вывод: коэффициент вариации " + wn(s.variationCoeff) + (s.variationPass ? " не превышает порога 33%." : " превышает порог 33%. Необходимо проверить состав выборки и корректировки.")]]
+      replacements: (F, Et) => [[Et, qt.length < 2 ? "Вывод: одного аналога недостаточно для оценки разброса цен. Коэффициент вариации не определён." : "Вывод: коэффициент вариации " + wn(s.variationCoeff) + (s.variationPass ? " не превышает порога 33%." : " превышает порог 33%. Необходимо проверить состав выборки и корректировки.")]]
     }, {
       test: F => F.includes("В рамках настоящей работы, все доли в праве"),
       replacements: (F, Et) => [[Et, ee
@@ -2074,8 +2083,8 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     }];
   // Paragraph identities are part of the SHA-checked donor contract. In
   // particular, 66,8 in the investment overview is not the subject's area.
-  const sourceAddress = "Самарская область, г. Тольятти, Комсомольский район, ул. Новосадовая, д. 1, кв. 49",
-    subjectFields = [["с кадастровым номером 63:09:0201045:5015", P],
+  const sourceAddress = "[АДРЕС ОБЪЕКТА]",
+    subjectFields = [["с кадастровым номером 00:00:0000000:0000", P],
       ["общей площадью 66,8 кв.м.", `общей площадью ${rt} кв.м.`]],
     slots = {
       "73280C0A": [["ОТЧЕТ ОБ ОЦЕНКЕ № 19/0826-2", `${n.isDraft ? "ПРОЕКТ (ЧЕРНОВИК) · " : ""}ОТЧЕТ ОБ ОЦЕНКЕ № ${d}`]],
@@ -2095,18 +2104,9 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     };
   l = objectDocumentTemplate(wR(donor, Wn, id => slots[id], l), t, card);
   const calc = s.calc17 ? reportView(t,s,qt) : null;
-  const wordTools = {rows:ov,cells:ve,cell:Zt,fit:$R,paragraph:buildTextParagraph,marketOverview:gn,legacyLink:Wt.statrieltUrl};
+  const wordTools = {rows:ov,cells:ve,cell:Zt,fit:$R,paragraph:buildTextParagraph,marketOverview:gn,macroPeriod:mn,legacyLink:Wt.statrieltUrl};
   l = calc ? calcWord(l,calc,wordTools) : legacyWord(SR(l,se),t,qt,wordTools);
   l = signerTables(signerFragments(l,signer,d,h,templateContacts && !signer.managed && /^ООО\s*["«]РусОценка[»"]$/iu.test(v)),signer);
-  l = ze(l,9,rows=>{
-    if (!rows[1]) throw new Error("Не найдена строка таблицы 5.1");
-    const items=provided.length ? provided : [null];
-    return [rows[0], ...items.map((file,index)=>ve(rows[1],cells=>{
-      const values=file ? [String(index+1),documentLabel(file),String(file.documentInfo?.source || "Материалы дела"),/^(application\/pdf|image\/(jpeg|png))$/.test(file.mime)?"См. приложение № 2":"Оригинал в пакете дела"]
-        : ["—","Документы не приложены","—","—"];
-      return cells.map((cell,j)=>Zt(cell,values[j]||""));
-    }).replace(/ w14:(?:paraId|textId)="[^"]*"/g,""))];
-  });
   const ws = c.file("word/_rels/document.xml.rels");
   let vn = ws ? await ws.async("string") : "";
   const Mi = FR(l, vn, qt);
@@ -2114,9 +2114,18 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
   {
     const F = await zR(c, l, vn, n.attachments, signer);
     l = F.xml, vn = F.relsXml;
+  l = ze(l,9,rows=>{
+    if (!rows[1]) throw new Error("Не найдена строка таблицы 5.1");
+    const items=provided.length ? provided : [null];
+    return [rows[0], ...items.map((file,index)=>ve(rows[1],cells=>{
+      const values=file ? [String(index+1),documentLabel(file),String(file.documentInfo?.source || "Не указано"),documentCopyStatus(file,F.copyCounts.get(file) || 0,true)]
+        : ["—","Документы не приложены","—","—"];
+      return cells.map((cell,j)=>Zt(cell,values[j]||""));
+    }).replace(/ w14:(?:paraId|textId)="[^"]*"/g,""))];
+  });
   }
+  await trimTemplateNotes(c,l);
   if (calc) {
-    await trimTemplateNotes(c,l);
     const appendix = calcAppendix(l,vn,calc,{paragraph:buildTextParagraph,escape:nn,heading:findBodyHeadingBounds});
     l = appendix.xml;
     vn = appendix.rels;
@@ -2139,7 +2148,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     oc = Object.keys(c.files).filter(F => /^word\/(header|footer)\d*\.xml$/.test(F));
   for (const F of oc) {
     const Et = await c.file(F).async("string"),
-      _t = ql(Et, [["ООО «РусОценка» т. 8(8482) 28-48-08", wi]]);
+      _t = ql(Et, [["[РЕКВИЗИТЫ ОЦЕНЩИКА]", wi]]);
     _t !== Et && c.file(F, _t);
   }
   if (c.file("word/document.xml", l), ws && vn && c.file("word/_rels/document.xml.rels", PR(c, l, vn)), typeof window < "u" && typeof document < "u") {

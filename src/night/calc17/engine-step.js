@@ -51,6 +51,15 @@ function checkInterval(step) {
   message(mean == null || inside(mean), 'Среднее источника вне границ.');
   message(bounds.value == null || inside(bounds.value), 'Значение источника вне границ.');
   message((min == null && max == null) || step.reason, 'Для выбора из диапазона укажите обоснование.');
+  if (['ratio','index','power'].includes(type)) {
+    for (const key of ['subjectValue','analogValue',...(type==='power'?['exponent']:[])]) {
+      if (empty(source[key]) || empty(decision[key])) continue;
+      if (decimal(source[key],key).number() === decimal(decision[key],key).number()) continue;
+      const note='Параметр отличается от сверенной строки источника: '+key+'.';
+      message(step.mode==='manual' && filled(decision.reason),note+' Нужна новая версия источника или обоснованное ручное решение.');
+      step.warnings.push(note);
+    }
+  }
   if (value == null) return;
   const fixed = min == null && max == null && bounds.value != null;
   const different = fixed && value !== bounds.value && !['matrix', 'formula', 'ratio', 'index', 'power'].includes(type);

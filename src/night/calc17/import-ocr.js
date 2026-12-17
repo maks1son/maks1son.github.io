@@ -60,31 +60,40 @@ const numeric = s => ['number', 'range'].includes(parseCell(s).kind);
 async function orientByWriting(worker, layout, signal) {
   const { page, tables } = layout;
   if (!mayBeSideways(page, tables)) return layout;
-  const table = tables.reduce((a, b) => a.cells.length >= b.cells.length ? a : b);
-  // Several independent crops, including a label and interior values. Compare
-  // the original too: legitimate narrow columns must not force a rotation.
-  const samples = [];
-  for (const index of new Set([0, 1, table.columns + 1, Math.floor(table.cells.length * .6), table.cells.length - 1])) {
-    const cell = table.cells[index];
-    if (!cell) continue;
-    const sample = sampleCell(page, cell.quad, { mask: table.mask, border: table.ruled });
-    if (sample && visibleSign(sample) !== '—') samples.push(sample);
-  }
-  const scores = [];
-  for (const angle of [0, -90, 90]) {
-    let score = 0;
-    for (const sample of samples) {
-      const patch = angle ? quarterTurn({ ...sample, gray: sample.pixels, mask: sample.bits }, angle) : sample;
-      const { text, confidence } = await read(worker, angle ? { ...patch, pixels: patch.gray } : patch, signal, 32);
-      const letters = text.match(/[\p{L}\d]/gu)?.length || 0;
-      score += Math.min(5, letters) * confidence / 100 + (numeric(text) ? 3 : 0);
+  // Score the top row and interior numeric cells in each proposed *reading*
+  // direction. Inverting digits can still look like digits (100 → 001);
+  // reward words in the header, as well as numbers in the body. A long
+  // caption alone is ambiguous and is never a vote for either direction.
+  const candidates = []
+  for (const angle of [0,-90,90]) {
+    signal?.throwIfAborted()
+    const candidate = angle ? detectTables(quarterTurn(page,angle),{inferFromMargin:false}) : layout
+    if (!candidate.tables.length) continue
+    const t = candidate.tables.reduce((a,b)=>a.cells.length>=b.cells.length?a:b)
+    const header = t.cells.filter(cell=>cell.r===0).slice(0,4)
+    const body = t.cells.filter(cell=>cell.r>0 && cell.c>0)
+    const interior = [body[0],body[1],body[Math.floor(body.length/2)],body.at(-1)].filter(Boolean)
+    let score = 0, count = 0
+    for (const cell of new Set([...header,...interior])) {
+      const crop = sampleCell(candidate.page,cell.quad,{mask:t.mask,border:t.ruled})
+      if (!crop || visibleSign(crop)==='—') continue
+      const {text,confidence}=await read(worker,crop,signal,36)
+      const words=text.match(/[\p{L}]{2,}/gu) || []
+      const letters=words.join('').length
+      const strength=Math.max(.12,Math.min(1,confidence/100))
+      const value=numeric(text)
+      const leadingZero=/^[+−-]?0\d/.test(text)
+      const unexpected=/[|{}<>`\\]/.test(text)
+      score+=cell.r===0 ? Math.min(8,letters)*strength + (letters>=3 ? 1 : 0) :
+        (value ? (leadingZero ? .25 : 4)+strength*2 : Math.min(3,letters)*strength)
+      if(unexpected)score-=1.5
+      count++
     }
-    scores.push({ angle, score });
+    candidates.push({candidate,score:count?score/count:0,angle})
   }
-  scores.sort((a, b) => b.score - a.score);
-  if (!scores[0].angle || scores[0].score < scores[1].score + 1) return layout;
-  const rotated = detectTables(quarterTurn(page, scores[0].angle));
-  return rotated.tables.length ? rotated : layout;
+  candidates.sort((a,b)=>b.score-a.score)
+  if (candidates.length<2 || candidates[0].score<candidates[1].score+.22) return layout
+  return candidates[0].candidate
 }
 
 async function readCell(worker, sample, signal, body) {
@@ -163,7 +172,9 @@ async function readTable(worker, page, table, signal, tick) {
 export async function recognizeTables(canvas, { signal, progress = () => {} } = {}) {
   signal?.throwIfAborted();
   progress('Определение строк и столбцов', 0);
-  const layout = detectTables(raster(canvas));
+  // A lone caption and a lone footnote are on opposite sides. Geometry alone
+  // cannot distinguish them; compare actual glyphs before choosing the turn.
+  const layout = detectTables(raster(canvas), { inferFromMargin: false });
   signal?.throwIfAborted();
   if (!layout.tables.length) throw new Error('Границы таблицы не найдены. Поверните изображение, выберите область крупнее или заполните вручную.');
   progress('Подготовка локального распознавания', .05);

@@ -14,6 +14,7 @@ import {
   weightFmt,
 } from './model.js';
 import { numberToWordsRu } from './report.js';
+import { outputSigner } from './night/signer-output.js';
 
 const esc = value => String(value ?? '')
   .replace(/&/g, '&amp;')
@@ -57,7 +58,8 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
   const shares = res.shares || [];
   const reportNo = o.reportNumber || caseItem.number;
   const totalWords = res.total ? numberToWordsRu(res.total) : '';
-  const appraiserName = appraiser?.name || o.appraiser || '—';
+  const signer = outputSigner(o,appraiser);
+  const appraiserName = signer.name;
 
   const rowsHtml = res.rows.map((r, idx) => `
     <tr>
@@ -101,7 +103,7 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
       <header class="print-head">
         <div>
           <div class="print-brand">РУСОЦЕНКА</div>
-          <div class="muted">ООО «РусОценка» · г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</div>
+          ${signer.company ? `<div class="muted">${esc(signer.company)}</div>` : ''}
         </div>
         <div class="print-meta">
           <div>Отчёт об оценке</div>
@@ -146,7 +148,7 @@ export function renderPrintableReport(caseItem, appraiser, attachments = null) {
             </tr>
             <tr>
               <th>Коэффициент вариации</th>
-              <td class="num">${res.variationCoeff != null ? res.variationCoeff.toFixed(2).replace('.', ',') + '%' : '—'}</td>
+              <td class="num">${res.rows.length >= 2 && res.variationCoeff != null ? res.variationCoeff.toFixed(2).replace('.', ',') + '%' : '—'}</td>
               <th>Готовность по ФСО</th><td class="num">${quality.score}% (${quality.passedCount}/${quality.totalChecks})</td>
             </tr>
           </tbody>

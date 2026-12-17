@@ -9,7 +9,7 @@ const openFields = ['condition', 'furniture', 'playground', 'sportsGround'];
 const longFields = ['clientPassport', 'clientAddress', 'address', 'basisDoc', 'encumbrances',
   'envDesc', 'entranceSecurity', 'parking', 'stopDistance', 'series'];
 const access = [
-  ['', 'Не указано'], ['in_person', 'Очный осмотр'], ['provided', 'Очный осмотр с фотофиксацией'],
+  ['', 'Не указано'], ['in_person', 'Очный осмотр'], ['provided', 'Очный осмотр с фотофиксацией'], ['partial', 'Частичный осмотр'],
   ['customer_photos', 'По фото заказчика'], ['remote', 'Дистанционно по документам и фото'],
   ['unavailable', 'Доступ не предоставлен'], ['no_access', 'Без доступа · по документам и фото'],
   ['other', 'Другой способ']
@@ -426,13 +426,13 @@ function bindInspection(form) {
     if (hint) hint.hidden = !conflict;
   };
   const write = () => {
-    warn(note,select.value === 'other' && !note.value.trim() ? 'Опишите способ осмотра.' : '');
+    warn(note,!note.value.trim() && select.value === 'partial' ? 'Укажите, что осмотрено и куда не было доступа.' : select.value === 'other' && !note.value.trim() ? 'Опишите способ осмотра.' : '');
     send(store,JSON.stringify({method:select.value,note:note.value,materials:materials.value}));
   };
   const show = () => {
     host.hidden = !select.value;
-    extra.open = select.value === 'other' || !!note.value || !!materials.value;
-    extra.querySelector('summary').textContent = select.value === 'other' ? 'Свой вариант' : 'Уточнить';
+    extra.open = ['other','partial'].includes(select.value) || !!note.value || !!materials.value;
+    extra.querySelector('summary').textContent = select.value === 'partial' ? 'Осмотренная часть объекта' : select.value === 'other' ? 'Свой вариант' : 'Уточнить';
     write();
     updateDate();
   };
@@ -602,6 +602,7 @@ export function applyInspectionFields(form, next, _previous = {}, edited) {
   if (changed('inspectionAccess','ocInspection')) {
     const {note='', materials=''} = parse(value('ocInspection'));
     next.inspectionAccess = value('inspectionAccess');
+    if (next.inspectionAccess === 'partial' && !text(note).trim()) throw new Error('Укажите, что осмотрено и куда не было доступа.');
     if (next.inspectionAccess === 'other' && !text(note).trim()) throw new Error('Опишите способ осмотра.');
     set('inspection',next.inspectionAccess && (text(note).trim() || text(materials).trim())
       ? {note,materials} : null);

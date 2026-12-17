@@ -211,8 +211,8 @@ function aggregate(v, cfg, area) {
   const exactMeanPrice = sum(rows, 'finalAdjustedPrice') / n;
   const meanPrice = Math.round(exactMeanPrice);
   const variance = center => rows.reduce((s, r) => s + (r.finalAdjustedPrice - center) ** 2, 0) / Math.max(1, n - 1);
-  const stdDev = Math.round(Math.sqrt(variance(meanPrice)));
-  const variationCoeff = stdDev / meanPrice * 100;
+  const stdDev = n > 1 ? Math.round(Math.sqrt(variance(meanPrice))) : null;
+  const variationCoeff = n > 1 ? stdDev / meanPrice * 100 : null;
   const pricePerSqm = weighted.round();
   const totalPrice = decimal(pricePerSqm).mul(area);
   const total = totalPrice.round(1000);
@@ -221,12 +221,12 @@ function aggregate(v, cfg, area) {
     exactWeightedPrice: weighted.number(), pricePerSqm, rawTotal: totalPrice.number(), total,
     meanPrice, exactMeanPrice, minPrice: sorted[0], maxPrice: sorted[n - 1],
     medianPrice: n % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
-    stdDev, exactStdDev: Math.sqrt(variance(exactMeanPrice)),
-    variationCoeff, variationPass: variationCoeff <= 33,
+    stdDev, exactStdDev: n > 1 ? Math.sqrt(variance(exactMeanPrice)) : null,
+    variationCoeff, variationPass: n > 1 && variationCoeff <= 33,
     grossAdjustment: sum(rows, 'grossAdjustment'), netAdjustment: sum(rows, 'netAdjustment'),
   });
   if (n === 1) v.warnings.push('Один аналог: вывод об однородности выборки невозможен.');
-  if (!v.variationPass) v.warnings.push('V выше 33% — проверьте причины разброса. Это порог методики продукта.');
+  if (n > 1 && !v.variationPass) v.warnings.push('V выше 33% — проверьте причины разброса. Это порог методики продукта.');
 }
 
 export function isIndividualShareCase(objectData) {

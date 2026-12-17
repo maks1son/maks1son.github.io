@@ -377,3 +377,5 @@
 }
 .ls-library[data-ls-examples="true"] [data-ls-examples] { order: -1; }
 .ls-library[data-ls-examples="true"] .ls-list .ls-example-tag { margin-right: 4px; }
+
+.ls-offer-location{font-size:.92em;color:var(--text-muted)} .ls-offer-location summary{cursor:pointer} .ls-offer-location[open] .ls-pair{margin-block:.5rem} .ls-offer-location input[type=checkbox]{width:auto;min-height:auto}

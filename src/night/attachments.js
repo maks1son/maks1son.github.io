@@ -781,6 +781,10 @@ async function IN(t, e, a = "document", n = {}) {
       l.push(m);
       continue;
     }
+    if (a==="map") {
+      try { await validateReportMap(u); }
+      catch(error) { l.push(u.name+": "+error.message); continue; }
+    }
     let h = u;
     if (a === "map" && !r || a === "analog_screenshot") {
       const f = await AN(u, a);
@@ -811,7 +815,12 @@ async function IN(t, e, a = "document", n = {}) {
     });
   }
   return c.length ? (a === "map" && (await checkMapQuota(c.reduce((u, m) => u + m.size, 0))), await di(t, async (u, m) => {
+    // IDB secondary indexes return equal timestamps in random UUID order.
+    // Give simultaneous selections (including a second tab) a stable sequence.
+    let last=lastAttachmentTime(u,a);
     for (const h of c) {
+      const stamp=Math.max(Date.now(),last+1);
+      h.createdAt=new Date(stamp).toISOString(); last=stamp;
       const f = Eo(h.blob, a, u);
       if (f) throw new Error(f);
       u.push(h);
@@ -1134,14 +1143,63 @@ async function PN(t, e = {}) {
 
 export { Sr, tn, Qo, cN, lN, cs, ro, EN, IN, Og, Ng, PN, au, eu, kU, Co, Ig, $U, SU, uN, _N, Wa, readImageDimensions, D1, j1, _1, di, xU };
 
+function lastAttachmentTime(rows,kind) {
+  return rows.reduce((n,row) => {
+    if (row.kind!==kind) return n;
+    const ms=Date.parse(row.createdAt);
+    return Number.isFinite(ms) && ms<253402300799999 ? Math.max(n,ms) : n;
+  },0);
+}
+async function validateReportMap(file) {
+  const m=Eo(file,"map",[]);
+  if(m) throw new Error(m);
+  const meta=readImageDimensions(await file.slice(0,1024*1024).arrayBuffer());
+  if(meta.mime!==file.type) throw new Error("Формат карты не совпадает с содержимым.");
+  let img;
+  try { img=await gN(file); if(!((img.naturalWidth||img.width)>0 && (img.naturalHeight||img.height)>0)) throw new Error(Ys); }
+  catch { throw new Error(Ys); }
+  finally { img?.close?.(); }
+}
+export async function replaceCaseMap(original,file) {
+  if(!original?.caseId || original.kind!=="map") throw new Error("Не выбрана карта дела.");
+  await validateReportMap(file);
+  const prepared=await AN(file,"map"), result=prepared.file, bytes=await result.arrayBuffer();
+  if(!bytes.byteLength || bytes.byteLength!==result.size) throw new Error("Не удалось прочитать файл карты.");
+  const copy=new File([bytes],result.name,{type:result.type,lastModified:result.lastModified});
+  await checkMapQuota(Math.max(0,copy.size-original.size));
+  return di(original.caseId,async(rows,store)=>{
+    const row=rows.find(x=>x.id===original.id && x.kind==="map");
+    if(!row || (row.revision??0)!==(original.revision??0))
+      throw new Error("Карта изменилась в другой вкладке. Обновите список перед заменой.");
+    // Do not carry provenance of a generated plan over to a user-supplied image.
+    const next={...row,name:copy.name,mime:copy.type,size:copy.size,blob:copy,revision:(row.revision??0)+1};
+    delete next.mapBinding; delete next.sha256;
+    await de(store.put(next)); return next;
+  });
+}
 export async function saveDocumentInfo(original, documentInfo) {
-  return di(original.caseId, async (rows,store) => {
+  const saved = await di(original.caseId, async (rows,store) => {
     const file = rows.find(row=>row.kind==="document" && row.id===original.id);
     if (!file || (file.revision ?? 0)!==(original.revision ?? 0))
       throw new Error("Документ изменён. Откройте дело повторно.");
     file.documentInfo = documentInfo;
     file.revision = (file.revision ?? 0)+1;
     await de(store.put(file));
-    Object.assign(original,{documentInfo,revision:file.revision});
+    return {documentInfo, revision:file.revision};
+  });
+  // A successful individual request precedes transaction commit. Do not show a
+  // newer revision or invalidate a retry on quota failure or transaction abort.
+  Object.assign(original,saved);
+}
+export async function deleteReviewedCaseAttachment(original) {
+  if (!original?.caseId || !["map","document","analog_screenshot"].includes(original.kind))
+    throw new Error("Файл не выбран. Список не изменён.");
+  return di(original.caseId, async (rows,store) => {
+    const row=rows.find(x=>x.id===original.id && x.kind===original.kind);
+    if (!row || (row.revision??0)!==(original.revision??0)) {
+      const error=new Error("Файл изменился в другой вкладке. Обновите список перед удалением.");
+      error.name="AttachmentConflict"; throw error;
+    }
+    await de(store.delete(row.id));
   });
 }

@@ -30,6 +30,14 @@ export function literal(value, empty = '—') {
   return String(value ?? '').trim().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\ud800-\udfff]/gu, '') || empty;
 }
 export const date = value => literal(value).replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3.$2.$1');
+const decisionClock=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Samara',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function decisionTime(value) {
+  const raw=literal(value,'');
+  if(!raw) return '';
+  if(!/^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(raw)) return date(raw);
+  const at=new Date(raw);
+  return Number.isFinite(at.getTime()) ? decisionClock.format(at)+' (по Самаре)' : raw;
+}
 export const percent = value => Number.isFinite(value) ? number(value, 6, 2) + '%' : '—';
 const signed = value => (value > 0 ? '+' : '') + number(value, 6);
 const names = {
@@ -98,7 +106,7 @@ export function characteristic(subject, row, factorId) {
 }
 
 const contextNames = {
-  city:'Населённый пункт', population:'Население', segment:'Сегмент', activity:'Активность',
+  city:'Населённый пункт', population:'Население', segment:'Сегмент', activity:'Активность',activityReason:'Основание активности рынка',
   market:'Рынок', territory:'Территория', propertyType:'Тип объекта', housingClass:'Класс жилья',
   expertGroup:'Группа экспертов', district:'Район', region:'Регион', valuationDate:'Дата оценки',
   offerDate:'Дата предложения', dealDate:'Дата сделки', priceType:'Тип цены', country:'Страна'
@@ -203,6 +211,23 @@ function notes(s) {
   const messages = [s.reason, d.overlapReason, ...(s.warnings || []), ...(s.issues || [])].map(x=>literal(x,'')).filter(Boolean);
   return [...new Set(messages)].join(' ');
 }
+// "suggested" may outlive an overridden decision in old cases. Only show it
+// when it describes the current unresolved suggestion or a bound source's
+// own recommendation. Read-only: decision history and previous reports stay put.
+function suggestionText(step) {
+  const draft = step.mode === 'proposed' || step.mode === 'review';
+  const source = step.source && ['confirmed','manual','calculated'].includes(step.mode) ? step.source : null;
+  if (!draft && !source) return '';
+  const recommendation = draft ? step.decision?.suggested : source.value ?? source.mean;
+  if (!Number.isFinite(recommendation)) return '';
+  const type = source?.type || step.type || step.decision?.type;
+  const suffix = ({percent:'%',coefficient:'коэф.',inverse:'коэф.',perSqm:'руб./м²',
+    absolute:'руб.',index:'индекс'})[type] || source?.unit || step.decision?.unit || '';
+  const amount = number(recommendation, 8) + (suffix && suffix !== '%' ? ' ' : '') + suffix;
+  const label = draft ? 'Текущее предложение (не принято)' :
+    recommendation === step.value ? 'Рекомендация источника' : 'Рекомендация источника (не принята)';
+  return label + ': ' + amount;
+}
 function decisionDetails(s, sourceIndex, share) {
   const d = s.decision || {};
   const scopes = {company:'Компания',case:'Дело',group:'Группа',factor:'Фактор',cell:'Ячейка'};
@@ -211,8 +236,8 @@ function decisionDetails(s, sourceIndex, share) {
   const source = sourceIndex ? 'Источник [' + sourceIndex + ']' : d.legacy ? 'Перенесено из прежнего расчёта' :
     s.mode === 'notApplicable' || d.sourceNote ? '' : 'Внешний источник не указан';
   return [source, binding, d.sourceNote && 'Источник информации: ' + literal(d.sourceNote), modeText(s), methodText(s) !== modeText(s) ? methodText(s) : '',
-    isValue(d.suggested) ? 'предложено: ' + literal(d.suggested) : '',
-    s.mode === 'notApplicable' ? '' : 'принято: ' + accepted(s,share), inputs(s)].filter(Boolean).join('; ');
+    suggestionText(s),
+    ['manual','confirmed','calculated'].includes(s.mode) ? 'принято: ' + accepted(s,share) : '', inputs(s)].filter(Boolean).join('; ');
 }
 export function stepExplanation(entry, share = false) {
   const s = entry.step;
@@ -244,7 +269,7 @@ export function reportView(subject, result, rows) {
       if (!card) sources.push(card = {...sourceCard(source, sources.length + 1), key});
     }
     const decision = step.decision || {};
-    const signature = [literal(decision.author,''), literal(decision.at,'')].filter(Boolean).join(', ');
+    const signature = [literal(decision.author,''), decisionTime(decision.at)].filter(Boolean).join(', ');
     return {who, step, card, signature, share, notes:notes(step), description:decisionDetails(step,card?.index,share)};
   }
   const factors = (subject.calc17?.factors || []).map((f,index) => ({
@@ -262,8 +287,8 @@ export function reportView(subject, result, rows) {
   }));
   // The engine numbers the current selection densely. Reports retain the
   // ordinal of the primary sample even if some earlier offers were excluded.
-  const remap = items => (items || []).map(item => String(item).replace(/^Аналог №(\d+):/,
-    (label,i) => rows[Number(i)-1]?.documentOrdinal ? 'Аналог №' + rows[Number(i)-1].documentOrdinal + ':' : label));
+  const remap = items => [...new Set((items || []).map(item => String(item).trim().replace(/\s+/g,' ').replace(/^Аналог №(\d+):/,
+    (label,i) => rows[Number(i)-1]?.documentOrdinal ? 'Аналог №' + rows[Number(i)-1].documentOrdinal + ':' : label)))];
   return {subject,result,rows,sources,factors,shares,context:contextText(subject),
     warnings:remap(result.warnings),issues:remap(result.issues)};
 }

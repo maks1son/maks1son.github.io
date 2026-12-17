@@ -61,19 +61,19 @@ test('parseEgrnDocument: парсит XML-выписку Росреестра с
   <extract_about_property_room>
     <details_statement><date_formation>2025-11-25</date_formation></details_statement>
     <room_record>
-      <object><common_data><cad_number>63:09:0201045:5015</cad_number></common_data></object>
+      <object><common_data><cad_number>63:00:0000000:9001</cad_number></common_data></object>
       <params><area>66.8</area></params>
       <location_in_build><level><floor>3</floor></level></location_in_build>
       <address_room><address><readable_address>Самарская область, г. Тольятти, ул. Новосадовая, д. 1, кв. 49</readable_address></address></address_room>
     </room_record>
     <right_records>
       <right_record>
-        <right_holders><right_holder><individual><surname>Иванова</surname><name>Елена</name><patronymic>Ивановна</patronymic></individual></right_holder></right_holders>
+        <right_holders><right_holder><individual><surname>Макетова</surname><name>Алиса</name><patronymic>Учебновна</patronymic></individual></right_holder></right_holders>
         <right_data><shares><share><numerator>193</numerator><denominator>461</denominator></share></shares></right_data>
         <underlying_documents><underlying_document><document_name>Договор купли-продажи</document_name><document_date>2014-03-24</document_date></underlying_document></underlying_documents>
       </right_record>
       <right_record>
-        <right_holders><right_holder><individual><surname>Разрезов</surname><name>Александр</name><patronymic>Михайлович</patronymic></individual></right_holder></right_holders>
+        <right_holders><right_holder><individual><surname>Формов</surname><name>Мирон</name><patronymic>Учебнович</patronymic></individual></right_holder></right_holders>
         <right_data><shares><share><numerator>268</numerator><denominator>461</denominator></share></shares></right_data>
       </right_record>
     </right_records>
@@ -82,12 +82,12 @@ test('parseEgrnDocument: парсит XML-выписку Росреестра с
   const res = parseEgrnDocument(xml);
   assert.equal(res.ok, true);
   assert.equal(res.format, 'xml');
-  assert.equal(res.data.cadastralNumber, '63:09:0201045:5015');
+  assert.equal(res.data.cadastralNumber, '63:00:0000000:9001');
   assert.equal(res.data.area, 66.8);
   assert.equal(res.data.floor, 3);
   assert.equal(res.data.egrnDate, '2025-11-25');
   assert.equal(res.data.shares.length, 2);
-  assert.equal(res.data.shares[0].holder, 'Иванова Елена Ивановна');
+  assert.equal(res.data.shares[0].holder, 'Макетова Алиса Учебновна');
   assert.equal(res.data.shares[0].num, 193);
   assert.equal(res.data.shares[0].den, 461);
   assert.ok(res.data.basisDoc.includes('Договор купли-продажи'));
@@ -97,22 +97,22 @@ test('parseEgrnDocument: парсит XML-выписку Росреестра с
 test('parseEgrnDocument: парсит скопированный текст выписки ЕГРН из PDF', () => {
   const txt = `
     Выписка из ЕГРН от 20.11.2026
-    Кадастровый номер: 63:01:0628002:4412
+    Кадастровый номер: 63:00:0000000:9004
     Адрес: Самарская область, г. Самара, Октябрьский район, ул. Мичурина, д. 52, кв. 18
     Площадь, м2: 58,6
     Этаж: 8
-    Правообладатель: Николаева Ольга Дмитриевна
+    Правообладатель: Схемова Алиса Учебновна
     Документ-основание: Договор купли-продажи от 12.05.2022г.
     Ограничение прав и обременение: не зарегистрировано
   `;
   const res = parseEgrnDocument(txt);
   assert.equal(res.ok, true);
   assert.equal(res.format, 'text');
-  assert.equal(res.data.cadastralNumber, '63:01:0628002:4412');
+  assert.equal(res.data.cadastralNumber, '63:00:0000000:9004');
   assert.equal(res.data.area, 58.6);
   assert.equal(res.data.floor, 8);
   assert.equal(res.data.egrnDate, '2026-11-20');
-  assert.equal(res.data.client, 'Николаева Ольга Дмитриевна');
+  assert.equal(res.data.client, 'Схемова Алиса Учебновна');
   assert.equal(res.data.encumbrances, 'Не зарегистрировано');
 });
 
@@ -204,20 +204,20 @@ test('parseEgrnFile: напрямую читает .docx и .zip-архив Ро
 test('normalizeOcrEgrnText: исправляет типовые OCR-опечатки в КН, площадях, датах и кириллице', () => {
   const dirty = `
     Выписка из ЕГРН от 25 . 11 . 2025
-    Кaдacтровый нoмер: 6З:О9;02О1045:5015
+    Кaдacтровый нoмер: 6З:ОО;00О0000:9001
     Площадь, м2: 66 , 8
     Этаж: 3
     Доля: 1 / 2
   `;
   const clean = normalizeOcrEgrnText(dirty);
-  assert.ok(clean.includes('63:09:0201045:5015'), 'Исправлен кадастровый номер с О/З/;');
+  assert.ok(clean.includes('63:00:0000000:9001'), 'Исправлен кадастровый номер с О/З/;');
   assert.ok(clean.includes('25.11.2025'), 'Исправлена дата');
   assert.ok(clean.includes('66,8'), 'Исправлена площадь');
   assert.ok(clean.includes('1/2'), 'Исправлена дробь доли');
 
   const parsed = parseEgrnDocument(clean);
   assert.equal(parsed.ok, true);
-  assert.equal(parsed.data.cadastralNumber, '63:09:0201045:5015');
+  assert.equal(parsed.data.cadastralNumber, '63:00:0000000:9001');
   assert.equal(parsed.data.area, 66.8);
   assert.equal(parsed.data.floor, 3);
   assert.equal(parsed.data.egrnDate, '2025-11-25');

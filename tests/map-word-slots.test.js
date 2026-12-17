@@ -6,7 +6,7 @@ import { fitMapSnapshots } from '../src/map/word-slots.js';
 import { renderPrintableReport } from '../src/print.js';
 import { defaultCases } from '../src/model.js';
 
-const sample = {name:'Тольятти-план-2026-12-13-182530.png'};
+const sample = {mapBinding:'map-v1:'+ 'a'.repeat(64),name:'Тольятти-план-2026-12-13-182530.png'};
 const manual = {name:'Вручную.png'};
 const slots = Array.from({length:4}, (_,i) => ({rid:'rId' + (73 + 2*i), base:'image' + (4+i)}));
 async function template() {
@@ -29,9 +29,9 @@ test('Вставка в Word: собственный план без обрез�
   for (let i=5;i<=7;i++) assert.equal(zip.file('word/media/image'+i+'.png'),null);
 });
 
-test('Отчёт без карты или с ручными снимками остаётся без правок к макету, смешанные слоты независимы', async () => {
+test('Отчёт без карты сохраняет макет; ручной снимок не наследует подпись издателя, смешанные слоты независимы', async () => {
   const {zip, xml, relsXml} = await template();
-  for (const maps of [[],[manual]]) {
+  for (const maps of [[]]) {
     const unchanged = fitMapSnapshots(zip,xml,relsXml,maps,slots);
     assert.equal(unchanged.xml,xml);
     assert.equal(unchanged.relsXml,relsXml);
@@ -41,8 +41,8 @@ test('Отчёт без карты или с ручными снимками о�
   assert.match(fitted.xml,/Рисунок 8\.4\. Объект оценки и аналоги/);
   assert.match(fitted.xml,/Рисунок 8\.6\. Объект оценки и аналоги/);
   for (const i of [73,75,77,79]) assert.ok(fitted.xml.includes('r:embed="rId'+i+'"'));
-  for (const i of [74,78]) assert.ok(fitted.relsXml.includes('Id="rId'+i+'"'));
-  for (const i of [76,80]) assert.ok(!fitted.relsXml.includes('Id="rId'+i+'"'));
+  assert.equal((fitted.xml.match(/План, предоставленный оценщиком/g)||[]).length,2);
+  for (const i of [74,76,78,80]) assert.ok(!fitted.relsXml.includes('Id="rId'+i+'"'));
 });
 
 test('Печатная версия выводит именно сохранённое вложение и не требует карты', () => {

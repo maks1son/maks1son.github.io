@@ -130,8 +130,8 @@ function statistics(row, view, selected, last) {
     row('11477F1E',['Среднее, руб./м²',number(r.meanPrice)]),
     row('11477F1E',['Медиана, руб./м²',number(r.medianPrice)]),
     row('11477F1E',['Минимум / максимум, руб./м²',number(r.minPrice) + ' / ' + number(r.maxPrice)]),
-    row('71959BBD',['Среднеквадратическое отклонение, руб./м²',number(r.stdDev)]),
-    row('293BAF4A',['Коэффициент вариации',percent(r.variationCoeff)])
+    row('71959BBD',['Среднеквадратическое отклонение, руб./м²',number(r.selectedCount>1 ? r.stdDev : null)]),
+    row('293BAF4A',['Коэффициент вариации',percent(r.selectedCount>1 ? r.variationCoeff : null)])
   );
   return rows;
 }
@@ -204,12 +204,17 @@ function contextualChapters(xml,view,tools,p) {
     ['2B81560B','9.1.2. Территория и период наблюдений'],['2CDD2687','9.1.2. Территория и период наблюдений'],
     ['6F2B6609','9.3. Обзор рынка недвижимости'],['35664619','9.3. Обзор рынка недвижимости']
   ]);
-  const location = [subject.calc17.context?.region,subject.calc17.context?.city,subject.district]
+  const location = [subject.calc17?.context?.region,subject.calc17?.context?.city,subject.district]
     .map(x=>literal(x,'')).filter(Boolean).join(', ');
   const intervals = [...new Set(view.sources.map(({source:s})=>[s.periodFrom,s.periodTo]
     .filter(Boolean).map(x=>date(x)).join(' – ')).filter(Boolean))];
-  xml = between(xml,'091DB781','642B3398',p('Адрес объекта: ' + literal(subject.address) + '.') +
-    (location ? p('Территория: '+location+'.') : ''));
+  // The optional legacy rendering retains its table sequence, without retaining a single donor cell.
+  const locationBody = tools.legacyLayout ?
+    '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="6300"/></w:tblGrid>' +
+    [['Адрес объекта',literal(subject.address)],['Территория, указанная в деле',location || 'Не указана отдельно']].map(row =>
+      '<w:tr>'+row.map(text=>'<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>'+p(text)+'</w:tc>').join('')+'</w:tr>').join('')+'</w:tbl>' :
+    p('Адрес объекта: ' + literal(subject.address) + '.') + (location ? p('Территория: '+location+'.') : '');
+  xml = between(xml,'091DB781','642B3398',locationBody);
   // No unattributed wear-scale image or generic neighbourhood ratings from the donor.
   xml = between(xml,'2317EC6E','14A7B103','');
   xml = between(xml,'500824A6','2B81560B',p(context || 'Условия анализа приведены в описании объекта и первичной выборки.'));
@@ -233,6 +238,10 @@ function contextualChapters(xml,view,tools,p) {
       });
   });
 }
+// A legacy manual correction is not evidence for the donor city's geography or a period.
+export function legacyChapters(xml,subject,tools) {
+  return contextualChapters(xml,{subject, context:tools.macroPeriod ? 'Указанный период: '+tools.macroPeriod+'.' : '',sources:[]},{...tools,legacyLayout:true},tools.paragraph);
+}
 export async function trimTemplateNotes(zip,xml) {
   const path = 'word/footnotes.xml';
   if (!zip.file(path) || /<w:footnoteReference\b/.test(xml)) return;
@@ -249,6 +258,11 @@ export function calcWord(xml, view, tools) {
     const block = tools.paragraph(text).replace('<w:sz w:val="22"/>','<w:sz w:val="20"/>');
     return heading ? keep(block).replace('<w:rPr>','<w:rPr><w:b/>') : block;
   };
+  // Raw LF in w:t is not a Word line break. Keep editable text and its
+  // existing styles, but preserve the assessor's explicit paragraph layout.
+  const decisionParagraph = text => p(text).replace(
+    /(<w:t\b[^>]*>)([^<]*)(<\/w:t>)/gu,
+    (_,start,value,end) => start + value.replace(/\r\n?|\n/g, '</w:t><w:br/><w:t xml:space="preserve">') + end);
   const title = [partialShareTitle(r), 'Стоимость полного права: ' + number(r.total) + ' руб.']
     .filter(Boolean).map(line=>p(line,true).replace('<w:pPr>','<w:pPr><w:jc w:val="center"/>')).join('');
   const reference = sources.length ? sources.map(c=>p(c.label + '. ' + c.details + (c.url ? '. ' + c.url : ''))).join('') :
@@ -259,7 +273,7 @@ export function calcWord(xml, view, tools) {
     subject.calc17.scenarioReason && p('Основание выбора варианта: ' + literal(subject.calc17.scenarioReason)),
     ...factors.flatMap(f=>[
       p(f.order + '. ' + f.label,true),
-      ...f.entries.map(entry=>p(entry.who + '. ' + stepExplanation(entry)))
+      ...f.entries.map(entry=>decisionParagraph(entry.who + '. ' + stepExplanation(entry)))
     ]),
     !factors.length && p('В расчёт не включены корректировки.'),
     !factors.some(f=>f.id==='f07') && p('Условия продажи показаны в таблице 12.1. Отдельная поправка на них не назначена.'),
@@ -294,11 +308,11 @@ export function calcWord(xml, view, tools) {
   const individual = new Map([
     ['1D03461C',p('________________________')],
     ['3B3EBED4',p('Директор ' + literal(subject.company,'ООО «РусОценка»') + ' ________________________')],
-    ['33911E5D',p('Класс жилья: ' + literal(subject.calc17.context?.housingClass || subject.housingClass,'не указан') + '.')],
+    ['33911E5D',p('Класс жилья: ' + literal(subject.calc17?.context?.housingClass || subject.housingClass,'не указан') + '.')],
     ['12F1373D',''],
     ['3047EE81',''],
     ['003E7EA9',p('Характеристики, использованные для сопоставления с аналогами, приведены в таблице 12.1.')],
-    ['6C0E2757',p('Рынок: ' + literal(subject.calc17.context?.market || subject.market,'не указан') + '.')],
+    ['6C0E2757',p('Рынок: ' + literal(subject.calc17?.context?.market || subject.market,'не указан') + '.')],
     ['6146AB6D',p('Адрес объекта: ' + literal(subject.address) + '.')],
     ['371775F6',p('Применён сравнительный подход. Характеристики выборки приведены в разделе 9.4, расчёт по выбранным аналогам — в разделе 12.')],
     ['6A9BC0DA',p('Использованы цены предложений из материалов дела.')],
@@ -335,6 +349,7 @@ export function calcAppendix(xml, rels, view, {paragraph,escape,heading}) {
 // merely because a donor DOCX contained that publisher's example.
 export function legacyWord(xml,subject,rows,tools) {
   const p=tools.paragraph;
+  xml=legacyChapters(xml,subject,tools);
   const url=safeUrl(tools.legacyLink);
   const reference=url ? 'Ссылка, заданная для этого дела: '+url+'.' :
     'Использован прежний расчёт дела. Подтверждённые редакции источников поправок не назначены.';

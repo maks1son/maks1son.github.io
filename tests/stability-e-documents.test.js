@@ -330,18 +330,14 @@ test("Word: диаграмма из шаблона не выдаётся за т
   const doc=await renderWord(t,input.objectData,input.analogs,{isDraft:false},true);
   const own=await doc.file("word/document.xml").async("text");
   const x=clean(own);
-  assert.ok(/Рисунок9\.1\.Структурапредложенийрынканедвижимости\(иллюстрацияизшаблона\)/.test(x),"Диаграмма прямо помечена как шаблонная");
-  assert.doesNotMatch(x,/ОценщикомвыполненанализсостояниярынканедвижимостигородаТольятти|volga-info\.ru|74%изобщегочисла|предварительнобылиисключены«выбросы»/i);
-  assert.match(x,/Долинадиаграмменеиспользуютсяврасчётестоимости/);
+  assert.doesNotMatch(x,/Рисунок9\.1\.Структурапредложенийрынканедвижимости|иллюстрацияизшаблона|ОценщикомвыполненанализсостояниярынканедвижимостигородаТольятти|volga-info\.ru|74%изобщегочисла|предварительнобылиисключены«выбросы»/i);
+  assert.doesNotMatch(x,/Рынокжилойнедвижимостиявляетсянаиболееразвитым/);
   assert.match(x,/длярасчётавыбрано3предложения/);
   const template=await JSZip.loadAsync(readFileSync(new URL("../public/templates/rusocenka_apartment_template.docx",import.meta.url)));
-  assert.deepEqual(await doc.file("word/media/image12.png").async("nodebuffer"),
-    await template.file("word/media/image12.png").async("nodebuffer"));
-  const rel=await doc.file("word/_rels/document.xml.rels").async("text");
-  const part=rel.match(/<Relationship\b[^>]*Target="media\/image12\.png"[^>]*>/);
-  const imageId=part?.[0].match(/\bId="([^"]+)"/)?.[1];
-  assert.ok(imageId&&own.includes('r:embed="'+imageId+'"'),"Иллюстрация всё ещё встроена в документ");
-
+  for (const zip of [doc,template]) {
+    assert.equal(zip.file("word/media/image12.png"),null);
+    assert.ok(!(await zip.file("word/_rels/document.xml.rels").async("text")).includes('Target="media/image12.png"'));
+  }
   const other=sample(6);
   const byCity="Предоставленная редакция справочника города, учебный контроль № 15.";
   const ownText="В городе Тольятти достаточно развиты все сегменты рынка недвижимости: учебный ручной обзор № 17.";
@@ -349,13 +345,13 @@ test("Word: диаграмма из шаблона не выдаётся за т
   const imageNote=/\(иллюстрацияизшаблона\)/;
   const fromCity=clean(await renderWord(t,other.objectData,other.analogs,sources));
   assert.ok(fromCity.includes(clean(byCity)));
-  assert.match(fromCity,imageNote);
+  assert.doesNotMatch(fromCity,imageNote);
   other.objectData.reportTextOverrides={marketOverviewText:ownText,
     finalSummaryText:"Учебный итог: вот фактически записанная редакция № 18."};
   const ownOverview=clean(await renderWord(t,other.objectData,other.analogs,sources));
   assert.ok(ownOverview.includes(clean(ownText)));
   assert.ok(ownOverview.includes(clean(other.objectData.reportTextOverrides.finalSummaryText)));
   assert.ok(!ownOverview.includes(clean(byCity)));
-  assert.match(ownOverview,imageNote);
+  assert.doesNotMatch(ownOverview,imageNote);
   assert.match(ownOverview,/длярасчётавыбрано3предложения/);
 });

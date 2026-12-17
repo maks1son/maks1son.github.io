@@ -1,3 +1,4 @@
+import {drawRegionalBackground} from './listing-regional-background.js';
 import "../map/renderer.css";
 import { m as pt, p as Lt, c as Ct, b as ct, d as ne, w as ft, i as Mt, g as Et, z as oe, h as re, j as ie, f as se, s as ae } from "./controller.js";
 import { d as le, c as ce, l as ue, m as Ft, b as fe, a as de } from "./renderer-scene.js";
@@ -166,12 +167,13 @@ function Pe(t,regional) {
     l = 11.58,
     u = null;
   function m(a, p, M) {
-    e = a, c = p, s = M, l = regional ? 9 : we(t.meta, a, p, M), u = null;
+    e = a, c = p, s = M, l = regional ? 1 : we(t.meta, a, p, M), u = null;
   }
   function w(a, p = null, M = !1) {
     const b = Ct(a);
     if (regional) {
-      b.center = [ct(b.center[0],47,52), ct(b.center[1],51.5,55)];
+      b.center = [ct(b.center[0],-180,180), ct(b.center[1],-85,85)];
+      b.zoom=ct(b.zoom,l,21);
       return b;
     }
     let k = bt(b, e, c, s);
@@ -1533,7 +1535,7 @@ function Je(t, {
   onOrientation: w
 }) {
   const a = document.createElement("canvas");
-  a.className = "pm-surface", a.tabIndex = 0, a.setAttribute("role", "application"), a.setAttribute("aria-label", "План Тольятти. Стрелки перемещают карту, Shift и стрелки меняют наклон и поворот. Плюс и минус меняют масштаб. Enter выбирает центр. Все объекты доступны в списке.");
+  a.className = "pm-surface", a.tabIndex = 0, a.setAttribute("role", "application"), a.setAttribute("aria-label", (regional?"Карта базы объявлений.":"План Тольятти.")+" Стрелки перемещают карту, Shift и стрелки меняют наклон и поворот. Плюс и минус меняют масштаб. Enter выбирает центр. Все объекты доступны в списке.");
   const p = a.getContext("2d", {
     alpha: !1
   });
@@ -1708,6 +1710,7 @@ function Je(t, {
     try {
       const yt = g.draw(p, ot, E, B, X, Dt, O),
         Wt = j < G && !h.matches ? Math.sin(Math.PI * (G - j) / 260) : 0;
+      if(regional)drawRegionalBackground(p,ot,B,ft);
       const visibleOnly=g.visibleOnly();
       if(visibleOnly) {
         // The clipped turn frame cannot be translated to reveal its bleed.
@@ -1763,6 +1766,14 @@ function Je(t, {
   }
   function ht(j) {
     if (b.aborted) return;
+    if (regional && (t.clientWidth <= 1 || t.clientHeight <= 1)) {
+      // List mode hides the canvas. Its zero-sized controls do not describe the
+      // map's padding and must not translate its camera while off screen.
+      const {padding, occlusions, ...data} = j;
+      E = {...E, ...data};
+      P = null;
+      return;
+    }
     j.selectedId && E.selectedId !== j.selectedId && !h.matches && (G = performance.now() + 260), P = null;
     const X = N(),
       $ = E.mode && j.mode && E.mode !== j.mode,

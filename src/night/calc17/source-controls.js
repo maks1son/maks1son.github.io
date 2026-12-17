@@ -20,6 +20,7 @@ export const valueText=rule=>{
 export const factorName=(factors,id)=>factors.find(f=>f.id===id)?.label || id || "Без фактора";
 const fields={
   priceType:"Тип цены",housingClass:"Класс жилья",
+  "subject.statFloorRow":"Строка этажности объекта","analog.statFloorRow":"Строка этажности аналога",
   "subject.floorBand":"Группа этажа объекта","analog.floorBand":"Группа этажа аналога",
   population:"Население",city:"Город",region:"Регион",country:"Страна",territory:"Территория",
   market:"Рынок",activity:"Активность рынка",segment:"Сегмент",propertyType:"Тип недвижимости",

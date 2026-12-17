@@ -1,4 +1,5 @@
 import { bargaining, levels, publishedValue } from "./published-values.js";
+import { isBargainingCitation, isFloorCitation } from "./engine-published-criteria.js";
 import "./library.css";
 import { FACTORS, REFERENCES, evaluateRule, filterRules } from "./catalog.js";
 import { ruleContext } from "./engine-context.js";
@@ -8,26 +9,27 @@ import { editSource, fileFor, showTable } from "./source-editor.js";
 import { esc, button, select, textInput, valueText, factorName, pretty, describeConditions } from "./source-controls.js";
 
 const status={eligible:"Подходит по условиям",review:"Нужна сверка",blocked:"Не применимо"};
-const stateLabel=rule=>rule.archived?"Архив":rule.verified?"Сверено":"Черновик";
+const isCitation=rule=>isBargainingCitation(rule)||isFloorCitation(rule);
+const stateLabel=rule=>rule.archived?"Архив":rule.verified?(isCitation(rule)?"Цитата сверена":"Сверено"):"Черновик";
 const tableAddress=row=>[["стр.",row.page],[/^табл/i.test(row.table)?"":"табл.",row.table],["строка",row.row],["столбец",row.column]]
   .filter(([,v])=>v!=null && v!=="").map(([name,v])=>name?name+" "+v:v).join(" · ");
 const meta=(...parts)=>parts.filter(Boolean).join(" · ");
 const referenceLink=rule=>{
   try{
     const href=checkedURL(rule.url);
-    return href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Первоисточник ↗</a>`:"";
+    return href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${isCitation(rule)?"Вторичная цитата":"Открыть источник"} ↗</a>`:"";
   }catch{return "";}
 };
 const details=(row,factors)=>[
   ["Фактор",factorName(factors,row.factorId)],["Значение",valueText(row)],["Среднее из таблицы",pretty(row.mean)],
   ["Вид",sourceTypes[row.type]],["Направление",({direct:"Прямое",inverse:"Обратное",discount:"Скидка"})[row.direction]],
   ["Издатель",row.publisher],["Название",row.title],["Авторы",row.author],["Год",row.year],["Редакция",row.edition],
-  ["Исследование",row.study],["Метод",row.method],["Публикация",row.publicationDate],
+  ["Исследование",row.study],["Метод",row.method],["Публикация",row.publicationDate],["Дата анонса",row.announcementDate],["Результаты на дату",row.asOfDate],["Основание сверки дат",row.dateEvidence],
   ["Наблюдения",meta(row.periodFrom,row.periodTo)],["Срок применения",meta(row.validFrom,row.validTo)],
   ["Территория",row.territory],["Сегмент",row.segment],["Рынок",row.market],["Активность",row.activity],
   ["Условия",describeConditions(row.conditions)],["Исключения",row.exclusions],
   ["Положение",tableAddress(row)],["Способ ввода",row.pendingTransfer?"Нужен повторный перенос":row.enteredByHand?"Ручной":row.cell?"Из сверенной таблицы":""],["Контрольная ячейка",row.cell?.address],["Сноски к строке",row.cell?.notes],["Примечания",row.notes],["Права",sourceRights[row.rights]],["Основание",row.rightsNote],
-  ["Исходный указатель",row.catalogueId],["Редактор",row.recordedBy],["Изменено",row.recordedAt],["Версия",row.versionId],
+  ["Происхождение",isCitation(row)?"Цитата из отчёта, не полный выпуск издателя":""],["Исходный указатель",row.catalogueId],["Редактор",row.recordedBy],["Изменено",row.recordedAt],["Версия",row.versionId],
   ["Оригинал",row.attachmentName],["SHA-256",row.attachmentHash]
 ];
 const description=(row,factors)=>`<dl class="kb-description">${details(row,factors).filter(([,value])=>value!=="" && value!=null)

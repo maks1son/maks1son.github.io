@@ -25,7 +25,7 @@ const requireThat = (valid, message) => { if (!valid) throw new Error(message); 
 // A finding aid may locate an edition, not a measured observation.
 export function fromReference(ref,factor){
   const allowed=["publisher","title","author","edition","year","study","method","segment","territory","market","activity","expertGroup","url","page",
-    "table","row","column","notes","publicationDate","periodFrom","periodTo"];
+    "table","row","column","notes","publicationDate","announcementDate","asOfDate","dateEvidence","periodFrom","periodTo"];
   const input=Object.fromEntries(allowed.filter(k=>ref[k]!=null).map(k=>[k,ref[k]]));
   input.factorId=factor || ref.factorIds?.[0] || "f01";
   input.catalogueId=ref.id;

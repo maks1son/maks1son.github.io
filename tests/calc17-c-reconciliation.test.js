@@ -27,7 +27,7 @@ test('C · несколько отключений: изменяются пол�
   assert.deepEqual(v.rows.map(r=>r.weight),[.5,.5]);
   offers[1].selected=false;
   v=calc({},offers,o);
-  assert.deepEqual([v.total,v.pricePerSqm,v.variationCoeff],[5500000,110000,0]);
+  assert.deepEqual([v.total,v.pricePerSqm,v.variationCoeff],[5500000,110000,null]);
   assert.equal(v.rows[0].weight,1);
   assert.deepEqual(v.shares.map(s=>s.rounded),[1375000,4125000]);
   assert.match(v.warnings.join(' '),/Один аналог/);

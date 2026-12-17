@@ -729,7 +729,7 @@ function o3(t, e, a) {
   return s && a.push("Возможный дубль: совпадают дом, этаж, площадь и цена. Сверьте источник."), !1;
 }
 function Yq(t, e, a, {
-  local: n = !1
+  local: n = !1, fromLibrary = false
 } = {}) {
   const r = b => ({
     analog: null,
@@ -743,10 +743,13 @@ function Yq(t, e, a, {
   const i = Nn(s.address).split(/[;\n]|(?:^|[\s,])(?:тел(?:ефон)?[.: ]|контакт|продавец|агент:|\+7|8\s*\()/iu)[0].trim();
   if (!i || /[@<>]|\d{7,}/u.test(i)) return r("Уточните адрес дома в исходном объявлении.");
   const c = Nn(a.objectData?.address);
-  if ([i, c].some(b => !b || ya(b).foreign || !D4(b) && n !== !0)) return r("С карты можно перенести только объявление и дело в границах Тольятти.");
+  if (!c) return r("Сначала укажите адрес объекта оценки.");
+  const outside=[i,c].some(b=>ya(b).foreign || !D4(b) && n!==true);
+  if (outside && !fromLibrary) return r("С карты можно перенести только объявление и дело в границах Тольятти.");
   const l = [],
     d = u1(s.url),
     p = f1(s.source, d);
+  if(outside && fromLibrary) l.push("Проверьте территорию и сопоставимость с объектом. Предложение добавится вне расчёта.");
   !p && !d && l.push("Площадка не указана. Уточните источник перед расчётом.");
   const u = Yf(s, e),
     m = Jf(s.published, hr(e.objectData?.valuationDate)),

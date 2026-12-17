@@ -36,8 +36,9 @@ export function parseCell(raw, hint = '') {
   if (/^(?:н\s*[/.]\s*п\.?|не применим[оа]?|не требуется)$/iu.test(s)) return info('na', 'Проверьте неприменимость для этого аналога.')
   if (/^(?:[=@]|[-+][a-zа-я_(])/iu.test(s)) return info('formula', 'Формула не выполнялась. Сверьте и впишите результат как число.')
   if (s.length > 192) return info('text', 'Выберите числовую ячейку.')
-  const normalized = s.replaceAll('−', '-').replace(/([*†‡]+)$/u, '').trim()
-  const footnote = s.match(/[*†‡]+$/u)?.[0] || ''
+  // Superscripts without an explicit unit could be a power (3²), not a note.
+  const footnote = s.match(/[*†‡]+$/u)?.[0] || s.match(/(?<=%)\s*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\[\d{1,3}\])$/u)?.[0]?.trim() || ''
+  const normalized = (footnote ? s.slice(0, -footnote.length) : s).replaceAll('−','-').trim()
   if (/^\[/.test(normalized) !== /\]\s*%?$/.test(normalized))
     return info('text', 'Проверьте границы интервала.')
   const source = normalized.replace(/^(?:от\s+|\[)/iu, '').trim()
@@ -152,6 +153,34 @@ export function makeBook(sheets, attrs = {}) {
   return { version: 1, sourceName: clean(attrs.sourceName), active, sheets: cleanSheets, selection, verified: false }
 }
 
+export function hasReadableNumbers(sheet) {
+  return !!sheet?.rows.slice(sheet.headerRows).some(row=>row.some((value,col)=>
+    col !== sheet.labelColumn && ['number','range'].includes(parseCell(value).kind)))
+}
+
+export function sourcePage(sheet, row) {
+  const parse = value => /^[1-9][0-9]*$/.test(String(value || '')) ? Number(value) : 0
+  return parse(sheet?.origins?.[row] ?? sheet?.page)
+}
+
+// Keep the original of each separately pasted fragment in this edit session.
+// Labels for the comparison pane must not alias an earlier pasted/office table.
+export function appendPasted(book, original, parsed, sourceName = '') {
+  const edited = book?.sheets || []
+  const originals = original?.sheets || []
+  const taken = new Set([...edited.map(s=>s.name), ...edited.flatMap(s=>s.sourceNames), ...originals.map(s=>s.name)])
+  let next = 1
+  const pasted = parsed.sheets.map(sheet => {
+    while (taken.has('Буфер · фрагмент ' + next)) next++
+    const name = 'Буфер · фрагмент ' + next++
+    return { ...sheet, name, sourceNames:sheet.rows.map(()=>name) }
+  })
+  return {
+    book:makeBook([...edited,...pasted],{active:edited.length,sourceName}),
+    original:makeBook([...originals,...pasted],{active:originals.length,sourceName}),
+  }
+}
+
 export function coveredCell(sheet, r, c) {
   return sheet.merges.find(([a,b,y,x]) => a <= r && b <= c && r <= y && c <= x)
 }
@@ -207,13 +236,24 @@ export function readSelection(sheet, r, c, { unit = '', interval = false } = {})
     page: sheet.origins[r] ?? sheet.page, table: sheet.sourceNames?.[r] || sheet.name, address,
   }
   if (interval) {
+    // Bind min, mean and max to the same physical ancestor header cells.
+    // Names alone are not identities (two editions may have identical titles).
+    const ancestry = col => {
+      const path = []
+      for (let row = 0; row < sheet.headerRows - 1; row++) {
+        const [top,left] = coveredCell(sheet,row,col) || [row,col]
+        if (clean(sheet.rows[top]?.[left])) path.push(top + ':' + left)
+      }
+      return path.join('|')
+    }
+    const group = ancestry(c)
     const parts = {}
     const coordinates = []
     let inferred = data.unit
     for (let col = 0; col < sheet.rows[r].length; col++) {
       const heading = headerAt(sheet, col)
       const field = role(heading)
-      if (!field || col === sheet.labelColumn) continue
+      if (!field || col === sheet.labelColumn || ancestry(col) !== group) continue
       if (Object.hasOwn(parts, field)) throw new Error('Несколько наборов границ. Перенесите интервал из одной ячейки.')
       const value = parseCell(sheet.rows[r][col], headerUnit(heading) || unit)
       if (value.kind === 'blank' && field === 'mean') continue

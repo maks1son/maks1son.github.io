@@ -1,3 +1,4 @@
+import { documentCopyStatus, documentLabel } from "./document-label.js";
 import { printCalculation, printMaterials } from "./calc17/export-print.js";
 import { reportView, reportAttachments, requireExportable, permittedDocument, quantity, partialShareTitle } from "./calc17/export-data.js";
 import { calcSheets, calcExcelStyles } from "./calc17/export-excel.js";
@@ -1106,7 +1107,7 @@ function uz(t, e, a) {
     const g = r.length >= 2 && a.rows.some(C => C.finalAdjustedPrice > 0) ? `STDEV(${m}24:${h}24)/AVERAGE(${m}24:${h}24)` : "0",
       b = "C24:" + h + "24",
       v = "ROUND(AVERAGE(" + b + "),0)",
-      M = r.length < 2 ? "0" : "IF(" + v + ">0,ROUND(SQRT(SUMPRODUCT((" + b + "-" + v + ")^2)/" + (r.length - 1) + "),0)/" + v + ",0)",
+      M = r.length < 2 ? '""'  : "IF(" + v + ">0,ROUND(SQRT(SUMPRODUCT((" + b + "-" + v + ")^2)/" + (r.length - 1) + "),0)/" + v + ",0)",
       k = calculatePrimaryMarketStats(a.rows.map(C => ({
         price: C.finalAdjustedPrice * C.area,
         area: C.area
@@ -1114,7 +1115,7 @@ function uz(t, e, a) {
     i.push({
       index: 30,
       height: 22,
-      cells: [Ht("A30", "Коэффициент вариации (V)", 11), we("B30", M, a.variationCoeff / 100, 9), we("C30", "IF(COUNT(" + b + ')<2,"Один аналог: разброс не проверен",IF(B30<=0.33,"V ≤ 33%","V > 33%"))', r.length < 2 ? "Один аналог: разброс не проверен" : a.variationPass ? "V ≤ 33%" : "V > 33%", 17)]
+      cells: [Ht("A30", "Коэффициент вариации (V)", 11), we("B30", M, r.length>1 && Number.isFinite(a.variationCoeff) ? a.variationCoeff / 100 : "", 9), we("C30", "IF(COUNT(" + b + ')<2,"Один аналог: разброс не проверен",IF(B30<=0.33,"V ≤ 33%","V > 33%"))', r.length < 2 ? "Один аналог: разброс не проверен" : a.variationPass ? "V ≤ 33%" : "V > 33%", 17)]
     }), l > 3 && c.push(`C30:${d}30`), i.push({
       index: 31,
       height: 40,
@@ -1860,7 +1861,7 @@ async function exportReportPackage(t, e = null, a = {}) {
     });
   }
   const B = new Date().toLocaleString("ru-RU"),
-    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${signer.fullCompany || "Не указана"}`, `Оценщик: ${signer.name}`, `Объект: ${objectCardReport(n).title}, ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${objectCardReport(n).area} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${Number(s.variationCoeff ?? 0).toFixed(2)}% (порог проверки 33%)`, `Внутренняя проверка: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — ${c ? "проект отчёта" : "отчёт об оценке"} Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
+    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${signer.fullCompany || "Не указана"}`, `Оценщик: ${signer.name}`, `Объект: ${objectCardReport(n).title}, ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${objectCardReport(n).area} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${s.selectedCount>1 && Number.isFinite(s.variationCoeff) ? s.variationCoeff.toFixed(2)+"%" : "не определена"} (порог проверки 33%)`, `Внутренняя проверка: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — ${c ? "проект отчёта" : "отчёт об оценке"} Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
   if (signer.snapshot && (signer.visibleDocs.length || signer.incomplete))
     E.push("• 06_Документы_оценщика/ — оригиналы для приложения № 1: " + signer.visibleDocs.length + "; порядок и SHA-256 в manifest.json");
   if (signer.issue) E.push("", "ПРОЕКТ. " + signer.issue);
@@ -2074,7 +2075,7 @@ function renderPrintReport(t, e, a = null, options = {}) {
             </tr>
             <tr>
               <th>Коэффициент вариации</th>
-              <td class="num">${r.variationCoeff != null ? r.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"}</td>
+              <td class="num">${r.selectedCount>1 && r.variationCoeff != null ? r.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"}</td>
               <th>Внутренняя проверка</th><td class="num">${signer.draft || !s.canMarkReady ? "Проект" : "Пройдена"} (${s.passedCount}/${s.totalChecks})</td>
             </tr>
           </tbody>
@@ -2147,9 +2148,9 @@ function renderPrintReport(t, e, a = null, options = {}) {
         <section class="print-docs-section">
           <h2>Приложение. Документы объекта оценки</h2>
           <ul class="print-doc-list">
-            ${documents.map(m => `<li>${me(m.caption || m.name)}${m.size ? ` — ${Math.round(m.size / 1024)} КБ` : ""}</li>`).join("")}
+            ${documents.map(m => `<li>${me(m.caption || documentLabel(m))}${m.documentInfo?.source ? " · Предоставил: " + me(m.documentInfo.source) : ""} · ${me(documentCopyStatus(m,m.pages?.length || 0))}</li>`).join("")}
           </ul>
-          ${documents.map(doc=>(doc.pages || []).map((url,index)=>`<div style="break-before:page;break-inside:avoid"><p>${me(doc.caption || doc.name)} · стр. ${index+1}</p><img style="width:100%;height:225mm;object-fit:contain" src="${me(url)}" alt=""></div>`).join("")).join("")}
+          ${documents.map(doc=>(doc.pages || []).map((url,index)=>`<div style="break-before:page;break-inside:avoid"><p>${me(doc.caption || documentLabel(doc))} · стр. ${index+1}</p><img style="width:100%;height:225mm;object-fit:contain" src="${me(url)}" alt=""></div>`).join("")).join("")}
         </section>
       ` : ""}
 

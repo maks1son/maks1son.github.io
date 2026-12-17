@@ -1,3 +1,4 @@
+import { isBargainingCitation, isFloorCitation, quotedRows } from './engine-published-criteria.js';
 // Applicability is not acceptance. An eligible row still needs an appraiser's decision.
 // Unknown facts propagate through AND/OR/NOT; a malformed expression is never a match.
 const text = v => String(v ?? '').trim().replace(/\s+/gu, ' ').toLowerCase().replaceAll('ё', 'е')
@@ -18,6 +19,7 @@ const names = {
   market: 'Рынок', activity: 'Активность рынка', segment: 'Сегмент',
   territory: 'Территория', country: 'Страна', city: 'Город', region: 'Регион',
   population: 'Население', district: 'Район', priceType: 'Тип цены',
+  'subject.statFloorRow':'Строка этажности объекта (Характеристики → Этаж)', 'analog.statFloorRow':'Строка этажности аналога (Характеристики → Этаж)', dateEvidence:'Основание сверки дат в карточке источника',
   housingClass: 'Класс жилья', propertyType: 'Тип объекта',
   expertGroup: 'Категория экспертов', dealDate: 'Дата сделки', offerDate: 'Дата предложения',
 }
@@ -143,17 +145,36 @@ export function evaluateRule(rule, context = {}) {
   if (context.factorId && rule.factorId && rule.factorId !== context.factorId) reject('Строка относится к другому фактору.')
   const { publicationDate, periodFrom, periodTo, validFrom, validTo } = rule
   const { valuationDate: day } = context
-  // A dated annual edition cited without a survey interval requires
-  // an explicit reviewer decision. Do not invent observation dates.
-  const annualCitation = rule.catalogueId === 'report-483046-bargaining' &&
-    rule.factorId === 'f01' && rule.edition === '2025' && publicationDate === '2025-12-15' &&
-    rule.url === 'https://ru.scribd.com/document/1050154138/Report' &&
-    empty(periodFrom) && empty(periodTo) && validDay(day) && day >= publicationDate
-  if (annualCitation) reasons.push('В цитате Лейфера нет дат наблюдений. Сверьте период и обоснуйте применимость к дате оценки.')
+  if (isFloorCitation(rule) || isBargainingCitation(rule)) {
+    if (empty(context.segment)) requireField('segment');
+    else if (norm('segment', context.segment) !== 'квартира') reject('Цитата относится к квартирам. Проверьте сегмент.');
+    for (const x of [context.subject, context.analog]) {
+      if (x?.unitKind === 'room' || /комнат[ауые]/iu.test(String(x?.propertyType??''))) reject('Цитата о квартире не переносится на отдельную комнату.');
+    }
+    if (empty(context.priceType)) requireField('priceType');
+    else if (norm('priceType',context.priceType)!=='предложение') reject('В цитате использованы цены предложений, не сделок.');
+  }
+  if (isBargainingCitation(rule)) {
+    if (empty(rule.dateEvidence)) requireField('dateEvidence');
+    if (empty(rule.dateEvidence) && publicationDate === '2025-12-15') {
+      requireField('publicationDate');
+      reasons.push('15.12.2025 — анонс издания. Укажите подтверждённые дату публикации и период наблюдений в новой версии источника.');
+    }
+  }
+  if (isFloorCitation(rule)) {
+    const rows = quotedRows(rule);
+    if (!rows) reject('Не распознана пара строк цитаты об этаже. Сверьте координаты в новой версии источника.');
+    else for (const [i,side] of ['subject','analog'].entries()) {
+      const fact = context[side]?.statFloorRow;
+      if (empty(fact)) requireField(side + '.statFloorRow');
+      else if (String(fact) !== rows[i]) reject('Не совпадает строка этажности ' + (i ? 'аналога' : 'объекта') + ': ' + fact + '; выбрана ' + rows[i] + '.');
+    }
+    if (rows?.includes('7')) reasons.push('Обоснуйте выбор среднего для верхнего этажа с учётом лифта и технического этажа.');
+    if (validDay(day) && day > '2024-01-01') reasons.push('Срез на 01.01.2024: обоснуйте, почему соотношение применимо на другую дату.');
+  }
   const dates = { publicationDate, periodFrom, periodTo, validFrom, validTo, valuationDate: day }
   for (const [key, value] of Object.entries(dates)) {
     if (empty(value)) {
-      if (annualCitation && ['periodFrom','periodTo'].includes(key)) continue
       if (key !== 'validFrom' && key !== 'validTo') requireField(key)
     } else if (!validDay(value)) reject('Некорректная дата: ' + label(key) + '.')
   }

@@ -158,8 +158,14 @@ export function mountSignerField(form, config) {
       }).catch(()=>{ if (!signal.aborted) node.textContent = "Проверьте копии"; });
     }
   }
-  function open(choice,action = "review") {
-    if (document.querySelector("#modal-dialog[open]")) return;
+  function open(choice,action = "review",fromValidation = false) {
+    if (!form.isConnected || document.querySelector("#modal-dialog[open]")) return;
+    // The host may replace this form when an in-flight object save finishes.
+    // Validation redirects are different: apply() aborts that very save.
+    if (!fromValidation && config.canOpen?.() === false) {
+      toast?.("Дождитесь сохранения карточки и повторите выбор подписанта.");
+      return;
+    }
     let current;
     try { current = posted(); } catch { current = original; }
     const id = choice || selectedId(current,item,people()) || current?.personId || "";
@@ -210,14 +216,14 @@ export function mountSignerField(form, config) {
         if (value && field.value && date !== value.referenceDate &&
             (creating || !original || field.value !== JSON.stringify(original))) {
           toast?.("Дата изменилась. Сверьте редакцию оценщика и подтвердите её для новой даты.");
-          open("","review"); return false;
+          open("","review",true); return false;
         }
         if (dateData().signingDate) data.signingDate = dateData().signingDate;
         else delete data.signingDate;
         if (value && (creating || field.value !== (original ? JSON.stringify(original) : ""))) applySignerSnapshot(data,value);
         if (creating && !value) {
           toast?.("Сначала выберите редакцию оценщика или укажите его вручную.");
-          open("","review"); return false;
+          open("","review",true); return false;
         }
         return true;
       } catch (error) { toast?.(error.message); return false; }

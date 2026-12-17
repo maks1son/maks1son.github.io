@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planSymbols, printCamera, reportPoints, SHEET } from '../src/map/report-map-page.js';
 import { makeProjection, scaleBar } from '../src/map/renderer-geometry.js';
+import { mapBinding } from '../src/map/binding.js';
 import { isMapSnapshot } from '../src/map/word-slots.js';
 import { versionZip } from '../src/versions.js';
 import JSZip from 'jszip';
@@ -94,12 +95,14 @@ test('Вне рамки и у границы листа: нет обрезанн
 
 test('ZIP открывает выданные байты, а не новый снимок текущего дела', async () => {
   const file='Тольятти-план-2026-12-13-102259.png';
-  assert.ok(isMapSnapshot(file));
-  assert.equal(isMapSnapshot('Пользовательская карта.png'),false);
-  const png=new Uint8Array([137,80,78,71,13,10,26,10,255,1,2,3]);
+  const snapshot={caseItem:{id:'test',objectData:{address:'Старый адрес'},analogs:[]}};
+  const png=Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAD0lEQVR4nGNg2NIBQigUAEqpB2kM5ZoaAAAAAElFTkSuQmCC','base64'));
+  const entry={name:file, data:png.buffer, mapBinding:await mapBinding(snapshot.caseItem)};
+  assert.ok(isMapSnapshot(entry));
+  assert.equal(isMapSnapshot({name:file}),false);
+  assert.equal(isMapSnapshot({name:file,mapBinding:'invalid'}),false);
   const word=new Uint8Array([80,75,3,4,7,128,255,86]);
-  const snapshot={caseItem:{id:'test',objectData:{address:'Старый адрес'}}};
-  const record=structuredClone({snapshot,word,attachments:{maps:[{name:file,data:png.buffer}]}});
+  const record=structuredClone({snapshot,word,attachments:{maps:[entry]}});
   snapshot.caseItem.objectData.address='Новый адрес';
   const zip=await JSZip.loadAsync(await (await versionZip(record)).arrayBuffer());
   assert.deepEqual(await zip.file('Отчёт.docx').async('uint8array'),word);

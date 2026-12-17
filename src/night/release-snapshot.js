@@ -6,7 +6,7 @@ import {
 // shipped template. Old snapshots retain the digest of their actual build.
 export const apartmentTemplate = Object.freeze({
   name: "rusocenka_apartment_template.docx",
-  sha256: "31fd64c60d9716e31e220e8c3a9b847d01536c9690bea40bdb5a1c4e2b212f6f"
+  sha256: "babd79851b0bda582b23d400c41ef0063e4250e6a12d3bf878da0b444eafda8f"
 });
 
 // Number offers in the primary list, not in the filtered calculation. The map,

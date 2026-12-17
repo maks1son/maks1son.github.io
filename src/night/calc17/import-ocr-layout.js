@@ -393,10 +393,10 @@ function findCells(page, table) {
   return { cells, merges };
 }
 
-export function detectTables(page) {
+export function detectTables(page, { inferFromMargin = true } = {}) {
   const h = rules(page, false), v = rules(page, true);
   let tables = ruledTables(page, h, v);
-  const angle = inspectOrientation(page, tables);
+  const angle = inferFromMargin && inspectOrientation(page, tables);
   if (angle) return detectTables(quarterTurn(page, angle));
   tables = [...tables, ...spacedTables(page, h, tables)]
     .sort((a, b) => a.bounds[1] - b.bounds[1] || a.bounds[0] - b.bounds[0]);

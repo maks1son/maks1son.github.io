@@ -216,7 +216,7 @@ test("OBJECT-02 · Word: слоты площади, номера, адреса �
   // to investments, not the apartment. Compare against the intact donor.
   const investment = paragraphs(sourceXml,"2072D413");
   assert.match(investment,/107566,8млн/);
-  assert.equal(paragraphs(xml,"2072D413"),investment);
+  assert.equal(paragraphs(xml,"2072D413"),"","Не переносить статистику другого объекта и периода");
   assert.ok(!plain(xml).includes("107546,875"));
   assert.ok(table(xml,5).includes(plain(sourceFormula)),"Ручная заметка с точным совпадением не является формулой отчёта");
   assert.ok(table(xml,6).includes(plain(sourceAddress)),"У заказчика может быть адрес исходного примера");

@@ -1,4 +1,4 @@
-import {localityGroups,regionalLabels} from "./region-labels.js";
+import {settlementAnchor,localityGroups,regionalLabels} from "./region-labels.js";
 import "./controller.css";
 import { orderLayer } from "./map-order-layer.js";
 import { cr as isSampleCaseId } from "./activity.js";
@@ -457,6 +457,7 @@ function Ss(e, t) {
       ae.textContent = "Подборка", ae.nextElementSibling.textContent = "Отметьте квартиры в списке или карточке, чтобы сравнить. Галочка здесь не меняет расчёт дела.";
     }
     r.dataset.mode = T.mode, re.hidden = _ || z, W.hidden = _, qe.hidden = _ && !T.canGoBack, K.hidden = !z && !T.hasObject, ut.hidden = !_ && z, (I !== T.mode || r.dataset.homeKind !== (z ? "city" : "home")) && (r.dataset.homeKind = z ? "city" : "home", K.firstElementChild.replaceWith(Pe(z ? "city" : "home")), d.placeholder = z ? "Адрес в Тольятти" : "Найти адрес");
+    if (_) {r.setAttribute('aria-label','Карта базы объявлений');x.setAttribute('aria-label','Поиск по карте и базе');d.placeholder='Город или адрес';d.setAttribute('aria-label',d.placeholder);}
     const fe = T.tool === "radius" || T.tool === "polygon";
     r.dataset.tool = T.tool || "";
     const he = fe ? "Выйти из рисования" : "Закрыть панель";
@@ -610,7 +611,7 @@ const ln = 6378137,
   _t = 53.51,
   dn = Math.asinh(Math.tan(_t * we)),
   Ge = ln * Math.cos(_t * we),
-  Ms = 9,
+  Ms = 1,
   Is = 21,
   Ze = (e, t, n) => Math.min(n, Math.max(t, e)),
   Tt = e => ((e + 180) % 360 + 360) % 360 - 180,
@@ -1145,7 +1146,12 @@ function Fs({
         url: h,
         updatedAt: ge(o.observedAt)
       });
-    Ve(i.address).foreign && (i.coordinates = null, i.district = "", i.precision = "unknown"), c?.set(o.id, {
+    const external=ns(o);
+    if(external && !o.approximateLocation && Dt(external.coordinates) && (external.precision==="house" || external.precision==="manual" && external.confirmed)){
+      i.coordinates=[...external.coordinates];i.precision=external.precision;i.confirmed=external.confirmed;
+      i.coordSource=external.source;i.district=Ve(i.address).foreign?"":s?.districtAt?.(external.coordinates)||"";
+    } else if(Ve(i.address).foreign){i.coordinates=null;i.district="";i.precision="unknown";}
+    c?.set(o.id, {
       row: o,
       geo: s,
       point: i
@@ -1433,7 +1439,7 @@ function Xs(e, {
     e.append(B("p", "pm-case-caption", "Ничего не найдено. Измените фильтры или границы поиска."));
     return;
   }
-  c === "group" && e.append(B("p", "pm-case-group", "В одном месте · " + t.length));
+  c === "group" && e.append(B("p", "pm-case-group", (t.every(p=>!p.coordinates) ? "По населённым пунктам · без точек домов" : "В одном месте") + " · " + t.length));
   const l = B("div", "pm-case-entries");
   e.append(l);
   const g = t.findIndex(y => p ? y.analogId === p : y.id === n);
@@ -1982,7 +1988,7 @@ function ca(e, t, n, {
   }
   function Ae(u, m = !0) {
     const v = Q.find(C => C.id === u) || (g && u === g ? X.find(C => C.current && C.id === u) : null);
-    v && (F(), We(v, !0), O = "details", je(), $(), v.coordinates && se(v.coordinates, Math.max(w?.getCamera()?.zoom || 0, 16.8), m));
+    v && (F(), We(v, !0), O = "details", je(), $(), (v.coordinates ? se(v.coordinates, Math.max(w?.getCamera()?.zoom || 0, 16.8), m) : l && settlementAnchor(v.address) && se(settlementAnchor(v.address).slice(1),10,m)));
   }
   function ze(u = !0) {
     if (!w) return;
@@ -2215,6 +2221,13 @@ function ca(e, t, n, {
         if (a.aborted || u !== d.input.value.trim()) return;
         const v = [],
           C = w?.landmark;
+        if (l && w && q!=='place') {
+          const clean=s=>String(s||'').toLocaleLowerCase('ru').replaceAll('ё','е'),term=clean(u).trim();
+          if(term.length>=2) for(const listing of Q.filter(pt=>pt.library&&clean(pt.address).includes(term)).slice(0,8)){
+            const entry=button('',()=>{d.showResults(false);Ae(listing.id);});
+            entry.className='pm-result-item';entry.append(H('strong',listing.address),H('span',listing.coordinates?'Объявление · точка объекта':settlementAnchor(listing.address)?'Объявление · до населённого пункта':'Объявление · без координат'));v.push(entry);
+          }
+        }
         if (C && q !== "place" && Os(u, C.name)) {
           const S = button("", () => {
             te ??= {
@@ -2238,7 +2251,7 @@ function ca(e, t, n, {
           });
           ie.className = "pm-result-item", ie.append(H("strong", S.address), H("span", [P ? "Дом" : "Примерно · улица", S.district, S.variant].filter(Boolean).join(" · "))), v.push(ie);
         }
-        d.results.replaceChildren(...(v.length ? v : [Se("В Тольятти ничего не найдено. Проверьте улицу и номер дома.")])), d.showResults(!0);
+        d.results.replaceChildren(...(v.length ? v : [Se(l ? "Нет совпадений в подборке и местном плане." : "В Тольятти ничего не найдено. Проверьте улицу и номер дома.")])), d.showResults(!0);
       } catch (m) {
         m?.name !== "AbortError" && !a.aborted && K("Локальный поиск пока недоступен. Откройте список объектов.");
       }
@@ -2493,7 +2506,7 @@ function ca(e, t, n, {
           pitch: ie
         }),
         emit: (P, ie) => Oe(P === "point" ? "mapPoint" : P, ie)
-      }), Y = !1, ue(), l && i.area ? A = !Je(!1) : (!i.camera || s) && (ze(!1)), g ? (Ae(g, !1), L?.id !== g ? K("Аналог недоступен на карте этого дела.") : Q.includes(L) || K("Аналог вне фильтра.")) : s && j && Ae(j.id, !1), o && !j && K("Карта доступна только для городского округа Тольятти."), O === "layers" && Ye(), d.input.value && I(d.input.value.trim());
+      }), Y = !1, ue(), l && i.area ? A = !Je(!1) : (!i.camera || s) && (ze(!1)), g ? (Ae(g, !1), L?.id !== g ? K("Аналог недоступен на карте этого дела.") : Q.includes(L) || K("Аналог вне фильтра.")) : s && j && Ae(j.id, !1), !l && o && !j && K("Карта доступна только для городского округа Тольятти."), O === "layers" && Ye(), d.input.value && I(d.input.value.trim());
       if (l && pendingListing) { Ae(pendingListing,false); pendingListing=null; }
     } catch {
       if (a.aborted || (Y = !1, w?.destroy(), w = null, T = await u, a.aborted)) return;
@@ -2502,7 +2515,7 @@ function ca(e, t, n, {
           d.viewport.replaceChildren(), $t();
         }),
         C = H("div", "", "pm-retry");
-      C.append(Se("План не загрузился. Дела по-прежнему доступны в списке."), v), d.viewport.replaceChildren(C), O || Oe("list");
+      C.append(Se(l ? "Подложка не загрузилась. Объявления и выбор остаются в списке." : "План не загрузился. Дела по-прежнему доступны в списке."), v), d.viewport.replaceChildren(C), O || Oe("list");
     }
   }
   const yn = qs(d.root, {

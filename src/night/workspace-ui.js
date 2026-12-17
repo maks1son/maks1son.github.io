@@ -32,7 +32,7 @@ import { readPilotSections, ORDER_KEY } from "./workspace-pilot.js";
 import { gO, rN } from "./notes.js";
 import { documentEditor, documentLabel } from "./document-label.js";
 import { pdfCopyPages } from "./documents.js";
-import { saveDocumentInfo, tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
+import { deleteReviewedCaseAttachment, replaceCaseMap, saveDocumentInfo, tn, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
 import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
@@ -1396,8 +1396,8 @@ function mountWorkspace({
         ${V("bell")}<span data-unread aria-hidden="true"></span>
       </button>
       ${v === "case" && y ? `
-        <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" title="Открыть диалог печати и сохранить отчёт в PDF">
-          ${V("printer")} <span class="btn-label-desktop">Печать / PDF</span>
+        <button class="btn btn-secondary btn-sm btn-top-print-wrap" id="btn-top-print" aria-label="Краткий PDF. Полный отчёт в Word" title="Краткий PDF для печати. Полный отчёт — в Word">
+          ${V("printer")} <span class="btn-label-desktop">Краткий PDF</span>
         </button>
         <button class="btn btn-primary btn-sm" id="btn-top-word">
           ${V("file-text")} <span class="btn-label-desktop">Скачать Word (.docx)</span><span class="btn-label-mobile">Word</span>
@@ -3302,7 +3302,7 @@ function mountWorkspace({
             </div>
 
             <div class="form-field">
-              <label>Скидка на торг по умолчанию ${renderInfoBadge("Корректировка к ценам предложений на открытом рынке по справочнику Лейфера (обычно −6%).")}</label>
+              <label>Скидка на торг по умолчанию ${renderInfoBadge("Начальное значение для новых предложений. Проверьте источник и период; это не подтверждённая рыночная скидка.")}</label>
               <select data-select-setting="defaultTradeAdjustment">
                 ${[-5, -6, -7, -8, -10].map(ct => `<option value="${ct}" ${Number(y.defaultTradeAdjustment) === ct ? "selected" : ""}>${ct.toFixed(1).replace(".", ",")}%</option>`).join("")}
               </select>
@@ -3876,7 +3876,7 @@ function mountWorkspace({
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
               ${V("image-plus")} Добавить фото
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Выберите до четырёх изображений JPG или PNG для раздела 8.2 отчёта">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Раздел 8.2 Word: выбранные JPG или PNG попадут в рисунки 8.3–8.6 в порядке выбора. Каждую карту можно заменить отдельно.">
               ${V("map-pin")} Загрузить карты для отчёта
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-analog-shots" title="Вставятся в Приложение №3 к ссылкам аналогов">
@@ -3907,7 +3907,7 @@ function mountWorkspace({
   `;
   }
   function od(y, w, A, H) {
-    const origin = field => Number.isFinite(y[field]) ? "вручную" : "Лейфер";
+    const origin = field => Number.isFinite(y[field]) ? "вручную" : "по формуле дела";
     const weightFormula = !y.selected ? "Вне расчёта · вес не присвоен"
       : w.selectedCount === 1 ? "w = 1 (единственный аналог)"
       : w.totalCorrections === 0 ? "w = 1 / " + w.selectedCount + " (равные веса)"
@@ -4213,7 +4213,7 @@ function mountWorkspace({
               <th>Отделка</th>
               <th>Стены</th>
               <th>Этаж</th>
-              <th title="Поправка на площадь (эффект масштаба по Лейферу)">Площадь</th>
+              <th title="Поправка на площадь (эффект масштаба)">Площадь</th>
               <th>Итог 1 м²</th>
               <th class="analog-weight-head">Вес ${renderInfoBadge("Вес показывает вклад аналога в итоговую цену. Под ним указано количество ненулевых поправок (Kᵢ). Чем их меньше, тем больше вес аналога.")}</th>
               <th style="width: 112px; text-align: right;"></th>
@@ -4276,7 +4276,7 @@ function mountWorkspace({
                     <button type="button" class="adj-chip adj-chip-btn ${J.floorAdj > 0 ? "pos" : J.floorAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="floorAdj" title="Нажмите, чтобы изменить поправку на этаж вручную">${We(J.floorAdj)}</button>
                   </td>
                   <td data-column="Площадь">
-                    <button type="button" class="adj-chip adj-chip-btn ${J.areaAdj > 0 ? "pos" : J.areaAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба по Лейферу) — нажмите для правки">${We(J.areaAdj)}</button>
+                    <button type="button" class="adj-chip adj-chip-btn ${J.areaAdj > 0 ? "pos" : J.areaAdj < 0 ? "neg" : "neutral"}" data-action="edit-analog" data-id="${L(lt.id)}" data-focus-adj="areaAdj" title="Поправка на площадь (эффект масштаба) — нажмите для правки">${We(J.areaAdj)}</button>
                   </td>
                   <td class="price-cell" style="color: var(--primary);" data-cell="adj-price" data-column="Итог 1 м²">
                     <span data-value="${vt && R ? R.finalAdjustedPrice : ""}">${vt && R ? Ae(R.finalAdjustedPrice) : "—"}</span>
@@ -4306,7 +4306,7 @@ function mountWorkspace({
       </div>
 
       <div class="analogs-footnote">
-        ${V("info")} Поправки Лейфера (торг ${W}, отделка, стены, этаж, площадь) · нажмите иконку калькулятора в строке для пошаговой сверки
+        ${V("info")} Торг ${W}, отделка, стены, этаж, площадь · калькулятор в строке показывает шаги и ручные изменения
       </div>` : ""}
     </div>
   `;
@@ -4684,8 +4684,8 @@ function mountWorkspace({
               <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles-tab">
                 ${V("user-check")} Оценщик
               </button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" title="Печать или сохранение в PDF">
-                ${V("printer")} PDF
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-print-report-tab" aria-label="Краткий PDF. Полный отчёт в Word" title="Краткий PDF для печати. Полный отчёт — в Word">
+                ${V("printer")} Краткий PDF
               </button>
             </div>
           </div>
@@ -4721,7 +4721,7 @@ function mountWorkspace({
                 <li>Титульный лист, сопроводительное письмо и основные факты (табл. 1.1, 1.2)</li>
                 <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || _?.name || "Не указан")}) и компании</li>
                 <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
-                <li>Анализ рынка, сравнительный подход${w.calc17 ? " по решениям дела" : " Лейфера"} (Табл. 12.1–12.5), порог вариации программы V ≤ 33%</li>
+                <li>Анализ рынка, сравнительный подход${w.calc17 ? " по решениям дела" : " по данным дела"} (Табл. 12.1–12.5), порог вариации программы V ≤ 33%</li>
                 <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
               </ul>
             </details>
@@ -4842,6 +4842,7 @@ function mountWorkspace({
               <img src="${lt}" alt="${L(zt.name)}" loading="lazy">
             </a>
             <figcaption title="${L(At)}">${L(At)}</figcaption>
+            ${zt.kind === "map" ? `<button type="button" class="btn btn-secondary btn-sm case-map-replace" data-replace-case-map="${L(zt.id)}" aria-label="Заменить рисунок 8.${dt+3}">Заменить рисунок 8.${dt+3}</button><input type="file" accept="image/jpeg,image/png" hidden data-replace-map-file>` : ""}
             <button type="button" class="attachment-delete" data-delete-attachment="${L(zt.id)}" title="Удалить файл">
               ${V("x")}
             </button>
@@ -4912,6 +4913,21 @@ function mountWorkspace({
       y.others = Q.filter(St => St.kind !== "photo"), y.photos = Q.filter(St => St.kind === "photo"), y.instance || (H.innerHTML = '<div class="attachments-summary"></div><div data-inspection-root></div><div data-attachment-others></div>'), N(), pd();
       const ut = H.querySelector("[data-attachment-others]");
       ut.innerHTML = u4(y.others, ct);
+      for (const button of ut.querySelectorAll("[data-replace-case-map]")) {
+        const input=button.parentElement.querySelector("[data-replace-map-file]");
+        const original=y.others.find(row=>row.id===button.dataset.replaceCaseMap);
+        button.addEventListener("click",()=>{ if (_() && leaveForm()) { if (input.isConnected) input.click(); else toast("Дело сохранено. Выберите карту повторно."); } });
+        input.addEventListener("change",async()=>{
+          const file=input.files?.[0]; input.value="";
+          if (!file || !_()) return;
+          button.disabled=true;
+          try {
+            await replaceCaseMap(original,file);
+            if (_()) { await lc(A); toast("Карта заменена. Номер рисунка сохранён."); }
+          } catch(error) { if (_()) toast(error.message); }
+          finally { button.disabled=false; }
+        });
+      }
       for (const details of ut.querySelectorAll("[data-doc-id]")) {
         const file=y.others.find(row=>row.id===details.dataset.docId);
         const save=details.querySelector("[data-doc-save]");
@@ -4929,9 +4945,10 @@ function mountWorkspace({
         });
       }
       if (ut.querySelectorAll("[data-delete-attachment]").forEach(St => {
+        const original=y.others.find(row=>row.id===St.dataset.deleteAttachment);
         St.addEventListener("click", async () => {
-          if (confirm("Удалить этот файл из дела?")) try {
-            if (await cN(St.dataset.deleteAttachment), !_()) return;
+          if (original && _() && confirm("Удалить этот файл из дела?")) try {
+            if (await deleteReviewedCaseAttachment(original), !_()) return;
             await lc(A), _e({
               employeeId: ot.employeeId,
               caseId: A,
@@ -4939,7 +4956,8 @@ function mountWorkspace({
               label: "Удалён файл дела"
             }), toast("Файл удалён");
           } catch (gt) {
-            console.error(gt), toast("Не удалось удалить файл: " + gt.message);
+            if (gt.name !== "AttachmentConflict") console.error(gt);
+            toast("Не удалось удалить файл: " + gt.message);
           }
         });
       }), !y.instance) {
@@ -5365,6 +5383,7 @@ function mountWorkspace({
     objectDraft = !creating && w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
     const draft = objectDraft;
     const signerField = w && Wt() ? mountSignerField(w, {
+      canOpen: () => !savingObject && !objectCommitPending,
       item:Wt(), creating, staff:Ga, actor:F(), canManage:ot.role === "manager" && !!ea(),
       toast, showModal:s, enhance:Jc, dialog:document.getElementById("modal-dialog")
     }) : null;
@@ -6531,7 +6550,7 @@ ${lines.join("\n")}
             caseId: wt.id,
             caseNumber: wt.number,
             actionType: "audit_formula",
-            label: "Сверка формул Лейфера",
+            label: "Сверка расчёта аналога",
             details: "Раскрыт пошаговый формульный аудит аналога"
           });
         } else B.delete(U);
@@ -7574,11 +7593,11 @@ ${lines.join("\n")}
       <div class="form-group highlighted review-adjustments">
         <div class="adj-reset-row">
           <strong>Поправки, %</strong>
-          <button type="button" class="btn-link-reset" id="btn-reset-leifer-adj">Сбросить на авторасчёт по Лейферу</button>
+          <button type="button" class="btn-link-reset" id="btn-reset-leifer-adj">Вернуть расчёт по формулам дела</button>
         </div>
         <div class="review-adjustment-grid">
           ${[["finishAdj", "Отделка", St], ["wallAdj", "Стены", gt], ["floorAdj", "Этаж", zt], ["areaAdj", "Площадь", dt]].map(([lt, At, R]) => `<div>
-            <label for="edit-${lt}"${lt === "areaAdj" ? ' title="Степенная поправка Лейфера на площадь объекта"' : ""}>${At}</label>
+            <label for="edit-${lt}"${lt === "areaAdj" ? ' title="Степенная поправка на площадь объекта"' : ""}>${At}</label>
             <input id="edit-${lt}" type="number" step="0.01" name="${lt}" value="${L(R)}" required>
             <small class="pilot-adj-mode" id="mode-${lt}"></small>
           </div>`).join("")}

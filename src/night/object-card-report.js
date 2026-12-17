@@ -68,6 +68,7 @@ function balconyText(data, card) {
 const modes = {
   provided: ["Натурный осмотр с фотофиксацией", "Оценщиком проведён натурный осмотр объекта оценки с фотофиксацией."],
   no_access: ["Документы и фотографии Заказчика, без доступа", "Оценщику не был предоставлен доступ в оцениваемое помещение. Оценка выполнена по правоустанавливающим документам и фотографиям, предоставленным Заказчиком."],
+  partial: ["Частичный осмотр", "Проведён частичный осмотр объекта оценки."],
   in_person: ["Очный осмотр", "Оценщиком проведён очный осмотр объекта оценки."],
   customer_photos: ["Фотографии заказчика", "Для описания объекта оценки использованы фотографии, предоставленные заказчиком."],
   remote: ["Дистанционно по документам и фотографиям", "Объект оценки изучен дистанционно по документам и фотографиям."],
@@ -77,7 +78,7 @@ const modes = {
 function inspectionText(data, card) {
   const key = clean(data.inspectionAccess) || (data.templateExample === true && data.reportNumber === "19/0826-2" ? "no_access" : "");
   const [source, sentence] = Object.hasOwn(modes, key) ? modes[key] : ["Способ осмотра не указан.", "Способ осмотра не указан."];
-  const visit = key === "provided" || key === "in_person";
+  const visit = ["provided","in_person","partial"].includes(key);
   const materials = clean(card.inspection?.materials);
   const when = date(data.inspectionDate);
   const details = lines(when && (visit ? "Дата осмотра: " : "Дата, указанная в карточке осмотра: ") + when,
@@ -89,7 +90,8 @@ function inspectionText(data, card) {
 export function objectReportConflict(data = {}) {
   const mode = clean(data.inspectionAccess);
   if (!Object.hasOwn(modes, mode) || mode === "other") return "";
-  const personal = mode === "provided" || mode === "in_person";
+  const personal = ["provided","in_person","partial"].includes(mode);
+  if (mode === "partial" && !clean(data.objectCard?.inspection?.note)) return "Уточните, какая часть объекта осмотрена и куда не было доступа.";
   const overrides = data.reportTextOverrides || {};
   const paragraphs = [overrides.inspectionAccessText, overrides.conditionText, overrides.finishDescText,
     overrides.locationDistrictText, data.objectCard?.inspection?.note].map(clean).filter(Boolean);
@@ -98,7 +100,8 @@ export function objectReportConflict(data = {}) {
     const inspected = /(?<!не )(?<!не был )(?:пров[её]л(?:а)?|провед[её]н|выполнен|осуществл[её]н)\s+(?:натурный|очный|личный)\s+осмотр|(?:натурный|личный|очный)\s+осмотр(?:\s+объекта(?:\s+оценки)?)?\s+(?:провед[её]н|состоялся|выполнен)|оценщик\s+(?:лично\s+осмотрел|осмотрел(?:\s+объект(?:\s+оценки)?)?\s+на месте)|(?:по данным|в процессе)\s+(?:личн|натурн|очн)ого\s+осмотр/iu.test(text);
     const denied = /(?:не\s+(?:был\s+)?предоставлен\s+доступ|доступ(?:\s+в\s+помещение)?\s+(?:не\s+(?:был\s+)?предоставлен|отсутствовал)|в доступе отказано)/iu.test(text);
     const absent = /осмотр(?:\s+объекта(?:\s+оценки)?)?\s+не\s+(?:был\s+)?(?:провед[её]н|проводился|состоялся)|без\s+(?:личного|натурного|очного)\s+осмотра|без выезда/iu.test(text);
-    if (!personal && inspected || personal && (denied || absent)) {
+    const whole = /(?:все помещения|весь объект|вся квартира)\s+(?:были?\s+)?осмотрен|(?:осмотрены?\s+все помещения|осмотрен\s+весь объект|осмотрена\s+вся квартира)|осмотр(?:\s+объекта(?:\s+оценки)?)?\s+(?:провед[её]н|выполнен)\s+в полном объ[её]ме/iu.test(text);
+    if (!personal && inspected || mode === "partial" && (whole || absent) || personal && mode !== "partial" && (denied || absent)) {
       return "Текст осмотра противоречит выбранному способу. Проверьте комментарий и ручные тексты отчёта.";
     }
   }
@@ -201,7 +204,7 @@ export function objectDocumentTemplate(xml, data, report = objectCardReport(data
   let longCoverTitle = false;
   return xml.replace(/<w:p\b[^>]*\bw14:paraId="([0-9A-F]+)"[^>]*>[\s\S]*?<\/w:p>/g, (paragraph, id) => {
     if (id === "01AA5FC2" || id === "54494A05") {
-      const rendered = paragraph.replace(">жилого помещения (квартиры)</w:t>", () => ">" + escape(report.genitive) + "</w:t>");
+      const rendered = paragraph.replace(/(<w:t\b[^>]*>[^<]*?)жилого помещения \(квартиры\)/u,(_,start) => start + escape(report.genitive));
       // Long cover descriptions can add a line, pushing the year past the
       // intentional page break. Borrow only from the two adjacent empty
       // spacers in the pinned donor; keep shorter covers unchanged.

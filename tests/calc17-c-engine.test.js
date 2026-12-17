@@ -208,7 +208,7 @@ test('C · выбранная строка диапазона: границы в
 test('C · город, рынок и строгая граница населения, характеристики аналога',()=>{
   const source={territory:'Городок',segment:'квартира',activity:'активный',
     conditions:{all:[{key:'population',op:'lt',value:1000000},{key:'analog.area',op:'gte',value:50}]}};
-  const context={city:'Городок',population:999999,activity:'активный'};
+  const context={city:'Городок',segment:'квартира',population:999999,activity:'активный'};
   assert.equal(sourced(source,{}, {context}).complete,true);
   invalid(sourced(source,{}, {context:{...context, population:1000000}}),/условие/);
   invalid(sourced(source,{}, {context:{...context, activity:'неактивный'}}),/совпадает/);

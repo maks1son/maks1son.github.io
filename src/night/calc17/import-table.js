@@ -1,5 +1,5 @@
 import './import.css'
-import { makeSheet, makeBook, coordinate, parseCell, readSelection, mergeNext, coveredCell, adjustGrid, appendSheet } from './import-values.js'
+import { makeSheet, makeBook, coordinate, parseCell, readSelection, mergeNext, coveredCell, adjustGrid, appendSheet, appendPasted, sourcePage, hasReadableNumbers } from './import-values.js'
 import { frame, editorHtml, sheetPicker, tableHtml, pageControls, cropHtml, pageSize } from './import-view.js'
 import { readOffice, parseTextTable } from './import-office.js'
 import { openVisual, isVisual, extractTables, pixels, whole } from './import-visual.js'
@@ -230,13 +230,21 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     }
     drawSelection()
   }
+  function reportProposal() {
+    if (sheet()?.method === 'ocr' && !hasReadableNumbers(sheet())) {
+      say('В черновике нет читаемых числовых ячеек.')
+      error('Проверьте ориентацию: поверните изображение и нажмите «Распознать область» или заполните ячейки вручную.')
+      return
+    }
+    say('Черновик · выберите ячейку. Проверьте знак и масштаб.')
+  }
   function add(sheets, replace = false) {
     const old = replace ? [] : book?.sheets || []
     book = makeBook([...old,...sheets], { active:old.length, sourceName:currentFile?.name || '' })
     unit = ''; interval = false
     renderEditor()
     notify()
-    say('Черновик · выберите ячейку. Проверьте знак и масштаб.')
+    reportProposal()
   }
   async function showPage(request, signal, update) {
     if (!Number.isInteger(request) || request < 1 || request > visual.count)
@@ -252,6 +260,23 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     renderPreview()
     say('Страница ' + request + ' из ' + visual.count)
   }
+  // When the grid contains a continuation, an original is a property of
+  // the selected source row, not of the destination tab after joining.
+  function followVisual(force = false) {
+    const selected = sheet()
+    const target = sourcePage(selected,book?.selection[0])
+    if (!visual || !target || target > visual.count || (!force && target === page)) return
+    return run(async (signal,update) => {
+      if (target !== page) await showPage(target,signal,update)
+      signal.throwIfAborted()
+      // The first region's coordinates cannot describe a different page.
+      const same = target === sourcePage({ page:selected.page })
+      rotation = same ? selected.rotation || 0 : 0
+      region = same ? selected.region || [...whole] : [...whole]
+      renderPreview()
+    })
+  }
+
   async function recognize(signal, update, replace = false) {
     if (!preview) return
     const source = rotated ? { canvas:rotated, words:[] } : preview
@@ -286,40 +311,62 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     if (!upload) return
     if (upload.size > 32 * 1024 * 1024) { error('Выберите файл до 32 МБ.'); return }
     return run(async (signal, update) => {
-      clearSource()
-      currentFile = upload
-      if (!restore) {
-        book = null; modified = false
-        renderEditor()
-        notify({}, null)
-      }
       update('Чтение файла')
-      if (isVisual(upload)) {
-        const opened = await openVisual(upload, signal)
-        if (signal.aborted) { opened.close(); return }
-        visual = opened
-        if (!restore) notify({}, upload)
-        const target = Number(sheet()?.origins?.[book?.selection[0]] || sheet()?.page) || 1
-        await showPage(Math.min(visual.count, target), signal, update)
-        signal.throwIfAborted()
-        if (restore) {
-          if (sheet()) {
+      // Validate off-screen first. A damaged replacement or stopped OCR must
+      // not erase an edited grid, original file or already transferred cell.
+      const protectedDraft = !restore && !!(book || currentFile)
+      let staged = null, first = null, recognized = null, source = null
+      try {
+        if (isVisual(upload)) {
+          staged = await openVisual(upload, signal)
+          const target = restore ? sourcePage(sheet(),book?.selection[0]) || 1 : 1
+          const number = Math.max(1,Math.min(staged.count,target))
+          first = await staged.render(number,signal)
+          signal.throwIfAborted()
+          if (protectedDraft) {
+            const tables = await extractTables(first,{page:number,signal,progress:update})
+            recognized = makeBook(tables,{sourceName:upload.name})
+          }
+          signal.throwIfAborted()
+          clearSource()
+          visual = staged; staged = null
+          preview = first; first = null
+          currentFile = upload; page = number
+          if (!restore) {
+            book = recognized
+            unit = ''; interval = false
+            renderEditor()
+            notify({},upload)
+          }
+          if (restore && sheet() && page === sourcePage({ page:sheet().page })) {
             rotation = sheet().rotation || 0
             region = sheet().region || [...whole]
-            renderPreview()
           }
-          return
+          renderPreview()
+          if (!restore && !recognized) await recognize(signal,update,true)
+          else if (recognized) reportProposal()
+          else say('Страница ' + number + ' из ' + visual.count)
+        } else {
+          source = await readOffice(upload,signal)
+          signal.throwIfAborted()
+          clearSource()
+          original = source; currentFile = upload
+          if (restore && book) followOriginal(true)
+          else renderOriginal()
+          if (!restore) {
+            book = makeBook(source.sheets,{sourceName:upload.name})
+            unit = ''; interval = false
+            renderEditor(); notify({},upload)
+            say('Черновик · выберите ячейку. Проверьте знак и масштаб.')
+          } else say('Структура оригинала · без выполнения формул и ссылок')
         }
-        await recognize(signal, update, true)
-      } else {
-        const source = await readOffice(upload, signal)
-        signal.throwIfAborted()
-        original = source
-        if (!restore) notify({}, upload)
-        if (restore && book) followOriginal(true)
-        else renderOriginal()
-        if (!restore) add(source.sheets, true)
-        else say('Структура оригинала · без выполнения формул и ссылок')
+      } catch (e) {
+        if (protectedDraft && currentFile !== upload && !signal.aborted)
+          throw new Error((/[а-яё]/iu.test(e?.message || '') ? e.message : 'Не удалось прочитать новый файл.') + ' Предыдущая таблица и оригинал сохранены.')
+        throw e
+      } finally {
+        if (first) first.canvas.width = first.canvas.height = 0
+        staged?.close()
       }
     })
   }
@@ -352,15 +399,7 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     unit = ''; interval = false
     renderEditor()
     if (original) followOriginal(true)
-    const target = Number(sheet().page)
-    if (visual && target > 0 && target <= visual.count) {
-      run(async (signal, update) => {
-        if (target !== page) await showPage(target, signal, update)
-        rotation = sheet().rotation || 0
-        region = sheet().region || [...whole]
-        renderPreview()
-      })
-    }
+    if (!original) followVisual(true)
   }
 
   function handle(action) {
@@ -388,6 +427,8 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     if (action === 'previous' || action === 'next') {
       book.selection = [Math.max(0, (Math.floor(book.selection[0]/pageSize) + (action === 'next' ? 1 : -1)) * pageSize), 0]
       renderEditor()
+      if (original) followOriginal()
+      else followVisual()
       return
     }
     if (action === 'original-next' || action === 'original-previous') {
@@ -413,8 +454,18 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
       cancel()
       const sep = reader(find('[data-c17-sep]'))
       const parsed = parseTextTable(reader(find('[data-c17-paste]')), sep === 'tab' ? '\t' : sep)
-      if (!currentFile) { original = parsed; originalStart = 0; renderOriginal() }
-      add(parsed.sheets)
+      if (visual) add(parsed.sheets)
+      else {
+        const staged = appendPasted(book,original,parsed,currentFile?.name || '')
+        book = staged.book
+        original = staged.original
+        originalStart = 0
+        unit = ''; interval = false
+        renderEditor()
+        renderOriginal()
+        notify()
+        say('Черновик · выберите ячейку. Проверьте знак и масштаб.')
+      }
       find('.ct17-text').hidden = true
       find('[data-c17-import="paste"]').setAttribute('aria-expanded','false')
       return
@@ -495,6 +546,7 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     work.querySelector('.ct17-current')?.classList.remove('ct17-current')
     el.closest('td').classList.add('ct17-current')
     if (original && (sheet().sourceNames.length || sheet().rows.length > pageSize)) followOriginal()
+    else if (!original && visual) followVisual()
     updateSelection()
   }))
   event(owner,'input',guard(e => {
