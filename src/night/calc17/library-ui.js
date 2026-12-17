@@ -1,3 +1,4 @@
+import { bargaining, levels, publishedValue } from "./published-values.js";
 import "./library.css";
 import { FACTORS, REFERENCES, evaluateRule, filterRules } from "./catalog.js";
 import { ruleContext } from "./engine-context.js";
@@ -224,7 +225,16 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
       const size=20;
       page=Math.min(page,Math.max(0,Math.ceil(found.length/size)-1));
       const rows=found.slice(page*size,page*size+size);
-      cards.innerHTML=`<p class="kb-hint" role="status">${refs?
+      const choices={"":"Выберите строку для сверки"};
+      if(!factor || factor==="f01")bargaining.forEach(([label,value],i)=>{
+        choices["b"+i]="Лейфер 2025 · активный рынок · "+label+" · −"+pretty(value)+" %";
+      });
+      if(!factor || factor==="f44")levels.forEach(([x,a],i)=>levels.forEach(([y,b],j)=>{
+        if(i!==j)choices["s"+i+j]="СтатРиелт 01.01.2024 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
+      }));
+      const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
+        ?select("published","Из опубликованных отчётов · объект / аналог",choices):"";
+      cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
         "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
         "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
         ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"В разделе пока нет строк"}</h3>
@@ -253,6 +263,11 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     find('[name="factor"]').onchange=event=>{factor=event.target.value;page=0;draw();};
     find('[name="set"]').onchange=event=>{scope=event.target.value;page=0;draw();};
     root.onchange=event=>{
+      if(event.target.name==="published"){
+        const input=publishedValue(event.target.value);
+        if(input)edit(input);
+        return;
+      }
       const box=event.target.closest("[data-compare]");
       if(!box)return;
       if(box.checked && selected.size>=3){box.checked=false;warning("Можно сравнить до трёх источников.");return;}

@@ -143,9 +143,17 @@ export function evaluateRule(rule, context = {}) {
   if (context.factorId && rule.factorId && rule.factorId !== context.factorId) reject('Строка относится к другому фактору.')
   const { publicationDate, periodFrom, periodTo, validFrom, validTo } = rule
   const { valuationDate: day } = context
+  // A dated annual edition cited without a survey interval requires
+  // an explicit reviewer decision. Do not invent observation dates.
+  const annualCitation = rule.catalogueId === 'report-483046-bargaining' &&
+    rule.factorId === 'f01' && rule.edition === '2025' && publicationDate === '2025-12-15' &&
+    rule.url === 'https://ru.scribd.com/document/1050154138/Report' &&
+    empty(periodFrom) && empty(periodTo) && validDay(day) && day >= publicationDate
+  if (annualCitation) reasons.push('В цитате Лейфера нет дат наблюдений. Сверьте период и обоснуйте применимость к дате оценки.')
   const dates = { publicationDate, periodFrom, periodTo, validFrom, validTo, valuationDate: day }
   for (const [key, value] of Object.entries(dates)) {
     if (empty(value)) {
+      if (annualCitation && ['periodFrom','periodTo'].includes(key)) continue
       if (key !== 'validFrom' && key !== 'validTo') requireField(key)
     } else if (!validDay(value)) reject('Некорректная дата: ' + label(key) + '.')
   }

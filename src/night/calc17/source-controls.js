@@ -13,12 +13,14 @@ export const valueText=rule=>{
   if(rule.type==="matrix")return "Матрица пар";
   if(rule.type==="power")return "Степень: "+pretty(rule.exponent);
   if(rule.type==="ratio" || rule.type==="index")return pretty(rule.subjectValue)+" / "+pretty(rule.analogValue);
-  const value=rule.value==null?"":pretty(rule.value)+" "+(rule.unit||"");
+  const value=rule.value==null?"":(rule.direction==="discount"?"−":"")+pretty(rule.value)+" "+(rule.unit||"");
   const range=rule.min!=null || rule.max!=null?pretty(rule.min)+" … "+pretty(rule.max)+" "+(rule.unit||""):"";
   return [value,range].filter(Boolean).join(" · ") || "Нет значения";
 };
 export const factorName=(factors,id)=>factors.find(f=>f.id===id)?.label || id || "Без фактора";
 const fields={
+  priceType:"Тип цены",housingClass:"Класс жилья",
+  "subject.floorBand":"Группа этажа объекта","analog.floorBand":"Группа этажа аналога",
   population:"Население",city:"Город",region:"Регион",country:"Страна",territory:"Территория",
   market:"Рынок",activity:"Активность рынка",segment:"Сегмент",propertyType:"Тип недвижимости",
   expertGroup:"Группа экспертов",valuationDate:"Дата оценки",offerDate:"Дата предложения",

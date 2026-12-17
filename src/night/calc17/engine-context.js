@@ -34,7 +34,12 @@ function facts(record, overrides, subject) {
     aliases[id] = id === 'f02' ? (subject ? record?.valuationDate : record?.offerDate ?? record?.date) ?? null
       : id === 'f12' ? record?.city ?? null : values[key];
   }
-  return { ...aliases, ...overrides, ...values };
+  const floor = Number(values.floor), total = Number(values.totalFloors);
+  let floorBand = null;
+  if (Number.isInteger(floor) && Number.isInteger(total) && floor >= 1 && floor <= total && total > 1) {
+    floorBand = floor === 1 ? "Первый" : floor === total ? "Верхний" : floor <= 9 ? "Средний 2–9" : "Другой";
+  }
+  return { ...aliases, ...overrides, ...values, floorBand };
 }
 
 function select(record, keys) {
