@@ -151,3 +151,11 @@
 .imp-dialog .imp-proof { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; }
 .imp-dialog .imp-proof small { display: block; }
 .imp-dialog .imp-proof dd { margin: 0; }
+.smart-search { margin-bottom:16px; }
+.smart-search summary { cursor:pointer; color:var(--imp-accent); }
+.smart-search small { color:var(--text-muted); }
+.smart-search output:empty { display:none; }
+.smart-search input:not([type=file]) { min-width:0; width:min(340px,100%); padding:10px 12px; background:var(--bg-subtle); color:inherit; border:1px solid var(--border); border-radius:10px; }
+.imp-page .imp-drop.smart-search .pilot-actions { justify-content:flex-start; flex-wrap:wrap; }
+.smart-search [hidden] {display:none!important}
+.smart-search a {text-decoration:none}

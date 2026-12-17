@@ -1259,7 +1259,7 @@ function mountWorkspace({
   }
   function Wv(y) {
     if (v === "new") return "Новое дело · Объект оценки";
-    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Импорт" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
+    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Найти аналоги" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
   }
   function Zv(y) {
     return v === "case" && y ? `
@@ -4153,7 +4153,7 @@ function mountWorkspace({
             ${V("sliders-horizontal")} Подобрать лучшие
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-analogs-modal">
-            ${V("list-plus")} Импорт
+            ${V("search")} Найти аналоги
           </button>
           <button class="btn btn-primary btn-sm" id="btn-add-analog-modal">
             ${V("plus")} Аналог

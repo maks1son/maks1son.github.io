@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "РусОценка · Сбор предложений",
+  "description": "Сохранение открытых объявлений с вашего разрешения. Учебный каталог и разовый поиск двухкомнатных квартир на Волга-Инфо.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "optional_host_permissions": ["http://127.0.0.1/*", "https://volgainfo.net/*"],
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "action": {
+    "default_title": "РусОценка · Сбор предложений",
+    "default_popup": "popup.html"
+  },
+  "externally_connectable": {
+    "matches": ["http://127.0.0.1/*", "http://localhost/*", "https://maks1son.github.io/*"]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'"
+  }
+}

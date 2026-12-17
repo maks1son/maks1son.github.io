@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Сбор предложений · РусОценка</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header><span aria-hidden="true">РО</span><div><h1>Сбор предложений</h1><p id="connection">Проверяю связь…</p></div></header>
+  <main>
+    <p id="feedback" role="status" hidden></p>
+    <section id="manual" hidden>
+      <h2 id="site"></h2>
+      <div class="actions">
+        <button id="listing" class="primary">Забрать объявление</button>
+        <button id="list">Собрать выдачу</button>
+      </div>
+      <p id="manualLimit"></p>
+    </section>
+    <section id="pairing" hidden>
+      <h2>Привязка приложения</h2>
+      <p id="pairOrigin"></p>
+      <button id="pair" class="primary">Привязать</button>
+    </section>
+    <p id="help"></p>
+    <section id="volgaOffer" hidden>
+      <h2>Разовый поиск · <a href="https://volgainfo.net/" target="_blank" rel="noopener noreferrer">Волга-Инфо</a></h2>
+      <p>Убедитесь, что у вас есть право на сбор. Только Тольятти, 2 комнаты, одна страница, до 10 объявлений. Сохраняйте прямые ссылки.</p>
+      <p>Разрешите доступ к volgainfo.net и запустите поиск в деле за 5 минут. Площадь остаётся в приложении.</p>
+      <p id="volgaNote" role="status"></p>
+      <button id="allowVolga">Разрешить один поиск</button>
+      <button id="dropVolga" hidden>Отозвать доступ к Волга-Инфо</button>
+    </section>
+    <details id="settings">
+      <summary>Искать из дела · подключение</summary>
+      <label for="extensionId">ID для поля в РусОценке</label>
+      <div class="idline">
+        <input id="extensionId" readonly spellcheck="false">
+        <button id="copy">Копировать</button>
+      </div>
+      <p>В деле: «Найти аналоги» → введите ID → «Подключить».</p>
+      <p>Доступ к HTTP на всех портах 127.0.0.1. Сбор только на порту 5198, до 2 страниц по 25 учебных карточек.</p>
+      <button id="allowCatalog">Разрешить учебный каталог</button>
+      <button id="revoke" hidden>Отозвать доступ к каталогу</button>
+    </details>
+    <section id="queue">
+      <h2>Очередь <span id="counts"></span></h2>
+      <div id="jobs"></div>
+      <p id="empty">Сохранённых партий пока нет.</p>
+      <div class="actions">
+        <button id="wipe" hidden>Очистить очередь</button>
+        <button id="reset" hidden>Отвязать и очистить</button>
+      </div>
+      <div id="confirm" hidden>
+        <p id="question"></p>
+        <div class="actions">
+          <button id="approve" class="danger">Подтвердить</button>
+          <button id="back">Назад</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer>Локальный прототип · данные требуют проверки</footer>
+</body>
+</html>

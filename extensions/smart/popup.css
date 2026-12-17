@@ -1,0 +1,45 @@
+:root{color-scheme:light dark;--paper:#fff;--ink:#17243c;--soft:#52647e;--accent:#204ab9;--line:#dce4ef;--wash:#f2f6fd;--danger:#a42728;font:13px/1.45 system-ui,sans-serif;background:var(--paper);color:var(--ink)}
+@media(prefers-color-scheme:dark){:root{--paper:#141c2b;--ink:#edf2ff;--soft:#b1c2dc;--accent:#99b9ff;--line:#364660;--wash:#213049;--danger:#ffafab}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;width:376px;max-width:100vw}
+header,footer,main{padding:14px 16px}
+header{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header span{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:10px;background:#1f44af;color:white;font-weight:750}
+header p{margin:0}
+main{display:grid;gap:12px;padding-block:12px}
+h1,h2,p{margin:0}
+h1{font-size:16px;letter-spacing:-.3px}
+h2{font-size:14px;margin-bottom:6px;overflow-wrap:anywhere}
+p,label,footer{font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+label{display:block}
+label,button+p,p+p,.actions+p,#queue>.actions{margin-top:7px}
+details{border-block:1px solid var(--line);padding:10px 0}
+summary{font-weight:620;cursor:pointer;color:var(--accent)}
+input,button{font:inherit;color:var(--ink);border:1px solid var(--line);background:var(--paper);padding:7px 9px;border-radius:8px;min-height:34px}
+button{cursor:pointer;font-weight:570;line-height:1.28}
+button:hover{border-color:var(--accent)}
+button:disabled{opacity:.55;cursor:default}
+.primary{color:white;background:#214aba;border-color:#214aba}
+.primary:hover{background:#183c9d}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.actions,.idline{display:flex;flex-wrap:wrap;gap:6px}
+.actions button{flex:1}
+.idline{margin:4px 0 7px}
+input{font:12px ui-monospace,monospace;min-width:0;flex:1}
+p+button{margin-top:7px}
+#counts{float:right;font-weight:490;font-size:12px;color:var(--soft)}
+article{border-top:1px solid var(--line);padding:9px 0}
+article:first-child{border:0;padding-top:0}
+article strong{display:block;overflow-wrap:anywhere}
+article p{margin-block:3px}
+article .actions button{flex:0 1 auto;padding:5px 8px;min-height:30px;font-size:12px}
+#confirm,#feedback{background:var(--wash);padding:9px 10px;border-radius:8px}
+#feedback{color:var(--ink)}
+#confirm{margin-top:8px}
+#confirm p{margin-bottom:6px}
+.danger,article.error strong,#feedback.danger{color:var(--danger)}
+footer{text-align:center;background:var(--wash);padding-block:9px}
+a{color:var(--accent);text-underline-offset:2px}
+#volgaOffer button{margin-top:7px}
+#extensionId{letter-spacing:-.25px;padding-inline:4px}

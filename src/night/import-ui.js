@@ -1,3 +1,4 @@
+import { smartPanel, mountSmart } from './smart-import.js';
 import './import.css';
 import { button, escape, pasteDeal } from './import-dialog.js';
 import { candidateRepository as candidates } from './candidate-repository.js';
@@ -15,11 +16,12 @@ const disable = bool => bool ? 'disabled' : '';
 const PAGE_SIZE = 50;
 
 function layout() {
-  return `<section class="pilot-page imp-page" aria-label="Импорт">
+  return `<section class="pilot-page imp-page" aria-label="Найти аналоги">
     <header class="pilot-head">
-      <h2 class="pilot-title">Импорт</h2>
+      <h2 class="pilot-title">Найти аналоги</h2>
       <div class="pilot-actions">${button('deal', 'Вставить из Битрикс24')}${button('open', 'База аналогов')}</div>
     </header>
+    ${smartPanel}
     <div class="imp-drop" data-drop>
       <input type="file" data-imp-files multiple hidden accept=".xlsx,.csv,.tsv,.txt,.htm,.html,.png,.jpg,.jpeg,.bmp,.webp,.pdf,.docx">
       <input type="file" data-imp-replace hidden accept=".txt,.htm,.html,.png,.jpg,.jpeg,.bmp,.webp,.pdf,.docx,.csv,.tsv,.xlsx">
@@ -163,6 +165,7 @@ export function mountImport(root, ctx) {
       read(proof, '[data-imp-action=pause]').textContent = paused ? 'Продолжить' : 'Пауза';
     }
   });
+  mountSmart(read(page,'.smart-search'),processor,()=>active);
   async function addText(text) {
     if (!text.trim()) { input.focus(); return; }
     const kind = /^\s*(?:<!doctype\s+html|<html\b|<meta\s+property)/iu.test(text) ? 'html' :
