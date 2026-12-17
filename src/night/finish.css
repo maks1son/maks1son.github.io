@@ -218,3 +218,31 @@
   #app #app-sidebar .sidebar-header { height:44px; flex-basis:44px; }
   #app #app-sidebar .sidebar-cta { padding-block: 0; }
 }
+
+@media screen and (min-width: 901px) {
+  #app .topbar-right .pilot-bell { display:none; }
+  #app #app-sidebar .sidebar-nav #pilot-notifications { margin-top:auto; }
+  #app #app-sidebar.reading-alerts:has(.pilot-alerts[open]) .sidebar-nav { display:none; }
+  #app #app-sidebar.reading-alerts .pilot-alerts[open] {
+    position:static; flex:1; min-height:0; width:100%; max-width:none;
+    display:flex; flex-direction:column; margin:0; padding: 6px 12px;
+    background:transparent; color:inherit; border:0; box-shadow:none;
+  }
+  #app #app-sidebar .pilot-alerts .pilot-head {
+    display:flex; align-items:center; justify-content:space-between; gap:4px;
+  }
+  #app #app-sidebar .pilot-alerts .pilot-title { font-size:17px; margin:0; }
+  #app #app-sidebar .pilot-alerts [data-alert-list] { overflow:auto; overscroll-behavior:contain; }
+}
+@media screen and (min-width:901px) {
+  #app #app-sidebar .pilot-alerts { white-space: normal; }
+  #app #app-sidebar .pilot-alerts .pilot-title { font-size:clamp(17px, calc(17px * var(--text-scale)), 24px); }
+  #app #app-sidebar .pilot-alerts .pilot-head button {
+    background:transparent; color:var(--primary); padding:4px;
+    min-height:36px; border:none; font-size:16px; box-shadow:none;
+  }
+  #app #app-sidebar .pilot-alerts :is(.or-btn,.or-empty,small,summary) {
+    max-width:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+  #app #app-sidebar .pilot-alerts .or-pair { grid-template-columns:minmax(0,1fr); }
+}

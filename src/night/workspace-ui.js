@@ -911,9 +911,10 @@ function mountWorkspace({
   function setupSidebarEvents(y) {
     let pointerOpen = false, keyboardOpen = false, returnFocus = null, restoringFocus = false;
     function syncRail() {
-      ft = !tt() && (pointerOpen || keyboardOpen);
+      ft = !tt() && (pointerOpen || keyboardOpen || y.classList.contains("reading-alerts"));
       y.classList.toggle("is-expanded", O || ft);
     }
+    y.addEventListener("alerts-change", syncRail);
     // Mounting the rail under a stationary cursor fires mouseenter before
     // any user gesture. Opening then would cover the first page controls.
     const openFromPointer = () => {
@@ -1035,11 +1036,6 @@ function mountWorkspace({
         <span class="nav-label">Заказы</span>
       </button>
 
-      <button type="button" class="nav-item" id="pilot-notifications" data-pilot-bell aria-haspopup="dialog" aria-label="Уведомления" title="Уведомления">
-        <span class="nav-icon">${V("bell")}<span data-unread aria-hidden="true"></span></span>
-        <span class="nav-label">Уведомления</span>
-      </button>
-
       <button type="button" class="nav-item ${v === "cabinet" ? "active" : ""}" data-nav="all-cases" title="Мои дела">
         <span class="nav-icon">${V("folder")}</span>
         <span class="nav-label">Мои дела</span>
@@ -1095,6 +1091,10 @@ function mountWorkspace({
       <button class="nav-item ${v === "settings" ? "active" : ""}" data-nav="settings" title="Настройки">
         <span class="nav-icon">${V("settings")}</span>
         <span class="nav-label">Настройки</span>
+      </button>
+      <button type="button" class="nav-item" id="pilot-notifications" data-pilot-bell aria-haspopup="dialog" aria-label="Уведомления" title="Уведомления">
+        <span class="nav-icon">${V("bell")}<span data-unread aria-hidden="true"></span></span>
+        <span class="nav-label">Уведомления</span>
       </button>
     </nav>
 
