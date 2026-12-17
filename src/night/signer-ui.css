@@ -1,0 +1,168 @@
+/* The signer uses the same surface, select, calendar, type scale and actions
+   as the object card. Nothing here targets the rest of the workspace. */
+/* Do not leave an empty warning in the report when the bundle is ready. */
+.report-draft-warn[data-report-bundle-note][hidden] { display: none !important; }
+@media screen {
+  #app .sg-case,
+  #modal-dialog:has([data-signer-dialog]) {
+    --sg-fine: calc(14px * var(--text-scale, 1));
+    --sg-copy: calc(15px * var(--text-scale, 1));
+    --sg-gap: clamp(12px, 2.4vw, 24px);
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  #app .sg-case { display: grid; gap: 12px; container: sg-case / inline-size; }
+  #app .sg-case-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.52fr) minmax(180px, .85fr) minmax(0,1.2fr);
+    gap: 14px 16px;
+  }
+  #app .sg-choice-label {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+    gap: 2px 10px; min-width: 0;
+  }
+  #app .sg-case .sg-choice-label .sg-link { min-height: 24px; padding: 0; }
+  #app .sg-readonly { display: block; padding-top: 8px; font-size: var(--copy); }
+  #app .sg-case-footer, #modal-dialog .sg-line, #app .sg-actions, #app .sg-status {
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 6px 16px; min-width: 0;
+  }
+  #app .sg-case-footer, #modal-dialog .sg-line { justify-content: space-between; }
+  #app .sg-case-footer { font-size: var(--sg-copy); }
+  #app .sg-status { color: var(--text-body); gap: 5px 14px; }
+  #app .sg-status small { color: var(--text-muted); font-size: var(--sg-fine); }
+  #app .sg-case [data-imported-appraiser] { color: var(--warning); }
+  #app .sg-case .rc-select-value, #modal-dialog .sg-form .rc-select-value,
+  #modal-dialog:has([data-signer-dialog]) .rc-option-text {
+    white-space: normal; overflow-wrap: anywhere; text-overflow: unset; overflow: visible;
+  }
+  #app :is(.sg-case,.sg-form) :is(.sg-link,.btn,.rc-select-trigger) {
+    max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere;
+  }
+  #app :is(.sg-case,.sg-form) .sg-link {
+    appearance: none; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; background: none; border: 0; padding: 4px 0; margin: 0;
+    min-height: 32px; border-radius: 5px; text-align: start;
+    color: var(--primary); font: inherit; font-size: var(--sg-copy);
+    line-height: 1.32; font-weight: 590; letter-spacing: -.012em;
+    transition: color 150ms, text-decoration-color 150ms; text-underline-offset: 3px;
+  }
+  #app :is(.sg-case,.sg-form) .sg-link:hover:not(:disabled) { text-decoration: underline; }
+  #app :is(.sg-case,.sg-form) [hidden] { display: none !important; }
+  #app :is(.sg-case,.sg-form) .sg-muted { color: var(--text-muted); }
+  #app :is(.sg-case,.sg-form) .sg-positive { color: var(--positive); font-weight: 580; }
+  #app :is(.sg-case,.sg-form) .sg-problem { color: var(--negative); font-weight: 590; }
+  #app :is(.sg-case,.sg-form) .sg-flag { color: var(--warning); font-weight: 550; }
+  #app :is(.sg-form,.sg-case) :is(button,summary,input,textarea):focus-visible {
+    outline: 2px solid var(--primary); outline-offset: 2px;
+  }
+  #modal-dialog:has([data-signer-dialog]) {
+    width: min(740px,calc(100vw - 28px));
+    max-height: calc(100dvh - 32px); overflow: hidden;
+  }
+  #modal-dialog:has([data-preview]) { width: min(920px,calc(100vw - 28px)); }
+  #modal-dialog .sg-form {
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    padding: 0; gap: 0; color: var(--text-body);
+    font-size: var(--sg-copy); line-height: 1.48; font-weight: 450;
+  }
+  #modal-dialog .sg-body, #modal-dialog .sg-stack {
+    display: flex; flex-direction: column; gap: 13px; min-width: 0; align-items: stretch;
+  }
+  #modal-dialog .sg-body {
+    flex: 1 1 auto; min-height: 0; padding: 14px var(--sg-gap) 18px;
+    overflow-y: auto; overscroll-behavior: contain; scroll-padding: 14px;
+    scrollbar-gutter: stable;
+  }
+  #modal-dialog .sg-body > *, #modal-dialog .sg-stack > * { flex-shrink: 0; min-width: 0; }
+  #modal-dialog .sg-body > .sg-link, #modal-dialog .sg-stack > .sg-link { align-self: flex-start; }
+  #modal-dialog .sg-form :is(strong,summary) { color: var(--text-dark); font-weight: 640; }
+  #modal-dialog .sg-form :is(small,.sg-muted) { color: var(--text-muted); font-size: var(--sg-fine); }
+  #modal-dialog .sg-form .sg-selector-row {
+    display:grid;grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);
+    gap:12px;align-items: end;
+  }
+  #modal-dialog .sg-form :is(input,textarea,select,.rc-select-trigger,.rc-date-trigger) {
+    min-width: 0; font-size: var(--sg-copy);
+  }
+  #modal-dialog .sg-form textarea { width: 100%; resize: vertical; min-height: 54px; }
+  #modal-dialog .sg-form .form-group > label { line-height: 1.35; font-size: var(--sg-copy); }
+  #modal-dialog .sg-form .form-row { align-items: start; }
+  #modal-dialog .sg-form .sg-tabs {
+    display: flex; flex-wrap: wrap; max-width: 100%;
+    width: fit-content; gap: 3px; align-self: flex-start;
+  }
+  #modal-dialog .sg-form .sg-tabs .analogs-seg-btn {
+    flex: 1 0 auto; font-size: var(--sg-copy); line-height: 1.35;
+    padding: 8px 13px; min-height: 36px;
+  }
+  #modal-dialog .sg-form .sg-footer {
+    margin: 0; padding: 14px var(--sg-gap) 18px;
+    border-top: 1px solid var(--border-light); display: flex; align-items: center;
+    justify-content: flex-end; flex-wrap: wrap; gap: 9px 12px;
+    max-height: 40dvh; overflow-y: auto;
+  }
+  #modal-dialog .sg-footer .sg-link:first-child { margin-right: auto; }
+  #modal-dialog .sg-form .sg-message {
+    margin: 0 var(--sg-gap); padding-block: 6px 9px; color: var(--text-body);
+    font-size: var(--sg-fine); flex-shrink: 0; max-height: 20dvh; overflow-y:auto;
+  }
+  #modal-dialog .sg-form details, #modal-dialog .sg-document,
+  #modal-dialog .sg-history, #modal-dialog .sg-subgroup, #modal-dialog .sg-record {
+    border: 0; border-top: 1px solid var(--border-light); margin: 0;
+    padding-top: 10px; min-width: 0;
+  }
+  #modal-dialog .sg-document, #modal-dialog .sg-history,
+  #modal-dialog .sg-subgroup, #modal-dialog .sg-record { display: grid; gap: 9px; }
+  #modal-dialog .sg-document .sg-line > div:first-child { flex: 1 1 65%; min-width: 0; }
+  #modal-dialog .sg-form summary {
+    cursor: pointer; line-height: 1.35; padding: 4px 0; font-size: var(--sg-copy);
+  }
+  #modal-dialog .sg-form summary::marker { color: var(--text-muted); }
+  #modal-dialog .sg-form details[open] > summary { margin-bottom: 10px; }
+  #modal-dialog .sg-form details.sg-hints { border: 0; padding-top: 0; }
+  #modal-dialog .sg-form details.sg-hints summary { color:var(--warning); }
+  #modal-dialog .sg-hints ul { padding-left: 22px; font-size: var(--sg-fine); }
+  #modal-dialog .sg-facts { margin: 0; display: grid; gap: 10px; }
+  #modal-dialog .sg-facts > div { display: grid; grid-template-columns: minmax(110px, .42fr) minmax(0, 1fr); gap: 5px 18px; }
+  #modal-dialog .sg-facts dt { color: var(--text-muted); }
+  #modal-dialog .sg-facts dd { font-weight: 500; white-space: pre-line; color: var(--text-dark); margin: 0; }
+  #modal-dialog .sg-check { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  #modal-dialog .sg-check input { width: 17px; height: 17px; flex-shrink: 0; align-self: flex-start; margin-top: 2px; }
+  #modal-dialog .sg-tools { font-variant-numeric: tabular-nums; }
+  #modal-dialog .sg-preview {
+    background: var(--bg-subtle); border-radius: 12px; padding: 12px;
+    max-height: 54dvh; min-height: 240px; overflow: auto; overscroll-behavior: contain;
+  }
+  #modal-dialog .sg-preview img { display: block; max-width: none; height: auto; margin: auto; }
+  @container sg-case (max-width: 890px) {
+    #app .sg-case-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #app .sg-case-row .form-field:first-child { grid-column: 1/-1; }
+    #app .sg-case-footer { align-items: start; }
+  }
+  @container sg-case (max-width: 480px) {
+    #app .sg-case-row { grid-template-columns: minmax(0,1fr); }
+    #app .sg-case-footer .sg-actions { gap: 6px 12px; }
+    #app .sg-case-footer .sg-actions .btn { padding: 9px 10px; }
+  }
+  @media (max-width: 600px) {
+    #app #modal-dialog:has([data-signer-dialog]) {
+      width: calc(100vw - 16px); max-width: calc(100vw - 16px);
+      max-height: calc(100dvh - 16px); border-radius: 18px;
+    }
+    #modal-dialog:has([data-signer-dialog]) .modal-header { padding: 14px 14px 4px; }
+    #app #modal-dialog .sg-form :is(.form-row,.sg-selector-row,.sg-facts > div) { grid-template-columns: minmax(0, 1fr); }
+    #modal-dialog .sg-form .sg-tabs { width: 100%; }
+    #modal-dialog .sg-form .sg-tabs .analogs-seg-btn { padding: 8px 6px; font-size: var(--sg-fine); }
+    #modal-dialog .sg-form .sg-footer { gap: 6px 9px; padding-block: 9px 12px; }
+    #modal-dialog .sg-form .sg-footer .btn { flex: 1 1 auto; padding: 9px 12px; }
+    #modal-dialog .sg-form .sg-footer .sg-link:first-child { flex-basis: 100%; }
+    #modal-dialog .sg-actions { gap: 6px 13px; }
+    #modal-dialog .sg-preview { padding: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #app :is(.sg-form,.sg-case) *, #modal-dialog:has([data-signer-dialog]) {
+      animation: none !important; transition: none !important; scroll-behavior: auto;
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { reconcileObjectImport } from "./object-card-data.js";
 import "./visit-workspace.css";
 import { y3 as he } from "./listings.js";
 import { ya as Ye, yn as os } from "./documents.js";
@@ -1711,6 +1712,7 @@ function Xs(t, e, s, n) {
     if (!["inspectionDate", "condition", "bathroom", "balcony", "parking", "entranceSecurity"].includes(r) || typeof s[r] != "string" || !s[r].trim()) throw nt();
     i.objectData[r] = s[r];
   }
+  reconcileObjectImport(i.objectData,[...o].filter(key=>i.objectData[key]!==e.objectData[key]),e.objectData);
   return os(e.objectData, i.objectData, n, {
     editedFields: o,
     fromVisit: !0

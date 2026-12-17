@@ -157,7 +157,7 @@ function ve(t, r, i, e, c) {
   }
   return Et([s[0] + y * u, s[1] + y * m]);
 }
-function Pe(t) {
+function Pe(t,regional) {
   const r = Se(t?.districts),
     i = a => !t?.districtAt || !r.length || !!t.districtAt(a);
   let e = 1,
@@ -166,10 +166,14 @@ function Pe(t) {
     l = 11.58,
     u = null;
   function m(a, p, M) {
-    e = a, c = p, s = M, l = we(t.meta, a, p, M), u = null;
+    e = a, c = p, s = M, l = regional ? 9 : we(t.meta, a, p, M), u = null;
   }
   function w(a, p = null, M = !1) {
     const b = Ct(a);
+    if (regional) {
+      b.center = [ct(b.center[0],47,52), ct(b.center[1],51.5,55)];
+      return b;
+    }
     let k = bt(b, e, c, s);
     const g = k;
     if (p && M) {
@@ -1518,7 +1522,7 @@ function Ye() {
   };
 }
 function Je(t, {
-  geo: r,
+  regional=false, geo: r,
   camera: i,
   emit: e = () => {},
   onFrame: c,
@@ -1545,7 +1549,7 @@ function Je(t, {
     h = matchMedia("(prefers-reduced-motion: reduce)"),
     S = r.buildings?.some(j => j.id === ue);
   let I = !(navigator.deviceMemory <= 2 && navigator.hardwareConcurrency <= 2);
-  const d = Pe(r);
+  const d = Pe(r,regional);
   let f = Ct(i),
     A = Mt(i?.anchor) ? i.anchor : null;
   I || (f.pitch = 0);

@@ -1,3 +1,5 @@
+import { applyOrderChoices, isRoomSpecified } from "./object-card-choices.js";
+import { objectCardReport } from "./object-card-report.js";
 import { en, Nn, readLocation } from './common.js';
 import { Hn, createNewCase } from './cases.js';
 import { cr } from './activity.js';
@@ -20,6 +22,7 @@ function readField(order, key) {
   const value = txt(order[key]);
   if (!value) return null;
   if (key === 'valuationDate') return validDay(value) ? value : null;
+  if (key === 'rooms' && /[а-яё]/iu.test(value)) return value;
   if (!numericFields.has(key)) return value;
   const n = Number(value.replace(',', '.'));
   return n > 0 && Number.isFinite(n) && (key === 'area' || Number.isInteger(n)) ? n : null;
@@ -28,7 +31,9 @@ function readField(order, key) {
 export function linkDifferences(order, existing) {
   return fields.flatMap(([field, key, label]) => {
     const incoming = readField(order, field);
-    const saved = existing?.objectData?.[key];
+    const obj = existing?.objectData;
+    const saved = key === 'rooms' && !obj?.rooms && obj && isRoomSpecified(obj)
+      ? objectCardReport(obj).rooms : key === 'wallMaterial' ? obj?.objectCard?.wallMaterialText || obj?.[key] : obj?.[key];
     return incoming != null && txt(saved) && txt(saved) !== txt(incoming)
       ? [{ field, label, saved: txt(saved), incoming }] : [];
   });
@@ -50,7 +55,7 @@ export function orderDraft(order, { author, settings = {}, at = new Date().toISO
   item.fromOrder = true;
   const data = item.objectData;
   Object.assign(data, {
-    address: '', client: '', purpose: '', cadastralNumber: '', area: null, rooms: null,
+    address: '', client: '', purpose: '', cadastralNumber: '', propertyType: '', area: null, rooms: null,
     floor: null, totalFloors: null, wallMaterial: '', finish: '', condition: '', bathroom: '',
     balcony: '', furniture: '', inspectionAccess: '', encumbrances: '', playground: '',
     sportsGround: '', entranceSecurity: '', parking: '', stopDistance: '', envDesc: '',
@@ -77,6 +82,7 @@ export function orderDraft(order, { author, settings = {}, at = new Date().toISO
       ...(origin ? {origin} : {}),
     };
   }
+  applyOrderChoices(data,order);
   return item;
 }
 

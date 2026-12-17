@@ -1,7 +1,7 @@
 import { Kl as M } from "./word.js";
 import { vf as q, fn as U, vr as x, Ca as _, Nq as V, Ld as C } from "./documents.js";
 import { s3 as $, u3 as z, vo as T, u1 as F, f1 as K } from "./listings.js";
-import { calculateValuation as E, sumSharesFraction as W } from "../model.js";
+import { calculateValuation as E, sumSharesFraction as W, isIndividualShareCase, shareCoverageValid } from "../model.js";
 import { evaluateCaseQuality as J } from "./quality.js";
 import { ln as L } from "./common.js";
 const G = M.flatMap(t => t.items).filter(t => t.scope !== "periodic"),
@@ -335,23 +335,24 @@ function dt({
     num: e,
     den: o
   } = W(n.shares);
-  if (e === o) return;
+  if (shareCoverageValid(n)) return;
+  const partial=isIndividualShareCase(n);
   const i = e + "/" + o;
   s({
     code: "share_sum",
     legacyCode: "shares_invalid",
     subjectId: "object",
     field: "shares",
-    reason: "Сумма долей не равна целому",
+    reason: partial ? "Проверьте дроби: сумма самостоятельных долей должна быть больше нуля и не выше 100%" : "Сумма долей не равна целому",
     target: {
       kind: "shares",
       key: "shares"
     },
     left: {
-      canonical: "1/1",
-      sourceId: "full",
-      sourceLabel: "Полное право",
-      text: "1/1",
+      canonical: partial ? "(0,1]" : "1/1",
+      sourceId: partial ? "individual" : "full",
+      sourceLabel: partial ? "Оцениваемые доли" : "Полное право",
+      text: partial ? "Больше 0, не более 1/1" : "1/1",
       version: ""
     },
     right: {

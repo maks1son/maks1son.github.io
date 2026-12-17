@@ -1590,7 +1590,7 @@ function Fr(e, t) {
     e.dataset.lsExamples=String(training);
     holder.dataset.count=String(exampleCount);
     holder.innerHTML=training
-      ? '<strong class="ls-example-tag">Учебные примеры</strong>'+q("examples","К рабочей базе","back","ls-link")
+      ? '<strong class="ls-example-tag">Учебные примеры · только просмотр</strong>'+q("examples","К рабочей базе","back","ls-link")
       : exampleCount ? q("examples","Учебные примеры · "+j(exampleCount),"","ls-link",'title="Открыть примеры отдельно, без влияния на подбор и статистику"') : "";
   }
   function Ue() {

@@ -1,3 +1,4 @@
+import { workspaceSignerLinks, isSignerRow, SIGNER_FILE_KIND, signerFileKey } from "./signer-file-links.js";
 import { W3 as P, sU as O, iU as C, de as g, g1 as T, nU as Z, workspaceStorage as B, cm as J, Fn as R, isCurrentWorkspace as x, q3 as F, Xr as Y, rU as A, N3 as _, workspaceGenerationKey as X } from "./storage.js";
 import { recoveryFingerprint } from "./workspace-package.js";
 import "./listing-repository.js";
@@ -249,7 +250,7 @@ const generationId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a
 const recoveryDamaged = "Предыдущая копия изменилась или недоступна. Текущее рабочее место сохранено.";
 const currentGeneration = () => Y().getItem(X);
 async function recoveryLink(snapshot, signal) {
-  const {sha256} = await recoveryFingerprint(snapshot, {signal});
+  const {sha256} = await recoveryFingerprint(snapshot, {signal,prior:true});
   return JSON.stringify({version: 1, generation: currentGeneration(), createdAt: new Date().toISOString(), sha256});
 }
 function recoveryRecord() {
@@ -278,7 +279,7 @@ async function previousSnapshot(options) {
   w(record, recoveryDamaged);
   const key = name => T(record.generation, name);
   const snapshot = {local: N(key), databases: await I(key, options)};
-  const summary = await recoveryFingerprint(snapshot, options);
+  const summary = await recoveryFingerprint(snapshot, {...options,prior:true});
   w(summary.sha256 === record.sha256, recoveryDamaged);
   return {...summary, createdAt: record.createdAt, generation: record.generation, snapshot};
 }
@@ -407,3 +408,43 @@ async function pe() {
   }
 }
 export { we as activateWorkspaceSnapshot, fe as countWorkspaceRecords, pe as getBackupReceipt, ue as readWorkspaceDatabases, V as readWorkspaceLocal, de as readWorkspaceSnapshot, ye as saveBackupReceipt };
+// Only an explicitly requested cleanup can remove content-addressed originals.
+// nU takes the same exclusive Web Locks used for a generation switch. It
+// rejects other active tabs and pending writers, protecting unsaved edits.
+export async function cleanUnlinkedSignerFiles(leased = new Set()) {
+  return Z(async check => {
+    const local = V();
+    const key = R(P.attachments);
+    const db = await q(W(),key,C(P.attachments));
+    if (!db) return {removed:0,bytes:0};
+    try {
+      const history = await q(W(),R(P.versions),C(P.versions));
+      let files = [];
+      if (history) try {
+        files = await M(history,O.versions,"readonly",undefined,async tx => {
+          const rows = await G(tx.objectStore("files"));
+          const keys = await g(tx.objectStore("index").getAllKeys());
+          w(keys.length === rows.length && keys.every((k,i)=>k===rows[i].key));
+          return rows;
+        });
+      } finally { history.close(); }
+      const links = workspaceSignerLinks({local,databases:{versions:{files}}});
+      return await M(db,O.attachments,"readwrite",undefined,async tx => {
+        const store = tx.objectStore("attachments");
+        let removed = 0, bytes = 0;
+        for (const {value:row} of await G(store)) {
+          if (!isSignerRow(row)) continue;
+          w(row.kind === SIGNER_FILE_KIND && row.id === signerFileKey(row.sha256) &&
+            row.caseId == null && row.orderId == null);
+          if (leased.has(row.sha256) || links.has(row.sha256)) continue;
+          await g(store.delete(row.id));
+          removed++;
+          bytes += row.size || 0;
+        }
+        $(local);
+        check();
+        return {removed,bytes};
+      });
+    } finally { db.close(); }
+  });
+}

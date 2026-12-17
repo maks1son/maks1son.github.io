@@ -1,7 +1,12 @@
+import { compareCalcMethods, compareCalcRows, multiSource } from "./calc17/version-diff.js";
+import { objectCardReport } from "./object-card-report.js";
 import { Xu, da, ni, pe } from "./common.js";
 import { is, inspectReleaseFile, inspectSnapshot } from "./storage.js";
 import { gm, Go, cb, bm, Mt, He, Rn, li } from "./queue.js";
 import { Sr, tn, Qo, Ng, PN } from "./attachments.js";
+import { getSignerSnapshot, signerDiff } from "./signer-model-data.js";
+import { signerPolicy } from "./signer-output.js";
+import { printDay } from "./orders-time.js";
 
 const Ne = Symbol("absent"),
   zg = "Нет сведений в версии",
@@ -178,7 +183,11 @@ const ON = {
     area: "Общая площадь",
     livingArea: "Жилая площадь",
     kitchenArea: "Площадь кухни",
-    rooms: "Количество комнат",
+    rooms: "Планировка / комнаты",
+    propertyRegistrationDate: "Дата регистрации права",
+    ceilingHeight: "Высота потолков, м",
+    buildingType: "Тип дома",
+    finishNote: "Уточнение отделки",
     floor: "Этаж",
     totalFloors: "Этажность",
     buildYear: "Год постройки",
@@ -274,9 +283,19 @@ function qg({
     afterOrigin: p || c.afterOrigin || f
   });
 }
+function versionObjectFields(object) {
+  if (!object || object === Ne) return object;
+  const card = objectCardReport(object);
+  const display = (text, key) => text === "—" ? (object[key] == null ? object[key] : "") : text;
+  return {...object, rooms:display(card.rooms, "rooms"), floor:display(card.floor, "floor"),
+    wallMaterial:display(card.wallMaterial, "wallMaterial"), buildingType:display(card.houseType, "buildingType"),
+    bathroom:display(card.bathroom, "bathroom"), balcony:display(card.balcony, "balcony"),
+    finishNote:object.objectCard?.finishNote,
+    inspectionAccess:object.inspectionAccess || object.objectCard?.inspection ? card.inspectionSource : object.inspectionAccess};
+}
 function UN(t, e, a) {
-  const n = e.object,
-    r = a.object;
+  const n = versionObjectFields(e.object),
+    r = versionObjectFields(a.object);
   for (const [i, c] of Object.entries(ON)) qg(t, "object", i, c, n, r, i, {
     unit: ["area", "livingArea", "kitchenArea"].includes(i) ? "м²" : ""
   });
@@ -290,6 +309,7 @@ function UN(t, e, a) {
   for (const [i, c] of Object.entries({
     reportNumber: "Номер отчёта",
     reportDate: "Дата отчёта",
+    signingDate: "Дата подписания",
     company: "Организация",
     appraiser: "Оценщик",
     client: "Заказчик",
@@ -309,6 +329,22 @@ function UN(t, e, a) {
     origin: "Профиль из снимка",
     masked: i !== "position" && i !== "sroName"
   });
+  const before = getSignerSnapshot(n), after = getSignerSnapshot(r);
+  if (before || after) {
+    for (const [key,label] of [["personId","Оценщик в деле"],["personRevisionId","Редакция оценщика"],
+      ["organizationRevisionId","Редакция организации"],["referenceDate","Дата редакции"]]) {
+      t.put("parties","signer:"+key,label,before?.[key],after?.[key],{
+        origin:"Подписант из снимка",masked:key !== "referenceDate"
+      });
+    }
+    for (const row of signerDiff(before,after)) {
+      if (Object.hasOwn(BN,row.field)) continue;
+      t.put("parties","signer:"+row.field,row.label,row.before,row.after,{
+        origin:row.field.startsWith("documents.") ? "Приложение № 1" : "Подписант из снимка",
+        masked:true
+      });
+    }
+  }
 }
 function WN({
   put: t
@@ -603,12 +639,15 @@ function oB(t, e, a) {
     return m?.tradeAdjustment ?? m?.audit?.tradeAdj;
   }
   const l = u => Number.isFinite(u.object?.tradeAdjustment) ? "Параметр дела" : Nl;
-  if (n("adjustments", "trade", "Поправка на торг", c(e), c(a), {
+  const extended = multiSource(e) || multiSource(a);
+  if (extended) compareCalcMethods(n,e,a);
+  else n("adjustments", "trade", "Поправка на торг", c(e), c(a), {
     unit: "%",
     beforeOrigin: l(e),
     afterOrigin: l(a),
     force: l(e) !== l(a)
-  }), !s || !i) {
+  });
+  if (!s || !i) {
     n("analogs", "count", "Количество аналогов", s?.length, i?.length, {
       origin: "Состав дела"
     }), !s && !i && r("В обеих версиях нет сведений о составе аналогов.");
@@ -650,7 +689,8 @@ function oB(t, e, a) {
     n("sources", f + ":asOf", g + " · срез базы", M(u), M(m), {
       origin: "База предложений"
     }), Ug(t, f, g, u.mapLocation, m.mapLocation);
-    for (const [I, C] of Object.entries(nB)) {
+    if (extended) compareCalcRows(n, f, g, e, a, b, v, u, m);
+    else for (const [I, C] of Object.entries(nB)) {
       const B = lu(u, b, I),
         E = lu(m, v, I);
       n("adjustments", f + ":" + I, g + " · " + C, B.value, E.value, {
@@ -663,7 +703,7 @@ function oB(t, e, a) {
     }
     const k = (I, C, B) => I?.selected === !1 ? Ne : ha(C, B);
     for (const [I, C] of Object.entries({
-      ...ou,
+      ...(extended ? {initialPricePerSqm:ou.initialPricePerSqm,finalAdjustedPrice:ou.finalAdjustedPrice} : ou),
       weight: "вес",
       correctionsCount: "число поправок"
     })) {
@@ -752,7 +792,11 @@ function uB(t, e, a) {
   const n = a.length - e,
     r = Qr(e, a.length),
     s = Number.isFinite(t.total) ? pe(t.total) : "Сумма неизвестна",
-    i = Bl([["Адрес", t.address], ["Оценщик", t.appraiser], ["Организация", t.company?.name], ["Полис", t.company?.policy], ["Обзор рынка", t.period],
+    i = Bl([["Адрес", t.address], ["Оценщик", t.appraiser],
+      ["Подписант", t.signerKind === "external" ? "Разовый" : t.signerKind === "staff" ? "Штатный" : ""],
+      ["На дату", t.signerDate ? printDay(t.signerDate) : ""],
+      ["Приложение № 1", t.signerDocumentCount ? "Документов: " + t.signerDocumentCount : ""],
+      ["Организация", t.company?.name], ["Полис", t.company?.policy], ["Обзор рынка", t.period],
       ["Шаблон Word · SHA-256", t.templateSha256], ["Word · SHA-256", t.wordSha256],
       ["Excel · SHA-256", t.excelSha256], ["Исходный ZIP · SHA-256",t.packageSha256]]),
     c = (l, d) => Ha("download", d, "ls-link", `data-version="${e}" ${l ? "data-" + l : ""} aria-label="Скачать ${d}, версия ${n}"`, "download");
@@ -792,7 +836,7 @@ function fB(t, e) {
       <div class="v-caption"><h3>Справочники дела</h3>
       ${a ? Ha("refs", "Обновить из настроек", "ls-link", 'id="refresh-refs"') : ""}</div>
       ${a ? `<details><summary>Данные текущего дела</summary>
-        ${Bl([["Полис", a.companyPolicy], ["Обзор рынка", a.macroPeriod], ["Источник", a.statrieltUrl]])}</details>` : Ja("При первой чистовой выгрузке в деле сохранится копия из настроек.")}
+        ${Bl([["Полис", e.objectData?.signerSnapshot ? signerPolicy(e.objectData) : a.companyPolicy], ["Обзор рынка", a.macroPeriod], ["Источник", a.statrieltUrl]])}</details>` : Ja("При первой чистовой выгрузке в деле сохранится копия из настроек.")}
     </section>
     ${Ja("Сохранённые Word, Excel и исходный ZIP скачиваются без пересборки. Для прежних выпусков, где ZIP не сохранялся, доступна сборка нового пакета из файлов версии. Для переноса всех выпусков создайте полный архив в настройках.")}`;
 }
@@ -849,9 +893,11 @@ function vB(t, {
   return `<div class="v-caption v-overview"><strong>${Mt(gB(t))}</strong>${p}</div>
     ${d}${u}${m}`;
 }
-function bB(t, e) {
+function bB(t, e, external, copy) {
   return `<div class="ls-stack"><div><h3>${Mt(t)}</h3></div>
     <p>Создадим отдельное дело без номера отчёта. Исходное дело и выпущенные файлы останутся без изменений.</p>
+    ${external ? `<label class="ls-check"><input type="checkbox" data-v-copy-signer ${copy ? "checked" : ""}>
+      Перенести разового оценщика и его документы</label>` : ""}
     <label class="ls-field">Причина повторного выпуска
       <textarea data-v-reason rows="4" required aria-describedby="v-reason-limit">${Mt(e)}</textarea>
     </label>
@@ -896,6 +942,7 @@ function MB(t, e) {
     b = !1,
     v = 0,
     M = "",
+    copySigner = false,
     k = null,
     I = !1;
   function C() {
@@ -1092,7 +1139,7 @@ function MB(t, e) {
     }), "Внутренняя_сводка_изменений.txt");
   }
   function ot() {
-    E("v-reissue", "Черновик исправлений", bB(Nc(u, v), M), Bc + Ha("create", "Создать черновик", "ls-primary", Oi(M) ? "disabled" : "")), M && Xn(i("[data-v-reason]"));
+    E("v-reissue", "Черновик исправлений", bB(Nc(u, v), M, u[v]?.signerKind === "external", copySigner), Bc + Ha("create", "Создать черновик", "ls-primary", Oi(M) ? "disabled" : "")), M && Xn(i("[data-v-reason]"));
   }
   function X(st) {
     I = st, E("v-discard", "Отменить ввод?", Ja("Введённая причина не сохранится. Новое дело ещё не создано."), Ha("discard", "Не сохранять", "ls-secondary") + Ha("resume", "Вернуться", "ls-primary"));
@@ -1107,7 +1154,8 @@ function MB(t, e) {
     let Ft;
     try {
       Ft = st ? await e.createCorrection(u[v].id, {
-        reason: M.trim()
+        reason: M.trim(),
+        ...(u[v]?.signerKind === "external" && {keepExternalSigner:copySigner === true})
       }) : await e.refreshReferences();
     } catch (qt) {
       Ft = {
@@ -1142,7 +1190,7 @@ function MB(t, e) {
       case "summary":
         return ht();
       case "reissue":
-        return rt(st), v = qt, M = "", ot();
+        return rt(st), v = qt, M = "", copySigner = false, ot();
       case "create":
         return Bt(!0);
       case "refs":
@@ -1180,6 +1228,7 @@ function MB(t, e) {
     signal: n
   }), r.addEventListener("change", st => {
     const Ft = st.target;
+    if (Ft.matches("[data-v-copy-signer]")) { copySigner = Ft.checked; return; }
     if (Ft.matches("[data-v-left],[data-v-right]")) return void et();
     if (Ft.matches("[data-v-jump]")) {
       const qt = c("[data-v-group]").find(pt => pt.dataset.vGroup === Ft.value)?.querySelector("h3");
@@ -1274,7 +1323,7 @@ function $B(t) {
         signal: f
       } = {}) => xB(h, f, t),
       async createCorrection(f, {
-        reason: g
+        reason: g, keepExternalSigner = false
       }) {
         if (!h.current()) return {
           ok: !1,
@@ -1285,6 +1334,7 @@ function $B(t) {
           caseId: u,
           cases: t.getCases(),
           reason: g,
+          keepExternalSigner,
           author: t.author(),
           isCurrent: h.current,
           signal: m.signal
@@ -1298,7 +1348,9 @@ function $B(t) {
             g = structuredClone(f),
             b = g.find(v => v.id === u);
           if (!b?.periodicRefs) throw new Error(Br);
-          return b.periodicRefs = structuredClone(t.references()), b.updatedAt = new Date().toISOString(), ni(f, g, {
+          b.periodicRefs = structuredClone(t.references());
+          if (b.objectData.signerSnapshot) b.periodicRefs.companyPolicy = signerPolicy(b.objectData);
+          return b.updatedAt = new Date().toISOString(), ni(f, g, {
             ...t.io,
             isCurrent: h.current
           }, Br)(), h.changed = !0, t.accept(g), t.notify("Справочники дела обновлены"), {

@@ -1,3 +1,4 @@
+import {localityGroups,regionalLabels} from "./region-labels.js";
 import "./controller.css";
 import { orderLayer } from "./map-order-layer.js";
 import { cr as isSampleCaseId } from "./activity.js";
@@ -1909,6 +1910,9 @@ function ca(e, t, n, {
       };
     v(u);
   }
+  const regions = l ? regionalLabels(d.viewport,ids=>{
+    F(); O="list"; G=new Set(ids); list(); $();
+  }) : null;
   function ne() {
     const u = l ? X.filter(P => P !== j) : X.filter(P => P === j ? !0 : o && !P.current && P.kind === "analog" ? i.layers.includes("archive") : i.layers.includes(P.kind)),
       m = i.area?.type === "polygon" && i.area.vertices.length < 3 ? null : i.area;
@@ -1920,6 +1924,7 @@ function ca(e, t, n, {
     l && !Y && (b = Ct(m));
     const v = l && !Y ? n.selectListings(J, m, u) : null;
     y.analytics && v && (J = v.spatial), Q = j && !J.includes(j) ? [j, ...J] : J, L = Q.find(P => P.id === i.selectedId) || null, !L && !Y && (i.selectedId = null, (O === "details" || q === "place") && (O = "", q = ""));
+    regions?.update(localityGroups(J)); regions?.draw(w);
     const C = k?.districts.map(P => P.properties.name) || [],
       S = v?.spatial || (orders ? J.filter(point=>point.kind!=="order") : J);
     N = fs(S, i.filters.priceMode, C), qe = i.heatmap === "density" ? rn(S) : [], l && y.analytics ? d.summary.replaceChildren() : Gs(d.summary, {
@@ -1983,6 +1988,7 @@ function ca(e, t, n, {
     if (!w) return;
     te = null;
     const m = o || l ? Q.map(v => v.coordinates).filter(Boolean) : [];
+    if (l) m.push(...localityGroups(J).map(group=>group.anchor));
     m.length ? w.fit(m, {
       padding: d.getPadding(),
       maxZoom: 17,
@@ -1993,7 +1999,7 @@ function ca(e, t, n, {
   }
   function pe() {
     if (l && !j) {
-      F(), w?.showCity();
+      F(), ze();
       return;
     }
     j ? Ae(j.id) : (F(), i.selectedId = null, L = null, d.input.value = "", I(""), ze());
@@ -2476,7 +2482,7 @@ function ca(e, t, n, {
       }), (() => import("./renderer.js"))(), (() => import("./nearby.js"))(), u]);
       if (a.aborted) return;
       T = S, k = m, oe = C, w = v.createRenderer(d.viewport, {
-        geo: k,
+        geo: k, regional:l, onFrame:()=>regions?.draw(w),
         camera: i.camera ?? void 0,
         readPadding: d.getPadding,
         readPriceContext: ut,
@@ -2487,9 +2493,7 @@ function ca(e, t, n, {
           pitch: ie
         }),
         emit: (P, ie) => Oe(P === "point" ? "mapPoint" : P, ie)
-      }), Y = !1, ue(), l && i.area ? A = !Je(!1) : (!i.camera || s) && (l && j ? se(j.coordinates, 15.2, !1) : l ? w.showCity({
-        animate: !1
-      }) : ze(!1)), g ? (Ae(g, !1), L?.id !== g ? K("Аналог недоступен на карте этого дела.") : Q.includes(L) || K("Аналог вне фильтра.")) : s && j && Ae(j.id, !1), o && !j && K("Карта доступна только для городского округа Тольятти."), O === "layers" && Ye(), d.input.value && I(d.input.value.trim());
+      }), Y = !1, ue(), l && i.area ? A = !Je(!1) : (!i.camera || s) && (ze(!1)), g ? (Ae(g, !1), L?.id !== g ? K("Аналог недоступен на карте этого дела.") : Q.includes(L) || K("Аналог вне фильтра.")) : s && j && Ae(j.id, !1), o && !j && K("Карта доступна только для городского округа Тольятти."), O === "layers" && Ye(), d.input.value && I(d.input.value.trim());
       if (l && pendingListing) { Ae(pendingListing,false); pendingListing=null; }
     } catch {
       if (a.aborted || (Y = !1, w?.destroy(), w = null, T = await u, a.aborted)) return;

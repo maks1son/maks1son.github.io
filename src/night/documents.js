@@ -1,4 +1,6 @@
+import { objectCardReport } from "./object-card-report.js";
 import { labelledText, readPersonalFields } from "./field-context.js";
+import { existingObjectImportValue, importProtection, keepManualSource, reconcileObjectImport } from "./object-card-data.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En } from "../model.js";
 import { default as pdfWorkerUrl } from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Me, ni, ln } from "./common.js";
@@ -383,47 +385,53 @@ function dl(t, e) {
   const a = pa(Mf(t, e));
   return !!a && !["карточка", "карточка объекта", "данные дела", "по умолчанию"].includes(a);
 }
-function g5(t, e) {
+function g5(t, e, card) {
   const a = s1(t);
   a && e("address", "Адрес", a, yf(t));
-  const n = Ca("rooms", t.rooms);
-  n && e("rooms", "Комнаты", n, "В квартире " + n + " " + $f(n, "комната", "комнаты", "комнат"));
+  const n = card.layout === "apartment" && Ca("rooms", t.rooms);
+  if (n) e("rooms", "Комнаты", n, "В квартире " + card.rooms);
+  else if (card.rooms !== "—" && _n(card.rooms, 240)) e("rooms", "Планировка", card.rooms, "Планировка: " + card.rooms);
   const r = Ca("area", t.area);
-  for (const [l, d, p] of [["area", "Общая площадь", "Общая площадь квартиры"], ["livingArea", "Жилая площадь", "Жилая площадь"], ["kitchenArea", "Площадь кухни", "Площадь кухни"]]) {
+  for (const [l, d, p] of [["area", "Общая площадь", card.layout === "apartment" ? "Общая площадь квартиры" : "Общая площадь объекта"], ["livingArea", "Жилая площадь", "Жилая площадь"], ["kitchenArea", "Площадь кухни", "Площадь кухни"]]) {
     const u = Ca(l, t[l]);
     u == null || u < .05 || r && u > r || e(l, d, h5.format(u) + " м²", p + " — " + ln(u));
   }
   const s = Ca("floor", t.floor),
     i = Ca("totalFloors", t.totalFloors);
-  s && (!i || s <= i) && e("floor", "Этаж", s, "Квартира расположена на " + s + "-м этаже");
+  if (card.floor !== "—" && (t.objectCard?.floorLabel || Number(t.floor) <= 0)) e("floor", "Этаж", card.floor, "Этаж: " + card.floor);
+  else if (s && (!i || s <= i)) e("floor", "Этаж", s, (card.layout === "apartment" ? "Квартира расположена" : "Объект расположен") + " на " + s + "-м этаже");
   const c = fn(t.valuationDate);
   c && e("valuationDate", "Дата оценки", c.split("-").reverse().join("."), "Дата оценки — " + xf(c));
 }
-function v5(t, e) {
+function v5(t, e, card) {
   const a = Ca("totalFloors", t.totalFloors);
   a && e("totalFloors", "Этажность", a, "В доме " + a + " " + $f(a, "этаж", "этажа", "этажей"));
   const n = String(t.buildYear ?? "").trim(),
     r = fn(t.valuationDate) || fn(t.reportDate);
   /^(?:1\d{3}|20\d{2})$/.test(n) && (!r || n <= r.slice(0, 4)) && e("buildYear", "Год постройки", n, "Дом построен в " + n + " году");
-  const s = Sf(p5, t.wallMaterial);
-  s && e("wallMaterial", "Материал стен", pa(t.wallMaterial), "Стены дома " + s);
+  const s = Sf(p5, card.wallMaterial);
+  if (s) e("wallMaterial", "Материал стен", pa(card.wallMaterial), "Стены дома " + s);
+  else if (card.wallMaterial !== "—" && _n(card.wallMaterial, 160)) e("wallMaterial", "Материал стен", card.wallMaterial, "Материал стен: " + card.wallMaterial);
   const i = _n(String(t.series ?? ""), 48);
   /^[а-яёa-z0-9][а-яёa-z0-9./ ‐‑–-]*$/iu.test(i) && /\d/u.test(i) && !i.includes("..") && e("series", "Серия дома", i, "Серия дома — " + i);
 }
-function b5(t, e) {
+function b5(t, e, card) {
   const a = Sf(u5, t.bathroom);
-  a && e("bathroom", "Санузел", Vn(t.bathroom), a);
+  if (t.objectCard?.bathrooms && card.bathroom !== "—" && _n(card.bathroom, 640)) e("bathroom", "Санузлы", card.bathroom, "Санузлы: " + card.bathroom);
+  else if (!t.objectCard?.bathrooms && a) e("bathroom", "Санузел", Vn(t.bathroom), a);
   const n = kf(t.balcony);
-  n && e("balcony", "Балкон или лоджия", n, n === "да" ? "В квартире есть балкон или лоджия" : "В квартире нет ни балкона, ни лоджии");
+  if (n && (t.objectCard?.outdoor?.length || t.objectCard?.outdoorNote)) {
+    if (_n(card.balcony, 960)) e("balcony", "Балконы и лоджии", card.balcony, "Балконы и лоджии: " + card.balcony);
+  } else if (n) e("balcony", "Балкон или лоджия", n, n === "да" ? "Есть балкон или лоджия" : "Нет ни балкона, ни лоджии");
   const r = pa(t.finish),
     s = pa(t.condition);
-  f5.includes(r) && dl(t, "finish") && e("finish", "Отделка", r, "Категория отделки — «" + r + "»"), m5.includes(s) && dl(t, "condition") && e("condition", "Состояние", s, "Состояние квартиры: «" + s + "»");
+  f5.includes(r) && dl(t, "finish") && e("finish", "Отделка", r, "Категория отделки — «" + r + "»"), m5.includes(s) && dl(t, "condition") && e("condition", "Состояние", s, "Состояние объекта: «" + s + "»");
   const i = fn(t.inspectionDate);
-  i && t.inspectionAccess === "provided" && e("inspectionDate", "Дата осмотра", i.split("-").reverse().join("."), "Дата осмотра — " + xf(i), [wf(t, "inspectionAccess", "Формат осмотра", "Доступ предоставлен")]);
+  i && card.visit && e("inspectionDate", "Дата осмотра", i.split("-").reverse().join("."), "Дата осмотра — " + xf(i), [wf(t, "inspectionAccess", "Формат осмотра", card.inspectionSource.split("\n")[0])]);
 }
 function y5(t) {
   const e = /^(?:по прямой\s*[:—-]?\s*)?(\d+(?:[.,]\d+)?)\s*(м|км)(?:\s+по прямой)?\.?$/iu.exec(Vn(t));
-  return !e || !/по прямой/iu.test(t) || !(Number(e[1].replace(",", ".")) > 0) ? "" : e[1].replace(".", ",") + " " + e[2].toLowerCase();
+  return !e || !/по прямой/iu.test(t) || !(Number(e[1].replace(",", ".")) >= 0) ? "" : e[1].replace(".", ",") + " " + e[2].toLowerCase();
 }
 function M5(t, e) {
   const a = new Map(),
@@ -478,10 +486,14 @@ function Af(t, {
       sources: [wf(a, l, d, p), ...m]
     });
   }
-  g5(a, r("object")), v5(a, r("building")), b5(a, r("condition"));
+  const card = objectCardReport(a);
+  g5(a, r("object"), card), v5(a, r("building"), card), b5(a, r("condition"), card);
   const s = M5(a, e),
     i = y5(a.stopDistance);
-  i && !s.has("map:stop") && r("access")("stopDistance", "Расстояние до остановки", i + " по прямой", "Расстояние до остановки по прямой — " + i);
+  const enteredDistance = card.stopDistance !== "—" && (a.fieldSources?.stopDistance?.source || /^0(?:[.,]0+)?\s*м(?:\s|$)/iu.test(card.stopDistance));
+  if (enteredDistance) s.delete("map:stop");
+  if (i && !s.has("map:stop")) r("access")("stopDistance","Расстояние до остановки",i + " по прямой","Расстояние до остановки по прямой — " + i);
+  else if (enteredDistance) r("access")("stopDistance","Расстояние до остановки",card.stopDistance,"Расстояние до остановки — " + card.stopDistance);
   for (const c of ["map:stop", "map:road"]) s.has(c) && n.push({
     ...s.get(c),
     group: "access"
@@ -1255,7 +1267,7 @@ function readContractRows(text, skipped) {
     ["clientPassport", /паспортные данные заказчика/i],
     ["clientAddress", /адрес регистрации(?: заказчика)?(?=\s|:|$)/i],
     ["purpose", /цель оценки/i],
-    ["importedAppraiser", /оценщик по делу/i]
+    ["importedAppraiser", /оценщик по делу|^оценщик(?=\s*:)/i]
   ];
   const lines = text.split(/\r?\n/).map(line=>line.trim().replace(/[ \t]+/g," "));
   const headers = line => labels.filter(([,re])=>re.test(line));
@@ -1451,27 +1463,58 @@ function Sn(t, xmlFile = false) {
       delete n.totalFloors;
       skipped.add("этаж и этажность");
     }
-    const f = s.match(/(?:Количество[ \t]+комнат|Комнат)[: \t]+(10|[1-9])(?!\d)/i) || s.match(/\b([1-9])[ \t]*(?:[-–][ \t]*к\.|[-–]?[ \t]*комн)/i);
-    f ? n.rooms = parseInt(f[1], 10) : c?.rooms && (n.rooms = c.rooms);
+    const layout = s.match(/^[ \t]*(?:Планировка(?: квартиры)?|Комнат)[ \t]*:[ \t]*(студия|комната|свободная планировка)[ \t]*[.;]?[ \t]*$/imu)?.[1];
+    const f = s.match(/(?:Количество[ \t]+комнат|Комнат)[: \t]+([1-9]\d*)(?![\p{L}\p{N}]|[.,]\d)/iu) ||
+      s.match(/(?:^|[^\p{L}\p{N}.,])([1-9]\d*)[ \t]*(?:[-–][ \t]*к\.|[-–]?[ \t]*комн)/iu);
+    if (layout && !f) n.rooms = layout.toLowerCase();
+    else if (f && !layout && Number.isSafeInteger(Number(f[1]))) n.rooms = Number(f[1]);
+    else if (layout && f) skipped.add("планировку и количество комнат");
+    else if (c?.rooms) n.rooms = c.rooms;
     const g = s.match(/(?:Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i) || s.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?\s*п\.?|года\s+постройки)/i);
     g && (n.buildYear = parseInt(g[1], 10));
-    const v = s.match(/(?:Материал\s+стен|Тип\s+дома|Стены)[^:\n]*[:\s]+([^\n]{2,45})/i)?.[1] || "";
-    v && (/монолит/i.test(v) ? n.wallMaterial = "монолит" : /кирпич/i.test(v) ? n.wallMaterial = "кирпич" : /панел/i.test(v) && (n.wallMaterial = "панель"));
+    const v = s.match(/^[ \t]*(?:Материал[ \t]+стен(?: здания| дома)?|Стены)[ \t]*:[ \t]*([^\n;]{2,180})/imu)?.[1]?.trim() || "";
+    if (v) {
+      const canonical = v.toLowerCase().replace(/[.,]+$/u, "").trim();
+      n.wallMaterial = /^монолит(?:ный|ная|ные)?$/u.test(canonical) ? "монолит"
+        : /^кирпич(?:ный|ная|ные)?$/u.test(canonical) ? "кирпич"
+        : /^панел(?:ь|ьный|ьная|ьные)?$/u.test(canonical) ? "панель" : v;
+    }
+    const houseType = s.match(/^[ \t]*(?:Тип дома|Тип здания)[ \t]*:[ \t]*([^\n;]{2,180})/imu)?.[1]?.trim();
+    if (houseType) n.buildingType = houseType;
+    const legalKind = s.match(/^[ \t]*Вид жилого помещения[ \t]*:[ \t]*(квартира|комната)[ \t]*[.;]?[ \t]*$/imu)?.[1];
+    if (legalKind) n.propertyType = "Жилое помещение (" + legalKind.toLowerCase() + ")";
     const M = s.match(/(?:Отделка|Ремонт|Состояние\s+отделки)[^:\n]*[:\s]+([^\n]{2,50})/i)?.[1] || "";
     M && (/дизайнерск/i.test(M) ? n.finish = "дизайнерская" : /чернов|без\s+отделки|предчистов/i.test(M) ? n.finish = "черновая" : /евро|улучшенн/i.test(M) ? n.finish = "улучшенная" : /косметическ|простая/i.test(M) && (n.finish = "простая")), /санузел[^\n]{0,20}раздельн|раздельный\s+санузел/i.test(s) ? n.bathroom = "Раздельный" : /санузел[^\n]{0,20}совмещ|совмещ[её]нный\s+санузел/i.test(s) && (n.bathroom = "Совмещённый");
+    const facilities = s.match(/^[ \t]*Сануз(?:ел|лы)[ \t]*:[ \t]*([^\n;]+)/imu)?.[1]?.trim();
+    if (facilities && /раздельн/iu.test(facilities) && /совмещ/iu.test(facilities)) n.bathroom = facilities;
     if (/без (?:балкона|лоджии)|(?:балкона|лоджии) нет|(?:балкон|лоджия)[ :]+(?:нет|отсутствует)/i.test(s)) n.balcony="нет";
     else if (/(?:балкон|лоджия)[ :]+(?:есть|да|застекл|имеется|[1-9])|есть (?:балкон|лоджия)/i.test(s)) n.balcony="да";
-    const objectAddresses = [...s.matchAll(/^[ \t]*(?:(?:полный )?адрес(?: объекта(?: оценки)?| квартиры| недвижимости)?|местоположение(?: объекта)?|объект оценки(?= *:.*\d))[ \t]*:[ \t]*([^\n;]+)/gim)];
+    const objectAddresses = [...s.matchAll(/^[ \t]*(?:(?:полный )?адрес(?: объекта(?: оценки)?| квартиры| недвижимости)?|местоположение(?: объекта)?|объект оценки(?= *:.*\d))[ \t]*:[ \t]*([^\n;]+(?:\n[ \t]*(?:корп(?:ус)?|строение|стр|литера|лит|кв(?:артира)?|комн(?:ата)?)\.?[ \t]*[№#]?[ \t]*[\dа-яё][^\n;]*)*)/gimu)]
+      .map(row => [row[0],row[1].replace(/[ ,]*\n[ \t]*/gu,", ")]);
     if (new Set(objectAddresses.map(row=>row[1].trim().toLowerCase())).size>1) return ambiguousDocument("text");
     if (objectAddresses.length && !/[,;]$/.test(objectAddresses[0][1].trim()) && !/ (д|ул|кв);/i.test(objectAddresses[0][0]+";")) n.address = objectAddresses[0][1].trim();
     else if (/^(?:г\.|город |ул\.|улица |самарская область)[^\n]{5,180}$/i.test(s.trim()) && /\d/.test(s)) n.address=s.trim();
-    const C = s.match(/^(?:Ограничени[ея] прав и обременени[ея](?: объекта недвижимости)?|(?:Ограничения *\/ *)?Обременени[ея])[ \t]*:[ \t]*([^\n]+)/im);
-    if (C) {
-      const P = C[1].trim();
-      n.encumbrances = P;
-    }
-    const B = s.match(/^(?:Основание регистрации права|Документы-основания|Документ-основание)[ \t]*:[ \t]*([^\n]+)/im) || s.match(/^((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/im);
-    B && (n.basisDoc = B[1].trim());
+    // Continuations are used only under an explicit label and stopped at
+    // the next unrelated label/section. Do not append a second record's data.
+    const labelledBody = headline => {
+      const match = headline.exec(s);
+      if (!match) return "";
+      const start = match.index + match[0].length;
+      const part = s.slice(start,start+64000).split(/\n(?=[ \t]*(?:(?:[\p{L}][\p{L}\p{N} ,/().–-]{1,100}):[ \t]|(?:Раздел|Страница)\s+\d|Конец выписки|Подпись уполномоченного лица|(?:Все[ \t]+)?сведения[ \t]+(?:вымышлены|условны|носят[ \t]+справочный[ \t]+характер)|Документ[ \t]+подписан[ \t]+электронной[ \t]+подписью))|\n(?:[ \t]*\n){2,}/iu,1)[0];
+      // A bare long digit sequence split by the PDF line edge is one
+      // identifier, unlike a new labelled record or a new paragraph.
+      return part.replace(/(?<=\d{24})[ \t]*\n[ \t]*(?=\d{2,}(?:\b|_))/gu,"").trim();
+    };
+    const C = labelledBody(/^[ \t]*(?:Ограничени[ея] прав и обременени[ея](?: объекта недвижимости)?|(?:Ограничения *\/ *)?Обременени[ея])[ \t]*:[ \t]*/imu);
+    if (C) n.encumbrances = C;
+    const B = labelledBody(/^[ \t]*(?:Основание регистрации права|Документы-основания|Документ-основание)[ \t]*:[ \t]*/imu) ||
+      s.match(/^((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/im)?.[1];
+    if (B) n.basisDoc = B.trim();
+    const registrationDates = [...s.matchAll(/^[ \t]*Дата (?:государственной )?регистрации права[ \t]*:[ \t]*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})/gimu),
+      ...s.matchAll(/^[ \t]*Вид,[ \t]+номер[ \t]+и[ \t]+дата[ \t]+государственной[ \t]+регистрации[ \t]+права[ \t]*:[^\n]*?,\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})(?=[ \t]*(?:$|[,;]))/gimu)];
+    const registrations = new Set(registrationDates.map(match => fn(match[1])).filter(Boolean));
+    if (registrations.size === 1) n.propertyRegistrationDate = [...registrations][0];
+    else if (registrations.size > 1) skipped.add("дату регистрации права");
     const E = s.match(/(?:^|\n)Для чего[ \t]*:[ \t]*([^\n]+)/i);
     if (E) n.purpose=E[1].trim();
     // A buyer is not necessarily a title holder. A floor like "этаж 5/9"
@@ -2031,7 +2074,7 @@ async function yc(t, e = "", {
 export const d1 = [
   ["reportNumber","Номер отчёта"], ["valuationDate","Дата оценки"], ["reportDate","Дата составления отчёта"],
   ["clientPassport","Паспортные данные заказчика"], ["clientAddress","Адрес регистрации заказчика"],
-  ["importedAppraiser","Оценщик из документа"], ["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата выписки ЕГРН"], ["client", "Заказчик оценки"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
+  ["importedAppraiser","Оценщик из документа"], ["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["buildingType", "Тип дома"], ["propertyType", "Вид объекта по ЕГРН"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата выписки ЕГРН"], ["propertyRegistrationDate", "Дата регистрации права"], ["client", "Заказчик оценки"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
   Bf = {
     school: "Школа",
     kindergarten: "Детский сад",
@@ -2070,15 +2113,16 @@ function detectDocumentConflicts(t, e, {
   if (!t || !e) return [];
   const r = [];
   for (const [s, i] of d1) {
-    const c = t[s],
+    const c = existingObjectImportValue(t,s),
       l = e[s],
       d = dr(s, c),
-      p = dr(s, l);
-    if (!d || !p) continue;
-    (vf(s, c, l) ?? d === p) || r.push({
+      p = dr(s, l),
+      preserve = importProtection(t,s,l);
+    if (!p || !d && !preserve) continue;
+    (!preserve && (vf(s, c, l) ?? d === p)) || r.push({
       field: s,
       label: i,
-      existingValue: s === "shares" ? jn(s, c) : c,
+      existingValue: preserve || (s === "shares" ? jn(s,c) : c),
       incomingValue: s === "shares" ? jn(s, l) : l,
       existingSource: t.fieldSources?.[s]?.source || a,
       incomingSource: n
@@ -2104,7 +2148,7 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
     p = [],
     u = [];
   for (const [f, g] of d1) {
-    if (!dr(f, e[f])) continue;
+    if (!dr(f, e[f]) || keepManualSource(t,f,e[f])) continue;
     const b = c.find(M => M.field === f);
     if (b && p.push({
       ...b,
@@ -2113,8 +2157,10 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
     }), b && n[f] === "existing") continue;
     let v = e[f];
     if (Rf.has(f)) {
-      if (v = Ca(f, v), v === null) throw new Error(g + ": проверьте число и единицу измерения в документе.");
-    } else if (["egrnDate","valuationDate","reportDate"].includes(f)) {
+      if (f === "rooms" && /^(?:студия|комната|свободная планировка)$/iu.test(String(v).trim())) v = String(v).trim().toLowerCase();
+      else if (f === "rooms" && /^[1-9]\d*$/u.test(String(v).trim()) && Number.isSafeInteger(Number(v))) v = Number(v);
+      else if (v = Ca(f, v), v === null) throw new Error(g + ": проверьте число и единицу измерения в документе.");
+    } else if (["egrnDate","valuationDate","reportDate","propertyRegistrationDate"].includes(f)) {
       if (v = fn(v), !v) throw new Error("Дата документа не распознана однозначно. Проверьте день, месяц и год.");
     } else f === "address" && !b && dr(f, t[f]) && (v = t[f]);
     u.push({
@@ -2129,19 +2175,18 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
   if (u.some(row=>["area","livingArea","kitchenArea"].includes(row.field)) && Number(combined.area)>0 &&
       Number(combined.livingArea||0)+Number(combined.kitchenArea||0)>Number(combined.area)+0.00001)
     throw new Error("Жилая площадь и кухня превышают общую площадь. Проверьте выбранные значения.");
+  const beforeImport = {...t};
+  const changed = u.filter(({field,value}) => existingObjectImportValue(t,field) !== value || Boolean(importProtection(t,field,value))).map(({field}) => field);
   const m = t.fieldSources ??= {};
   for (const {
     field: f,
     label: g,
     value: b
-  } of u) t[f] = b, m[f] = {
-    label: g,
-    source: a,
-    at: s,
-    author: r,
-    version: l,
-    sourceId: d.sourceId
-  };
+  } of u) {
+    if (f !== "buildingType" || changed.includes(f)) t[f] = b;
+    m[f] = {label:g,source:a,at:s,author:r,version:l,sourceId:d.sourceId};
+  }
+  reconcileObjectImport(t,changed,beforeImport);
   const h = u.length;
   return t.importHistory ??= [], t.importHistory.unshift({
     source: a,
@@ -2178,18 +2223,21 @@ function yn(t, e, a, {
     l = [],
     d = [...d1, ["reportNumber", "Номер отчёта"], ["valuationDate", "Дата оценки"], ["reportDate", "Дата отчёта"], ["inspectionDate", "Дата осмотра"], ["appraiser", "Оценщик"], ["condition", "Состояние"], ["furniture", "Мебель"], ["series", "Серия дома"], ["inspectionAccess", "Осмотр"]];
   for (const [u, m, h] of [...d, ...O5]) {
-    const f = dr(u, t[u]),
-      g = dr(u, e[u]),
-      b = n && (h !== void 0 || u === "finish" || u === "condition");
-    if (b && !n.has(u) || !b && h !== void 0 && !f && g === dr(u, h) || f === g && !(b && g && !e.fieldSources?.[u]?.source)) continue;
+    const before = u === "wallMaterial" ? t.objectCard?.wallMaterialText || t[u] : existingObjectImportValue(t,u),
+      after = u === "wallMaterial" ? e.objectCard?.wallMaterialText || e[u] : existingObjectImportValue(e,u),
+      f = dr(u,before),
+      g = dr(u,after),
+      b = n && (h !== void 0 || u === "finish" || u === "condition"),
+      explicit = n?.has(u) && before !== after;
+    if (b && !n.has(u) || !b && h !== void 0 && !f && g === dr(u,h) || f === g && !explicit && !(b && g && !e.fieldSources?.[u]?.source)) continue;
     const v = e.fieldSources ??= {};
     l.push({
       field: u,
       label: m,
       ...zf(v[u]),
       existingSource: v[u]?.source || "Данные дела",
-      existingValue: jn(u, t[u]),
-      incomingValue: jn(u, e[u]),
+      existingValue: jn(u,before),
+      incomingValue: jn(u,after),
       incomingSource: s,
       choice: "incoming"
     }), v[u] = {

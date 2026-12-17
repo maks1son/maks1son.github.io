@@ -1,4 +1,6 @@
+import { SIGNER_REGISTRY_KEY, getSignerSnapshot, signerProfile } from "./signer-model-data.js";
 import { releaseContext, materializeRelease, compactRelease } from "./release-snapshot.js";
+import { PRESET_KEY } from "./calc17/library-model.js";
 import { PILOT_KEYS } from "./workspace-pilot.js";
 import { MAX_WORKSPACE_PART_BYTES } from "./workspace-zip.js";
 import { default as um } from "jszip";
@@ -180,7 +182,7 @@ async function nU(t) {
     }
   }
 }
-const rU = Object.freeze(["rosocenka_cases_v4", "rosocenka_active_case_id_v4", "rosocenka_profile_v1", "rosocenka_activity_v1", "rosocenka_appraiser_profiles_v1", "rosocenka_periodic_refs_v1", "rosocenka_initialized_v2", "rosocenka_settings_v1", "rosocenka_nav_state_v1", "rosocenka_sidebar_pinned", "rosocenka_map_prefs_v1", "rosocenka_map_compass_hint_v3", ...PILOT_KEYS]),
+const rU = Object.freeze(["rosocenka_cases_v4", "rosocenka_active_case_id_v4", "rosocenka_profile_v1", "rosocenka_activity_v1", "rosocenka_appraiser_profiles_v1", SIGNER_REGISTRY_KEY, "rosocenka_periodic_refs_v1", "rosocenka_initialized_v2", "rosocenka_settings_v1", "rosocenka_nav_state_v1", "rosocenka_sidebar_pinned", "rosocenka_map_prefs_v1", "rosocenka_map_compass_hint_v3", PRESET_KEY, ...PILOT_KEYS]),
   W3 = Object.freeze({
     attachments: "rosocenka_files_v1",
     versions: "rusocenka_report_versions",
@@ -307,7 +309,7 @@ const lm = Object.freeze({
   }),
   dm = "Не совпадают контрольные суммы версии. Проверьте сохранённую копию.",
   Y3 = new TextEncoder(),
-  X3 = ["id", "name", "mime", "size", "createdAt", "analogNumber", "mapBinding"],
+  X3 = ["id", "name", "mime", "size", "createdAt", "analogNumber", "mapBinding", "documentInfo"],
   Q3 = ["order", "group", "room", "caption", "rotation", "cover", "excluded"];
 async function Sl(t) {
   if (t instanceof Blob) return new Uint8Array(await t.arrayBuffer());
@@ -465,13 +467,24 @@ const oi = eb(um),
     }
   });
 function Vr(t, e) {
-  return t.periodicRefs ?? e;
+  const refs = t.periodicRefs ?? e;
+  if (t.objectData?.signerSnapshot == null) return refs;
+  const profile = signerProfile(getSignerSnapshot(t));
+  return {...refs,companyPolicy:profile?.organization?.insurance || ""};
 }
 function nb(t, e, a, n, r, {
   reportTexts: s, reason
 } = {}) {
-  const i = structuredClone(t);
-  return i.periodicRefs = structuredClone(Vr(t, e)), {
+  const i = structuredClone(t), managed = i.objectData.signerSnapshot != null;
+  i.periodicRefs = structuredClone(Vr(t, e));
+  if (managed) {
+    // A case carries its own organization, including an explicitly absent one.
+    // Neither the operator's card nor today's policy is a historical source.
+    a = signerProfile(getSignerSnapshot(i));
+    i.objectData.company = a?.organization?.shortName || a?.organization?.name || "";
+    if (s != null) s = {...s,companyPolicy:i.periodicRefs.companyPolicy};
+  }
+  return {
     ...releaseContext(i,n,reason),
     createdAt: new Date().toISOString(),
     author: r,
@@ -479,7 +492,7 @@ function nb(t, e, a, n, r, {
     profile: structuredClone(a),
     calculation: structuredClone(n),
     company: {
-      name: i.objectData.company || "ООО «РусОценка»",
+      name: managed ? i.objectData.company : i.objectData.company || "ООО «РусОценка»",
       policy: i.periodicRefs.companyPolicy
     },
     ...(s != null && {
@@ -506,6 +519,11 @@ function rb(t, e, a, {excel,package:pack} = {}) {
     attachments: r
   }));
 }
+function signerIndex(item) {
+  const s = getSignerSnapshot(item);
+  if (!s) return {};
+  return {signerKind:s.kind, signerDate:s.referenceDate, signerDocumentCount:s.documents.filter(doc => doc.included).length};
+}
 export function checkReleaseIndex(index,record) {
   if (!index || !record || index.caseId !== record.snapshot?.caseItem?.id ||
       index.createdAt !== record.snapshot?.createdAt ||
@@ -513,6 +531,12 @@ export function checkReleaseIndex(index,record) {
       index.packageSha256 !== record.integrity?.packageSha256) throw new Error(dm);
   const {snapshot} = record;
   const item = snapshot?.caseItem;
+  if (item?.objectData?.signerSnapshot || index.signerKind) {
+    const signer = signerIndex(item);
+    if (!signer.signerKind || Object.keys(signer).some(key => signer[key] !== index[key]) ||
+        index.appraiser !== item.objectData.appraiser || index.company?.name !== snapshot.company?.name ||
+        index.company?.policy !== snapshot.company?.policy) throw new Error(dm);
+  }
   if (snapshot?.releaseSchema === 2 &&
       (index.integritySchema !== 2 || index.wordSha256 !== record.integrity?.wordSha256 ||
       index.excelSha256 !== record.integrity?.excelSha256 ||
@@ -573,6 +597,7 @@ async function sb(t) {
       company: l,
       number: r.objectData.reportNumber || r.number,
       appraiser: r.objectData.appraiser,
+      ...signerIndex(r),
       address: r.objectData.address,
       total: c.total,
       perSqm: c.pricePerSqm,

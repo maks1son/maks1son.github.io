@@ -96,7 +96,11 @@ export function diagnoseWorkspaceLinks({ local, databases }) {
   // files have composite keys; a note is tied to a specific case incarnation.
   const visits = new Map(), images = new Map();
   for (const {value: file} of files) {
+    if (file.kind === "signer-document" && file.caseId == null) continue; // independently checked against all signer snapshots
     const key = file.caseId;
+    // The shared source register is checked (including digest and rights)
+    // before restore, independently of the case-specific attachments.
+    if (Array.isArray(key) && key[0] === "calc17" && key[1] === "library") continue;
     if (Array.isArray(key) && key[0] === "visit" && !file.orderId) {
       if (key.length === 2 && key[1] === "tasks" && file.kind === "visit-draft" &&
           text(file.task?.id) && file.id === "visit-task:" + file.task.id) {

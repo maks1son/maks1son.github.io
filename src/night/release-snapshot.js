@@ -34,6 +34,9 @@ export function releaseContext(item, calculation, reason) {
   const selection = item.analogs.map((analog,index) => {
     const row = analog.selected ? calculation.rows?.[selectedIndex++] : null;
     const corrections = {};
+    if (calculation.calc17) {
+      for (const step of row?.steps || []) corrections[step.factorId] = structuredClone(step);
+    } else
     for (const [field,calculated] of Object.entries(coefficients(object,analog))) {
       // A manually entered zero intentionally differs from “use the method”.
       const manual = Number.isFinite(analog[field]) ? analog[field] : null;
@@ -53,8 +56,15 @@ export function releaseContext(item, calculation, reason) {
     reason:reason?.trim() || item.reissue?.reason || "Чистовая выгрузка",
     method:{
       name:"Сравнительный подход",
-      tradeAdjustment:calculation.rows?.[0]?.tradeAdjustment ?? object.tradeAdjustment ?? null,
-      sequence:["tradeAdjustment","finishAdj","wallAdj","floorAdj","areaAdj"],
+      ...(calculation.calc17 ? {
+        schema:"CALC-17",weightMode:calculation.weightMode,shareMode:calculation.shareMode,
+        sequence:object.calc17.factors.map(factor=>factor.id),
+        groups:object.calc17.factors.map(factor=>factor.groupBase || null),
+        weights:calculation.rows.map(row=>({id:row.id,weight:row.weight,formula:row.weightFormula}))
+      } : {
+        tradeAdjustment:calculation.rows?.[0]?.tradeAdjustment ?? object.tradeAdjustment ?? null,
+        sequence:["tradeAdjustment","finishAdj","wallAdj","floorAdj","areaAdj"]
+      }),
       rounding:"Цепочка без промежуточного округления; цена аналога и взвешенная цена до рубля; итог и стоимость долей до тысячи.",
       selection
     }

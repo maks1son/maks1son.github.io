@@ -70,6 +70,15 @@ async function cb(t, {
       r.file(l + "/" + (p + 1) + "_" + m, await Sl(u.data), s);
     }
   }
+  const data = a.caseItem?.objectData;
+  if (data?.signerSnapshot?.documents?.some(file => file.included)) {
+    const {getSignerSnapshot} = await import("./signer-model-data.js");
+    const signerSnapshot = getSignerSnapshot(data);
+    if (!signerSnapshot || !t.integrity)
+      throw new Error("Не удалось сверить документы оценщика. Исходный Word доступен отдельно.");
+    const {addSignerFilesToZip} = await import("./signer-files.js");
+    await addSignerFilesToZip(r,{signerSnapshot},{signal:e});
+  }
   e?.throwIfAborted();
   const i = await r.generateAsync({
     type: "blob",
@@ -683,7 +692,7 @@ function dU(t, e, a) {
       ${Ie("add", "Добавить объявления", "plus", "ls-primary", 'aria-label="Добавить объявления"')}
      </div></header>
    <div class="ls-toolbar">
-     <label class="ls-search">${He("search")}<input data-ls-query type="search" value="${Mt(a)}" autocomplete="off" placeholder="Улица, дом, ID или ссылка" aria-label="Поиск по улице, дому, ID или ссылке"></label>
+     <label class="ls-search">${He("search")}<input data-ls-query type="search" value="${Mt(a)}" autocomplete="off" placeholder="Город, улица, дом или ссылка" aria-label="Поиск по городу, улице, дому, ID или ссылке"></label>
      ${Ie("filters", "Фильтры", "filters", "ls-secondary", 'aria-label="Фильтры" title="Фильтры"')}
      <div class="ls-modes" role="group" aria-label="Показать">
        ${Ie("list", "Список", "list")}${Ie("map", "Карта", "city")}${Ie("analytics", "Аналитика", "chart")}
@@ -781,7 +790,7 @@ function mU(t, e, a, n) {
   return `<li class="ls-row" data-ls-row="${Mt(t.id)}">
     <label class="ls-check"><input type="checkbox" data-ls-toggle="${Mt(t.id)}" aria-label="Выбрать: ${Mt(i + ", " + Il(t))}"${e ? " checked" : ""}></label>
     <button class="ls-row-open" type="button" data-ls-action="detail" ${Gs(t.id)}>
-      <span class="ls-main-cell"><strong>${t.demo ? '<span class="ls-example-tag">Учебный пример</span> ' : ""}${Mt(i)}</strong><span class="ls-muted ls-params">${Il(t)}</span>
+      <span class="ls-main-cell"><strong>${Mt(i)}</strong><span class="ls-muted ls-params">${Il(t)}</span>
       ${t.recommended ? '<span class="ls-recommend">Рекомендован · '+Fe(t.similarity)+'/100</span>' : ""}
       ${t.future ? '<span class="ls-warning">Дата в будущем. Цена исключена из статистики.</span>' : ""}
       ${l ? '<span class="ls-warning">Неполная запись</span>' : ""}

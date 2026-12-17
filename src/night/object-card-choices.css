@@ -1,0 +1,82 @@
+#form-case-object .oc-choice,
+#form-case-object .oc-detail,
+#form-case-object .oc-picker,
+#form-object-catalogs .oc-catalog-row,
+#form-object-catalogs .oc-catalog-rows { min-width: 0; }
+#form-case-object .oc-choice [hidden],
+#form-object-catalogs [hidden] { display: none !important; }
+#form-case-object .oc-detail { display: grid; gap: 6px; }
+#form-case-object .oc-choice :is(input,textarea),
+#form-object-catalogs textarea { width: 100%; min-width: 0; }
+#form-object-catalogs textarea {
+  field-sizing: content; overflow-wrap: anywhere; min-height: 44px;
+  white-space: pre-wrap; resize: vertical; overflow-y: auto;
+}
+#form-case-object .oc-choice .rc-select-value { overflow-wrap: anywhere; white-space: normal; }
+#form-case-object .oc-choice small,
+#form-object-catalogs [data-oc-error] {
+  color: var(--warning); font-size: var(--fine, .85rem); line-height: 1.4; overflow-wrap: anywhere;
+}
+#form-case-object .oc-choice [role=alert],
+#form-object-catalogs [role=alert] { color: var(--danger, #b43e37); }
+#form-case-object .oc-picker { position: relative; }
+#form-case-object .oc-picker textarea { display: block; padding-right: 44px; min-height: 50px; }
+#form-case-object .oc-picker [data-oc-open] {
+  display: grid; place-items: center;
+  position: absolute; top: 3px; right: 3px; width: 39px; min-height: 42px;
+  border: 0; border-radius: 8px; color: var(--text-muted); background: transparent;
+  cursor: pointer;
+}
+#form-case-object .oc-picker [data-oc-open] svg { width: 20px; height: 20px; }
+#form-case-object .oc-picker [data-oc-open]:is(:hover,:focus-visible,[aria-expanded=true]) {
+  color: var(--primary); background: var(--primary-light);
+}
+#form-case-object .oc-picker [aria-expanded=true] svg { transform: rotate(180deg); }
+.oc-picker-menu {
+  color: var(--text-body); background: var(--bg-card);
+  overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.oc-picker-menu [role=listbox] { padding: 4px; }
+.oc-picker-menu .rc-select-option { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.oc-picker-menu .oc-picker-search {
+  position: sticky; top: -5px; padding: 5px; z-index: 1; background: var(--bg-card);
+}
+.oc-picker-menu input {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 12px;
+  border-radius: 9px; border: 1px solid var(--border); background: var(--bg-subtle);
+  color: var(--text-body); font: inherit;
+}
+.oc-picker-menu .oc-manual { color: var(--primary); }
+.oc-picker-menu :is(input,button):focus-visible,
+#form-object-catalogs button:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: -2px;
+}
+#form-object-catalogs .oc-catalog-tabs,
+#form-object-catalogs .oc-entry-row,
+#form-object-catalogs .oc-catalog-tools {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+#form-object-catalogs .oc-entry-row textarea { flex: 1 1 190px; max-height: 25dvh; }
+#form-object-catalogs .oc-catalog-tabs { background: var(--bg-subtle); border-radius: 10px; padding: 4px; }
+#form-object-catalogs .oc-catalog-tabs button { flex: 1 1 auto; }
+#form-object-catalogs .oc-catalog-rows {
+  overflow-y: auto; flex: 1 1 auto; max-height: 40dvh; min-height: min(90px, 25dvh);
+  overscroll-behavior: contain; padding-inline: 2px;
+}
+#form-object-catalogs .oc-catalog-row {
+  display: grid; gap: 8px; border-block-end: 1px solid var(--border-light); padding-block: 10px;
+}
+#form-object-catalogs .oc-catalog-label {
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--copy, 1rem); line-height: 1.4;
+}
+#form-object-catalogs .oc-fixed,
+#form-object-catalogs .oc-catalog-rows p { color: var(--text-muted); font-size: var(--fine, .9rem); }
+#form-object-catalogs summary { cursor: pointer; padding-block: 10px; }
+#form-object-catalogs .btn { max-width: 100%; white-space: normal; }
+#form-object-catalogs .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 480px) {
+  #form-object-catalogs .oc-catalog-rows { max-height: 34dvh; }
+  #form-object-catalogs .oc-entry-row textarea { flex-basis: 100%; }
+  #form-object-catalogs .oc-catalog-tools .btn { padding-inline: 9px; }
+  #form-object-catalogs .oc-catalog-tabs button { min-height: 38px; }
+}

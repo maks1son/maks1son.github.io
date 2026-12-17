@@ -142,6 +142,7 @@ function sa(t, from = t) {
     if (io.getItem(Us) !== "1") io.setItem(Us, "1");
     if (io.getItem(O1) !== before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
     io.setItem(O1, raw);
+    if (io.getItem(O1) !== raw) throw new Error("Запись дела не подтверждена. Проверьте данные и повторите сохранение.");
     markCases(t, raw);
     return typeof window.dispatchEvent == "function" && typeof CustomEvent == "function" && window.dispatchEvent(new CustomEvent("rusocenka:cases-saved", {
       detail: {
@@ -182,6 +183,7 @@ export function saveObjectCaseRow(next,from,id) {
     }
     if (io.getItem(O1)!==before) throw new Error("Дела обновлены в другой вкладке. Проверьте последние изменения.");
     io.setItem(O1,result.raw);
+    if (io.getItem(O1)!==result.raw) throw new Error("Запись дела не подтверждена. Повторите сохранение из свежей карточки.");
     markCases(next,result.raw);
     caseOffsets.set(next,result.ranges);
     const at=new Date().toISOString();

@@ -1,5 +1,7 @@
 import { workspaceStorage } from "./storage.js";
 import { pi, Ke } from "./activity.js";
+import { samaraDay } from "./orders-time.js";
+import { readSignerRegistry, signerOptions } from "./signer-model.js";
 
 function getAppraiserProfileOverrides() {
   try {
@@ -10,8 +12,9 @@ function getAppraiserProfileOverrides() {
         if (e && typeof e == "object" && !Array.isArray(e)) return e;
       }
     }
-  } catch (t) {
-    console.error("Error loading appraiser profiles:", t);
+  } catch {
+    // JSON errors can include parts of a personal record. Do not log them.
+    console.error("Не удалось прочитать карточки оценщиков.");
   }
   return {};
 }
@@ -30,3 +33,17 @@ function Xg(t, e) {
 }
 
 export { getAppraiserProfileOverrides, Yg, Xg };
+
+// Project the current name and profile onto existing staff rows, never create a
+// second roster. This is a directory view only. Report selection always uses
+// the case's own signing/report/valuation date and a detached snapshot.
+export function directoryProfiles(staff, date = samaraDay()) {
+  let registry;
+  try { registry = readSignerRegistry(); }
+  catch { return staff; } // Keep the rest of the app usable for recovery.
+  return staff.map(entry => {
+    const active = signerOptions(registry,entry.id,date).selected?.person;
+    return active ? {...active,id:entry.id,role:entry.role,roleLabel:entry.roleLabel,
+      initials:entry.initials,shortName:active.shortName || active.name} : entry;
+  });
+}

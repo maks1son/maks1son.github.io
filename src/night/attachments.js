@@ -1,3 +1,4 @@
+import { SIGNER_FILE_PREFIX, clearExternalSigner } from "./signer-file-links.js";
 import { xr, ni } from "./common.js";
 import { checkMapQuota, de, ii, is } from "./storage.js";
 import { Go, Ko, So, Jo } from "./queue.js";
@@ -46,7 +47,33 @@ async function di(t, e) {
 function Qo(t, e) {
   if (!(Array.isArray(e) && t.length === e.length && t.every(n => e.some(r => r.id === n.id && r.caseId === n.caseId && (r.revision ?? 0) === (n.revision ?? 0))))) throw new Error("Вложения изменились в другой вкладке. Обновите список перед сохранением.");
 }
+// Signer originals never have a caseId. Keep them out of the ordinary case
+// index, purge and sync paths; their only deletion route verifies every owner.
+export async function putSignerOriginals(records, signal) {
+  signal?.throwIfAborted();
+  await Xo.write(async ({attachments: store}) => {
+    const abort = () => { try { store.transaction.abort(); } catch {} };
+    signal?.addEventListener("abort",abort,{once:true});
+    try {
+      for (const row of records) {
+        signal?.throwIfAborted();
+        if (row.kind !== "signer-document" || row.id !== SIGNER_FILE_PREFIX + row.sha256 ||
+            row.caseId != null || !(row.blob instanceof Blob)) throw new Error("Некорректная копия документа.");
+        // All rows were decoded and hashed before opening this transaction.
+        // A re-selected authentic original repairs damage under the *same*
+        // content address without changing any historical owner's metadata.
+        const previous = await de(store.get(row.id));
+        if (previous && (previous.kind !== row.kind || previous.caseId != null || previous.orderId != null))
+          throw new Error("Это место занято другим вложением. Прежний файл не изменён.");
+        await de(store.put(row));
+      }
+      signal?.throwIfAborted();
+    } finally { signal?.removeEventListener("abort",abort); }
+  });
+}
+export { Pg as renderSignerPhoto };
 async function cN(t) {
+  if (String(t).startsWith(SIGNER_FILE_PREFIX)) throw new Error("Оригинал защищён. Сначала проверьте связи с версиями и делами.");
   t && (await Xo.write(({
     attachments: e
   }) => de(e.delete(t))), Sr.notify());
@@ -295,7 +322,7 @@ function gN(t) {
     }, n.onload = () => e(n), n.src = r;
   });
 }
-async function Pg(t, e, a, n, r) {
+async function Pg(t, e, a, n, r, verify) {
   r?.throwIfAborted();
   const s = await gN(t);
   let i;
@@ -313,6 +340,7 @@ async function Pg(t, e, a, n, r) {
       });
     if (!m) throw new Error("Не хватает памяти для обработки снимка.");
     m.fillStyle = "#fff", m.fillRect(0, 0, p, u), m.imageSmoothingEnabled = !0, m.imageSmoothingQuality = "high", m.translate(p / 2, u / 2), m.rotate(e * Math.PI / 180), m.drawImage(s, -d.width / 2, -d.height / 2, d.width, d.height);
+    verify?.(i);
     const h = await new Promise(f => i.toBlob(f, "image/jpeg", n));
     if (r?.throwIfAborted(), !h?.size || h.type !== "image/jpeg") throw new Error("Не удалось подготовить копию фотографии.");
     return {
@@ -801,23 +829,9 @@ async function IN(t, e, a = "document", n = {}) {
     compressedCount: 0
   };
 }
-async function Og(t, e, {
-  expected: a,
-  signal: n,
-  onProgress: r,
-  beforeCommit: s
-} = {}) {
-  if (!t || !Array.isArray(a)) throw new Error("Проверьте дело и состав вложений перед заменой.");
-  const i = a.map(({
-      id: h,
-      caseId: f,
-      revision: g
-    }) => ({
-      id: h,
-      caseId: f,
-      revision: g
-    })),
-    c = [],
+// Reuse the exact same checks when staging a transfer with sealed issues.
+export async function prepareCaseAttachmentRows(t,e,{signal:n,onProgress:r}={}) {
+  const c = [],
     l = [];
   let d = 0;
   const p = Object.entries(e || {});
@@ -850,6 +864,7 @@ async function Og(t, e, {
         revision: 1
       }), l.push(M);
     }
+    if (h === "document" && g.documentInfo) M.documentInfo = g.documentInfo;
     h === "map" && Object.assign(M, xr(g.mapBinding)), Number.isSafeInteger(g.analogNumber) && g.analogNumber > 0 && (M.analogNumber = g.analogNumber), c.push(M), r?.({
       done: c.length,
       total: u,
@@ -857,6 +872,25 @@ async function Og(t, e, {
     });
   }
   Co(l), n?.throwIfAborted();
+  return c;
+}
+async function Og(t, e, {
+  expected: a,
+  signal: n,
+  onProgress: r,
+  beforeCommit: s
+} = {}) {
+  if (!t || !Array.isArray(a)) throw new Error("Проверьте дело и состав вложений перед заменой.");
+  const i = a.map(({
+      id: h,
+      caseId: f,
+      revision: g
+    }) => ({
+      id: h,
+      caseId: f,
+      revision: g
+    })),
+    c = await prepareCaseAttachmentRows(t,e,{signal:n,onProgress:r});
   let m;
   try {
     await di(t, async (h, f) => {
@@ -890,6 +924,7 @@ async function Ng(t, {
     if (n?.throwIfAborted(), l.kind === "photo") continue;
     const d = {
       id: l.id,
+      ...(l.documentInfo && {documentInfo:l.documentInfo}),
       ...xr(l.mapBinding),
       name: l.name,
       mime: l.mime,
@@ -985,6 +1020,7 @@ function DN(t, e, a) {
         if (p.photo?.excluded) throw new Error("Состав фото выпуска неоднозначен. Проверьте исходные материалы.");
         p.photo && (m.photo = structuredClone(p.photo)), m.sha256 = p.sha256;
       }
+      if (c === "document" && p.documentInfo) m.documentInfo=p.documentInfo;
       c === "map" && Object.assign(m, xr(p.mapBinding)), c === "analog_screenshot" && (m.analogNumber = p.analogNumber), (n[c] ||= []).push(m);
     }
   }
@@ -1051,6 +1087,9 @@ async function PN(t, e = {}) {
           wordSha256: v.wordSha256
         }),
         I = [];
+      if (!e.keepExternalSigner && clearExternalSigner(k)) {
+        I.push("Разовый подписант оставлен в исходном выпуске. Для исправления выберите подписанта.");
+      }
       v.verified || I.push("У прежней версии нет исходных контрольных сумм. Проверьте копию вручную."), io(v.snapshot.caseItem.periodicRefs) || I.push("Справочники в снимке не сохранены. Уточните их до выпуска.");
       const C = DN(b, v, I),
         B = [k, ...m],
@@ -1094,3 +1133,15 @@ async function PN(t, e = {}) {
 }
 
 export { Sr, tn, Qo, cN, lN, cs, ro, EN, IN, Og, Ng, PN, au, eu, kU, Co, Ig, $U, SU, uN, _N, Wa, readImageDimensions, D1, j1, _1, di, xU };
+
+export async function saveDocumentInfo(original, documentInfo) {
+  return di(original.caseId, async (rows,store) => {
+    const file = rows.find(row=>row.kind==="document" && row.id===original.id);
+    if (!file || (file.revision ?? 0)!==(original.revision ?? 0))
+      throw new Error("Документ изменён. Откройте дело повторно.");
+    file.documentInfo = documentInfo;
+    file.revision = (file.revision ?? 0)+1;
+    await de(store.put(file));
+    Object.assign(original,{documentInfo,revision:file.revision});
+  });
+}

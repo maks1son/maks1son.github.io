@@ -1,5 +1,5 @@
 import { roundedOfferMeter } from "../model.js";
-import { z4, an } from "./quality.js";
+import { z4, an, reportSnapshot } from "./quality.js";
 
 function calculatePrimaryMarketStats(t) {
   const e = (t || []).filter(g => Number(g.price) > 0 && Number(g.area) > 0),
@@ -202,11 +202,15 @@ function Z4(t, e) {
   return n;
 }
 function gc(t, e) {
-  const a = t?.objectData?.appraiserProfile;
-  return a?.id && e?.id && a.id !== e.id ? e : !a || typeof a != "object" || !!!(String(a.sroCert || "").trim() || String(a.qualAttest || "").trim() || String(a.insurance || "").trim()) ? e || null : {
-    ...(e || {}),
-    ...a
-  };
+  // Do not merge today's fields into an old partial profile, or fall through
+  // from an invalid modern snapshot to the current global card.
+  const snapshot = reportSnapshot(t);
+  if (snapshot) return structuredClone(snapshot);
+  if (!t?.objectData) return e || null;
+  const d = t.objectData;
+  if (Object.hasOwn(d, "signerSnapshot") || !d.appraiser) return null;
+  const name = String(d.appraiser).trim();
+  return name ? {id:d.appraiserId || "",name,shortName:name} : null;
 }
 const G4 = ["автозаводский", "комсомольский", "центральный"],
   K4 = [["улица", "ул"], ["проспект", "просп", "пр-т", "пр-кт", "пркт", "прт"], ["пр"], ["бульвар", "б-р", "бул", "бр"], ["переулок", "пер"], ["проезд", "пр-д", "прд"], ["шоссе", "ш"], ["площадь", "пл"], ["набережная", "наб"], ["аллея"], ["тупик"]],

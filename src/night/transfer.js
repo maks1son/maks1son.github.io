@@ -1,3 +1,5 @@
+import { calcTransferError } from "./calc17/transfer-guard.js";
+import { clearExternalSigner } from "./signer-file-links.js";
 import { unrelatedCase, wrongCase } from "./case-identity.js";
 import { en, xr, da } from "./common.js";
 import { normalizeCompany } from "./cases.js";
@@ -686,6 +688,8 @@ function BB(t) {
       e.push(`${r}: повреждённая запись`);
       return;
     }
+    const issue = calcTransferError(a);
+    if (issue) e.push(`${r}: ${issue}`);
     (!a.id || typeof a.id != "string") && e.push(`${r}: нет идентификатора`), (!a.number || typeof a.number != "string") && !V1(a) && e.push(`${r}: нет номера дела`), (!a.objectData || typeof a.objectData != "object") && e.push(`${r}: нет данных объекта оценки`), a.analogs != null && !Array.isArray(a.analogs) && e.push(`${r}: аналоги должны быть массивом`);
   }) : e.push("В копии отсутствует список дел (cases)"), t.profile != null && (typeof t.profile != "object" || Array.isArray(t.profile)) && e.push("Некорректный профиль пользователя"), t.appraiserProfiles != null && (typeof t.appraiserProfiles != "object" || Array.isArray(t.appraiserProfiles)) && e.push("Некорректные реквизиты оценщиков"), t.activity != null && (typeof t.activity != "object" || Array.isArray(t.activity)) && e.push("Некорректный журнал активности"), {
     ok: e.length === 0,
@@ -750,7 +754,7 @@ function qB(t, e = [], a = {}) {
     size: Number(r.size) || 0,
     createdAt: r.createdAt || new Date().toISOString(),
     analogNumber: r.analogNumber != null ? Number(r.analogNumber) : null,
-    ...xr(r.mapBinding),
+    ...(r.documentInfo && {documentInfo:r.documentInfo}), ...xr(r.mapBinding),
     ...zB(r),
     dataBase64: String(r.dataBase64)
   })) : [];
@@ -772,6 +776,8 @@ function validateCaseTransferPackage(t) {
   };
   Gg.has(t.app) || e.push("Это не файл РусОценки"), t.type !== Kg && e.push("Файл не является пакетом передачи дела"), t.version != null && (!Number.isFinite(Number(t.version)) || Number(t.version) > ac) && e.push("Пакет создан более новой версией приложения");
   const a = t.caseItem;
+  const issue = calcTransferError(a);
+  if (issue) e.push(issue);
   if (typeof a?.id === "string" && (!a.id.trim() || a.id.startsWith("order_"))) e.push("Некорректный идентификатор дела");
   if (Array.isArray(a?.objectData)) e.push("Повреждены данные объекта");
   if (Array.isArray(a?.analogs) && a.analogs.some(item => !item || typeof item !== "object" || Array.isArray(item))) e.push("Повреждена запись аналога");
@@ -818,6 +824,7 @@ function WB(t = [], e, a = {}) {
   // Case packages do not contain the order registry. Copies and independent
   // imports cannot claim the source order; a genuine replacement keeps it.
   if (a.mode === "copy") {
+      clearExternalSigner(r);
       delete r.orderId;
       const i = new Set(n.map(d => d?.id).filter(Boolean));
       let c = `${r.id}_copy_${Date.now()}`,

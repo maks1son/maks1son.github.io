@@ -22,7 +22,7 @@ const Ya = (t, e, a = !1, n = "", r = "") => `<button type="button" class="ls-bt
 function lq() {
   return `<div data-wb-status aria-live="polite" aria-busy="true">
       ${La("Проверяем, что сохранено в браузере…")}</div>
-    ${La(Ov, "wb-privacy")}
+    ${La(Ov + " Редакции и сканы хранятся в браузере. Для переноса используйте полный ZIP или файл дела.", "wb-privacy")}
     <div class="wb-actions">
       ${Ya("create", "Создать архив", !0, "download")}
       ${Ya("inspect", "Проверить архив")}

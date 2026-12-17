@@ -1,4 +1,10 @@
+import { printCalculation, printMaterials } from "./calc17/export-print.js";
+import { reportView, reportAttachments, requireExportable, permittedDocument, quantity, partialShareTitle } from "./calc17/export-data.js";
+import { calcSheets, calcExcelStyles } from "./calc17/export-excel.js";
+import { objectCardReport, objectPrintRows, objectSheetRows } from "./object-card-report.js";
 import { numberedSelection } from "./release-snapshot.js";
+import { outputSigner } from "./signer-output.js";
+import { validDay } from "./orders-time.js";
 import { calculateAnalogAudit as Os, calculateValuation as xe } from "../model.js";
 import { da, pe, er, Ae, We, Ls } from "./common.js";
 import { evaluateCaseQuality } from "./quality.js";
@@ -94,7 +100,7 @@ const zi = (t, e, a, n = !1) => '<Relationship Id="rId' + t + '" Type="' + q1 + 
   Gc = t => To + '<Relationships xmlns="' + qR + '">' + t + "</Relationships>",
   WR = "application/vnd.openxmlformats-officedocument.spreadsheetml.",
   Kc = (t, e) => '<Override PartName="/xl/' + t + '" ContentType="' + WR + e + '+xml"/>';
-function ZR(t, e, draft = false) {
+function ZR(t, e, draft = false, calc17 = false) {
   let a = "",
     n = "",
     r = "",
@@ -112,7 +118,7 @@ function ZR(t, e, draft = false) {
       const m = l.map((h, f) => zi(f + 1, "hyperlink", h.url, !0)).join("");
       t.file("xl/worksheets/_rels/sheet" + (p + 1) + ".xml.rels", Gc(m));
     }
-  }), t.file("[Content_Types].xml", To + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + Kc("workbook.xml", "sheet.main") + Kc("styles.xml", "styles") + s + "</Types>"), t.file("_rels/.rels", Gc(zi(1, "officeDocument", "xl/workbook.xml"))), t.file("xl/workbook.xml", To + '<workbook xmlns="' + pv + '" xmlns:r="' + q1 + '"><bookViews><workbookView/></bookViews><sheets>' + a + "</sheets><definedNames>" + n + '</definedNames><calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1"/></workbook>'), t.file("xl/_rels/workbook.xml.rels", Gc(r + zi(e.length + 1, "styles", "styles.xml"))), t.file("xl/styles.xml", GR());
+  }), t.file("[Content_Types].xml", To + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + Kc("workbook.xml", "sheet.main") + Kc("styles.xml", "styles") + s + "</Types>"), t.file("_rels/.rels", Gc(zi(1, "officeDocument", "xl/workbook.xml"))), t.file("xl/workbook.xml", To + '<workbook xmlns="' + pv + '" xmlns:r="' + q1 + '"><bookViews><workbookView' + (calc17 ? ' activeTab="8"' : '') + '/></bookViews><sheets>' + a + "</sheets><definedNames>" + n + '</definedNames><calcPr calcId="191029" calcMode="auto" fullCalcOnLoad="1"/></workbook>'), t.file("xl/_rels/workbook.xml.rels", Gc(r + zi(e.length + 1, "styles", "styles.xml"))), t.file("xl/styles.xml", calc17 ? calcExcelStyles(GR()) : GR());
 }
 function GR() {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -209,11 +215,16 @@ function uv(t, e, a) {
   return Ht(e, n.source + (r ? " · " + r : ""), 13);
 }
 function KR(t) {
+  const card = objectCardReport(t);
+  const values = {...t, wallMaterial:card.wallMaterial, floor:card.floor, rooms:card.layout === "apartment" ? card.roomCount : card.rooms};
   const e = mi("Объект оценки", "Сведения из карточки. Пустая ячейка означает, что значение не указано.", t, 2),
-    a = [["Номер отчёта", "reportNumber"], ["Адрес", "address"], ["Кадастровый номер", "cadastralNumber"], ["Дата оценки", "valuationDate", Tn], ["Дата отчёта", "reportDate", Tn], ["Дата выписки ЕГРН", "egrnDate", Tn], ["Дата осмотра", "inspectionDate", Tn], ["Общая площадь, м²", "area", ue, 6], ["Жилая площадь, м²", "livingArea", ue, 6], ["Площадь кухни, м²", "kitchenArea", ue, 6], ["Комнаты", "rooms", ue], ["Этаж", "floor", ue], ["Этажей в доме", "totalFloors", ue], ["Год постройки", "buildYear", /^\d{4}$/.test(t.buildYear) ? ue : Ht], ["Материал стен", "wallMaterial"], ["Состояние", "condition"], ["Отделка", "finish"], ["Цель оценки", "purpose"]];
+    a = [["Номер отчёта", "reportNumber"], ["Адрес", "address"], ["Кадастровый номер", "cadastralNumber"], ["Дата оценки", "valuationDate", Tn], ["Дата отчёта", "reportDate", Tn], ["Дата выписки ЕГРН", "egrnDate", Tn], ["Дата осмотра", "inspectionDate", Tn], ["Общая площадь, м²", "area", ue, 6], ["Жилая площадь, м²", "livingArea", ue, 6], ["Площадь кухни, м²", "kitchenArea", ue, 6], ["Планировка / комнаты", "rooms", card.layout === "apartment" ? ue : Ht], ["Этаж", "floor", card.floor === String(t.floor) ? ue : Ht], ["Этажей в доме", "totalFloors", ue], ["Год постройки", "buildYear", /^\d{4}$/.test(t.buildYear) ? ue : Ht], ["Материал стен", "wallMaterial"], ["Состояние", "condition"], ["Отделка", "finish"], ["Цель оценки", "purpose"]];
   return e.rows.push(hs(3, ["Показатель", "Значение"])), a.forEach(([n, r, s = Ht, i], c) => {
     const l = c + 4;
-    e.rows.push(za(l, [Ht("A" + l, n, 3), s("B" + l, t[r], i)], Xe(t[r], 62)));
+    e.rows.push(za(l, [Ht("A" + l, n, 3), s("B" + l, values[r], i)], Xe(values[r], 62)));
+  }), objectSheetRows(t, card).forEach(([label, text], index) => {
+    const row = a.length + index + 4;
+    e.rows.push(za(row, [Ht("A" + row, label, 3), Ht("B" + row, text)], Math.max(Xe(label, 31), Xe(text, 62))));
   }), zn({
     ...e,
     colWidths: [31, 62],
@@ -247,7 +258,7 @@ function YR(t, e, a) {
       d = a.rows[c];
     s.forEach(([p, u, m, h, f, g], b) => {
       const v = 4 + c * s.length + b,
-        M = b === 0 ? t.tradeAdjustment == null ? "По умолчанию" : "Настройка дела" : Number.isFinite(i[u]) ? "Вручную · оценщик" : b === 4 ? "Формула Лейфера" : "Справочник Лейфера",
+        M = b === 0 ? t.tradeAdjustment == null ? "По умолчанию" : "Настройка дела" : Number.isFinite(i[u]) ? "Вручную · оценщик" : b === 4 ? "Степенная формула" : "Прежний расчёт",
         k = typeof h == "function" ? "Объект: " + h(t) + " · аналог: " + h(i) : h;
       n.rows.push(za(v, [ue("A" + v, i.documentOrdinal, 17), Ht("B" + v, p, 3), ia("C" + v, l + m, d[u] / 100, 15), Ht("D" + v, M, 17), Ht("E" + v, k), ia("F" + v, l + (m - 1), d.audit[f], 14), ia("G" + v, l + (m + 1), d.audit[g], b === 4 ? 8 : 14)], Xe(k, 42, 33)));
     });
@@ -522,7 +533,7 @@ function Z1(t, e, a, n) {
     c = Au(e.objectData, s, n),
     l = i.value !== c.value,
     d = l && Number.isFinite(c.value),
-    p = n === "selected" ? "Состав выборки" : d ? "Ручная поправка оценщика" : c.auto ? n === "tradeAdjustment" ? "Настройка расчёта по умолчанию" : "Справочник Лейфера · " + ti[n].toLowerCase() : "Значение в исходном деле";
+    p = n === "selected" ? "Состав выборки" : d ? "Ручная поправка оценщика" : c.auto ? n === "tradeAdjustment" ? "Настройка расчёта по умолчанию" : "Прежний расчёт · " + ti[n].toLowerCase() : "Значение в исходном деле";
   return {
     analogId: a,
     key: n,
@@ -942,6 +953,7 @@ function _v(t, e) {
   }
 }
 function uz(t, e, a) {
+  const card = objectCardReport(t || {});
   const n = t || {},
     r = numberedSelection(e),
     s = n.tradeAdjustment ?? -6,
@@ -952,7 +964,7 @@ function uz(t, e, a) {
   i.push({
     index: 1,
     height: 26,
-    cells: [Ht("A1", `Расчёт сравнительного подхода (методика Лейфера / ФСО №7) — Дело № ${n.reportNumber || "—"}`, 1)]
+    cells: [Ht("A1", `Расчёт сравнительного подхода (прежняя методика) — Дело № ${n.reportNumber || "—"}`, 1)]
   }), c.push(`A1:${d}1`), i.push({
     index: 2,
     height: Xe(n.address, (l - 1) * 21, 28),
@@ -968,11 +980,11 @@ function uz(t, e, a) {
     cells: [Ht("A5", "Общая площадь объекта, м²", 3), ue("B5", n.area, 6)]
   }), i.push({
     index: 6,
-    cells: [Ht("A6", "Этаж / этажность", 3), Ht("B6", `${n.floor || "—"}/${n.totalFloors || "—"}`, 4)]
+    cells: [Ht("A6", "Этаж / этажность", 3), Ht("B6", `${card.floor}/${n.totalFloors || "—"}`, 4)]
   }), i.push({
     index: 7,
     height: 36,
-    cells: [Ht("A7", "Материал стен / Отделка", 3), Ht("B7", `${n.wallMaterial || "—"} / ${n.finish || "—"}`, 4)]
+    cells: [Ht("A7", "Материал стен / Отделка", 3), Ht("B7", `${card.wallMaterial} / ${n.finish || "—"}`, 4)]
   }), i.push({
     index: 8,
     cells: [Ht("A8", "Поправка на торг (единая), %", 3), ue("B8", s / 100, 7)]
@@ -1025,7 +1037,7 @@ function uz(t, e, a) {
     })]
   }), i.push({
     index: 19,
-    cells: [Ht("A19", "Корректировка на материал стен, %", 3), Ht("B19", n.wallMaterial || "—", 4), ...r.map((g, b) => ue(`${be(3 + b)}19`, u[b].wallAdj / 100, 15))]
+    cells: [Ht("A19", "Корректировка на материал стен, %", 3), Ht("B19", card.wallMaterial, 4), ...r.map((g, b) => ue(`${be(3 + b)}19`, u[b].wallAdj / 100, 15))]
   }), i.push({
     index: 20,
     cells: [Ht("A20", "Цена 1 м² после стен, ₽/м²", 3), Ht("B20", "—", 4), ...r.map((g, b) => {
@@ -1034,7 +1046,7 @@ function uz(t, e, a) {
     })]
   }), i.push({
     index: 21,
-    cells: [Ht("A21", "Корректировка на этаж, %", 3), Ht("B21", `${n.floor || "—"}/${n.totalFloors || "—"}`, 4), ...r.map((g, b) => ue(`${be(3 + b)}21`, u[b].floorAdj / 100, 15))]
+    cells: [Ht("A21", "Корректировка на этаж, %", 3), Ht("B21", `${card.floor}/${n.totalFloors || "—"}`, 4), ...r.map((g, b) => ue(`${be(3 + b)}21`, u[b].floorAdj / 100, 15))]
   }), i.push({
     index: 22,
     cells: [Ht("A22", "Цена 1 м² после этажа, ₽/м²", 3), Ht("B22", "—", 4), ...r.map((g, b) => {
@@ -1210,9 +1222,11 @@ function fz(t, e) {
   });
 }
 function mz(t, e, a, n) {
+  const card = objectCardReport(e || {});
   const r = e || {},
+    signer = outputSigner(r),
     s = [],
-    i = [["Дело / Отчёт №", r.reportNumber || t?.number || "—"], ["Статус дела", t?.status || "—"], ["Компания", r.company], ["Оценщик", r.appraiser || "—"], ["Заказчик", r.client || "—"], ["Дата оценки", r.valuationDate, "date"], ["Дата составления отчёта", r.reportDate, "date"], ["Адрес объекта", r.address || "—"], ["Кадастровый номер", r.cadastralNumber || "—"], ["Площадь / Комнат / Этаж", `${r.area || "—"} м² / ${r.rooms || "—"}-комн. / ${r.floor || "—"} из ${r.totalFloors || "—"}`], ["Итоговая рыночная стоимость (100%), ₽", a.total, "B31", 8], ["Средневзвешенная цена, ₽/м²", a.pricePerSqm, "B29", 8], ["Коэффициент вариации (V)", a.variationCoeff == null ? null : a.variationCoeff / 100, "B30", 9], ["Проверка ФСО", `${n.passedCount} из ${n.totalChecks} (${n.canMarkReady ? "Готово к выпуску" : "Требует проверки"})`]];
+    i = [["Дело / Отчёт №", r.reportNumber || t?.number || "—"], ["Статус дела", t?.status || "—"], ["Компания", signer.company || "—"], ["Оценщик", signer.name], ["Заказчик", r.client || "—"], ["Дата оценки", r.valuationDate, "date"], ["Дата составления отчёта", r.reportDate, "date"], ["Адрес объекта", r.address || "—"], ["Кадастровый номер", r.cadastralNumber || "—"], ["Площадь / Планировка / Этаж", `${card.area} м² / ${card.short} / ${card.floor} из ${r.totalFloors || "—"}`], ["Итоговая рыночная стоимость (100%), ₽", a.total, "B31", 8], ["Средневзвешенная цена, ₽/м²", a.pricePerSqm, "B29", 8], ["Коэффициент вариации (V)", a.variationCoeff == null ? null : a.variationCoeff / 100, "B30", 9], ["Проверка ФСО", `${n.passedCount} из ${n.totalChecks} (${n.canMarkReady ? "Готово к выпуску" : "Требует проверки"})`]];
   return s.push({
     index: 1,
     height: 24,
@@ -1235,6 +1249,7 @@ function mz(t, e, a, n) {
   });
 }
 function K1(t) {
+  if (t?.calc17?.enabled === true) return;
   const e = t?.tradeAdjustment;
   if (e !== void 0 && !Number.isFinite(e)) throw new Error("Укажите поправку на торг числом (можно 0) на вкладке «Аналоги и поправки».");
 }
@@ -1242,7 +1257,7 @@ async function Iv(t, e, a = {}) {
   const n = t || {},
     r = Array.isArray(e) ? e : [],
     s = h => Number.isFinite(Number(h)) && Number(h) > 0;
-  if (r.some(h => h.selected && (!s(h.area) || !s(h.price) || !s(n.area)))) throw new Error("Проверьте площадь объекта, цены и площади выбранных аналогов перед выгрузкой Excel.");
+  if (n.calc17?.enabled !== true && r.some(h => h.selected && (!s(h.area) || !s(h.price) || !s(n.area)))) throw new Error("Проверьте площадь объекта, цены и площади выбранных аналогов перед выгрузкой Excel.");
   K1(n);
   const i = xe(n, r, n.tradeAdjustment),
     c = {
@@ -1252,7 +1267,9 @@ async function Iv(t, e, a = {}) {
       analogs: r
     },
     l = evaluateCaseQuality(c, i, a.appraiserProfile || null);
+  requireExportable(i);
   let d = [];
+  if (a.includeScenarios === !0 && i.calc17) throw new Error("Откройте сохранённый вариант нового расчёта и выгрузите его отдельно. Старые варианты не подставляются.");
   if (a.includeScenarios === !0) {
     const h = _v(c, a.scenarios);
     if (!h.ok) throw new Error(h.reason);
@@ -1260,7 +1277,11 @@ async function Iv(t, e, a = {}) {
   }
   const p = new oi();
   const draft = a.isDraft ?? !l.canMarkReady;
-  ZR(p, [{
+  if (i.calc17) {
+    const view = reportView(n,i,numberedSelection(r,i.rows));
+    const tools = {text:Ht,number:ue,formula:we,date:Tn,height:Xe,letter:be,sheet:zn};
+    ZR(p,calcSheets(tools,view,r),draft,true);
+  } else ZR(p, [{
     name: "Сравнительный подход",
     ...uz(n, r, i)
   }, {
@@ -1270,7 +1291,7 @@ async function Iv(t, e, a = {}) {
     name: "Сводка и ФСО",
     ...mz(c, n, i, l)
   }, ...tz(n, r, i, d)], draft);
-  const m = `Расчет_Лейфера_№_${String(n.reportNumber || "без_номера").replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${d.length ? "_с_вариантами" : ""}${draft ? "_ПРОЕКТ" : ""}.xlsx`;
+  const m = `Расчет_сравнительный_№_${String(n.reportNumber || "без_номера").replace(/[^\wа-яА-ЯёЁ-]/g, "_")}${d.length ? "_с_вариантами" : ""}${draft ? "_ПРОЕКТ" : ""}.xlsx`;
   if (typeof window < "u" && typeof document < "u") {
     const h = await p.generateAsync({
       type: "blob"
@@ -1310,6 +1331,7 @@ function vz(t, e) {
   if (!d()) throw Error(Zr);
   K1(s.objectData);
   const p = xe(s.objectData, s.analogs, s.objectData.tradeAdjustment);
+  requireExportable(p);
   if (!Number.isFinite(p.total) || p.total <= 0) throw Error(gz);
   return {
     item: s,
@@ -1602,7 +1624,12 @@ async function Cz(t, {
   function i() {
     if (!s || t.id !== s || typeof a != "function" || a() !== !0) throw new Error(Az);
   }
-  if (i(), e === !1) return {
+  i();
+  if (t.objectData?.calc17?.enabled === true) {
+    requireExportable(xe(t.objectData,t.analogs || [],t.objectData.tradeAdjustment));
+    if (e) throw new Error("Откройте вариант нового расчёта и выгрузите его отдельно.");
+  }
+  if (e === !1) return {
     beforeExcelDownload: i
   };
   if (e !== !0) throw new Error("Для выгрузки вариантов выберите «Excel со сценариями».");
@@ -1645,7 +1672,7 @@ function Lz(t, e, a) {
   return !!t?.id && t.caseId === a && e?.caseId === a && e.id === t.id && Number.isSafeInteger(t.revision) && t.revision > 0 && e.revision === t.revision;
 }
 function Du(t, e, a = _v) {
-  if (!t?.id || !e || t.id !== e.caseId || !e.drafts?.length) return Iz();
+  if (t?.objectData?.calc17?.enabled === true || !t?.id || !e || t.id !== e.caseId || !e.drafts?.length) return Iz();
   const n = a(t, e);
   return !n.ok || n.count !== e.drafts.length ? {
     kind: "issue",
@@ -1692,6 +1719,9 @@ function jz(t, e) {
   }
   async function I(z = "") {
     if (!h()) return;
+    if (n()?.objectData?.calc17?.enabled === true) {
+      l++; m = null; k(Iz()); return;
+    }
     if (p) {
       u = !0;
       return;
@@ -1764,11 +1794,13 @@ async function exportReportPackage(t, e = null, a = {}) {
   const n = t.objectData,
     r = Array.isArray(t.analogs) ? t.analogs : [],
     s = xe(n, r, n.tradeAdjustment);
+  requireExportable(s);
   if (!Number.isFinite(s.total) || s.total <= 0) throw new Error("Расчёт не сформирован: выберите аналоги перед выгрузкой пакета.");
-  const i = evaluateCaseQuality(t, s, e),
-    c = a.isDraft != null ? !!a.isDraft : !i.canMarkReady,
+  const signer = outputSigner(n,e,a),
+    i = evaluateCaseQuality(t, s, signer.person),
+    c = signer.draft || (a.isDraft == null && !i.canMarkReady),
     l = !!a.preserveHighlights,
-    d = a.attachments || {
+    d = await reportAttachments(a.attachments,s) || {
       photos: [],
       documents: [],
       maps: [],
@@ -1776,23 +1808,25 @@ async function exportReportPackage(t, e = null, a = {}) {
     },
     p = Fv(n.reportNumber || t.number || "без_номера", "delo"),
     u = `${c ? "_ПРОЕКТ" : ""}${l ? "_проверка" : ""}`,
-    m = await exportApartmentReport(n, r, e, {
+    m = await exportApartmentReport(n, r, signer.person, {
+      ...(signer.managed && {signerPages:a.signerPages,signerIssue:signer.issue}),
       attachments: d,
       periodicRefs: a.periodicRefs,
       preserveHighlights: l,
       isDraft: c,
+      omitTemplateContacts: a.omitTemplateContacts === true,
       skipDownload: !0
     }),
     h = await Iv(n, r, {
       caseItem: t,
-      appraiserProfile: e,
+      appraiserProfile: signer.person,
       isDraft: c,
       skipDownload: !0
     }),
     f = new oi(),
     g = new Set(),
     b = `01_Отчет_об_оценке_№_${p}${u}.docx`,
-    v = `02_Расчет_Лейфера_№_${p}${u}.xlsx`;
+    v = `02_Расчет_сравнительный_№_${p}${u}.xlsx`;
   f.file(b, m), f.file(v, h);
   const M = Array.isArray(d.photos) ? d.photos : [];
   M.forEach((P, K) => {
@@ -1818,8 +1852,26 @@ async function exportReportPackage(t, e = null, a = {}) {
     const rt = Ui(g, "05_Документы_дела", P.name, `doc_${K + 1}.pdf`);
     f.file(rt, P.data);
   });
+  if (signer.snapshot && (signer.visibleDocs.length || signer.incomplete)) {
+    const {addSignerFilesToZip} = await import("./signer-files.js");
+    const snapshot = {...signer.snapshot,documents:signer.visibleDocs};
+    await addSignerFilesToZip(f,{signerSnapshot:snapshot},{
+      signal:a.signal,incompleteReason:signer.incomplete ? signer.issue : ""
+    });
+  }
   const B = new Date().toLocaleString("ru-RU"),
-    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${n.company || "ООО «РусОценка»"}`, `Оценщик: ${n.appraiser || e?.name || "—"}`, `Объект: ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${n.area || "—"} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${Number(s.variationCoeff ?? 0).toFixed(2)}% (норма ФСО №7 ≤ 33%)`, `Контроль ФСО: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — ${c ? "проект отчёта" : "отчёт об оценке"} Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
+    E = [`ПАКЕТ ДОКУМЕНТОВ ПО ДЕЛУ № ${n.reportNumber || t.number || "—"}`, `Сформировано: ${B}`, `Компания: ${signer.fullCompany || "Не указана"}`, `Оценщик: ${signer.name}`, `Объект: ${objectCardReport(n).title}, ${n.address || "—"} (КН ${n.cadastralNumber || "—"}, ${objectCardReport(n).area} м²)`, `Итоговая рыночная стоимость (100%): ${pe(s.total)} (${Ae(s.pricePerSqm)})`, `Вариация выборки V: ${Number(s.variationCoeff ?? 0).toFixed(2)}% (порог проверки 33%)`, `Внутренняя проверка: ${i.passedCount} из ${i.totalChecks} (${c ? "ПРОЕКТ" : "Готов к выпуску"})`, "", "СОСТАВ АРХИВА:", `• ${b} — ${c ? "проект отчёта" : "отчёт об оценке"} Word`, `• ${v} — расчёт сравнительного подхода и статистика рынка с живыми формулами`, `• 03_Фотографии_объекта/ — ${M.filter(P => P?.data).length} файл(ов)`, `• 04_Карты_и_скриншоты_аналогов/ — ${k.filter(P => P?.data).length + I.filter(P => P?.data).length} файл(ов)`, `• 05_Документы_дела/ — ${C.filter(P => P?.data).length} файл(ов)`];
+  if (signer.snapshot && (signer.visibleDocs.length || signer.incomplete))
+    E.push("• 06_Документы_оценщика/ — оригиналы для приложения № 1: " + signer.visibleDocs.length + "; порядок и SHA-256 в manifest.json");
+  if (signer.issue) E.push("", "ПРОЕКТ. " + signer.issue);
+  if (s.calc17 && s.shareMode === "individual") {
+    const summary = partialShareTitle(s);
+    const individual = [
+      ...(summary ? [summary, "Остаток права не оценивался."] : []),
+      ...s.shares.map(P => "Самостоятельная доля " + P.shareFraction + ": " + pe(P.rounded))
+    ];
+    E.splice(6, 0, ...individual);
+  }
   f.file("README_состав_пакета.txt", E.join(`
 `));
   const z = `Дело_№_${p}_пакет${u}.zip`;
@@ -1862,12 +1914,7 @@ const me = t => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
     const e = new Date(t);
     return Number.isNaN(e.getTime()) ? me(t) : `${String(e.getDate()).padStart(2, "0")}.${String(e.getMonth() + 1).padStart(2, "0")}.${e.getFullYear()}`;
   },
-  Pr = t => t == null || !Number.isFinite(Number(t)) ? "—" : new Intl.NumberFormat("ru-RU").format(t),
-  Fz = {
-    панель: "Панель",
-    кирпич: "Кирпич",
-    монолит: "Монолит"
-  };
+  Pr = t => t == null || !Number.isFinite(Number(t)) ? "—" : new Intl.NumberFormat("ru-RU").format(t);
 function Pz(t) {
   return av(t).map(e => `
     <section class="print-photos-section" style="break-before:page;break-inside:avoid">
@@ -1886,16 +1933,59 @@ function correctionsLine(t) {
   const e = [];
   return Math.abs(t.tradeAdjustment || 0) > .001 && e.push(`торг ${We(t.tradeAdjustment)}`), Math.abs(t.finishAdj || 0) > .001 && e.push(`отделка ${We(t.finishAdj)}`), Math.abs(t.wallAdj || 0) > .001 && e.push(`стены ${We(t.wallAdj)}`), Math.abs(t.floorAdj || 0) > .001 && e.push(`этаж ${We(t.floorAdj)}`), Math.abs(t.areaAdj || 0) > .001 && e.push(`площадь ${We(t.areaAdj)}`), e.length ? e.join(", ") : "без корректировок";
 }
-function renderPrintReport(t, e, a = null) {
+function signerPrintDetails(signer) {
+  const {person,name,contacts,sro,organization,organizationDetails,policy} = signer;
+  const rows = [
+    ["Оценщик",[name,...contacts].join("\n")],["Членство в СРО",sro.join("\n")],
+    ["Аттестаты",person.qualAttest],["Образование",person.education],
+    ["Страхование оценщика",person.insurance],["Независимость оценщика",person.independence],
+    ["Организация",organizationDetails.join("\n")],["Страхование организации",policy],
+    ["Независимость организации",organization.independence]
+  ];
+  return `<section style="overflow-wrap:anywhere">
+    <h2>Сведения об оценщике и организации</h2>
+    <table class="print-table print-kv"><tbody>${rows.filter(([,value]) => value).map(([title,value]) =>
+      `<tr><th>${me(title)}</th><td style="white-space:pre-line">${me(value)}</td></tr>`).join("")}</tbody></table>
+  </section>`;
+}
+
+function signerPrintAppendix({managed,issue,copies}) {
+  if (!managed) return "";
+  const heading = "<h2>Приложение № 1. Документы оценщика</h2>" +
+    (issue ? "<p><strong>ПРОЕКТ.</strong> " + me(issue) + "</p>" : "");
+  if (!copies.length) return '<section style="break-inside:avoid">' + heading + "</section>";
+  return copies.map(({page,caption},i) => {
+    const source = page.dataUrl;
+    if (!source?.startsWith("data:" + page.mime + ";base64,"))
+      throw new Error("Не удалось подготовить страницу документа оценщика к печати.");
+    const rows = Math.ceil(caption.length / 72) + (!i ? Math.ceil(issue.length / 72) : 0);
+    const maxHeight = Math.max(100,(i ? 238 : 221) - 6 * rows);
+    return `<section class="print-signer-copy" style="break-before:page;break-inside:avoid;margin:0">
+      ${!i ? heading : ""}
+      <figure style="margin:0;text-align:center;break-inside:avoid">
+        <figcaption style="font-size:9.5pt;font-weight:600;overflow-wrap:anywhere;margin:2mm 0 3mm">${me(caption)}</figcaption>
+        <img src="${me(source)}" alt="${me(caption)}" style="display:block;margin:auto;object-fit:contain;width:100%;max-height:${maxHeight}mm">
+      </figure>
+    </section>`;
+  }).join("");
+}
+
+function renderPrintReport(t, e, a = null, options = {}) {
   if (!t || !t.objectData) return '<article class="print-doc"><p>Дело не выбрано.</p></article>';
   const n = t.objectData,
+    card = objectCardReport(n),
     r = xe(n, t.analogs || [], n.tradeAdjustment),
-    s = evaluateCaseQuality(t, r),
+    signer = outputSigner(n,e,options),
+    s = evaluateCaseQuality(t, r, signer.person),
     i = r.shares || [],
     c = n.reportNumber || t.number,
     l = r.total ? zl(r.total) : "",
-    d = e?.name || n.appraiser || "—",
-    p = numberedSelection(t.analogs, r.rows).map(m => `
+    d = signer.name,
+    selected = numberedSelection(t.analogs,r.rows),
+    active = r.calc17 && reportView(n,r,selected),
+    materials = (a?.documents || []).filter(m=>m.kind === 'calc17' && permittedDocument(m,r)),
+    documents = (a?.documents || []).filter(m=>m.kind !== 'calc17'),
+    p = active ? "" : selected.map(m => `
     <tr>
       <td class="num">${m.documentOrdinal}</td>
       <td>
@@ -1910,7 +2000,7 @@ function renderPrintReport(t, e, a = null) {
       <td class="num">${Pr(m.finalAdjustedPrice)}</td>
     </tr>
   `).join(""),
-    u = i.length > 1 ? `
+    u = !active && i.length > 1 ? `
     <section>
       <h2>4. Распределение стоимости по долям</h2>
       <table class="print-table">
@@ -1931,32 +2021,35 @@ function renderPrintReport(t, e, a = null) {
     </section>
   ` : "";
   return `
-    <article class="print-doc">
+    <article class="print-doc${active ? " print-calc17" : ""}">
       <header class="print-head">
         <div>
-          <div class="print-brand">РУСОЦЕНКА</div>
-          <div class="muted">ООО «РусОценка» · г. Тольятти, ул. Гидростроевская, д. 12 · ro63.ru</div>
+          <div class="print-brand" style="overflow-wrap:anywhere">${me(signer.company || "Оценка недвижимости")}</div>
+          <div class="muted">${me(signer.cover.slice(1).join(" · "))}</div>
         </div>
         <div class="print-meta">
-          <div>${s.canMarkReady ? "Отчёт об оценке" : "ПРОЕКТ (ЧЕРНОВИК) · Отчёт об оценке"}</div>
+          <div>${!signer.draft && s.canMarkReady && !a?.isDraft && (!active || r.complete) ? "Отчёт об оценке" : "ПРОЕКТ (ЧЕРНОВИК) · Отчёт об оценке"}</div>
           <div class="print-report-no">№ ${me(c)}</div>
-          <div>от ${Wi(n.reportDate || t.updatedAt)}</div>
+          <div>${signer.managed && !validDay(n.reportDate) ? "Дата составления не указана" : "от " + Wi(n.reportDate || t.updatedAt)}</div>
         </div>
       </header>
 
+      ${signer.issue ? `<p><strong>ПРОЕКТ.</strong> ${me(signer.issue)}</p>` : ""}
       <h1>Отчёт об оценке рыночной стоимости</h1>
-      <p class="print-subtitle">Жилое помещение (квартира) · сравнительный подход · ФСО № 7</p>
+      <p class="print-subtitle">${me(card.title)} · сравнительный подход · ФСО № 7<br>
+        <small>Экспресс-версия. Полный отчёт формируется в Word (.docx).</small></p>
 
       <section>
         <h2>1. Объект оценки и задание на оценку</h2>
-        <table class="print-table print-kv">
+        <table class="print-table print-kv" style="white-space:pre-wrap;overflow-wrap:anywhere;table-layout:fixed">
           <tbody>
-            <tr><th>Адрес объекта</th><td>${me(n.address)}</td></tr>
+            <tr><th>Адрес объекта</th><td>${me(n.address || "—")}</td></tr>
             <tr><th>Кадастровый номер</th><td>${me(n.cadastralNumber || "—")}</td></tr>
-            <tr><th>Общая площадь</th><td>${Pr(n.area)} м²</td></tr>
-            <tr><th>Этаж / этажность</th><td>${me(n.floor)} / ${me(n.totalFloors)}</td></tr>
-            <tr><th>Количество комнат</th><td>${me(n.rooms)}</td></tr>
-            <tr><th>Материал стен / отделка</th><td>${me(Fz[n.wallMaterial] || n.wallMaterial || "—")} / ${me(n.finish || "—")}</td></tr>
+            <tr><th>Общая площадь</th><td>${me(card.area)} м²</td></tr>
+            <tr><th>Этаж / этажность</th><td>${me(card.floor)} / ${me(n.totalFloors || "—")}</td></tr>
+            <tr><th>Планировка / комнаты</th><td>${me(card.rooms)}</td></tr>
+            <tr><th>Материал стен / отделка</th><td>${me(card.wallMaterial)} / ${me(n.finish || "—")}</td></tr>
+            ${objectPrintRows(n, card)}
             <tr><th>Заказчик оценки</th><td>${me(n.client || "—")}</td></tr>
             <tr><th>Оценщик</th><td>${me(d)}</td></tr>
             <tr><th>Дата оценки</th><td>${Wi(n.valuationDate)}</td></tr>
@@ -1967,6 +2060,7 @@ function renderPrintReport(t, e, a = null) {
 
       <section>
         <h2>2. Итоговая рыночная стоимость</h2>
+        ${active && r.partialShares && r.complete ? '<p><b>'+me(partialShareTitle(r))+'</b> Остаток не оценивался.</p>' : ''}
         <div class="print-total">
           <div class="print-total-label">Рыночная стоимость полного права собственности</div>
           <div class="print-total-value">${pe(r.total)}</div>
@@ -1981,12 +2075,13 @@ function renderPrintReport(t, e, a = null) {
             <tr>
               <th>Коэффициент вариации</th>
               <td class="num">${r.variationCoeff != null ? r.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"}</td>
-              <th>Готовность по ФСО</th><td class="num">${s.score}% (${s.passedCount}/${s.totalChecks})</td>
+              <th>Внутренняя проверка</th><td class="num">${signer.draft || !s.canMarkReady ? "Проект" : "Пройдена"} (${s.passedCount}/${s.totalChecks})</td>
             </tr>
           </tbody>
         </table>
       </section>
 
+      ${active ? printCalculation(active,me) : `
       <section>
         <h2>3. Расчёт сравнительного подхода</h2>
         ${r.rows.length ? `
@@ -2004,20 +2099,25 @@ function renderPrintReport(t, e, a = null) {
             </thead>
             <tbody>${p}</tbody>
           </table>
-          <p class="print-note">Поправка на торг: ${We(n.tradeAdjustment)}. Веса рассчитаны по правилу минимального вмешательства (Лейфер). Итог округлён до тысяч рублей.</p>
+          <p class="print-note">Поправка на торг: ${We(n.tradeAdjustment)}. Веса зависят от числа учтённых поправок. Итог округлён до тысяч рублей.</p>
         ` : `
           <p class="print-note">Выборка аналогов не сформирована. Добавьте не менее трёх аналогов со ссылками на объявления.</p>
         `}
       </section>
 
-      ${u}
+      ${u}`}
 
-      <section>
-        <h2>${i.length > 1 ? "5" : "4"}. Заключение</h2>
-        <p>
-          По состоянию на ${Wi(n.valuationDate)} рыночная стоимость объекта оценки по адресу
-          ${me(n.address)} составляет <strong>${pe(r.total)}</strong>${r.total ? ` (${me(l)} рублей)` : ""}.
-        </p>
+      <section style="break-inside:avoid">
+        <h2>${active ? "7" : i.length > 1 ? "5" : "4"}. Заключение</h2>
+        ${active && !r.complete ? "<p>Расчёт не завершён. Данные проекта требуют проверки.</p>" : `<p>
+          По состоянию на ${Wi(n.valuationDate)} рыночная стоимость ${active && r.shareMode === "individual" ?
+            "полного права на квартиру" : "объекта оценки"} по адресу
+          ${me(n.address || "—")} (КН ${me(n.cadastralNumber || "не указан")}) составляет <strong>${pe(r.total)}</strong>${r.total ? ` (${me(l)} рублей)` : ""}.
+        </p>${active && r.shareMode === "individual" ? `
+          ${i.map(part=>`<p>Рыночная стоимость самостоятельной доли ${me(part.shareFraction)}:
+            <strong>${pe(part.rounded)}</strong>.</p>`).join("")}
+          ${r.partialShares ? "<p>Остальные доли не оценивались.</p>" : ""}
+        ` : ""}`}
         <div class="print-signatures">
           <div>
             <div class="muted">Оценщик</div>
@@ -2025,10 +2125,13 @@ function renderPrintReport(t, e, a = null) {
           </div>
           <div>
             <div class="muted">Подпись / дата</div>
-            <div class="print-sign-line">________________ / ${Wi(n.reportDate || t.updatedAt)}</div>
+            <div class="print-sign-line">${me(signer.signature)}</div>
           </div>
         </div>
       </section>
+
+      ${signer.managed ? signerPrintDetails(signer) : ""}
+      ${signerPrintAppendix(signer)}
 
       ${a?.maps?.length ? a.maps.map(m => `
         <section style="break-inside:avoid;break-before:page">
@@ -2038,18 +2141,20 @@ function renderPrintReport(t, e, a = null) {
 
       ${Pz(a?.reportPhotos ?? a?.photos ?? [])}
 
-      ${a?.documents?.length ? `
+      ${printMaterials(materials,me)}
+
+      ${documents.length ? `
         <section class="print-docs-section">
           <h2>Приложение. Документы объекта оценки</h2>
           <ul class="print-doc-list">
-            ${a.documents.map(m => `<li>${me(m.name)}${m.size ? ` — ${Math.round(m.size / 1024)} КБ` : ""}</li>`).join("")}
+            ${documents.map(m => `<li>${me(m.caption || m.name)}${m.size ? ` — ${Math.round(m.size / 1024)} КБ` : ""}</li>`).join("")}
           </ul>
+          ${documents.map(doc=>(doc.pages || []).map((url,index)=>`<div style="break-before:page;break-inside:avoid"><p>${me(doc.caption || doc.name)} · стр. ${index+1}</p><img style="width:100%;height:225mm;object-fit:contain" src="${me(url)}" alt=""></div>`).join("")).join("")}
         </section>
       ` : ""}
 
       <footer class="print-footer">
-        Экспресс-версия для печати и проверки. Полный официальный отчёт формируется в Word (.docx)
-        по утверждённому шаблону ООО «РусОценка». Документ сформирован в системе «РусОценка».
+        Экспресс-версия для печати и проверки. Полный отчёт формируется в Word (.docx).
       </footer>
     </article>
   `;

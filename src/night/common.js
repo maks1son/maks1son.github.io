@@ -261,7 +261,7 @@ async function T4(t, {
       size: r.blob.size,
       createdAt: r.createdAt,
       analogNumber: r.analogNumber ?? null,
-      ...xr(r.mapBinding),
+      ...(r.documentInfo && {documentInfo:r.documentInfo}), ...xr(r.mapBinding),
       ...tf(r),
       dataBase64: s
     });
@@ -304,7 +304,7 @@ async function H4(t, {
     const l = new File([c], s.name, {
       type: s.mime || "application/octet-stream"
     });
-    (n[i] ||= []).push(Object.assign(l, xr(s.mapBinding), tf(s), {
+    (n[i] ||= []).push(Object.assign(l, s.documentInfo && {documentInfo:s.documentInfo}, xr(s.mapBinding), tf(s), {
       createdAt: s.createdAt,
       analogNumber: s.analogNumber ?? null
     }));

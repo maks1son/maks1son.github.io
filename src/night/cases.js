@@ -265,7 +265,7 @@ const Hn = {
   pharmacy: !0
 };
 function normalizeCompany(t) {
-  if (!t || typeof t.company != "string") return !1;
+  if (!t || t.signerSnapshot != null || typeof t.company != "string") return !1;
   const e = t.company.replace(/(^|[«"“\s])РосОценка(?=$|[»"”\s])/gi, "$1РусОценка");
   return e === t.company ? !1 : (t.company = e, !0);
 }
@@ -275,7 +275,9 @@ function normalizeObjectData(t = {}, e = "", a = "") {
     item = {objectData:t,assignedTo:a},
     r = reportSnapshot(item) || reportAppraiser(item) || (n ? Se[0] : null),
     s = {
-      reportDate: t.valuationDate || new Date().toISOString().slice(0, 10),
+      // Unknown legacy dates stay unknown. In particular, loading a
+      // historical case cannot select a signer revision on today's date.
+      reportDate: n ? t.valuationDate || "" : "",
       appraiserId: r?.id || "",
       appraiser: r?.name || "",
       clientPassport: n ? "Паспорт серия 0000 №591155 выдан 24.09.2025 ГУ МВД России по Самарской области" : "",

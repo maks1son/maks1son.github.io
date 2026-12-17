@@ -1,3 +1,6 @@
+import { syncImportedChoices } from './object-card-choices.js';
+import { reconcileObjectImport } from "./object-card-data.js";
+import { previousObjectHouse, separateObjectHouse } from "./object-card-house.js";
 import { dealLabels, matchOrder } from './import-deal.js';
 import { normalizeOrderSources } from './orders-source.js';
 
@@ -21,7 +24,7 @@ export function standaloneDeals(cases) {
 }
 
 // No unconfirmed CRM status, ownership, permissions, raw paste or unrelated fields go into a case.
-export function mergeDeal(item, accepted, author, { creating = false, at = new Date().toISOString() } = {}) {
+export function mergeDeal(item, accepted, author, { creating = false, manualPurpose = false, at = new Date().toISOString() } = {}) {
   const next = structuredClone(item);
   const object = next.objectData;
   const changes = [];
@@ -44,7 +47,7 @@ export function mergeDeal(item, accepted, author, { creating = false, at = new D
     const value = numeric.has(field) ? Number(raw) : facts(raw);
     if (numeric.has(field) && (!Number.isFinite(value) || value <= 0)) throw new Error('Проверьте поле «' + dealLabels[field] + '».');
     // A user correction after the preview is manual, not a value copied from CRM.
-    if (creating && ['client','reportNumber','address','area','rooms','floor','totalFloors','cadastralNumber','valuationDate'].includes(key) &&
+    if (creating && (['client','reportNumber','address','area','rooms','floor','totalFloors','cadastralNumber','valuationDate'].includes(key) || key === 'purpose' && manualPurpose) &&
         !same(field, value, object[key])) continue;
     if (!creating && same(field, value, object[key])) continue;
     changes.push({field, before:creating ? null : object[key] ?? null, after:value});
@@ -56,10 +59,15 @@ export function mergeDeal(item, accepted, author, { creating = false, at = new D
       source:origin?.kind === 'manual' ? 'Уточнено вручную при импорте Битрикс24' : 'Битрикс24',
       at, author, ...(origin ? {origin:{...origin,at}} : {}) };
   }
+  if (!creating) reconcileObjectImport(object,changes.map(change=>caseFields[change.field]).filter(Boolean),item.objectData);
   if (object.floor && object.totalFloors && object.floor > object.totalFloors)
     throw new Error('Этаж выше этажности дома. Исправьте данные до сохранения.');
   if (!creating && !changes.length) return { item, changes };
-  if (!creating && changes.some(change => change.field === 'address')) delete object.mapLocation;
+  if (!creating && changes.some(change => change.field === 'address')) {
+    const edited = new Set(changes.map(change=>caseFields[change.field]).filter(Boolean));
+    if (previousObjectHouse(item.objectData,object,edited)) separateObjectHouse(item.objectData,object,edited);
+    delete object.mapLocation;
+  }
   next.deal = metadata;
   next.dealHistory = [...(next.dealHistory || []), { author, at, changes }];
   next.updatedAt = at;
@@ -125,8 +133,17 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
         const name = formName(field);
         const control = form.elements.namedItem(name);
         if (control && Object.hasOwn(caseFields, field)) {
-          if (field === 'rooms' && control.options && ![...control.options].some(o => o.value === String(value)))
-            control.add(new Option(String(value), String(value)));
+          if (field === 'rooms' && form.elements.namedItem('roomChoice')) {
+            const roomChoice = form.elements.namedItem('roomChoice').value;
+            const nonNumeric = ['studio','room','free','other','unknown'].includes(roomChoice);
+            if (nonNumeric && !confirm('Заменить указанную планировку количеством комнат из сделки?')) {
+              delete accepted.rooms;
+              continue;
+            }
+            syncImportedChoices(form,{rooms:value},['rooms']);
+          } else if (field === 'rooms' && control.options && ![...control.options].some(o=>o.value===String(value))) {
+            control.add(new Option(String(value),String(value)));
+          }
           control.value = String(value);
           control.dispatchEvent(new Event('input',{bubbles:true}));
           control.dispatchEvent(new Event('change',{bubbles:true}));
@@ -142,5 +159,7 @@ export function bindCaseDeal(form, ctx, saveUpdate) {
       if (!parent) note.parentElement.hidden = !note.textContent;
     }
   };
-  return item => accepted ? mergeDeal(item, accepted, ctx.author, { creating:true, at:item.createdAt }).item : item;
+  return item => accepted ? mergeDeal(item, accepted, ctx.author, {
+    creating:true, at:item.createdAt, manualPurpose:touched.has('purpose')
+  }).item : item;
 }

@@ -1,0 +1,300 @@
+import "./library.css";
+import { FACTORS, REFERENCES, evaluateRule, filterRules } from "./catalog.js";
+import { ruleContext } from "./engine-context.js";
+import { activeRules, snapshotRule, sourceTypes, sourceRights, checkedURL, fromReference } from "./library-model.js";
+import { changeRule, readBook, saveRule } from "./library-store.js";
+import { editSource, fileFor, showTable } from "./source-editor.js";
+import { esc, button, select, textInput, valueText, factorName, pretty, describeConditions } from "./source-controls.js";
+
+const status={eligible:"Подходит по условиям",review:"Нужна сверка",blocked:"Не применимо"};
+const stateLabel=rule=>rule.archived?"Архив":rule.verified?"Сверено":"Черновик";
+const tableAddress=row=>[["стр.",row.page],[/^табл/i.test(row.table)?"":"табл.",row.table],["строка",row.row],["столбец",row.column]]
+  .filter(([,v])=>v!=null && v!=="").map(([name,v])=>name?name+" "+v:v).join(" · ");
+const meta=(...parts)=>parts.filter(Boolean).join(" · ");
+const referenceLink=rule=>{
+  try{
+    const href=checkedURL(rule.url);
+    return href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Первоисточник ↗</a>`:"";
+  }catch{return "";}
+};
+const details=(row,factors)=>[
+  ["Фактор",factorName(factors,row.factorId)],["Значение",valueText(row)],["Среднее из таблицы",pretty(row.mean)],
+  ["Вид",sourceTypes[row.type]],["Направление",({direct:"Прямое",inverse:"Обратное",discount:"Скидка"})[row.direction]],
+  ["Издатель",row.publisher],["Название",row.title],["Авторы",row.author],["Год",row.year],["Редакция",row.edition],
+  ["Исследование",row.study],["Метод",row.method],["Публикация",row.publicationDate],
+  ["Наблюдения",meta(row.periodFrom,row.periodTo)],["Срок применения",meta(row.validFrom,row.validTo)],
+  ["Территория",row.territory],["Сегмент",row.segment],["Рынок",row.market],["Активность",row.activity],
+  ["Условия",describeConditions(row.conditions)],["Исключения",row.exclusions],
+  ["Положение",tableAddress(row)],["Способ ввода",row.pendingTransfer?"Нужен повторный перенос":row.enteredByHand?"Ручной":row.cell?"Из сверенной таблицы":""],["Контрольная ячейка",row.cell?.address],["Сноски к строке",row.cell?.notes],["Примечания",row.notes],["Права",sourceRights[row.rights]],["Основание",row.rightsNote],
+  ["Исходный указатель",row.catalogueId],["Редактор",row.recordedBy],["Изменено",row.recordedAt],["Версия",row.versionId],
+  ["Оригинал",row.attachmentName],["SHA-256",row.attachmentHash]
+];
+const description=(row,factors)=>`<dl class="kb-description">${details(row,factors).filter(([,value])=>value!=="" && value!=null)
+  .map(([label,value])=>`<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
+
+export async function openKnowledge({caseItem,author,factorId="",versionId="",callback,seed,readOnlyRule,picking=false,toast=()=>{}}){
+  if(document.querySelector("dialog.kb-shell[open]"))return;
+  const returnTo=document.activeElement;
+  const dialog=document.createElement("dialog");
+  dialog.className="kb-shell pilot-sheet";
+  dialog.setAttribute("aria-labelledby","kb-title");
+  dialog.innerHTML=`<header class="kb-bar"><h2 id="kb-title">${readOnlyRule?"Снимок источника":"База знаний"}</h2>
+    <span class="kb-hint" data-kb-context></span>${button("close","Закрыть",'aria-label="Закрыть базу знаний"')}</header>
+    <div data-kb-error role="alert" hidden></div><div data-kb-confirm hidden></div>
+    <div class="kb-content" role="region" aria-labelledby="kb-title">Открываем источники…</div>`;
+  document.body.append(dialog);
+  const find=selector=>dialog.querySelector(selector), root=find(".kb-content"), alerts=find("[data-kb-error]"), ask=find("[data-kb-confirm]");
+  const object=caseItem?.objectData || {},ctx=ruleContext(object,caseItem?.analogs?.find(a=>a.selected),factorId || undefined);
+  const factors=[...new Map([...FACTORS,...(object.calc17?.factors || [])].map(f=>[f.id,f])).values()];
+  find("[data-kb-context]").textContent=meta(ctx.city,ctx.valuationDate && "Оценка на "+ctx.valuationDate);
+  let book,editor,cleanup,chosen,search="",scope="current",factor=factorId,selected=new Set(),page=0,writing=false,
+    oldScroll=0,lastId="",revision=0;
+  const warning=message=>{alerts.textContent=message || "";alerts.hidden=!message;};
+  const confirmation=(text,action,label="Подтвердить")=>{
+    const origin=document.activeElement;
+    ask.hidden=false;
+    ask.innerHTML=`<div class="kb-row"><span>${esc(text)}</span>${button("yes",label,"",true)}${button("no","Отмена")}</div>`;
+    ask.querySelector('[data-kb="yes"]').onclick=()=>{ask.hidden=true;action();};
+    const cancel=ask.querySelector('[data-kb="no"]');
+    cancel.onclick=()=>{
+      ask.hidden=true;
+      if(origin?.isConnected)origin.focus({preventScroll:true});
+    };
+    cancel.focus();
+  };
+  const clear=()=>{
+    revision++;editor?.dispose();editor=null;cleanup?.();cleanup=null;
+    ask.hidden=true;warning("");root.onclick=null;root.onchange=null;root.oninput=null;
+  };
+  const close=()=>{
+    if(writing||editor?.busy())return;
+    if(editor?.dirty())return confirmation("Закрыть несохранённую строку? Изменения будут потеряны.",()=>dialog.close(),"Закрыть без сохранения");
+    dialog.close();
+  };
+  const goBack=()=>{
+    if(editor?.busy()||writing)return;
+    if(editor?.dirty())return confirmation("Отменить изменения? Сохранённые версии не изменятся.",()=>list(),"Отменить изменения");
+    list();
+  };
+  function done(rule){
+    chosen=rule?snapshotRule(rule):undefined;
+    dialog.close();
+  }
+  find('[data-kb="close"]').onclick=close;
+  // A second rapid Escape can produce a non-cancelable native 'cancel'.
+  // Handle the key before the browser asks its close watcher to dismiss us.
+  dialog.addEventListener("keydown",event=>{
+    if(event.key!=="Escape" || event.defaultPrevented || event.isComposing)return;
+    event.preventDefault();
+    event.stopPropagation();
+    if(!event.repeat)dismiss();
+  });
+  dialog.oncancel=event=>{
+    event.preventDefault();
+    dismiss();
+  };
+  function dismiss(){
+    if(!ask.hidden){ask.querySelector('[data-kb="no"]').click();return;}
+    close();
+  }
+  dialog.addEventListener("close",()=>{
+    clear();dialog.remove();
+    if(returnTo?.isConnected)returnTo.focus({preventScroll:true});
+    callback?.(book?activeRules(book):undefined,chosen);
+  },{once:true});
+  dialog.showModal();
+  function edit(input,original,showImport=false){
+    clear();
+    editor=editSource(root,{seed:input,factors,warning,back:goBack,original,showImport,picking,
+      async save(data,options) {
+        const result=await saveRule(book,data,{...options,previous:original?.newRow ? undefined : original?.versionId,author});
+        book=result.book;
+        const row=result.rule;
+        if(picking && row.verified && (!factorId || row.factorId===factorId)){
+          done(row);
+          return;
+        }
+        scope=row.verified?"current":"drafts";factor=row.factorId;search="";page=0;
+        list();warning(row.verified?"Сверенная версия сохранена. Она не изменит прежние решения.":"Сохранён черновик. Для применения нужна сверка.");
+      }
+    });
+  }
+  async function amend(row,action){
+    writing=true;
+    try{
+      book=await changeRule(book,row.versionId,action,author);
+      selected.delete(row.versionId);list();
+    }catch(error){warning(error.message);}
+    finally{writing=false;}
+  }
+  function createFromReference(ref){
+    const {input,message}=fromReference(ref,factor);
+    edit(input);
+    warning(message);
+  }
+  async function view(row,readOnly=false){
+    clear();
+    const current=revision;
+    const checked=evaluateRule(row,ctx);
+    const saved=book?.versions.find(v=>v.versionId===row.versionId);
+    const history=(book?.journal || []).filter(x=>x.id===row.id);
+    root.innerHTML=`<div class="kb-page">
+      <div class="kb-row">
+        ${readOnly?"":button("back","← К источникам")}
+        <h3 tabindex="-1">${esc(meta(row.publisher,row.edition,row.study))}</h3>
+        ${referenceLink(row)}
+      </div>
+      <div class="kb-row">
+        <strong>${esc(valueText(row))}</strong><span>${esc(stateLabel(row))} · v${esc(row.versionNo)}</span>
+        ${!readOnly?button("edit","Новая версия","",true)+button("copy","Добавить строку на основе этой")+
+          button("archive",row.archived?"Вернуть из архива":"В архив")+button("delete","Удалить версию"):""}
+      </div>
+      ${readOnly?'<p class="kb-hint">Зафиксированная строка дела. Обновления справочника не меняют принятое решение.</p>':""}
+      <p class="kb-hint">${esc(status[checked.status])} · ${esc([...checked.reasons,...checked.matches].join(" "))}</p>
+      <div class="kb-preview">
+        <div>${description(row,factors)}
+        ${history.length?`<details><summary>История изменений · ${history.length}</summary>${history.toReversed().map(entry=>
+          `<p>v${entry.versionNo} · ${esc(({verified:"Сверено",draft:"Черновик",archive:"В архив",restore:"Возврат",delete:"Удалено"})[entry.action])}
+          · ${esc(entry.author)} · ${esc(entry.at)}</p>`).join("")}</details>`:""}</div>
+        <section class="kb-original" aria-label="Исходная таблица"></section>
+      </div>
+    </div>`;
+    find("h3").focus();
+    root.onclick=event=>{
+      const cmd=event.target.closest("[data-kb]")?.dataset.kb;
+      if(readOnly || writing)return;
+      if(cmd==="back")list();
+      if(cmd==="edit")edit(row,row,!!(row.tableData||row.attachmentId));
+      if(cmd==="copy")edit({...row,row:"",column:"",value:null,mean:null,min:null,max:null},
+        {...row,versionId:row.versionId,newRow:true},!!(row.tableData||row.attachmentId));
+      if(cmd==="archive")amend(row,row.archived?"restore":"archive");
+      if(cmd==="delete")confirmation("Удалить эту версию и её неиспользуемый оригинал? Снимки в делах и уже выпущенные документы останутся. Без резервной копии файл не восстановить.",
+        ()=>amend(row,"delete"),"Удалить версию");
+    };
+    const dest=find(".kb-original");
+    if(!saved && readOnly){dest.textContent="Версии нет в локальной базе. В деле сохранился снимок строки, а не исходный файл.";return;}
+    if(!row.attachmentId && !saved?.tableData){dest.textContent="Сохранены только реквизиты и строка. Оригинал в базу не помещён.";return;}
+    try{
+      const file=await fileFor(row);
+      if(current!==revision)return;
+      const release=await showTable(dest,{initial:saved?.tableData||null,file,readOnly:true,onChange:()=>{},toast:warning});
+      if(current===revision)cleanup=release;else release?.();
+    }catch(error){dest.textContent=error.message;}
+  }
+  function compare(){
+    clear();
+    const rows=book.versions.filter(r=>selected.has(r.versionId));
+    root.innerHTML=`<div class="kb-page">
+      <div class="kb-row">${button("back","← К источникам")}<h3>Сравнение · ${rows.length}</h3></div>
+      <p class="kb-hint">Сравните способы получения значений и ограничения. Программа не усредняет источники.</p>
+      <div class="kb-compare">${rows.map(row=>{
+        const check=evaluateRule(row,ctx);
+        return `<section><h3>${esc(meta(row.publisher,row.edition))}</h3><p>${esc([status[check.status],...check.reasons].join(". "))}</p>
+          ${description(row,factors)}</section>`;
+      }).join("")}</div></div>`;
+    find('[data-kb="back"]').onclick=list;
+    find('[data-kb="back"]').focus();
+  }
+  function list(){
+    clear();
+    const filterMap=Object.fromEntries(factors.map(f=>[f.id,f.label]));
+    root.innerHTML=`<section class="kb-page">
+      <div class="kb-row kb-menu">
+        ${button("new","Добавить источник","",true)}${button("table","Загрузить таблицу")}
+        ${button("compare","Сравнить","disabled")}
+      </div>
+      <div class="kb-filter">
+        ${textInput("query","Поиск",search,'type="search" placeholder="Издатель, год, таблица…"')}
+        ${select("factor","Фактор",{"":"Все факторы",...filterMap},factor)}
+        ${select("set","Раздел",{current:"Мои источники",drafts:"Черновики",refs:"Издания и исследования",archive:"Архив"},scope)}
+      </div>
+      <div data-kb-items></div>
+    </section>`;
+    const cards=find("[data-kb-items]"), pageEl=find(".kb-page");
+    const action=(cmd,label,id,primary=false)=>button(cmd,label,`data-id="${esc(id)}"`,primary);
+    function count(){
+      const el=find('[data-kb="compare"]');
+      el.textContent="Сравнить"+(selected.size?" · "+selected.size:"");el.disabled=selected.size<2;
+    }
+    function draw(){
+      const refs=scope==="refs";
+      const all=refs?REFERENCES.filter(row=>!factor || row.factorIds.includes(factor)):book.versions.toReversed().filter(r=>
+        scope==="archive"?r.archived:!r.archived && r.verified===(scope==="current"));
+      const found=filterRules(all,{...ctx,factorId:factor || undefined},{query:search,factorId:refs?"":factor});
+      const size=20;
+      page=Math.min(page,Math.max(0,Math.ceil(found.length/size)-1));
+      const rows=found.slice(page*size,page*size+size);
+      cards.innerHTML=`<p class="kb-hint" role="status">${refs?
+        "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
+        "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
+        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"В разделе пока нет строк"}</h3>
+          ${scope==="current"?button("refs","Посмотреть издания и исследования"):""}</div>`:""}
+        ${rows.map(({rule:r,status:st,reasons})=>{
+          const id=refs?r.id:r.versionId;
+          return `<article class="kb-card" data-source-id="${esc(id)}">
+            <div><strong>${esc(meta(r.publisher,r.edition,r.title) || "Черновик без названия")}</strong>
+            <p>${esc(meta(r.study,tableAddress(r)))}</p>
+            <p class="kb-hint">${esc(meta(r.method,r.territory,r.segment,refs?r.notes:null))}</p>
+            ${refs?referenceLink(r):`<p>${esc(factorName(factors,r.factorId))} · <b>${esc(valueText(r))}</b> · v${r.versionNo}</p>
+            <details><summary>${esc(stateLabel(r))} · ${esc(status[st])} · Почему?</summary>
+            ${esc(reasons.join(" ") || "Проверьте соответствие конкретному аналогу перед применением.")}</details>`}
+            </div><div class="kb-row">
+              ${refs?action("ref","Внести строку",id):`<label class="kb-inline"><input type="checkbox" data-compare="${esc(id)}" ${selected.has(id)?"checked":""}> Сравнить</label>
+                ${action("view","Открыть",id)}${!r.verified?action("edit","Сверить",id,true):""}
+                ${picking && r.verified && !r.archived && st!=="blocked" && (!factorId || factorId===r.factorId)?action("use","Выбрать",id,true):""}`}
+            </div></article>`;
+        }).join("")}
+        ${found.length>size?`<div class="kb-row">${button("prev","Назад",page?"":"disabled")}Страница ${page+1} из ${Math.ceil(found.length/size)}
+          ${button("next","Далее",(page+1)*size<found.length?"":"disabled")}</div>`:""}`;
+      count();
+    }
+    draw();
+    find('[name="query"]').oninput=event=>{search=event.target.value;page=0;draw();};
+    find('[name="factor"]').onchange=event=>{factor=event.target.value;page=0;draw();};
+    find('[name="set"]').onchange=event=>{scope=event.target.value;page=0;draw();};
+    root.onchange=event=>{
+      const box=event.target.closest("[data-compare]");
+      if(!box)return;
+      if(box.checked && selected.size>=3){box.checked=false;warning("Можно сравнить до трёх источников.");return;}
+      if(box.checked)selected.add(box.dataset.compare);else selected.delete(box.dataset.compare);
+      count();
+    };
+    root.onclick=event=>{
+      const hit=event.target.closest("[data-kb]");
+      if(!hit)return;
+      const {kb:cmd,id}=hit.dataset;
+      const row=book.versions.find(v=>v.versionId===id);
+      oldScroll=pageEl.scrollTop;lastId=id || "";
+      if(cmd==="refs"){scope="refs";page=0;list();}
+      if(cmd==="new"||cmd==="table")edit({factorId:factor || "f01"},null,cmd==="table");
+      if(cmd==="view")view(row);
+      if(cmd==="edit")edit(row,row,!!row.tableData || !!row.attachmentId);
+      if(cmd==="use")done(row);
+      if(cmd==="ref")createFromReference(REFERENCES.find(ref=>ref.id===id));
+      if(cmd==="compare")compare();
+      if(cmd==="prev"||cmd==="next"){page+=cmd==="prev"?-1:1;draw();pageEl.scrollTop=0;}
+    };
+    pageEl.scrollTop=oldScroll;
+    const previous=lastId && [...cards.querySelectorAll("[data-id]")].find(el=>el.dataset.id===lastId);
+    (previous || find('[data-kb="new"]')).focus({preventScroll:true});
+  }
+  try{
+    book=await readBook();
+    if(!dialog.open)return;
+    const ids=new Set(factors.map(f=>f.id));
+    for(const rule of book.versions.toReversed()){
+      if(rule.factorLabel && !ids.has(rule.factorId)){
+        factors.push({id:rule.factorId,label:rule.factorLabel});
+        ids.add(rule.factorId);
+      }
+    }
+    const old=book.versions.find(r=>r.versionId===versionId);
+    if(readOnlyRule)await view(readOnlyRule,true);
+    else if(seed)edit({...seed,factorId:factorId || seed.factorId || "f01"});
+    else if(old)await view(old);
+    else list();
+  }catch(e){
+    if(readOnlyRule){await view(readOnlyRule,true);warning(e.message);}
+    else{root.textContent="Рабочие данные не изменены. Закройте окно и повторите открытие.";warning(e.message);}
+  }
+}

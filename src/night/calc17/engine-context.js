@@ -1,0 +1,136 @@
+// Only valuation facts belong in a decision snapshot. Do not duplicate client
+// identities, legal documents, media or an entire case (including decisions).
+const nativeKeys = [
+  'propertyType', 'country', 'region', 'city', 'district', 'address', 'market', 'activity', 'segment', 'population',
+  'price', 'priceType', 'offerDate', 'dealDate', 'publishedAt', 'published', 'area', 'floor', 'totalFloors',
+  'rooms', 'buildYear', 'series', 'wallMaterial', 'finish', 'condition', 'bathroom', 'balcony', 'furniture',
+  'encumbrances', 'rights', 'kitchenArea', 'livingArea', 'ceilingHeight', 'housingClass', 'parking', 'stopDistance',
+  'num', 'den', 'date', 'financing', 'saleTerms', 'dealTerms', 'transport', 'infraDescription',
+  'buildingType', 'buildingCondition', 'elevator', 'garbageChute', 'entranceSecurity', 'layout', 'view', 'loggia',
+];
+
+const factorFields = {
+  f01: ['price', 'priceType', 'offerDate', 'publishedAt', 'published'],
+  f02: ['date', 'dealDate', 'offerDate', 'publishedAt', 'published'],
+  f03: ['dealDate', 'offerDate', 'publishedAt', 'published'],
+  f04: ['rights'], f05: ['encumbrances'], f06: ['financing'], f07: ['saleTerms'], f08: ['dealTerms'],
+  f12: ['address'], f13: ['address', 'district'],
+  f15: ['transport'], f16: ['stopDistance'], f18: ['infraDescription'], f23: ['buildingType'], f24: ['wallMaterial'], f25: ['buildYear'], f27: ['housingClass'],
+  f26: ['buildingCondition'], f28: ['totalFloors'], f29: ['elevator'], f30: ['garbageChute'],
+  f32: ['entranceSecurity'], f33: ['parking'], f38: ['area'], f39: ['livingArea'], f40: ['kitchenArea'],
+  f41: ['rooms'], f42: ['layout'], f44: ['floor', 'totalFloors'], f45: ['ceilingHeight'], f46: ['view'], f47: ['balcony'], f48: ['loggia'],
+  f51: ['bathroom'], f53: ['condition'], f54: ['finish'], f55: ['condition', 'finish'],
+  f56: ['furniture'], f59: ['market'], f60: ['num', 'den'],
+};
+
+// Numeric or categorical inputs can come from a card directly. An explicitly
+// entered comparison characteristic always takes precedence over this alias.
+function facts(record, overrides, subject) {
+  const values = select(record, nativeKeys);
+  const aliases = {};
+  for (const [id, keys] of Object.entries(factorFields)) {
+    if (['f01', 'f03', 'f55', 'f60'].includes(id)) continue;
+    const key = id === 'f13' ? 'district' : keys[0];
+    aliases[id] = id === 'f02' ? (subject ? record?.valuationDate : record?.offerDate ?? record?.date) ?? null
+      : id === 'f12' ? record?.city ?? null : values[key];
+  }
+  return { ...aliases, ...overrides, ...values };
+}
+
+function select(record, keys) {
+  return Object.fromEntries(keys.map(k => [k, record?.[k] ?? null]));
+}
+
+export function ruleContext(objectData, analog, factorId) {
+  const cfg = objectData?.calc17 ?? {};
+  const fields = cfg.characteristics ?? {};
+  const subjectFields = fields.subject ?? {};
+  const analogFields = fields.analogs?.[analog?.id] ?? {};
+  const city = objectData?.city || String(objectData?.address ?? '').match(/(?:^|,\s*)(?:г\.|город)\s*([^,]+)/iu)?.[1]?.trim();
+  return {
+    ...select(objectData, nativeKeys),
+    segment: objectData?.segment || 'квартира',
+    city: city || null,
+    offerDate: analog?.offerDate || analog?.publishedAt || analog?.date || null,
+    dealDate: analog?.dealDate ?? null,
+    priceType: analog?.priceType ?? null,
+    ...cfg.context,
+    valuationDate: objectData?.valuationDate ?? cfg.context?.valuationDate ?? null,
+    factorId,
+    subject: facts(objectData, subjectFields, true),
+    analog: facts(analog, analogFields, false),
+  };
+}
+
+// A source can filter a different characteristic than the one it adjusts.
+// Snapshot only scalar values actually read by its bounded condition tree.
+// An unrelated edit must not invalidate every decision in a large case.
+function ruleInputs(source, context) {
+  const paths = new Set();
+  for (const key of ['territory', 'segment', 'market', 'activity', 'propertyType', 'expertGroup']) {
+    if (source[key] == null || source[key] === '') continue;
+    paths.add(key);
+    if (key === 'territory' && !context.territory) {
+      paths.add('city'); paths.add('region'); paths.add('country');
+    }
+  }
+  let remaining = 512;
+  function walk(node, depth) {
+    if (!node || typeof node !== 'object' || depth > 24 || --remaining < 0) return;
+    if (typeof node.key === 'string') paths.add(node.key);
+    if (node.not) walk(node.not, depth + 1);
+    for (const group of [node.all, node.any]) {
+      if (!Array.isArray(group)) continue;
+      for (const child of group) {
+        if (remaining <= 0) break;
+        walk(child, depth + 1);
+      }
+    }
+  }
+  walk(source.conditions, 0);
+  const inputs = [];
+  for (const path of paths) {
+    let value = context;
+    for (const key of path.split('.')) {
+      if (value == null || typeof value !== 'object' || !Object.hasOwn(value, key) ||
+          ['__proto__', 'prototype', 'constructor'].includes(key)) { value = null; break; }
+      value = value[key];
+    }
+    inputs.push([path, ['number', 'boolean', 'string'].includes(typeof value) ? value : null]);
+  }
+  return { id: source.id ?? null, versionId: source.versionId ?? null, inputs };
+}
+
+export function decisionDependencies(objectData, analog, factorId, source) {
+  const cfg = objectData?.calc17 ?? {};
+  const context = ruleContext(objectData, analog, factorId);
+  const keys = new Set([...(Object.hasOwn(factorFields, factorId) ? factorFields[factorId] : []), 'area', 'address', factorId]);
+  // Store a copy, not a live pointer into the editable context.
+  return structuredClone({
+    calc17Deps: 1, factorId, analogId: analog?.id ?? null,
+    valuationDate: context.valuationDate,
+    context: { ...cfg.context, city: context.city, segment: context.segment },
+    subject: select(context.subject, [...keys]),
+    analog: select(context.analog, [...keys]),
+    ...(source ? { ruleInputs: ruleInputs(source, context) } : {}),
+  });
+}
+
+function same(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && same(a[key], b[key]));
+}
+
+export function decisionChanged(decision, objectData, analog, factorId) {
+  const deps = decision?.dependencies;
+  if (deps?.calc17Deps !== 1) return false;
+  // Older v1 snapshots omitted source-specific inputs. Do not invalidate them
+  // merely by opening a saved case; checkRule still checks actual eligibility.
+  const current = decisionDependencies(objectData, analog, factorId, deps.ruleInputs ? decision.source : null);
+  // An imported coefficient does not acquire a new source or a dependency on
+  // newly selected library filters. Original property data still matter.
+  if (decision.legacy === true && decision.locked === true && !decision.source) current.context = deps.context;
+  return !same(deps, current);
+}

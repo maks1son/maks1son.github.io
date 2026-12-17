@@ -4,6 +4,25 @@
  * (Отчет об оценке № 19/0826-2, ФСО I-VI №200, ФСО №7).
  */
 
+import {
+  auditCalc17, calculateCalc17, migrateCalc17, calc17ShareCoverageValid, isIndividualShareCase,
+} from './night/calc17/engine.js';
+
+export { isIndividualShareCase };
+
+export function shareCoverageValid(objectData) {
+  if (objectData?.calc17?.enabled === true) return calc17ShareCoverageValid(objectData);
+  const shares = objectData?.shares;
+  if (!Array.isArray(shares) || shares.some(s => !s)) return false;
+  const sum = sumSharesFraction(shares);
+  return sum.num === sum.den && sum.den > 0;
+}
+
+// Explicit migration. Merely opening an old case does not change its method.
+export function createCalc17(objectData, analogs, tradeAdjustment = objectData?.tradeAdjustment ?? -6) {
+  return migrateCalc17(objectData, analogs, tradeAdjustment, calculateAnalogAudit);
+}
+
 const EMPTY_APPRAISER_PROFILE = {
   sroName: 'СРО «Деловой Союз Оценщиков»',
   sroCert: '',
@@ -1177,6 +1196,7 @@ function roundProduct(value, base, factor, divisor = 1, unit = 1000) {
  * Позволяет любому оценщику сверить расчет на калькуляторе Citizen или в Excel
  */
 export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0, totalCorrections = 0, selectedCount = 1) {
+  if (objectData?.calc17?.enabled === true) return auditCalc17(analog, objectData, totalCorrections, selectedCount);
   const price = Number(analog.price) || 0;
   const area = Number(analog.area) || 1;
   const rawPricePerSqm = price / area;
@@ -1270,6 +1290,7 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
  * Полный сравнительный расчёт (Таблица 12.2, 12.5 и статистика вариации)
  */
 export function calculateValuation(objectData, analogsList, tradeAdjustment = -6.0) {
+  if (objectData?.calc17?.enabled === true) return calculateCalc17(objectData, analogsList);
   const selected = (analogsList || []).filter(a => a.selected);
   if (!selected.length) {
     return {
@@ -1452,8 +1473,9 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
   const analogs = caseItem?.analogs || [];
   const selected = analogs.filter(a => a.selected);
   const res = valuationResult || calculateValuation(o, analogs, o.tradeAdjustment != null ? o.tradeAdjustment : -6.0);
-  const shares = o.shares || [];
-  const sharesSum = sumSharesFraction(shares);
+  const shares = Array.isArray(o.shares) ? o.shares : [];
+  const individual = isIndividualShareCase(o);
+  const sharesSum = sumSharesFraction(shares.filter(Boolean));
 
   // 1. Реквизиты объекта и ЕГРН
   const hasReportNum = String(o.reportNumber || caseItem?.number || '').trim().length >= 1;
@@ -1492,7 +1514,8 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
     }
   }
   const tradeAdjNum = o.tradeAdjustment != null ? Number(o.tradeAdjustment) : -6.0;
-  if (!Number.isFinite(tradeAdjNum) || tradeAdjNum > 0 || tradeAdjNum < -25) {
+  if (res.calc17 && !res.complete) logicErrors.push(...res.issues);
+  if (!res.calc17 && (!Number.isFinite(tradeAdjNum) || tradeAdjNum > 0 || tradeAdjNum < -25)) {
     logicErrors.push(`Поправка на торг (${tradeAdjNum}%) выходит за разумные пределы от −25% до 0%`);
   }
   const badAnalogFloors = selected.filter(a => {
@@ -1505,10 +1528,11 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
   }
   const logicValid = logicErrors.length === 0;
 
-  // 3. Долевая собственность = 100% (1/1)
+  // 3. Распределение полного права — 100%; самостоятельная оценка — только названные доли.
   const validHolders = shares.length >= 1
-    && shares.every(s => (s.holder || '').trim().length >= 2 && Number(s.num) > 0 && Number(s.den) > 0);
-  const sharesValid = validHolders && sharesSum.num === sharesSum.den && sharesSum.den > 0;
+    && shares.every(s => typeof s?.holder === 'string' && s.holder.trim().length >= 2 && Number(s.num) > 0 && Number(s.den) > 0);
+  const sharesValid = validHolders && shareCoverageValid(o) &&
+    (!individual || (res.shares?.length === shares.length && res.shares.every(s => !s.issues?.length)));
 
   // 4. Достаточность выборки (>= 3 аналога)
   const analogsCount = selected.length >= 3;
@@ -1549,15 +1573,17 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
       key: 'logicValid',
       label: 'Логика дат, этажности и границ',
       passed: logicValid,
-      targetTab: badAnalogFloors.length ? 'analogs' : 'object',
+      targetTab: res.calc17 && !res.complete ? 'calculation' : badAnalogFloors.length ? 'analogs' : 'object',
       reason: logicValid ? 'Даты отчёта, этажность и торг без противоречий' : logicErrors[0],
     },
     {
       key: 'sharesValid',
-      label: 'Долевая собственность (100%)',
+      label: individual ? 'Оцениваемые самостоятельные доли' : 'Долевая собственность (100%)',
       passed: sharesValid,
       targetTab: 'object',
-      reason: sharesValid ? 'Сумма долей строго 100% (1/1)' : `Распределено ${sharesSum.percent.toFixed(1)}% или не указаны ФИО собственников`,
+      reason: individual
+        ? sharesValid ? 'Указаны собственники, доли и основания. Сумма долей не превышает 100%.' : 'Проверьте собственников, дроби и обоснования.'
+        : sharesValid ? 'Сумма долей строго 100% (1/1)' : `Распределено ${sharesSum.percent.toFixed(1)}% или не указаны ФИО собственников`,
     },
     {
       key: 'analogsCount',
@@ -1588,7 +1614,8 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
         ? 'Требуется минимум 3 аналога для расчёта вариации'
         : (variationPass
             ? `V = ${res.variationCoeff.toFixed(2).replace('.', ',')}% ≤ 33%`
-            : `Нарушение ФСО: разброс цен V = ${res.variationCoeff != null ? res.variationCoeff.toFixed(2).replace('.', ',') + '%' : '—'} > 33%`),
+            : res.variationCoeff == null ? 'Сначала завершите расчёт'
+              : `Порог методики: разброс цен V = ${res.variationCoeff.toFixed(2).replace('.', ',')}% > 33%`),
     },
   ];
 
@@ -1621,8 +1648,9 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
     diagnostics.push({
       severity: 'error',
       code: 'shares_invalid',
-      title: 'Сумма долей собственности не равна 100%',
-      detail: `Сейчас распределено ${sharesSum.percent.toFixed(1)}% (${sharesSum.num}/${sharesSum.den}).`,
+      title: individual ? 'Проверьте самостоятельно оцениваемые доли' : 'Сумма долей собственности не равна 100%',
+      detail: individual ? 'Укажите собственника, положительную долю и основание. Сумма не может превышать 100%.'
+        : `Сейчас распределено ${sharesSum.percent.toFixed(1)}% (${sharesSum.num}/${sharesSum.den}).`,
       targetTab: 'object',
     });
   }
@@ -1653,12 +1681,12 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
       targetTab: 'analogs',
     });
   }
-  if (analogsCount && !variationPass) {
+  if (analogsCount && !variationPass && res.variationCoeff != null) {
     diagnostics.push({
       severity: 'error',
       code: 'variation_high',
       title: `Превышен разброс цен аналогов (V = ${res.variationCoeff?.toFixed(2).replace('.', ',') || '—'}% > 33%)`,
-      detail: 'Уберите выбросы или проверьте поправки Лейфера.',
+      detail: 'Проверьте причины расхождений и принятые поправки. Порог 33% относится к методике продукта.',
       targetTab: 'calculation',
     });
   }
@@ -1698,6 +1726,7 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
 
   // Предупреждение: валовая корректировка > 30% по модулю (ФСО №7)
   const heavyAdjRows = (res.rows || []).filter(r => {
+    if (res.calc17) return r.grossPercent > 30;
     const gross = Math.abs(Number(tradeAdjNum) || 0)
       + Math.abs(Number(r.finishAdj) || 0)
       + Math.abs(Number(r.wallAdj) || 0)
@@ -1710,7 +1739,7 @@ export function evaluateCaseQuality(caseItem, valuationResult, appraiserProfile 
       severity: 'warning',
       code: 'heavy_gross_adjustment',
       title: `У ${heavyAdjRows.length} аналог(ов) суммарная корректировка превышает 30%`,
-      detail: 'По практике ФСО №7 лучше подобрать более близкий аналог с меньшим объёмом поправок.',
+      detail: 'Проверьте сопоставимость и обоснования. 30% — внутренний ориентир продукта.',
       targetTab: 'analogs',
     });
   }

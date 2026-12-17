@@ -1,0 +1,41 @@
+@media screen {
+  body.c17-reading { overflow: hidden; }
+  #print-root.c17-preview {
+    display: block; position: fixed; z-index: 2147483000; inset: 0;
+    overflow: auto; overscroll-behavior: contain; background: var(--bg-page);
+    color: var(--text-dark); font-family: var(--font-sans);
+  }
+  .c17-print-bar {
+    display: flex; position: sticky; top: 0; z-index: 1; align-items: center;
+    justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 12px 4vw;
+    background: var(--bg-card); border-bottom: 1px solid var(--border);
+  }
+  .c17-print-bar strong { margin-right: auto; }
+  .c17-print-bar button { min-height: 42px; }
+  .c17-preview .print-doc {
+    margin: 16px auto; max-width: 860px; padding: clamp(14px,4vw,44px);
+    background: white; color: #15233a; box-shadow: 0 2px 14px #1228500f;
+    font-size: 15px; line-height: 1.5; overflow-wrap: anywhere;
+  }
+  .c17-preview .print-doc>* { min-width:0; }
+  .c17-preview .print-doc :is(h1,h2,h3,.print-brand,.print-report-no) {
+    color:#174791; line-height:1.3; font-weight:650;
+  }
+  .c17-preview .print-doc h1 { font-size:1.42em; margin:1em 0 .3em; }
+  .c17-preview .print-doc h2 { font-size:1.2em; margin:1.4em 0 .5em; }
+  .c17-preview .print-doc h3 { font-size:1.09em; margin:1em 0 .4em; }
+  .c17-preview .print-doc p { margin: .45em 0; }
+  .c17-preview .print-doc img { max-width: 100%; height:auto; object-fit:contain; }
+  .c17-preview .print-head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; padding-bottom:12px; border-bottom:2px solid #174791; }
+  .c17-preview .print-table {
+    display:block; overflow-x:auto; overscroll-behavior-inline:contain;
+    width:100%; margin:.6em 0; border-collapse:collapse; font-size:14px;
+  }
+  .c17-preview .print-table :is(td,th) { padding:5px 7px; border:1px solid #cad6e6; min-width:65px; text-align:left; vertical-align:top; }
+  .c17-preview .print-table th { background:#edf3ff; color:#203b67; }
+  .c17-preview .print-table .num { white-space:nowrap; text-align:right; font-variant-numeric:tabular-nums; }
+  .c17-preview .print-total { margin:1em 0; padding:14px; background:#edf3ff; border:1px solid #cad6e6; border-radius:7px; }
+  .c17-preview .print-total-value { font-size:1.65em; font-weight:750; }
+  .c17-preview .print-doc :is(.muted,.print-note,.print-subtitle) { color:#475a78; }
+}
+@media print { #print-root .c17-print-bar { display:none !important; } }

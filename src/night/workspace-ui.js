@@ -1,3 +1,14 @@
+import { launchBar, panelSlot, offerTools, connectCalc, canRelease } from "./calc17/bridge.js";
+import { appendixFiles } from "./calc17/library-store.js";
+import { previewPrint } from "./calc17/print-preview.js";
+import { applyCardChoices, bindCardChoices, bindCatalogEditor, renderBuildingType, renderCatalogButton, renderMaterial, renderPurpose, renderRooms, renderWallPreference, syncCardChoices, syncImportedChoices } from "./object-card-choices.js";
+import { prepareInspectionFields, bindInspectionFields, applyInspectionFields, reconcileInspectionImport, formatInspectionDraft } from "./object-card-inspection.js";
+import { preserveObjectInput, markObjectClears, existingObjectImportValue } from "./object-card-data.js";
+import { applyObjectMeasures, bindObjectMeasures, checkObjectMeasures, parseObjectMeasure, renderObjectMeasure } from "./object-card-measurements.js";
+import { previousObjectHouse, renderPreviousObjectHouses, separateObjectHouse } from "./object-card-house.js";
+import { objectCardReport, objectReportConflict } from "./object-card-report.js";
+import "./object-card-choices.css";
+import "./object-card-inspection.css";
 import { showOriginal } from "./source-preview.js";
 import { bindAdjustmentModes, describeAdjustmentChange, weightExplanation } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
@@ -6,12 +17,12 @@ import { createCabinetIndex, reconcileCabinet } from "./cabinet-index.js";
 import { caseDraftKey, caseDraftPrefix, hasCaseDrafts, keepObjectChoices, readCaseDraft, writeCaseDraft, editableFormFields, editedCaseFields, compareCaseDraft, applyCaseDraft } from "./object-drafts.js";
 import { samaraDay, shiftDay } from "./orders-time.js";
 import { workMetrics } from "../workMetrics.js";
-import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, roundedOfferMeter, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc } from "../model.js";
+import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En, calculateAnalogAudit as Os, roundedOfferMeter, calculateValuation as xe, sumSharesFraction as a1, getRemainingShareFraction as mc, isIndividualShareCase, shareCoverageValid } from "../model.js";
 import { icons as cn, createIcons as Sa } from "lucide";
 import { L4, uc, Ju, Yu, Xu, da, F4, T4, H4, V4, ef, fc, Se, pe, er, Ae, ln, We, Ls } from "./common.js";
 import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
-import { evaluateCaseQuality, reportAppraiser, reportSnapshot, an } from "./quality.js";
-import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions, Cd, Z4, gc } from "./market.js";
+import { evaluateCaseQuality, an } from "./quality.js";
+import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions } from "./market.js";
 import { rs, lr, o1, _5, Ta, d1 as documentFields, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
 import { qf, R5, Ia as normalizeListingIdentity } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
@@ -19,16 +30,23 @@ import { ib, Jo, gm as getCaseReleases } from "./queue.js";
 import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
 import { readPilotSections, ORDER_KEY } from "./workspace-pilot.js";
 import { gO, rN } from "./notes.js";
-import { tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
+import { documentEditor, documentLabel } from "./document-label.js";
+import { pdfCopyPages } from "./documents.js";
+import { saveDocumentInfo, tn, cN, lN, ro, EN, IN, Og, Ng } from "./attachments.js";
 import { wB, $B } from "./versions.js";
 import { kB, AB, LB, uu, fu, jB, captureRole, PB, Ri, gu, qB, vu, WB } from "./transfer.js";
 import { Re, xn, sa, hasCaseWireBasis, saveObjectCaseRow, ZB, GB, ka, Pe, Je, getCurrentProfile, Ps, cr, XB, getActivityStore, _e, yu } from "./activity.js";
-import { Qg, QB, saveAppraiserProfileOverride, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
+import { Qg, QB, Ga, Za, getPeriodicRefs, savePeriodicRefs, eR, aR, getUserSettings, saveUserSettings, rR, Kl, Po, Su, exportApartmentReport } from "./word.js";
 import { K1, Iv, yz, Cz, jz, exportReportPackage, renderPrintReport } from "./excel.js";
 import { ba, Jc, Gz, Kz, Jz, Xz, rq } from "./controls.js";
 import { bq } from "./backup.js";
 import { createOfflineController, Pq } from "./offline.js";
 import { Tq } from "./visit.js";
+import { getSignerSnapshot, SIGNER_REGISTRY_KEY } from "./signer-model.js";
+import { renderSignerField, mountSignerField, openSignerProfiles } from "./signer-ui.js";
+import { signerExportProfile, signerStatus, prepareSignerOutput, signerDraftValue, caseReportQuality } from "./signer-workspace.js";
+import { verifySignerFiles } from "./signer-files.js";
+import { withSignerTransfer, restoreSignerTransfer } from "./signer-transfer.js";
 
 function mountWorkspace({
   storage: t,
@@ -42,7 +60,7 @@ function mountWorkspace({
   const pendingModalInput = new WeakSet();
   document.addEventListener("input", event => {
     const modal = event.target.closest?.("#modal-dialog[open]");
-    if (modal && event.target.closest("#form-appraiser-profile, #form-periodic-refs")) {
+    if (modal && event.target.closest("#form-appraiser-profile, #form-periodic-refs, [data-signer-dialog], #form-object-catalogs")) {
       pendingModalInput.add(modal);
     }
   });
@@ -302,12 +320,16 @@ function mountWorkspace({
       }, 3500);
     }
   }
+  function renewCalcStatus(item) {
+    if (item?.status==="Готов" && item.objectData?.calc17?.enabled && !evaluateCaseQuality(item).canMarkReady)
+      item.status="В работе";
+  }
   function commitCaseEdit(expected, edit) {
     if (!expected || Pe(h, expected.id) !== expected) {
       toast("Дело изменилось. Откройте свежую карточку и повторите действие.");
       return false;
     }
-    const next = Je(h, expected, edit);
+    const next = Je(h, expected, item=>{edit(item);renewCalcStatus(item);});
     if (next === h) return false;
     h = next;
     return true;
@@ -380,6 +402,13 @@ function mountWorkspace({
       Lt(); v = view; Jt();
     },
     commit(plan, employeeId) {
+      if (plan.created) {
+        const data = plan.item.objectData;
+        // The order claims an executor, not a signer. It is still legal
+        // to create the sparse draft; the object form asks for confirmation.
+        data.appraiserId = "";
+        data.appraiser = "";
+      }
       const saved = sa(plan.cases, h);
       if (!saved.ok) throw new Error(saved.error);
       h = plan.cases;
@@ -442,9 +471,8 @@ function mountWorkspace({
       getContext(y) {
         const w = structuredClone(y),
           A = Vr(w, getPeriodicRefs()),
-          H = Su(w.objectData, w.analogs, {
-            periodicRefs: A
-          });
+          H = Su(w.objectData, w.analogs, {periodicRefs:A});
+        H.companyPolicy = signerExportProfile(w)?.organization?.insurance || "";
         return {
           caseItem: w,
           reportTexts: H,
@@ -512,10 +540,7 @@ function mountWorkspace({
       employeeId: () => ot.employeeId,
       read: ta.read,
       getCases: () => h,
-      profile(y) {
-        const w = reportAppraiser(y, Ga());
-        return reportSnapshot(y) ? gc(y, w) : w;
-      },
+      profile: signerExportProfile,
       mount: jz,
       options: Cz,
       generate: Iv,
@@ -560,7 +585,7 @@ function mountWorkspace({
     readCases: () => t.getItem(Re.CASES),
     getAuthor() {
       const y = getCurrentProfile();
-      return y.employeeId !== ot.employeeId || y.role !== ot.role ? null : Za(y.employeeId).name;
+      return y.employeeId !== ot.employeeId || y.role !== ot.role ? null : (Za(y.employeeId)?.name || null);
     },
     getTab: () => C,
     hasSaveError: () => !!b,
@@ -570,10 +595,7 @@ function mountWorkspace({
       });
     },
     editAnalog: _r,
-    editProfile() {
-      const y = Wt();
-      Gn(reportAppraiser(y, Ga())?.id || "");
-    },
+    editProfile: focusCaseSigner,
     notify: toast
   });
   let ja = null,
@@ -607,7 +629,7 @@ function mountWorkspace({
         save: sa,
         author() {
           const ut = getCurrentProfile();
-          return ut.employeeId !== ot.employeeId || ut.role !== ot.role ? null : Za(ut.employeeId).name;
+          return ut.employeeId !== ot.employeeId || ut.role !== ot.role ? null : (Za(ut.employeeId)?.name || null);
         },
         publish(ut) {
           h = ut, _.dirty = !0;
@@ -879,7 +901,7 @@ function mountWorkspace({
     <button class="btn btn-secondary btn-sm" type="button" id="btn-pick-listings">${V("library-big")} Подобрать из базы</button>
     ${A ? `<button class="btn btn-sm" type="button" id="btn-undo-listings" title="Убрать последний пакет, сохранив изменённые аналоги">${V("undo-2")} Отменить перенос</button>` : ""}
   </div>`;
-    if (Le === "table") return H + l4(y, w);
+    if (Le === "table") return H + (w.calc17 ? offerTools(y) + panelSlot() : launchBar(y, w) + l4(y, w));
     const _ = Le === "split" ? Jz(y.analogs || [], L, se) : "";
     return H + '<div class="pm-workspace" data-mode="' + Le + '">' + yi + _ + "</div>";
   }
@@ -1026,6 +1048,10 @@ function mountWorkspace({
       <button type="button" class="nav-item ${v === "listings" ? "active" : ""}" data-nav="listings" title="База аналогов">
         <span class="nav-icon">${V("library-big")}</span>
         <span class="nav-label">База аналогов</span>
+      </button>
+      <button type="button" class="nav-item" id="c17-library" aria-label="База знаний" title="База знаний" aria-haspopup="dialog">
+        <span class="nav-icon">${V("book-open")}</span>
+        <span class="nav-label">База знаний</span>
       </button>
 
       <button type="button" class="nav-item ${v === "map" ? "active" : ""}" data-nav="map" title="Карта">
@@ -1321,7 +1347,7 @@ function mountWorkspace({
       </button>
       <div class="mobile-topbar-title">
         <strong>${L(Wv(y))}</strong>
-        ${v === "case" && y ? `<span>${L(y.objectData.rooms)}-к. · ${y.objectData.area ? ln(y.objectData.area) : "Площадь не указана"}</span>` : ""}
+        ${v === "case" && y ? `<span>${L(objectCardReport(y.objectData).short)} · ${y.objectData.area != null && y.objectData.area !== "" ? L(objectCardReport(y.objectData).area) + " м²" : "Площадь не указана"}</span>` : ""}
       </div>
       <div class="breadcrumb">
         ${v === "dashboard" ? `
@@ -1360,7 +1386,7 @@ function mountWorkspace({
           <a href="#" id="crumb-cabinet">Мои дела</a>
           <span>/</span>
           <strong>Дело ${L(Ee(y))}</strong>
-          ${y ? `<span>(${L(y.objectData.rooms)}-к. кв., ${ln(y.objectData.area)})</span>` : ""}
+          ${y ? `<span>(${L(objectCardReport(y.objectData).short)}, ${L(objectCardReport(y.objectData).area)} м²)</span>` : ""}
         `}
       </div>
     </div>
@@ -1384,8 +1410,11 @@ function mountWorkspace({
     </div>
   `;
   }
+  let detachCalc, closePreview;
   function Jt(y = {}) {
     if (!e() || a?.isOpen()) return;
+    closePreview?.();closePreview=undefined;
+    detachCalc?.();
     if (v !== "cabinet") cabinetRender = null;
     const task = v === "productivity" && et === v && !Ft
       ? document.querySelector('[data-pilot-section=mine] [data-order-form=task][data-or-dirty]') : null;
@@ -1447,6 +1476,11 @@ function mountWorkspace({
       if (returning && v === "productivity" && returning.employeeId === ot.employeeId)
         window.scrollTo({ top:returning.top, behavior:"instant" });
     }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
+    detachCalc = connectCalc({
+      scope: _, storage: t, current: Wt, tab: C, author: F().name, toast,
+      commit: commitCaseEdit, refresh: () => Jt({animate:false}), closeDrawer: Lt,
+      editAnalog: id => _r(id)
+    });
     const dt = _.querySelector("[data-workspace-backup]");
     dt && (a = rq(dt, {
       mount: bq,
@@ -1677,7 +1711,7 @@ function mountWorkspace({
       <article class="kpi-card">
         <div class="kpi-card-top-row">
           <div class="kpi-card-label">Вариация</div>
-          ${renderInfoBadge("Коэффициент вариации V по выбранным аналогам. По нормам ФСО должен быть ≤ 33% для достоверности расчёта.")}
+          ${renderInfoBadge("Коэффициент вариации V по выбранным аналогам. Внутренний порог программы: V ≤ 33%. Это не требование ФСО.")}
         </div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
@@ -1963,7 +1997,7 @@ function mountWorkspace({
               ${V("download")}
               <span>
                 <strong>Скачать JSON</strong>
-                <small>Дела и база без вложений и выпусков</small>
+                <small>Дела и база без вложений, редакций и выпусков</small>
               </span>
             </button>
             <button type="button" class="data-menu-item" id="btn-import-backup">
@@ -2033,6 +2067,8 @@ function mountWorkspace({
   }
   async function X1() {
     const y = aR();
+    const settings = getUserSettings();
+    if (settings.objectCardCatalogs != null) y.objectCardCatalogs = settings.objectCardCatalogs;
     try {
       const [{
         listingRepository: W
@@ -2056,11 +2092,9 @@ function mountWorkspace({
       actionType: "export_backup",
       label: "Выгружен JSON дел",
       details: `Дела: ${y.cases.length}, аналоги: ${y.cases.reduce((W, N) => W + (N.analogs?.length || 0), 0)}`
-    }), document.querySelector(".data-menu")?.removeAttribute("open"), toast(y.listingLibrary ? "Дела и база выгружены. Вложения и версии отчётов хранятся отдельно." : "Выгружены только дела и настройки, без базы аналогов.");
+    }), document.querySelector(".data-menu")?.removeAttribute("open"), toast(y.listingLibrary ? "Дела и база выгружены. Для документов, редакций и выпусков нужен полный архив." : "Выгружены только дела и настройки, без базы аналогов.");
   }
-  async function Q1(y, {
-    preferShare: w = !1
-  } = {}) {
+  async function Q1(y) {
     if (!y) return;
     const A = structuredClone(y),
       H = document.querySelector("#modal-dialog[open] [data-transfer-status]"),
@@ -2072,32 +2106,16 @@ function mountWorkspace({
     try {
       if (Wt() !== y) throw new Error("Дело изменилось. Откройте актуальную карточку.");
       $i(A.id);
-      const W = await uc("Собираем файлы дела", async dt => T4(await tn(A.id), dt)),
+      const originalFiles = await tn(A.id),
+        W = await uc("Собираем файлы дела", dt => T4(originalFiles,dt)),
         N = tt() ? "mobile" : "desktop",
-        Q = qB(A, W, {
-          device: N
-        }),
+        Q = await uc("Собираем снимки и выпуски дела", opts =>
+          withSignerTransfer(qB(A,W,{device:N}),{...opts,expectedAttachments:originalFiles})),
         ut = `РусОценка_Дело_${String(A.number || "case").replace(/[^\wа-яА-ЯёЁ-]+/g, "_")}.json`,
         St = new Blob([JSON.stringify(Q)], {
           type: "application/json"
         });
-      if (w && typeof navigator < "u" && typeof navigator.share == "function" && typeof File < "u") {
-        const dt = new File([St], ut, {
-          type: "application/json"
-        });
-        if (!navigator.canShare || navigator.canShare({
-          files: [dt]
-        })) try {
-          await navigator.share({
-            title: `РусОценка · Дело ${Ee(A)}`,
-            text: `Дело ${Ee(A)} (${A.objectData?.address || "без адреса"}), фото/файлов: ${W.length}`,
-            files: [dt]
-          }), _("Файл передан приложению для отправки.");
-          return;
-        } catch (lt) {
-          if (lt?.name === "AbortError") return _("Передача отменена.");
-        }
-      }
+      if (Wt() !== y || !da(h, t.getItem(Re.CASES))) throw new Error("Дело обновилось во время подготовки. Повторите перенос.");
       const gt = URL.createObjectURL(St),
         zt = document.createElement("a");
       zt.href = gt, zt.download = ut, document.body.appendChild(zt), zt.click(), zt.remove(), URL.revokeObjectURL(gt), _(`Файл подготовлен. Вложений: ${W.length}.`);
@@ -2133,6 +2151,15 @@ function mountWorkspace({
       N = WB(_, A, {
         mode: dt
       }), $i(N.caseId);
+      if (w.data.signerTransfer || A.objectData?.signerSnapshot) {
+        const imported = await uc("Переносим дело", opts => restoreSignerTransfer(w.data, N, {
+          ...opts, expectedCases:_, expectedAttachments:zt, isCurrent:() => h === _ && W === ot.employeeId &&
+            t.getItem(ORDER_KEY) === orders
+        }));
+        if (!imported?.reload) throw new Error("Не удалось применить проверенный пакет.");
+        location.reload();
+        return {ok:true, action:N.action, restoredFiles:imported.count};
+      }
       const lt = V4(_, N.cases, {
         isCurrent: () => h === _ && W === ot.employeeId && t.getItem(ORDER_KEY) === orders,
         read: () => t.getItem(Re.CASES),
@@ -2211,6 +2238,7 @@ function mountWorkspace({
         return;
       }
       try {
+        if (A.size > 256 * 1024 ** 2) throw new Error("Файл дела больше 256 МиБ. Используйте полную резервную копию.");
         const H = await A.text(),
           _ = await td(H);
         if (_.cancelled) return;
@@ -2228,7 +2256,8 @@ function mountWorkspace({
   function e4(y) {
     const w = document.getElementById("modal-dialog");
     if (!w || !y) return;
-    const A = typeof navigator < "u" && typeof navigator.share == "function";
+    // The package may contain the signer's scans and prior originals.
+    // Keep this transfer action local and under the operator's control.
     w.innerHTML = `
     <div class="modal-header">
       <div>
@@ -2245,18 +2274,14 @@ function mountWorkspace({
           ${V("file-text")}
           <div>
             <strong>Сохранить на устройстве</strong>
-            <p>В файле будут карточка, аналоги и все вложения, включая исключённые фото. Оригиналы могут содержать дату и место съёмки.</p>
+            <p>Карточка, аналоги, оригиналы вложений и сохранённые выпуски этого дела. Оригиналы могут содержать дату и место съёмки.</p>
           </div>
         </div>
         <div class="transfer-card-actions">
           <button type="button" class="btn btn-primary" id="btn-transfer-send">
             ${V("download")} Скачать дело (.json)
           </button>
-          ${A ? `
-            <button type="button" class="btn btn-secondary" id="btn-transfer-share">
-              ${V("share-2")} Поделиться
-            </button>
-          ` : ""}
+
         </div>
         <p data-transfer-status role="status"></p>
       </div>
@@ -2286,11 +2311,7 @@ function mountWorkspace({
       await Q1(y, {
         preferShare: !1
       });
-    }, w.querySelector("#btn-transfer-share")?.addEventListener("click", async () => {
-      await Q1(y, {
-        preferShare: !0
-      });
-    }), w.querySelector("#btn-transfer-receive").onclick = () => {
+    }, w.querySelector("#btn-transfer-receive").onclick = () => {
       w.close(), ed();
     }, w.showModal();
   }
@@ -2465,7 +2486,7 @@ function mountWorkspace({
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">${V("activity")} Вариация</div>
-            ${renderInfoBadge("Средний коэффициент вариации стоимости аналогов. Выборка считается однородной при V ≤ 33%.")}
+            ${renderInfoBadge("Средний коэффициент вариации стоимости аналогов. Порог программы для проверки: V ≤ 33%.")}
           </div>
           <div class="kpi-val">${vt != null ? `${vt.toFixed(2).replace(".", ",")}%` : "—"}</div>
 
@@ -2510,10 +2531,10 @@ function mountWorkspace({
                 </th>
                 <th class="col-word">Word</th>
                 <th class="col-qual">
-                  <span class="th-with-info">Готовность ${renderInfoBadge("Средняя полнота и качество заполнения дел сотрудника (ЕГРН, аналоги, доли 100%, без ошибок).")}</span>
+                  <span class="th-with-info">Готовность ${renderInfoBadge("Средняя полнота и качество заполнения дел сотрудника (ЕГРН, аналоги, проверка долей и отсутствие ошибок).")}</span>
                 </th>
                 <th class="col-links">
-                  <span class="th-with-info">Ссылки / V ср. ${renderInfoBadge("Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (норма ≤ 33%).")}</span>
+                  <span class="th-with-info">Ссылки / V ср. ${renderInfoBadge("Процент аналогов с активными ссылками на объявление и средний коэффициент вариации V (порог программы ≤ 33%).")}</span>
                 </th>
                 <th class="col-avg">Ср. время</th>
                 <th class="col-last">Последнее</th>
@@ -2729,7 +2750,7 @@ function mountWorkspace({
     <div class="modal-form" style="gap: 12px;">
       ${A ? `
         <div style="background: var(--red-light); border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.45;">
-          <strong>Сработала защита качества ФСО:</strong> нельзя закрыть отчёт как «Готов», пока не пройдены все обязательные проверки достоверности расчёта. Попытка зафиксирована в журнале контроля.
+          <strong>Дело пока не готово к чистовой выгрузке.</strong> Проверьте расчёт и комплект подписанта.
         </div>
       ` : ""}
       <div style="display: flex; flex-direction: column; gap: 8px;">
@@ -2737,22 +2758,25 @@ function mountWorkspace({
           <div style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid ${_.passed ? "var(--green-border)" : "#fecaca"}; background: ${_.passed ? "var(--green-light)" : "#fff5f5"};">
             <span style="color: ${_.passed ? "var(--green)" : "var(--red)"}; margin-top: 2px;">${V(_.passed ? "check-circle-2" : "x-circle")}</span>
             <div>
-              <div style="font-size: 13px; font-weight: 700; color: var(--text-dark);">${_.label}</div>
-              <div style="font-size: 12px; color: var(--text-body); margin-top: 2px;">${_.reason}</div>
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-dark);">${L(_.label)}</div>
+              <div style="font-size: 12px; color: var(--text-body); margin-top: 2px;">${L(_.reason)}</div>
             </div>
           </div>
         `).join("")}
       </div>
       <div class="modal-actions">
+        ${w.checks.some(check => check.key === "signerBundle" && !check.passed) ?
+          '<button type="button" class="btn btn-secondary" data-open-signer>К подписанту</button>' : ""}
         <button type="button" class="btn btn-primary" id="modal-ok">Понятно</button>
       </div>
     </div>
   `, Sa({
       icons: cn
-    }), s(H), H.querySelector("#modal-close").onclick = () => H.close(), H.querySelector("#modal-ok").onclick = () => H.close());
+    }), s(H), H.querySelector("#modal-close").onclick = () => H.close(), H.querySelector("#modal-ok").onclick = () => H.close(),
+      H.querySelector("[data-open-signer]")?.addEventListener("click", () => { H.close(); focusCaseSigner(); }));
   }
   function n4() {
-    const y = Za(ot.employeeId),
+    const y = Za(ot.employeeId) || F(),
       w = xt(),
       {
         from: A,
@@ -2824,7 +2848,7 @@ function mountWorkspace({
         label: "ЕГРН и реквизиты объекта"
       }, {
         key: "sharesValid",
-        label: "Долевая собственность (100%)"
+        label: "Проверка права собственности и долей"
       }, {
         key: "analogsCount",
         label: "Минимум 3 аналога в выборке"
@@ -2918,7 +2942,7 @@ function mountWorkspace({
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">Готовность</div>
-            ${renderInfoBadge("Средняя полнота заполнения дел: реквизиты, аналоги, доли и проверки ФСО.")}
+            ${renderInfoBadge("Средняя полнота заполнения дел: реквизиты, аналоги, доли и проверки программы.")}
           </div>
           <div class="kpi-val" style="color: ${Ut == null ? "var(--text-muted)" : Ut >= 85 ? "var(--green)" : Ut >= 65 ? "var(--amber)" : "var(--red)"};">
             ${Ut != null ? `<span data-anim-key="prod-quality" data-anim-val="${Ut}" data-anim-fmt="pct">${Ut}%</span>` : "—"}
@@ -2928,7 +2952,7 @@ function mountWorkspace({
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">Вариация</div>
-            ${renderInfoBadge("Среднее по делам с тремя и более выбранными аналогами, известными ценами и площадями. Однородная выборка: V ≤ 33%.")}
+            ${renderInfoBadge("Среднее по делам с тремя и более выбранными аналогами, известными ценами и площадями. Порог программы: V ≤ 33%.")}
           </div>
           <div class="kpi-val">${ne != null ? `<span data-anim-key="prod-var" data-anim-val="${ne}" data-anim-fmt="dec2pct">${ne.toFixed(2).replace(".", ",")}%</span>` : "—"}</div>
         </div>
@@ -3075,7 +3099,7 @@ function mountWorkspace({
         <div class="prod-col-stack">
           <section class="control-panel fso-dashboard-card">
             <div class="control-panel-head">
-              <h3>Проверки ФСО</h3>
+              <h3>Проверки готовности</h3>
               <div style="display: flex; align-items: center; gap: 8px;">
                 ${renderInfoBadge(`Выбрано дел: ${N.length}. Процент показывает среднюю готовность. В каждой строке указано число дел, прошедших проверку.`)}
               </div>
@@ -3294,15 +3318,16 @@ function mountWorkspace({
 
           <div class="settings-form-grid">
             <div class="form-field">
-              <label>Типовой материал стен ${renderInfoBadge("Используется по умолчанию для новых карточек и влияет на расчёт поправки на материал стен.")}</label>
+              <label>Предпочитаемый материал стен ${renderInfoBadge("Его можно явно выбрать в новой карточке. Не подставляется автоматически.")}</label>
               <select data-select-setting="defaultWallMaterial">
-                ${[["панель", "Панель"], ["кирпич", "Кирпич"], ["монолит", "Монолит"]].map(([ct, ut]) => `<option value="${ct}" ${y.defaultWallMaterial === ct ? "selected" : ""}>${ut}</option>`).join("")}
+                ${renderWallPreference(y.defaultWallMaterial)}
               </select>
             </div>
 
             <div class="form-field">
-              <label>Формат осмотра по умолчанию ${renderInfoBadge("Определяет стандартную формулировку в разделе осмотра Word-отчёта.")}</label>
+              <label>Предпочитаемый способ осмотра ${renderInfoBadge("Можно выбрать в новом деле. Не подставляется в отчёт без подтверждения в карточке.")}</label>
               <select data-select-setting="defaultInspectionAccess">
+                <option value="" ${y.defaultInspectionAccess ? "" : "selected"}>Не предлагать</option>
                 <option value="provided" ${y.defaultInspectionAccess === "provided" ? "selected" : ""}>Натурный осмотр с фотофиксацией</option>
                 <option value="no_access" ${y.defaultInspectionAccess === "no_access" ? "selected" : ""}>Без доступа (по документам и фото)</option>
               </select>
@@ -3310,8 +3335,9 @@ function mountWorkspace({
           </div>
 
           <div class="form-field" style="margin-bottom: 0;">
-            <label>Класс жилья по умолчанию (разд. 9.2) ${renderInfoBadge("Классификация квартир из «Справочника оценщика недвижимости» Лейфера Л.А., попадает в раздел 9.2 отчёта.")}</label>
+            <label>Предпочитаемый класс жилья (разд. 9.2) ${renderInfoBadge("Можно явно выбрать в новом деле. Не подставляется как свойство дома.")}</label>
             <select data-select-setting="defaultHousingClass">
+              <option value="" ${y.defaultHousingClass ? "" : "selected"}>Не предлагать</option>
               ${["массовое жилье советской постройки", "современное жилье эконом-класса", "жилье комфорт-класса", "жилье бизнес-класса"].map(ct => `<option value="${L(ct)}" ${y.defaultHousingClass === ct ? "selected" : ""}>${L(ct)}</option>`).join("")}
             </select>
           </div>
@@ -3328,10 +3354,10 @@ function mountWorkspace({
 
           <div class="settings-row">
             <div class="settings-row-info">
-              <strong>Предупреждать о критериях ФСО ${renderInfoBadge("Если в деле не хватает аналогов, ссылок или долей до 100%, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.")}</strong>
+              <strong>Предупреждать о неполных данных ${renderInfoBadge("Если в деле не хватает аналогов, ссылок или данных о долях, программа предупредит перед скачиванием Word и добавит пометку _ПРОЕКТ.")}</strong>
               <span>Спрашивать подтверждение для черновиков</span>
             </div>
-            <button type="button" class="settings-switch ${y.warnBeforeDraftWord ? "on" : ""}" data-toggle-setting="warnBeforeDraftWord" aria-label="Предупреждать о критериях ФСО" role="switch" aria-checked="${y.warnBeforeDraftWord}">
+            <button type="button" class="settings-switch ${y.warnBeforeDraftWord ? "on" : ""}" data-toggle-setting="warnBeforeDraftWord" aria-label="Предупреждать о неполных данных" role="switch" aria-checked="${y.warnBeforeDraftWord}">
               <span class="settings-switch-thumb"></span>
             </button>
           </div>
@@ -3340,6 +3366,7 @@ function mountWorkspace({
             <button type="button" class="btn btn-secondary" id="btn-settings-periodic-refs">
               ${V("book-open")} Справочники отчёта (полис, 9.1, ссылки)
             </button>
+            ${renderCatalogButton(ot)}
           </div>
         </section>
 
@@ -3462,7 +3489,7 @@ function mountWorkspace({
       ${C === "object" || C === "report" ? wB(y, L) : ""}
       ${C === "object" ? i4(y) : ""}
       ${C === "analogs" ? Mi(y, w) : ""}
-      ${C === "calculation" ? d4(y, w) : ""}
+      ${C === "calculation" ? (w.calc17 ? panelSlot() : launchBar(y, w) + d4(y, w)) : ""}
       ${C === "report" ? p4(y, w) : ""}
     </div>
   `;
@@ -3473,12 +3500,12 @@ function mountWorkspace({
     return H.some(([_]) => _ === A) || H.push([A, A]), H.map(([_, W]) => `<option value="${L(_)}"${A === _ ? " selected" : ""}>${L(W)}</option>`).join("");
   }
   function i4(y, creating = false) {
-    const selectedSigner = reportAppraiser(y, Ga())?.id;
     const w = y.objectData,
       A = w.shares || [],
       H = a1(A),
       _ = mc(A),
-      W = H.num === H.den && H.den > 0;
+      individual = isIndividualShareCase(w),
+      W = shareCoverageValid(w);
     return `
     <div class="object-flow">
       <div class="object-flow-top">
@@ -3517,11 +3544,11 @@ function mountWorkspace({
             </div>
             <div class="form-field">
               <label>Дата оценки</label>
-              <input type="date" name="valuationDate" value="${L(w.valuationDate)}" required>
+              <input type="date" name="valuationDate" value="${L(w.valuationDate)}">
             </div>
             <div class="form-field">
               <label>Дата составления отчёта</label>
-              <input type="date" name="reportDate" value="${L(w.reportDate || w.valuationDate)}" required>
+              <input type="date" name="reportDate" value="${L(w.reportDate ?? "")}">
             </div>
           </div>
           <div class="form-grid-2" style="margin-bottom: 14px;">
@@ -3539,30 +3566,9 @@ function mountWorkspace({
               <label>Адрес регистрации заказчика</label>
               <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="clientAddress" placeholder="г. Тольятти, ул. ...">${L(w.clientAddress)}</textarea>
             </div>
-            <div class="form-field">
-              <label>Цель оценки</label>
-              <input type="text" name="purpose" value="${L(w.purpose)}">
-            </div>
+            ${renderPurpose(w)}
           </div>
-          <div class="form-grid-2">
-            <div class="form-field">
-              <label>Оценщик по делу (Таблица 7 и подпись в отчёте)</label>
-              <select name="appraiserId" id="case-appraiser-select">
-                ${selectedSigner ? "" : '<option value="" selected disabled>Не указан</option>'}
-                ${Ga().map(N => `
-                  <option value="${N.id}" ${selectedSigner === N.id ? "selected" : ""}>
-                    ${N.name} (${N.roleLabel})
-                  </option>
-                `).join("")}
-              </select>
-              <small data-imported-appraiser ${w.importedAppraiser ? "" : "hidden"}>${w.importedAppraiser ? L("В документе указан оценщик: " + w.importedAppraiser + ". Проверьте выбор сотрудника.") : ""}</small>
-            </div>
-            <div class="form-field" style="display: flex; flex-direction: column; justify-content: flex-end;">
-              <button type="button" class="btn btn-secondary" id="btn-edit-appraiser-profile" title="СРО, аттестат, полис" aria-label="Реквизиты оценщика: СРО, аттестат, полис">
-                ${V("user-check")} Реквизиты оценщика
-              </button>
-            </div>
-          </div>
+          ${renderSignerField({item:y, staff:Ga(), creating, canManage:ot.role === "manager"})}
         </section>
 
         <!-- Шаг 2: Характеристики из ЕГРН -->
@@ -3577,24 +3583,23 @@ function mountWorkspace({
             <label>Полный адрес объекта оценки</label>
             <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="address" required>${L(w.address)}</textarea>
           </div>
+          <details class="form-field" style="margin-bottom: 14px;">
+            <summary>Вид объекта по ЕГРН<span data-object-kind-value>${w.propertyType ? " · " + L(w.propertyType) : ""}</span></summary>
+            <select id="object-property-kind" name="propertyType" aria-label="Вид объекта по ЕГРН">
+              ${id(w.propertyType,[["Жилое помещение (квартира)","Жилое помещение (квартира)"],
+                ["Жилое помещение (комната)","Жилое помещение (комната)"],["Жилое помещение","Жилое помещение"]])}
+            </select>
+          </details>
           <div class="form-grid-3" style="margin-bottom: 14px;">
             <div class="form-field">
               <label>Кадастровый номер</label>
-              <input type="text" name="cadastralNumber" value="${L(w.cadastralNumber)}" required>
+              <input type="text" name="cadastralNumber" value="${L(w.cadastralNumber)}">
             </div>
             <div class="form-field">
               <label>Дата выписки ЕГРН</label>
               <input type="date" name="egrnDate" value="${L(w.egrnDate)}">
             </div>
-            <div class="form-field">
-              <label>Материал стен здания</label>
-              <select name="wallMaterial">
-                ${!w.wallMaterial ? '<option value="" selected>Не указано</option>' : ""}
-                <option value="панель" ${w.wallMaterial === "панель" ? "selected" : ""}>Панель</option>
-                <option value="кирпич" ${w.wallMaterial === "кирпич" ? "selected" : ""}>Кирпич</option>
-                <option value="монолит" ${w.wallMaterial === "монолит" ? "selected" : ""}>Монолит</option>
-              </select>
-            </div>
+            ${renderMaterial(w)}
           </div>
           <div class="form-grid-2" style="margin-bottom: 14px;">
             <div class="form-field">
@@ -3607,27 +3612,17 @@ function mountWorkspace({
             </div>
           </div>
           <div class="form-grid-4">
-            <div class="form-field">
-              <label>Комнат</label>
-              <input type="number" min="1" max="10" name="rooms" value="${L(w.rooms ?? "")}" required>
-            </div>
-            <div class="form-field">
-              <label>Общая площадь (м²)</label>
-              <input type="number" min="0.01" step="0.01" name="area" value="${L(w.area)}" required>
-            </div>
-            <div class="form-field">
-              <label>Этаж</label>
-              <input type="number" min="1" name="floor" value="${L(w.floor)}" required>
-            </div>
-            <div class="form-field">
-              <label>Этажность дома</label>
-              <input type="number" min="1" name="totalFloors" value="${L(w.totalFloors)}" required>
-            </div>
+            ${renderRooms(w)}
+            ${renderObjectMeasure("area",w,{required:false})}
+            ${renderObjectMeasure("floor",w,{required:false})}
+            ${renderObjectMeasure("totalFloors",w,{required:false})}
           </div>
-          <div class="form-grid-3">
-            ${[["livingArea","Жилая площадь (м²)"],["kitchenArea","Площадь кухни (м²)"],["ceilingHeight","Высота потолков (м)"]].map(([key,title])=>`
-              <div class="form-field"><label>${title}</label>
-              <input type="number" step="0.01" min="0.01" name="${key}" value="${L(w[key]??"")}"></div>`).join("")}
+          <div class="form-grid-4">
+            ${["livingArea","kitchenArea","ceilingHeight"].map(key=>renderObjectMeasure(key,w)).join("")}
+            <div class="form-field">
+              <label for="object-registration-date">Дата регистрации права</label>
+              <input type="date" name="propertyRegistrationDate" id="object-registration-date" value="${L(w.propertyRegistrationDate ?? "")}">
+            </div>
           </div>
         </section>
 
@@ -3723,11 +3718,12 @@ function mountWorkspace({
                 <input type="text" name="buildYear" value="${L(w.buildYear)}" placeholder="1983">
               </div>
               <div class="form-field">
-                <label>Серия / тип дома</label>
+                <label>Серия дома</label>
                 <input type="text" name="series" value="${L(w.series)}" placeholder="121">
               </div>
             </div>
-            <div class="form-grid-2" style="margin-bottom: 14px;">
+            <div class="form-grid-3" style="margin-bottom: 14px;">
+              ${renderBuildingType(w)}
               <div class="form-field">
                 <label>Детская площадка</label>
                 <select name="playground">
@@ -3791,6 +3787,7 @@ function mountWorkspace({
     }).join("")}
               </div>
             </div>
+            ${renderPreviousObjectHouses(w)}
           </div>
         </details>
         ${creating ? `<div class="sample-choice">
@@ -3806,11 +3803,11 @@ function mountWorkspace({
             <span class="obj-step-num">4</span>
             <div>
               <h4>Собственность и доли</h4>
-              <p>${A.length <= 1 && W ? "Единоличная собственность на всю квартиру" : "Распределение права собственности между владельцами"}</p>
+              <p>${individual ? "Оцениваются только указанные доли. Остаток не распределяется." : A.length <= 1 && W ? "Единоличная собственность на всю квартиру" : "Распределение права собственности между владельцами"}</p>
             </div>
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            ${A.length > 1 ? `
+            ${!individual && A.length > 1 ? `
               <button type="button" class="btn btn-secondary btn-sm" id="btn-equal-shares" title="Разделить 100% поровну на всех">
                 Поровну
               </button>
@@ -3823,11 +3820,11 @@ function mountWorkspace({
 
         ${(() => {
       const N = Math.max(0, Math.min(100, Number(H.percent) || 0)),
-        Q = H.percent > 100.01,
+        Q = H.percent > 100,
         ct = Q ? "is-err" : W ? "is-ok" : "is-warn",
         ut = Math.max(0, 100 - H.percent).toFixed(1).replace(".", ","),
-        St = Q ? `Сумма долей превышает 100% (${H.percent.toFixed(1).replace(".", ",")}%)` : W ? A.length <= 1 ? "Единоличная собственность" : "Все доли распределены полностью" : `Распределено ${H.percent.toFixed(1).replace(".", ",")}% — осталось ${ut}%`,
-        gt = Q ? "Уменьшите доли" : W ? "100%" : `Остаток: ${_.num}/${_.den}`;
+        St = Q ? `Сумма долей превышает 100% (${H.percent.toFixed(1).replace(".", ",")}%)` : individual ? (W ? "Оцениваемые доли: "+H.num+"/"+H.den : "Проверьте дроби оцениваемых долей") : W ? A.length <= 1 ? "Единоличная собственность" : "Все доли распределены полностью" : `Распределено ${H.percent.toFixed(1).replace(".", ",")}% — осталось ${ut}%`,
+        gt = Q ? "Уменьшите доли" : individual ? H.percent.toFixed(1).replace(".",",")+"%" : W ? "100%" : `Остаток: ${_.num}/${_.den}`;
       return `
             <div class="share-status-panel ${ct}">
               <div class="share-status-top">
@@ -3879,8 +3876,8 @@ function mountWorkspace({
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
               ${V("image-plus")} Добавить фото
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Заменят Рисунки 8.3–8.6 прямо внутри Word-отчёта">
-              ${V("map-pin")} Карты (8.2)
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Выберите до четырёх изображений JPG или PNG для раздела 8.2 отчёта">
+              ${V("map-pin")} Загрузить карты для отчёта
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-analog-shots" title="Вставятся в Приложение №3 к ссылкам аналогов">
               ${V("camera")} Скрины аналогов
@@ -3946,7 +3943,7 @@ function mountWorkspace({
         <!-- Шаг 2: Торг -->
         <div class="audit-step-card">
           <div class="step-badge">Шаг 2</div>
-          <div class="step-title">Поправка на торг (ФСО №7)</div>
+          <div class="step-title">Поправка на торг</div>
           <div class="step-math">
             <code>P₁ = P_исх × (1 + Торг%) = ${w.rawPricePerSqm.toFixed(2)} × (1 ${w.tradeAdj >= 0 ? "+" : "-"} ${(Math.abs(w.tradeAdj) / 100).toFixed(4)})</code>
           </div>
@@ -3954,7 +3951,7 @@ function mountWorkspace({
             <span class="exact-val">${er(w.pTrade)}</span>
             <span class="round-val">(в таблице: ${Ae(w.priceAfterTrade)})</span>
           </div>
-          <div class="step-note">Скидка на уторгование ${We(w.tradeAdj)} по п. 11 ФСО №7 для открытого рынка.</div>
+          <div class="step-note">Скидка на уторгование ${We(w.tradeAdj)} по данным дела. Проверьте основание.</div>
         </div>
 
         <!-- Шаг 3: Отделка -->
@@ -4085,7 +4082,7 @@ function mountWorkspace({
   function dd(y, w, A, H = "") {
     A.length && (y.adjustmentHistory ??= [], y.adjustmentHistory.unshift({
       date: new Date().toISOString(),
-      author: Za(ot.employeeId).name,
+      author: F().name,
       title: w,
       changes: A,
       reason: H.trim()
@@ -4156,7 +4153,7 @@ function mountWorkspace({
               <span>%</span>
             </span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-select-analogs" title="Автоматически подобрать 3–5 лучших аналогов из выборки (ФСО №7, V ≤ 33%, без ИИ)" ${N.length < 3 ? "disabled" : ""}>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-auto-select-analogs" title="Автоматически подобрать 3–5 лучших аналогов из выборки (порог программы V ≤ 33%, без ИИ)" ${N.length < 3 ? "disabled" : ""}>
             ${V("sliders-horizontal")} Подобрать лучшие
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-import-analogs-modal">
@@ -4409,7 +4406,7 @@ function mountWorkspace({
                 </div>
               ` : w.variationPass ? `
                 <div class="valuation-status green">
-                  ${V("check-circle")} Допуск соблюдён: V ≤ 33% (выборка однородна)
+                  ${V("check-circle")} Порог программы соблюдён: V ≤ 33%
                 </div>
               ` : `
                 <div class="valuation-status amber">
@@ -4443,6 +4440,7 @@ function mountWorkspace({
       }),
       N = A.reportTextOverrides && typeof A.reportTextOverrides == "object" ? A.reportTextOverrides : {},
       Q = R => {
+        if (R.key === "companyPolicy") return false;
         if (R.scope === "periodic") {
           const vt = String(_[R.key] || "").trim(),
             $t = String(H[R.key] || "").trim();
@@ -4450,7 +4448,9 @@ function mountWorkspace({
         }
         return o1(A, R.key, W[R.key]);
       },
-      ct = Kl.flatMap(R => R.items.map(vt => ({
+      replacedByDecisions = new Set(["tradeExplanation","dateExplanation","finishDescText","finishAdjText","wallMaterialText","floorAdjText","conditionText","balconyText","statrieltUrl","macroPeriod"]),
+      sections = !w.calc17 ? Kl : Kl.map(section=>({...section,items:section.items.filter(item=>!replacedByDecisions.has(item.key))})).filter(section=>section.items.length),
+      ct = sections.flatMap(R => R.items.map(vt => ({
         ...vt,
         groupId: R.id,
         groupTitle: R.title
@@ -4493,12 +4493,13 @@ function mountWorkspace({
           </span>
         </div>
 
+        ${w.calc17 ? '<p class="kb-hint">Обоснования корректировок редактируются в ячейках на вкладке «Аналоги и поправки».</p>' : ""}
         <nav class="rte-nav">
           <button type="button" class="rte-nav-btn ${Z === "all" ? "active" : ""}" data-rte-group="all">
             <span>Все разделы</span>
             <small>${ut}</small>
           </button>
-          ${Kl.map(R => {
+          ${sections.map(R => {
       const vt = R.items.filter($t => Q($t)).length;
       return `
               <button type="button" class="rte-nav-btn ${Z === R.id ? "active" : ""}" data-rte-group="${R.id}">
@@ -4547,23 +4548,25 @@ function mountWorkspace({
             <button type="button" class="btn btn-secondary btn-sm" id="btn-rte-show-all">Показать все разделы</button>
           </div>
         ` : zt.map(R => {
-      const vt = R.scope === "periodic",
-        $t = vt ? H[R.key] || "" : W[R.key] || "",
+      const locked = R.key === "companyPolicy", vt = R.scope === "periodic",
+        $t = locked ? "" : vt ? H[R.key] || "" : W[R.key] || "",
         Tt = Q(R),
-        J = vt ? String(_[R.key] ?? $t) : Tt ? N[R.key] : $t,
+        J = locked ? signerExportProfile(y)?.organization?.insurance || "" :
+          vt ? String(_[R.key] ?? $t) : Tt ? N[R.key] : $t,
         Pt = vt ? Math.max(2, Math.min(5, Math.ceil(J.length / 86) + 1)) : Math.max(3, Math.min(9, Math.ceil(J.length / 86) + 1));
       return `
             <article class="rte-card ${Tt ? "is-edited" : ""} ${vt ? "is-periodic" : ""}" data-rte-card="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}">
               <div class="rte-card-head">
                 <div class="rte-card-title-wrap">
                   <span class="rte-section-badge">${L(R.section)}</span>
-                  ${vt ? '<span class="rte-scope-pill" title="Правка действует только в этом деле">Справочник дела</span>' : ""}
+                  ${locked ? '<span class="rte-scope-pill">Из снимка дела</span>' :
+                    vt ? '<span class="rte-scope-pill" title="Правка действует только в этом деле">Справочник дела</span>' : ""}
                   <h5>${L(R.title)}</h5>
-                  ${renderInfoBadge(R.hint)}
+                  ${renderInfoBadge(locked ? "Полис относится к редакции организации, выбранной в карточке дела." : R.hint)}
                 </div>
                 <div class="rte-card-status-wrap">
                   <span class="rte-status-pill ${Tt ? "edited" : "auto"}" data-rte-pill="${R.key}">
-                    ${Tt ? "Изменено вручную" : vt ? "Из настроек" : "Автотекст"}
+                    ${locked ? "Не редактируется здесь" : Tt ? "Изменено вручную" : vt ? "Из настроек" : "Автотекст"}
                   </span>
                   <button type="button" class="btn-icon-subtle rte-reset-btn" data-rte-reset="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}" title="${vt ? "Взять значение из настроек" : "Вернуть исходный автотекст"}" ${Tt ? "" : 'style="display:none;"'}>
                     ${V("rotate-ccw")}
@@ -4576,7 +4579,9 @@ function mountWorkspace({
                   <button type="button" data-description-open class="btn btn-secondary" aria-haspopup="dialog">${V("text-select")} Собрать описание</button>
                   <span data-description-state hidden></span>
                 </div>` : ""}
-              <textarea class="rte-textarea" aria-label="${L(R.title)}" data-rte-key="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}" rows="${Pt}" spellcheck="true">${L(J)}</textarea>
+              ${locked
+                ? `<textarea class="rte-textarea" aria-label="${L(R.title)}" rows="${Pt}" readonly>${L(J || "Полис не сохранён в снимке дела.")}</textarea>`
+                : `<textarea class="rte-textarea" aria-label="${L(R.title)}" data-rte-key="${R.key}" data-rte-scope="${vt ? "periodic" : "case"}" rows="${Pt}" spellcheck="true">${L(J)}</textarea>`}
 
               <div data-rte-warning hidden role="alert">
                 <span data-rte-problem></span>
@@ -4584,7 +4589,8 @@ function mountWorkspace({
               </div>
               <div class="rte-card-foot">
                 <div class="rte-snippets">
-                  ${vt ? '<span class="rte-periodic-note">Только для этого дела</span>' : lt.map(Ut => `
+                  ${locked ? '<button type="button" class="btn btn-secondary btn-sm" data-focus-case-signer>К подписанту</button>' :
+                    vt ? '<span class="rte-periodic-note">Только для этого дела</span>' : lt.map(Ut => `
                     <button type="button" class="rte-snippet-btn" data-rte-insert-key="${R.key}" data-rte-insert-val="${L(Ut.val)}"
                       data-rte-kind="${L(Ut.kind || "")}" data-rte-value="${L(Ut.value ?? "")}" title="Вставить в текст: ${L(Ut.val)}">
                       ${Ut.label}
@@ -4612,10 +4618,11 @@ function mountWorkspace({
   }
   function p4(y, w) {
     const A = y.objectData,
-      H = reportAppraiser(y, Ga()),
-      _ = reportSnapshot(y) ? gc(y, H) : H,
-      W = A.appraiserSnapshotAck ? [] : Z4(reportSnapshot(y), H),
-      N = evaluateCaseQuality(y, w, _),
+      _ = signerExportProfile(y),
+      W = signerStatus(y),
+      N = caseReportQuality(y, w, _),
+      org = _?.organization,
+      organizationTitle = org?.name || org?.shortName || "Организация не указана",
       Q = y.checklist || {
         egrn: y.status === "Готов",
         inspection: y.status === "Готов",
@@ -4649,20 +4656,15 @@ function mountWorkspace({
       calculation: w,
       profile: _
     };
-    const zt = W.length ? `
-    <div class="appraiser-snapshot-banner" role="alert">
-      <div class="appraiser-snapshot-banner-info">
-        <strong>Реквизиты оценщика в этом деле (архив от ${L(A.appraiserProfile?.capturedAt || "даты отчёта")}) отличаются от текущих настроек:</strong>
-        <div style="margin-top: 4px;">
-          ${W.map(dt => `${L(dt.label)}: в деле «${L(dt.caseValue)}» → в настройках «${L(dt.currentValue)}»`).join(" · ")}
+    const zt = W.ready ? "" : `
+      <div class="appraiser-snapshot-banner" role="status">
+        <div class="appraiser-snapshot-banner-info">
+          <strong>Только проект отчёта</strong>
+          <div>${L(W.errors.join(" · "))}</div>
         </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-focus-case-signer>${V("user-check")} Проверить подписанта</button>
       </div>
-      <div class="appraiser-snapshot-banner-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="btn-keep-case-snapshot">Оставить данные дела</button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-update-case-snapshot">Обновить на актуальные</button>
-      </div>
-    </div>
-  ` : "";
+    `;
     return `
     ${gt}
     ${zt}
@@ -4673,7 +4675,7 @@ function mountWorkspace({
             <div class="panel-title">
               <h3>Отчёт об оценке ${L(Ee({
       number: A.reportNumber
-    }))} ${renderInfoBadge(N.canMarkReady ? "Официальный документ ООО «РусОценка» по стандартам ФСО" : "Проект до прохождения проверки")}</h3>
+    }))} ${renderInfoBadge(N.canMarkReady && W.ready ? "Отчёт готов к выгрузке, без подписи" : "Проект до прохождения проверки")}</h3>
             </div>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn btn-secondary btn-sm" id="btn-open-periodic-refs-tab" title="Периодические справочники зелёной зоны (обновление 1 раз в 3–4 мес.)">
@@ -4691,35 +4693,35 @@ function mountWorkspace({
           <div class="document-preview">
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; border-bottom: 1px solid var(--border-light); padding-bottom: 14px;">
               <div style="display: flex; align-items: center; gap: 10px;">
-                <img src="/images/rusocenka-emblem.png" style="width: 32px; height: 32px; object-fit: contain;">
+                ${V("building-2")}
                 <div>
-                  <strong style="color: var(--primary); font-size: 16.5px;">ООО «РусОценка»</strong><br>
-                  <span>Тольятти · ro63.ru</span>
+                  <strong style="color: var(--primary); font-size: 16.5px; overflow-wrap: anywhere;">${L(organizationTitle)}</strong>
+                  ${org?.inn ? `<br><span>ИНН ${L(org.inn)}</span>` : ""}
                 </div>
               </div>
             </div>
 
             <div class="report-address">${L(A.address)}</div>
-            <p class="report-details">${L(A.propertyType)} · ${ln(A.area)} · КН ${L(A.cadastralNumber || "не указан")}</p>
+            <p class="report-details">${L(A.propertyType || objectCardReport(A).title)} · ${L(objectCardReport(A).area)} м² · КН ${L(A.cadastralNumber || "не указан")}</p>
 
             <div style="background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: 10px; padding: 14px 18px; margin: 14px 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
               <div>
                 <div style="font-size: 14px; color: var(--text-muted);">Итоговая рыночная стоимость:</div>
-                <div style="font-size: 24px; font-weight: 750; color: var(--primary);">${pe(w.total)}</div>
+                <div style="font-size: 24px; font-weight: 750; color: var(--primary);">${Number.isFinite(w.total) ? pe(w.total) : "Нет расчёта"}</div>
               </div>
               <div style="text-align: right;">
                 <div style="font-size: 14px; color: var(--text-muted);">Цена за 1 кв.м:</div>
-                <div style="font-size: 19px; font-weight: 650; color: var(--text-dark);">${Ae(w.pricePerSqm)}</div>
+                <div style="font-size: 19px; font-weight: 650; color: var(--text-dark);">${Number.isFinite(w.pricePerSqm) ? Ae(w.pricePerSqm) : "—"}</div>
               </div>
             </div>
 
             <details class="document-contents">
               <summary>Состав документа Word ${V("chevron-down")}</summary>
               <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
-                <li>Титульный лист ООО «РусОценка», сопроводительное письмо и Основные факты (Табл. 1.1, 1.2)</li>
+                <li>Титульный лист, сопроводительное письмо и основные факты (табл. 1.1, 1.2)</li>
                 <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || _?.name || "Не указан")}) и компании</li>
                 <li>Описание объекта, дома, прав ЕГРН и карты местоположения (разделы 5–8)</li>
-                <li>Анализ рынка, сравнительный подход Лейфера (Табл. 12.1–12.5) и контроль вариации V ≤ 33%</li>
+                <li>Анализ рынка, сравнительный подход${w.calc17 ? " по решениям дела" : " Лейфера"} (Табл. 12.1–12.5), порог вариации программы V ≤ 33%</li>
                 <li>4 обязательных Приложения: документы оценщика, ЕГРН, ссылки/скрины аналогов, фото объекта</li>
               </ul>
             </details>
@@ -4730,23 +4732,21 @@ function mountWorkspace({
         <div class="panel report-export-box">
           <div class="report-export-head">
             <div>
-              <strong>${N.canMarkReady ? "Выгрузка официального отчёта" : "Выгрузка проекта"}</strong>
+              <strong data-report-export-title>${N.canMarkReady ? "Выгрузка отчёта" : "Выгрузка проекта"}</strong>
             </div>
           </div>
 
-          ${N.canMarkReady ? "" : `
-            <div class="report-draft-warn">
-              ${V("alert-triangle")}
-              <span><strong>Проверка ФСО: ${N.passedCount} из ${N.totalChecks}.</strong> При выгрузке файл будет помечен как <b>ПРОЕКТ</b>.</span>
-            </div>
-          `}
+          <div class="report-draft-warn" data-report-bundle-note role="status"${N.canMarkReady ? " hidden" : ""}>
+            ${V("alert-triangle")}
+            <span data-report-bundle-text>При выгрузке файл будет помечен как <b>ПРОЕКТ</b>.</span>
+          </div>
 
           <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
-            ${V("download")} Скачать ${N.canMarkReady ? "официальный" : "проект"} Word (.docx)
+            ${V("download")} <span data-report-word-label>${N.canMarkReady ? "Скачать Word (.docx)" : "Скачать проект Word (.docx)"}</span>
           </button>
 
           <div class="report-export-secondary-row">
-            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar" title="Выгрузить расчёт Лейфера и статистику рынка в Excel (.xlsx) с живыми формулами">
+            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar" title="Выгрузить расчёт и статистику рынка в Excel (.xlsx) с формулами">
               ${V("file-spreadsheet")} Расчёт Excel (.xlsx)
             </button>
             <button type="button" class="btn btn-secondary" id="btn-export-zip-sidebar" title="Скачать архив: Word, Excel, оригиналы включённых фото, карты и документы">
@@ -4762,7 +4762,7 @@ function mountWorkspace({
         <div class="checklist-panel unified-check-panel">
           <div class="checklist-panel-header">
             <div class="checklist-panel-title">
-              <h4>Контроль ФСО ${renderInfoBadge("Программа сама проверяет все реквизиты, логику дат, этажность, доли 100%, ссылки, дубли, разброс цен V ≤ 33% и полноту данных для Word.")}</h4>
+              <h4>Проверки отчёта ${renderInfoBadge("Проверка полей, расчёта и комплекта подписанта. Это не правовое заключение о соответствии ФСО.")}</h4>
             </div>
             <div class="checklist-status-badge ${N.canMarkReady ? "verified" : "pending"}">
               ${V(N.canMarkReady ? "check-circle-2" : "shield-alert")}
@@ -4869,10 +4869,11 @@ function mountWorkspace({
               ${V("trash-2")}
             </button>
           </div>
+          ${documentEditor(ut,L)}
         `;
       }).join("")}
     </div>
-  ` : '<p class="attachments-empty">Документы не добавлены. Приложите выписку ЕГРН и акт осмотра для Приложения № 2.</p>';
+  ` : '<p class="attachments-empty">Документы не добавлены. Для приложения № 2 добавьте PDF, JPG или PNG. Файлы Word сохраняются отдельно в пакете.</p>';
     return N + Q + ct;
   }
   function lc(y) {
@@ -4910,7 +4911,24 @@ function mountWorkspace({
       if (!W()) return;
       y.others = Q.filter(St => St.kind !== "photo"), y.photos = Q.filter(St => St.kind === "photo"), y.instance || (H.innerHTML = '<div class="attachments-summary"></div><div data-inspection-root></div><div data-attachment-others></div>'), N(), pd();
       const ut = H.querySelector("[data-attachment-others]");
-      if (ut.innerHTML = u4(y.others, ct), ut.querySelectorAll("[data-delete-attachment]").forEach(St => {
+      ut.innerHTML = u4(y.others, ct);
+      for (const details of ut.querySelectorAll("[data-doc-id]")) {
+        const file=y.others.find(row=>row.id===details.dataset.docId);
+        const save=details.querySelector("[data-doc-save]");
+        save.addEventListener("click",async()=>{
+          const fields=[...details.querySelectorAll("[data-doc-key]")];
+          if (!fields.every(field=>field.reportValidity())) return;
+          save.disabled=true;
+          try {
+            await saveDocumentInfo(file,Object.fromEntries(fields.map(field=>[field.dataset.docKey,field.value.trim()])));
+            details.querySelector("summary").textContent="Реквизиты для отчёта · "+documentLabel(file);
+            details.open=false;
+            toast("Реквизиты сохранены");
+          } catch(error) { toast(error.message); }
+          finally { save.disabled=false; }
+        });
+      }
+      if (ut.querySelectorAll("[data-delete-attachment]").forEach(St => {
         St.addEventListener("click", async () => {
           if (confirm("Удалить этот файл из дела?")) try {
             if (await cN(St.dataset.deleteAttachment), !_()) return;
@@ -4940,7 +4958,7 @@ function mountWorkspace({
           caseId: A,
           isActive: _,
           getCase: Wt,
-          getInspectionType: () => document.querySelector("#form-case-object [name=inspectionAccess]")?.value || Wt()?.objectData.inspectionAccess || "provided",
+          getInspectionType: () => document.querySelector("#form-case-object [name=inspectionAccess]")?.value ?? Wt()?.objectData.inspectionAccess ?? "",
           records: y.photos,
           notify: gt => {
             _() && toast(gt);
@@ -5025,29 +5043,40 @@ function mountWorkspace({
           onProgress: H
         }),
         W = await Xu(y, _);
+      if (y.objectData?.calc17?.enabled) {
+        for (const entry of await appendixFiles(xe(y.objectData, y.analogs, y.objectData.tradeAdjustment))) {
+          A.throwIfAborted();
+          W.documents.push({...entry, data: await entry.blob.arrayBuffer()});
+        }
+      }
       return A.throwIfAborted(), W;
     });
   }
   function dc(y) {
     try {
+      canRelease(y);
       return K1(y.objectData), !0;
     } catch (w) {
       return toast(w.message), !1;
     }
   }
   async function fd() {
+    if (!leaveForm()) return;
     const y = Wt();
     if (!y) return toast("Сначала выберите дело");
     if (!dc(y)) return;
-    const w = structuredClone(y),
-      A = reportSnapshot(w) || reportAppraiser(w, Ga()),
+    const actor = ea(), w = structuredClone(y),
+      A = signerExportProfile(w),
       H = [];
     let _, W;
     function N() {
       clearTimeout(W), window.removeEventListener("afterprint", N), H.forEach(Q => URL.revokeObjectURL(Q)), _?.remove();
     }
     try {
-      const Q = await ud(w);
+      const signer = await uc("Подготовка документов оценщика", opts => prepareSignerOutput(w,opts));
+      if (!sameReportSource(y,actor)) throw new Error("Дело изменилось. Повторите печать.");
+      const Q = await ud(w,true);
+      if (!sameReportSource(y,actor)) throw new Error("Дело изменилось. Повторите печать.");
       Q.omitSampleMaps && toast("Устаревший план не попадёт в печать. Обновите карту в аналогах.");
       const ct = ({
           data: gt,
@@ -5064,10 +5093,28 @@ function mountWorkspace({
         ut = {
           photos: (Q.reportPhotos ?? Q.photos).map(ct),
           maps: Q.maps.map(ct),
-          documents: Q.documents
+          documents: Q.documents.map(row => {
+            if (row.kind !== "calc17") return row;
+            const {blob, data, ...meta}=row;
+            const url=URL.createObjectURL(blob); H.push(url); return {...meta,url};
+          })
         },
         St = document.getElementById("print-root");
-      if (_ = document.createElement("div"), _.id = "print-root", _.innerHTML = renderPrintReport(w, A, ut), St ? St.replaceWith(_) : document.body.appendChild(_), await Promise.all([..._.querySelectorAll("img")].map(gt => gt.decode?.())), !_.isConnected) return N();
+      for (const row of ut.documents) {
+        if (row.kind==="calc17") continue;
+        row.caption=documentLabel(row);
+        row.pages=[];
+        if (row.mime==="application/pdf") {
+          for await(const page of pdfCopyPages(row.data)) row.pages.push(ct({data:page.data,mime:"image/jpeg"}).url);
+        } else if (/^image\/(png|jpeg)$/.test(row.mime)) row.pages.push(ct(row).url);
+      }
+      if (_ = document.createElement("div"), _.id = "print-root", _.innerHTML = renderPrintReport(w, A, ut, {...signer,isDraft:!signer.ready || !caseReportQuality(w).canMarkReady}), St ? St.replaceWith(_) : document.body.appendChild(_), await Promise.all([..._.querySelectorAll("img")].map(gt => gt.decode?.())), !_.isConnected) return N();
+      if(w.objectData?.calc17?.enabled){
+        if(Wt()!==y){N();return toast("Дело изменилось. Откройте печать ещё раз.");}
+        closePreview?.();
+        closePreview=previewPrint(_,N);
+        return;
+      }
       window.addEventListener("afterprint", N, {
         once: !0
       }), W = setTimeout(N, 6e4), window.print();
@@ -5076,108 +5123,87 @@ function mountWorkspace({
     }
   }
   const hc = new Set();
-  async function md(y, w, A, H) {
+  function sameReportSource(item, actor = ea()) {
+    if (!actor || actor !== ea() || Pe(h,item.id) !== item) return false;
+    return hasCaseWireBasis(h,item.id,t.getItem(Re.CASES)) || da(h,t.getItem(Re.CASES));
+  }
+  async function md(y, w, draft, bundle, preparedSigner, actor = ea()) {
     if (hc.has(y.id)) throw new Error("Выгрузка этого дела уже выполняется.");
     hc.add(y.id);
     try {
-      return await g4(y, w, A, H);
+      const signer = preparedSigner ?? await uc("Подготовка документов оценщика", opts => prepareSignerOutput(y,opts));
+      return await g4(y, w, draft || !signer.ready, bundle, signer, actor);
     } finally {
       hc.delete(y.id);
     }
   }
   function gd(y, w) {
-    const A = reportAppraiser(y, Ga()),
-      H = y.objectData.appraiserProfile ? null : Cd(A),
-      _ = H ? {
-        ...y,
-        objectData: {
-          ...y.objectData,
-          appraiserProfile: H
-        }
-      } : y,
-      W = reportSnapshot(_) ? gc(_, A) : A,
-      N = getPeriodicRefs(),
-      Q = Su(_.objectData, _.analogs, {
-        periodicRefs: Vr(_, N)
-      }),
-      ct = w ?? xe(_.objectData, _.analogs, _.objectData.tradeAdjustment);
-    return {
-      snapshot: nb(_, N, W, ct, F().name, {
-        reportTexts: Q
-      }),
-      captured: H
-    };
+    const profile = signerExportProfile(y),
+      prefs = getPeriodicRefs(),
+      source = {...y,periodicRefs:{...Vr(y,prefs),companyPolicy:profile?.organization?.insurance || ""}},
+      texts = Su(y.objectData, y.analogs, {periodicRefs:source.periodicRefs}),
+      calc = w ?? xe(y.objectData, y.analogs, y.objectData.tradeAdjustment);
+    texts.companyPolicy = source.periodicRefs.companyPolicy;
+    return {snapshot:nb(source, prefs, profile, calc, F().name, {reportTexts:texts})};
   }
-  async function g4(y, w, A, H) {
-    const {
-        snapshot: _,
-        captured: W
-      } = gd(y, w),
-      N = _.caseItem,
-      Q = await ud(N, !0),
-      ct = Q.omitSampleMaps ? "Файл выгружен без устаревшего плана. Обновите карту в аналогах." : "";
-    let download, St, issuedExcel, issuedZip;
-    const ut = {
-        attachments: Q,
-        periodicRefs: N.periodicRefs,
-        preserveHighlights: !1,
-        isDraft: A,
-        onDownload: send => { download = send; }
-      };
-    H ? issuedZip = await exportReportPackage(N, _.profile, {
-      ...ut,
-      onWord: At => { St = At; },
-      onExcel: file => { issuedExcel = file; }
-    }) : St = await exportApartmentReport(N.objectData, N.analogs, _.profile, ut);
-    const current = () => h.find(At => At.id === y.id);
-    if (!download || !current()) throw new Error("Дело недоступно. Файл не выгружен.");
-    if (!A) {
+  async function g4(y, w, draft, bundle, signer, actor) {
+    if (!sameReportSource(y,actor)) throw new Error("Дело изменилось до выгрузки. Данные сохранены без изменений.");
+    const {snapshot} = gd(y, w), item = snapshot.caseItem;
+    const attachments = await ud(item, !0);
+    const warning = attachments.omitSampleMaps ? "Файл выгружен без устаревшего плана. Обновите карту в аналогах." : "";
+    let download, word, issuedExcel, issuedZip;
+    const options = {
+      attachments,
+      periodicRefs: item.periodicRefs,
+      preserveHighlights:false,
+      isDraft:draft,
+      signerPages:signer.signerPages,
+      signerIssue:signer.signerIssue,
+      onDownload:send => { download = send; }
+    };
+    if (bundle) {
+      issuedZip = await exportReportPackage(item, snapshot.profile, {
+        ...options, onWord:file => { word = file; }, onExcel:file => { issuedExcel = file; }
+      });
+    } else word = await exportApartmentReport(item.objectData,item.analogs,snapshot.profile,options);
+    if (!download || !sameReportSource(y,actor)) throw new Error("Дело обновилось во время подготовки. Файл не выгружен.");
+    if (!draft) {
       try {
-        const {reportPhotos, ...evidence} = Q;
-        // A browser download can be followed by an immediate reload. Publish
-        // the unchanged generated bytes only after both archive stores commit.
+        const {reportPhotos, ...evidence} = attachments;
+        // Publish the unchanged generated bytes only after the archive commits.
+        evidence.documents = (attachments.documents || []).map(({blob, ...document}) => document);
         await Jo(() => {
-          if (!current()) throw new Error("Дело удалено во время подготовки.");
-          return rb(_, St, evidence, {excel: issuedExcel, package: issuedZip});
+          if (!sameReportSource(y,actor)) throw new Error("Дело обновилось или удалено во время подготовки.");
+          return rb(snapshot, word, evidence, {excel:issuedExcel, package:issuedZip});
         });
       } catch (error) {
         const hint = error?.name === "QuotaExceededError" ?
           " Освободите место в браузере и повторите выгрузку." : " Предыдущие выпуски не изменены.";
-        throw new Error("Не удалось сохранить версию. Файл не выгружен." + hint, {cause: error});
+        throw new Error("Не удалось сохранить версию. Файл не выгружен." + hint, {cause:error});
       }
     }
-    const gt = current();
-    if (!gt) throw new Error("Дело удалено во время подготовки. Файл не выгружен.");
-    const zt = W && !gt.objectData.appraiserProfile && gt.objectData.appraiserId === N.objectData.appraiserId && gt.assignedTo === N.assignedTo,
-      dt = !A && !gt.periodicRefs;
-    let lt = ct;
-    if (zt || dt) {
-      if (gt !== y || !da(h, t.getItem(Re.CASES))) {
-        lt = "Файл выгружен. Дело изменилось во время подготовки, его реквизиты не перезаписаны.";
-      } else if (!commitCaseEdit(gt, next => {
-        if (zt) next.objectData.appraiserProfile = W;
-        if (dt) next.periodicRefs = N.periodicRefs;
-      })) lt = "Файл выгружен. Реквизиты в деле не сохранены. Проверьте свободное место и повторите запись.";
-      else if (v === "case" && f === gt.id && C === "report" && $ === "editor") {
-        // The text editor remains mounted after a download. Retain its own
-        // reference for this metadata-only write, *after* verified persistence.
-        // Do not rebind handlers to another tab's revision or re-render a
-        // textarea that acquired new input while Word was being composed.
-        const position = h.findIndex(row => row.id === gt.id);
-        Object.assign(gt, h[position]);
-        h[position] = gt;
+    const current = Pe(h,y.id);
+    if (!current) throw new Error("Дело недоступно. Файл не выгружен.");
+    let message = [signer.signerIssue,warning].filter(Boolean).join(" ");
+    if (!draft && !current.periodicRefs) {
+      if (current !== y || !sameReportSource(y,actor)) {
+        message = "Версия в архиве. Дело обновилось, реквизиты дела не перезаписаны.";
+      } else if (!commitCaseEdit(current, next => { next.periodicRefs = item.periodicRefs; })) {
+        message = "Версия в архиве. Не удалось зафиксировать справочники в карточке дела.";
+      } else if (v === "case" && f === current.id && C === "report" && $ === "editor") {
+        // Preserve the mounted text editor reference after metadata-only write.
+        const index = h.findIndex(row => row.id === current.id);
+        Object.assign(current,h[index]);
+        h[index] = current;
       }
     }
-    try {
-      download();
-    } catch (error) {
-      throw new Error(A ? "Не удалось начать загрузку черновика." :
-        "Версия сохранена. Не удалось начать скачивание, откройте оригинал в «Версиях».", {cause: error});
+    try { download(); }
+    catch (error) {
+      throw new Error(draft ? "Не удалось начать загрузку черновика." :
+        "Версия сохранена. Откройте оригинал в «Версиях».", {cause:error});
     }
-    return {
-      attachments: Q,
-      warning: !A && b ? "Версия в архиве. Сохранить изменения дела не удалось." : lt
-    };
+    return {attachments,draft,employeeId:actor.slice(actor.indexOf(":")+1),warning:!draft && b ?
+      "Версия в архиве. Сохранить изменения дела не удалось." : message};
   }
   function historyDialog(y, w) {
     const A = document.getElementById("modal-dialog");
@@ -5287,12 +5313,24 @@ function mountWorkspace({
     let y = !1;
     const w = document.getElementById("form-case-object"),
       A = new Set();
+    bindCatalogEditor({getProfile:getCurrentProfile,getSettings:getUserSettings,save:changeSetting});
+    if (w) {
+      const data = Wt().objectData;
+      prepareInspectionFields(w,data);
+      bindCardChoices(w,data,getUserSettings,{creating:v === "new"});
+      bindObjectMeasures(w);
+      const legal = w.elements.namedItem("propertyType");
+      const label = w.querySelector("[data-object-kind-value]");
+      const sync = () => { label.textContent = legal.value ? " · " + legal.value : ""; };
+      legal.addEventListener("change",sync);
+      w.addEventListener("object-card-restored",sync);
+    }
     if (w && Wt()?.fromOrder) {
       for (const field of w.querySelectorAll("[required]")) {
         if (!["reportNumber", "valuationDate", "reportDate"].includes(field.name)) field.required = false;
       }
     }
-    let savingObject = false;
+    let savingObject = false, objectCommitPending = false, ownsObjectCommit = false;
     const creating = v === "new";
     const draftId="new-object";
     const newKey=Fn(caseDraftKey(draftId,ot.employeeId));
@@ -5326,45 +5364,109 @@ function mountWorkspace({
     }
     objectDraft = !creating && w && Wt() ? bindObjectDraft(w, Wt().id, ot.employeeId) : null;
     const draft = objectDraft;
-    if (w) {
-      const floor = w.elements.namedItem("floor"), floors = w.elements.namedItem("totalFloors");
-      const limitFloor = () => {
-        if (floors.valueAsNumber > 0) floor.max = floors.value;
-        else floor.removeAttribute("max");
-      };
-      floors.addEventListener("input", limitFloor);
-      floors.addEventListener("change", limitFloor);
-      limitFloor();
-    }
+    const signerField = w && Wt() ? mountSignerField(w, {
+      item:Wt(), creating, staff:Ga, actor:F(), canManage:ot.role === "manager" && !!ea(),
+      toast, showModal:s, enhance:Jc, dialog:document.getElementById("modal-dialog")
+    }) : null;
     if (draft?.current().rows.length) {
       y = true;
       w.dataset.dirty = "true";
-      for (const field of draft.current().rows) A.add(field.name);
+      for (const field of draft.current().rows) {
+        A.add(field.name);
+        if (["roomChoice","roomDescription","apartmentRooms"].includes(field.name)) A.add("rooms");
+        if (field.name === "wallDescription") A.add("wallMaterial");
+      }
     }
+    const withObjectCommit = async operation => {
+      if (!w || ownsObjectCommit) return operation();
+      if (objectCommitPending) { toast("Дождитесь сохранения изменений."); return false; }
+      const locks = globalThis.navigator?.locks;
+      objectCommitPending = true;
+      const perform = () => {
+        if (!w.isConnected || objectDraft !== draft) return false;
+        ownsObjectCommit = true;
+        try { return operation(); }
+        finally { ownsObjectCommit = false; }
+      };
+      try {
+        return locks?.request ? await locks.request(Fn("rusocenka:object-save:v1"),perform) : perform();
+      } catch (error) {
+        draft?.stash();
+        toast(error?.message || "Не удалось получить доступ к записи. Ввод не заменён.");
+        return false;
+      } finally { objectCommitPending = false; }
+    };
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
       if (!flushReportText()) return false;
       if (creating && y) return confirm("Выйти из создания дела? Поля останутся в этой вкладке до её закрытия. Файлы потребуется выбрать повторно.");
       if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
-      if (savingObject) { toast("Дождитесь сохранения изменений."); return false; }
+      if ((savingObject || objectCommitPending) && !ownsObjectCommit) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
         if (!draft?.stash() || !confirm("Сохранить ввод в черновике этой вкладки и выйти из формы?")) return false;
         b = null;
         return true;
       }
-      if (!w.reportValidity() || !confirm(prompt)) return false;
+      if (!w.reportValidity()) return false;
+      if (signerInputsChanged()) {
+        toast("Сначала сохраните изменения реквизитов или исполнителя в карточке.");
+        document.getElementById("btn-save-obj")?.focus({preventScroll:true});
+        return false;
+      }
+      if (globalThis.navigator?.locks?.request && !ownsObjectCommit) {
+        toast("Сохраните изменения объекта, затем повторите действие.");
+        return false;
+      }
+      if (!confirm(prompt)) return false;
       return saveObject();
     };
     leaveForm = leaveObject;
+    async function prepareObjectExport() {
+      const id = Wt()?.id;
+      if (creating || !id) { toast("Сначала сохраните новое дело."); return false; }
+      return withObjectCommit(() => {
+        if (!flushReportText()) return false;
+        if (draft?.blocked() || b) {
+          toast("Перед выгрузкой устраните ошибку сохранения или сверку с другой вкладкой.");
+          return false;
+        }
+        if (w && y && !saveObject()) return false;
+        const item = Wt();
+        if (item?.id !== id || !sn.isCurrent(item)) {
+          toast("Дело изменилось. Откройте свежую версию и повторите выгрузку.");
+          return false;
+        }
+        const conflict = objectReportConflict(item.objectData);
+        if (conflict) { toast(conflict); return false; }
+        return true;
+      });
+    }
+    const printCurrentObject = async () => {
+      if (await prepareObjectExport()) await fd();
+    };
     document.querySelectorAll("[data-pilot-bell]").forEach(bell => bell.addEventListener("click", event => pilot.showNotifications(event.currentTarget)));
     document.getElementById("pilot-back-order")?.addEventListener("click", () => {
       pilot.openOrders(Wt()?.orderId);
     });
+    const markObjectDirty = () => {
+      const badge = document.getElementById("save-status-badge");
+      const status = document.getElementById("save-status-text");
+      if (badge && status && !b) {
+        badge.title = y ? "Текущий ввод ещё не записан в дело" : "Нет несохранённых изменений объекта";
+        status.textContent = y ? "Не сохранено" : g ? "Сохранено в " + Gt(g) : "Нет изменений";
+      }
+    };
+    if (y) markObjectDirty();
     function H(S) {
+      if (w.dataset.objectImportProjection === "true") return;
+      const name = S.target.name;
+      if (["roomChoice","roomDescription","apartmentRooms"].includes(name)) A.add("rooms");
+      if (name === "wallDescription") A.add("wallMaterial");
       if (creating) {
         if (S.target.name) { A.add(S.target.name); S.target.dataset.edited = "true"; }
         y = true;
         w.dataset.dirty = "true";
         rememberNew();
+        markObjectDirty();
         return;
       }
       if (!S.target.name || !draft?.accepts(S.target.name)) return;
@@ -5372,6 +5474,7 @@ function mountWorkspace({
       draft.capture();
       y = draft.current().rows.length > 0;
       w.dataset.dirty = String(y);
+      markObjectDirty();
     }
     w?.addEventListener("input", H);
     w?.addEventListener("change", H);
@@ -5379,8 +5482,31 @@ function mountWorkspace({
       const prior=readCaseDraft(newStorage,newKey,draftId);
       if(prior.rows.length) {
         applyCaseDraft(w,prior.rows,{notify:true});
+        syncCardChoices(w);
         toast("Восстановлены поля нового дела. Прикрепляемые файлы выберите повторно.");
       }
+    }
+    if (w) {
+      bindInspectionFields(w,{enhance:Jc});
+      checkObjectMeasures(w);
+      const offerPreference = (name,preferred,caption) => {
+        const mode = w.elements.namedItem(name);
+        const suggestion = creating && mode && [...mode.options].find(option=>option.value && option.value===preferred);
+        if (!suggestion || mode.value) return;
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "btn btn-secondary btn-sm";
+        pick.textContent = caption;
+        mode.closest(".form-field")?.append(pick);
+        const update = () => { pick.hidden = !!mode.value; };
+        mode.addEventListener("change", update);
+        pick.onclick = () => {
+          mode.value = suggestion.value;
+          mode.dispatchEvent(new Event("change",{bubbles:true}));
+        };
+      };
+      offerPreference("inspectionAccess",G.defaultInspectionAccess,"Выбрать предпочитаемый способ");
+      offerPreference("housingClass",G.defaultHousingClass,"Выбрать предпочитаемый класс");
     }
     document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-listing-candidates")?.addEventListener("click", () => Da(f, null, "candidates")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
       if (leaveObject("Сохранить изменения объекта и открыть карту?")) gn("case", !0);
@@ -5625,6 +5751,7 @@ function mountWorkspace({
         mobile: !0
       });
     }), document.getElementById("btn-case-transfer")?.addEventListener("click", () => {
+      if (!leaveObject()) return;
       const S = Wt();
       S && e4(S);
     }), document.getElementById("btn-settings-reset")?.addEventListener("click", () => {
@@ -5842,18 +5969,24 @@ function mountWorkspace({
       if (leaveObject()) $e(() => { v = "cabinet"; });
     }), document.querySelectorAll("[data-tab]").forEach(S => {
       S.addEventListener("click", () => {
-        Lt();
         const j = S.dataset.tab;
-        if (v === "new") {
-          if (j === "object" || !saveObject()) return;
-        }
-        if (v === "case" && C === j || !leaveObject()) return;
-        v = "case"; C = j; Jt();
+        if (v === "case" && C === j || v === "new" && j === "object") return;
+        Lt();
+        void withObjectCommit(() => {
+          if (v === "new" ? !saveObject() : !leaveObject()) return false;
+          v = "case"; C = j; Jt();
+          return true;
+        });
       });
     }), document.getElementById("staff-add")?.addEventListener("submit", S => {
       S.preventDefault();
       try {
-        const j = QB(S.currentTarget.elements.namedItem("name").value);
+        if (ot.role !== "manager" || !ea()) throw new Error("Сотрудников добавляет руководитель.");
+        const name = S.currentTarget.elements.namedItem("name").value;
+        const key = value => String(value).normalize("NFC").trim().replace(/\s+/gu," ").toLocaleLowerCase("ru");
+        const duplicate = Ga().some(person => key(person.name) === key(name));
+        if (duplicate && !confirm("Сотрудник с таким ФИО уже есть. Добавить другого человека с отдельным идентификатором?")) return;
+        const j = QB(name, {allowDuplicate:duplicate});
         Jt({
           animate: !1
         }), toast(j.shortName + " добавлен в команду");
@@ -5997,23 +6130,41 @@ function mountWorkspace({
       });
     }
     document.querySelectorAll("[data-action]").forEach(bindCaseAction);
+    const reportNote = document.querySelector("[data-report-bundle-note]");
+    if (reportNote?.hidden) {
+      const snapshot = getSignerSnapshot(Wt());
+      if (snapshot?.documents.length) {
+        const button = document.getElementById("btn-export-word-sidebar");
+        button?.setAttribute("aria-busy","true");
+        verifySignerFiles(snapshot.documents.filter(ref => ref.included)).then(result => {
+          if (result.ok || !reportNote.isConnected) return;
+          reportNote.hidden = false;
+          reportNote.querySelector("[data-report-bundle-text]").textContent =
+            "Копии недоступны. Проверьте комплект подписанта. Сейчас можно скачать только проект.";
+          const label = button?.querySelector("[data-report-word-label]");
+          if (label) label.textContent = "Скачать проект Word (.docx)";
+          const title = document.querySelector("[data-report-export-title]");
+          if (title) title.textContent = "Выгрузка проекта";
+        }).catch(()=>{}).finally(()=>button?.removeAttribute("aria-busy"));
+      }
+    }
     document.getElementById("btn-show-quality-gate")?.addEventListener("click", () => {
       const S = Wt();
       if (S) {
         const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment),
-          U = evaluateCaseQuality(S, j);
+          U = caseReportQuality(S, j);
         sd(S, U, !1);
       }
     });
     const R = document.getElementById("case-status-select");
-    R && R.addEventListener("change", S => {
+    R && R.addEventListener("change", async S => {
       const previous = Wt()?.status;
       if (!leaveObject()) { S.target.value = previous; return; }
-      const j = structuredClone(Wt());
-      if (!j) return;
-      const U = S.target.value,
+      const expected = Wt();
+      if (!expected) return;
+      const j = structuredClone(expected), U = S.target.value,
         Y = xe(j.objectData, j.analogs, j.objectData.tradeAdjustment),
-        wt = evaluateCaseQuality(j, Y);
+        wt = caseReportQuality(j, Y);
       if (U === "Готов" && !wt.canMarkReady) {
         S.target.value = j.status, _e({
           employeeId: ot.employeeId,
@@ -6027,6 +6178,22 @@ function mountWorkspace({
         return;
       }
       if (j.status === U) return;
+      if (U === "Готов") {
+        const actor = ea();
+        R.disabled = true;
+        try {
+          const pages = await uc("Проверяем комплект подписанта", opts => prepareSignerOutput(j,opts));
+          if (!pages.ready || ea() !== actor || !R.isConnected || !sameReportSource(expected)) {
+            R.value = previous;
+            toast(pages.signerIssue || "Дело изменилось. Повторите проверку.");
+            return;
+          }
+        } catch (error) {
+          R.value = previous;
+          toast(error?.name === "AbortError" ? "Проверка отменена." : "Комплект подписанта не проверен.");
+          return;
+        } finally { R.disabled = false; }
+      }
       j.status = U;
       if (U === "Готов") j.progress = 100;
       j.revision = (j.revision || 0) + 1;
@@ -6040,11 +6207,11 @@ function mountWorkspace({
         caseNumber: j.number,
         actionType: "status_ready",
         label: "Отчёт переведён в «Готов»",
-        details: `Пройдены все 6 критериев ФСО (100%, V = ${wt.variationCoeff != null ? wt.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"})`,
+        details: "Проверки отчёта и комплект подписанта пройдены. Подпись не проставлена.",
         isWarning: !1
       });
       Jt(); toast("Статус дела изменён: " + j.status);
-    }), document.getElementById("btn-top-print")?.addEventListener("click", fd), document.getElementById("btn-print-report-tab")?.addEventListener("click", fd);
+    }), document.getElementById("btn-top-print")?.addEventListener("click", printCurrentObject), document.getElementById("btn-print-report-tab")?.addEventListener("click", printCurrentObject);
     async function vt(S) {
       if (!S || !dc(S)) return;
       const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
@@ -6052,49 +6219,56 @@ function mountWorkspace({
         toast("Расчёт не сформирован: выберите аналоги на вкладке «Аналоги и поправки» и повторите экспорт.");
         return;
       }
-      const U = evaluateCaseQuality(S, j),
-        Y = !U.canMarkReady;
-      if (Y && G.warnBeforeDraftWord !== !1) {
-        const wt = U.blockers.map(te => `• ${te}`).join(`
-`);
-        if (!confirm(`Дело ${Ee(S)} не прошло полную проверку ФСО (${U.passedCount} из ${U.totalChecks}):
-
-${wt}
-
-Выгрузить черновой файл с пометкой ПРОЕКТ?`)) return;
-      }
-      toast(Y ? "Формирование черновика отчёта Word (ПРОЕКТ, .docx)..." : "Формирование чистового отчёта Word (.docx)...");
+      const U = caseReportQuality(S, j), actor = ea();
       try {
-        const wt = await md(S, j, Y, !1),
-          {
-            attachments: Kt
-          } = wt,
-          te = (Kt?.photos?.length || 0) + (Kt?.documents?.length || 0);
-        if (_e({
-          employeeId: ot.employeeId,
-          caseId: S.id,
-          caseNumber: S.number,
-          actionType: "export_word",
-          draft: Y,
-          label: Y ? "Выгружен Word — ПРОЕКТ (.docx)" : "Выгружен официальный Word (.docx)",
-          details: `${Y ? "Черновик (ПРОЕКТ)" : "Чистовой отчёт"}, ФСО: ${U.score}%, аналогов: ${U.selectedCount}, вложений: ${te}`,
-          isWarning: Y
-        }), wt.warning) return toast(wt.warning);
-        toast(Y ? "Черновик отчёта Word (ПРОЕКТ) сформирован и загружен" : "Чистовой отчёт Word (.docx) сформирован и загружен");
-      } catch (wt) {
-        if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
-        pilot.report("export-error", wt.message, S.id);
-        console.error(wt), toast("Ошибка при формировании отчёта: " + wt.message);
+        const signer = await uc("Проверяем комплект подписанта", opts => prepareSignerOutput(S,opts));
+        if (!sameReportSource(S,actor)) throw new Error("Дело изменилось. Обновите карточку и повторите выгрузку.");
+        const draft = !U.canMarkReady || !signer.ready;
+        if (draft && G.warnBeforeDraftWord !== !1) {
+          const lines = [...new Set([...U.blockers,...signer.signerIssues])];
+          if (!confirm(`Дело ${Ee(S)} не готово к чистовой выгрузке.
+
+${lines.join("\n")}
+
+Выгрузить Word с пометкой ПРОЕКТ?`)) return;
+        }
+        toast(draft ? "Формирование проекта отчёта Word…" : "Формирование отчёта Word…");
+        const result = await md(S, j, draft, false, signer, actor);
+        _e({
+          employeeId:result.employeeId,
+          caseId:S.id,
+          caseNumber:S.number,
+          actionType:"export_word",
+          draft:result.draft,
+          label:result.draft ? "Выгружен Word — ПРОЕКТ (.docx)" : "Выгружен отчёт Word (.docx)",
+          details:result.draft ? "Проект отчёта" : "Чистовая выгрузка без подписи",
+          isWarning:result.draft
+        });
+        toast(result.warning || (result.draft ? "Проект отчёта Word сформирован" : "Отчёт Word сформирован"));
+      } catch (error) {
+        if (error?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
+        pilot.report("export-error", "Не удалось сформировать Word.", S.id);
+        toast("Ошибка при формировании отчёта: " + error.message);
       }
     }
     const $t = async () => {
-      if (!leaveObject()) return;
+      if (!await prepareObjectExport()) return;
       const S = Wt();
       S && (await vt(S));
     };
     document.getElementById("btn-top-word")?.addEventListener("click", $t), document.getElementById("btn-export-word-sidebar")?.addEventListener("click", $t), document.getElementById("btn-export-word-rte")?.addEventListener("click", $t);
+    document.getElementById("btn-export-excel-sidebar")?.addEventListener("click", async () => {
+      if (!await prepareObjectExport()) return;
+      const item = Wt();
+      try {
+        await Iv(item.objectData,item.analogs,{caseItem:item,appraiserProfile:reportSnapshot(item) || reportAppraiser(item,Ga())});
+        toast("Расчёт Excel выгружен.");
+      } catch (error) {
+        toast(error?.message || "Не удалось выгрузить Excel.");
+      }
+    });
     const Tt = async () => {
-      if (!leaveObject()) return;
+      if (!await prepareObjectExport()) return;
       const S = Wt();
       if (!S || !dc(S)) return;
       const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
@@ -6102,8 +6276,8 @@ ${wt}
         toast("Расчёт не сформирован: выберите аналоги перед выгрузкой пакета дела.");
         return;
       }
-      const Y = !evaluateCaseQuality(S, j).canMarkReady;
-      toast("Сборка полного пакета дела (.zip): Word + Excel + вложения…");
+      const Y = !caseReportQuality(S, j).canMarkReady;
+      toast("Сборка пакета дела (.zip): Word, Excel и вложения…");
       try {
         const wt = await md(S, j, Y, !0),
           {
@@ -6111,38 +6285,21 @@ ${wt}
           } = wt,
           te = (Kt?.photos?.length || 0) + (Kt?.maps?.length || 0) + (Kt?.analogScreenshots?.length || 0) + (Kt?.documents?.length || 0);
         _e({
-          employeeId: ot.employeeId,
+          employeeId: wt.employeeId,
           caseId: S.id,
           caseNumber: S.number,
           actionType: "export_zip_bundle",
-          draft: Y,
-          label: "Выгружен пакет дела (.zip)",
+          draft: wt.draft,
+          label: wt.draft ? "Выгружен пакет с проектом (.zip)" : "Выгружен пакет дела (.zip)",
           details: `Word + Excel + вложений: ${te}`
-        }), toast(wt.warning || "Пакет дела (.zip) сформирован и загружен");
+        }), toast(wt.warning || (wt.draft ? "Пакет с проектом сформирован" : "Пакет дела сформирован"));
       } catch (wt) {
         if (wt?.name === "AbortError") return toast("Выгрузка отменена. Дело и версии не изменены.");
-        pilot.report("export-error", wt.message, S.id);
-        console.error(wt), toast("Ошибка при сборке пакета дела: " + wt.message);
+        pilot.report("export-error", "Не удалось собрать пакет.", S.id);
+        toast("Ошибка при сборке пакета дела: " + wt.message);
       }
     };
-    document.getElementById("btn-export-zip-sidebar")?.addEventListener("click", Tt), document.getElementById("btn-keep-case-snapshot")?.addEventListener("click", () => {
-      const S = Wt();
-      if (!commitCaseEdit(S, next => { next.objectData.appraiserSnapshotAck = true; })) return;
-      Jt({animate:false});
-      toast("Сохранены архивные реквизиты дела");
-    }), document.getElementById("btn-update-case-snapshot")?.addEventListener("click", () => {
-      const S = Wt();
-      if (!S) return;
-      const j = reportAppraiser(S, Ga()),
-        U = Cd(j);
-      if (!U) return toast("Реквизиты оценщика недоступны.");
-      if (!commitCaseEdit(S, next => {
-        next.objectData.appraiserProfile = U;
-        delete next.objectData.appraiserSnapshotAck;
-      })) return;
-      Jt({animate:false});
-      toast("Реквизиты оценщика в деле обновлены на актуальные");
-    }), document.querySelectorAll("[data-report-subview]").forEach(S => {
+    document.getElementById("btn-export-zip-sidebar")?.addEventListener("click", Tt), document.querySelectorAll("[data-report-subview]").forEach(S => {
       S.addEventListener("click", () => {
         const j = S.dataset.reportSubview === "editor" ? "editor" : "overview";
         $ !== j && ($ = j, Jt({
@@ -6440,7 +6597,10 @@ ${wt}
         if (!saved.ok) return toast(saved.error);
         Jt(); toast("Аналог удалён из таблицы");
       });
-    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => creating ? S4(w) : leaveObject() && S4()), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
+    }), document.getElementById("btn-import-egrn-modal")?.addEventListener("click", () => {
+      if (creating) S4(w);
+      else void withObjectCommit(() => leaveObject() && S4());
+    }), document.getElementById("btn-add-analog-modal")?.addEventListener("click", () => w4()), document.getElementById("btn-import-analogs-modal")?.addEventListener("click", () => pilot.openImport()), document.getElementById("btn-auto-select-analogs")?.addEventListener("click", () => $4()), document.querySelector("#form-case-object [name=inspectionAccess]")?.addEventListener("change", () => {
       xa?.instance?.inspectionChanged?.();
     }), document.getElementById("btn-camera-photos")?.addEventListener("click", () => {
       if (leaveObject()) document.getElementById("input-camera-photos")?.click();
@@ -6462,18 +6622,10 @@ ${wt}
       xs(S.target, "analog_screenshot");
     }), document.getElementById("input-upload-docs")?.addEventListener("change", S => {
       xs(S.target, "document");
-    }), document.getElementById("btn-edit-appraiser-profile")?.addEventListener("click", () => {
-      const S = Wt(),
-        U = document.getElementById("case-appraiser-select")?.value || reportAppraiser(S, Ga())?.id;
-      if (!Ga().some(Y => Y.id === U)) return toast("Сначала выберите оценщика по делу.");
-      if (!leaveObject()) return;
-      Gn(U);
     }), document.getElementById("btn-open-appraiser-profiles")?.addEventListener("click", () => {
       Gn(yt.size === 1 ? [...yt][0] : ot.employeeId);
-    }), document.getElementById("btn-open-appraiser-profiles-tab")?.addEventListener("click", () => {
-      const S = Wt();
-      Gn(reportAppraiser(S, Ga())?.id || "");
-    }), document.getElementById("btn-open-periodic-refs-tab")?.addEventListener("click", () => {
+    }), document.getElementById("btn-open-appraiser-profiles-tab")?.addEventListener("click", focusCaseSigner),
+    document.querySelector("[data-focus-case-signer]")?.addEventListener("click", focusCaseSigner), document.getElementById("btn-open-periodic-refs-tab")?.addEventListener("click", () => {
       $ = "editor", Z = "refs", nt = !1, Jt({
         animate: !1
       });
@@ -6481,18 +6633,26 @@ ${wt}
       S.addEventListener("click", () => {
         const j = S.dataset.diagTarget,
           U = Wt();
-        if (j === "appraiser") {
-          Gn(reportAppraiser(U, Ga())?.id || "");
-          return;
-        }
+        if (j === "appraiser") return focusCaseSigner();
         ["object", "analogs", "calculation", "report"].includes(j) && $e(() => {
           C = j;
         });
       });
     });
-    function saveObject() {
+    function signerInputsChanged() {
+      return ["signerSelection", "signingDate", "assignedTo"].some(key => A.has(key));
+    }
+    function applyCaseSigner(data, fields) {
+      const date = String(fields.get("signingDate") || "").trim();
+      if (date) data.signingDate = date;
+      else delete data.signingDate;
+      return signerField?.apply(data) !== false;
+    }
+    function saveObject(preparedSigner) {
       const S = document.getElementById("form-case-object");
-      if (!S || S !== w || !S.reportValidity()) return false;
+      if (!S || S !== w) return false;
+      checkObjectMeasures(S);
+      if (!S.reportValidity()) return false;
       if (!creating && (draft?.blocked() || !refreshObjectSaveBase(S))) {
         warnStaleCase(S);
         return false;
@@ -6501,37 +6661,46 @@ ${wt}
         U = structuredClone(Wt());
       if (U) {
         const Y = structuredClone(U.objectData);
-        U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || U.objectData.valuationDate, U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
-        const wt = Ga().find(te => te.id === j.get("appraiserId"));
-        if (wt) {
-          U.objectData.appraiser = wt.name;
-          if (A.has("appraiserId")) {
-            U.objectData.appraiserId = wt.id;
-            U.assignedTo = wt.id;
+        U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || "", U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
+        if (preparedSigner) {
+          for (const key of ["signerSnapshot","signingDate","appraiser","appraiserId","appraiserProfile","appraiserSnapshotAck","company"]) {
+            if (Object.hasOwn(preparedSigner,key)) U.objectData[key] = preparedSigner[key];
+            else delete U.objectData[key];
           }
+        } else if (!applyCaseSigner(U.objectData,j)) return false;
+        if (A.has("assignedTo") && ot.role === "manager" && ea()) {
+          const employee = Ga().find(person => person.id === j.get("assignedTo"));
+          if (!employee) { toast("Выберите исполнителя из списка сотрудников."); return false; }
+          U.assignedTo = employee.id;
         }
-        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.area = j.get("area") === "" ? null : Number(j.get("area")), U.objectData.floor = j.get("floor") === "" ? null : Number(j.get("floor")), U.objectData.totalFloors = j.get("totalFloors") === "" ? null : Number(j.get("totalFloors")), U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "", U.objectData.balcony = j.get("balcony") ?? "", U.objectData.furniture = j.get("furniture") ?? "", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "";
-        for (const field of ["livingArea","kitchenArea","ceilingHeight"]) {
-          if (j.get(field)) U.objectData[field]=Number(j.get(field));
-          else delete U.objectData[field];
-        }
-        const {livingArea=0,kitchenArea=0,area}=U.objectData;
-        if (area && livingArea+kitchenArea>area+0.00001) {
-          toast("Сумма жилой площади и кухни больше общей. Проверьте площади.");
-          return false;
-        }
+        U.objectData.address = j.get("address"), U.objectData.cadastralNumber = j.get("cadastralNumber"), U.objectData.egrnDate = String(j.get("egrnDate") || "").trim(), U.objectData.wallMaterial = j.get("wallMaterial"), U.objectData.basisDoc = String(j.get("basisDoc") || "").trim(), U.objectData.encumbrances = String(j.get("encumbrances") ?? "").trim(), U.objectData.rooms = parseInt(j.get("rooms"), 10) || null, U.objectData.finish = j.get("finish"), U.objectData.condition = j.get("condition"), U.objectData.bathroom = j.get("bathroom") ?? "", U.objectData.balcony = j.get("balcony") ?? "", U.objectData.furniture = j.get("furniture") ?? "", U.objectData.inspectionAccess = j.get("inspectionAccess") ?? "";
         const Kt = String(j.get("inspectionDate") || "").trim();
         Kt ? U.objectData.inspectionDate = Kt : delete U.objectData.inspectionDate, U.objectData.domclickUrl = String(j.get("domclickUrl") || "").trim(), U.objectData.buildYear = String(j.get("buildYear") || "").trim(), U.objectData.series = String(j.get("series") || "").trim(), U.objectData.playground = j.get("playground") || "", U.objectData.sportsGround = j.get("sportsGround") || "", U.objectData.entranceSecurity = String(j.get("entranceSecurity") || "").trim(), U.objectData.parking = String(j.get("parking") || "").trim(), U.objectData.stopDistance = String(j.get("stopDistance") || "").trim();
         for (const te of ["housingClass", "gasSupply"]) A.has(te) && (U.objectData[te] = String(j.get(te) ?? "").trim());
-        U.objectData.envDesc = String(j.get("envDesc") || "").trim(), U.objectData.infra = {}, Object.keys(Hn).forEach(te => {
-          U.objectData.infra[te] = !!S.querySelector(`[name="infra_${te}"]`)?.checked;
-        }), Y.appraiserId !== U.objectData.appraiserId && (delete U.objectData.appraiserProfile, delete U.objectData.appraiserSnapshotAck), yn(Y, U.objectData, F().name, {
-          editedFields: A
-        }), U.number = U.objectData.reportNumber;
+        U.objectData.envDesc = String(j.get("envDesc") || "");
+        if (creating || A.has("propertyRegistrationDate")) U.objectData.propertyRegistrationDate = String(j.get("propertyRegistrationDate") ?? "");
+        if (creating || A.has("propertyType")) U.objectData.propertyType = String(j.get("propertyType") ?? "");
+        let changesHouse = false;
+        try {
+          preserveObjectInput(U.objectData,Y,j,A,{creating});
+          applyObjectMeasures(U.objectData,j,A,{creating});
+          applyCardChoices(U.objectData,S,Y);
+          applyInspectionFields(S,U.objectData,Y,A);
+          markObjectClears(U.objectData,Y,A);
+          changesHouse = !!previousObjectHouse(Y,U.objectData,A);
+        } catch (error) {
+          toast(error?.message || "Проверьте значения в карточке.");
+          if (error?.field) S.elements.namedItem(error.field)?.focus();
+          return false;
+        }
+        if (changesHouse && !confirm("Изменился адрес дома. Сведения о прежнем доме останутся в деле отдельно и не попадут в новый отчёт. Продолжить?")) return false;
+        yn(Y,U.objectData,F().name,{editedFields:A});
+        if (changesHouse) separateObjectHouse(Y,U.objectData,A);
+        if (creating || A.has("reportNumber")) U.number = U.objectData.reportNumber;
         U.updatedAt = new Date().toISOString();
         U.revision = (U.revision || 0) + 1;
         if (creating) {
-          for (const key of ["reportNumber","address","client","cadastralNumber"]) {
+          for (const key of ["reportNumber","address","client"]) {
             if (!U.objectData[key].trim()) { S.elements.namedItem(key).focus(); toast("Заполните обязательное поле."); return false; }
           }
           const sample = S.querySelector("#check-include-sample-analogs").checked;
@@ -6568,6 +6737,7 @@ ${wt}
           }
           return true;
         }
+        renewCalcStatus(U);
         const next = h.map(item => item.id === U.id ? U : item);
         if (!saveObjectCaseRow(next, h, U.id).ok) {
           draft?.stash();
@@ -6586,7 +6756,7 @@ ${wt}
         });
         if (!b && !qn.saved()) {
           const canKeepForm = v === "case" && C === "object" && !sn.repairing() &&
-            sameObjectChromeAfterEdit(Y,U);
+            Wt()?.assignedTo === U.assignedTo && !signerInputsChanged() && sameObjectChromeAfterEdit(Y,U);
           if (sn.repairing()) sn.back();
           else if (!canKeepForm) Jt();
           else A.clear();
@@ -6602,16 +6772,36 @@ ${wt}
       savingObject = true;
       button.setAttribute("aria-busy","true");
       try {
+        const source = Wt(), actor = ea(), form = new FormData(w);
+        if (!source || !actor || !w.reportValidity()) return;
+        const stamp = JSON.stringify([...form.entries()]);
+        const next = structuredClone(source.objectData);
+        next.valuationDate = form.get("valuationDate");
+        next.reportDate = form.get("reportDate") || "";
+        if (!applyCaseSigner(next,form)) return;
+        const snapshot = getSignerSnapshot(next);
+        if (snapshot?.documents.length && (creating || signerInputsChanged())) {
+          const result = await verifySignerFiles(snapshot.documents);
+          if (!result.ok) throw new Error(result.issues[0]?.message || "Проверьте исходные документы подписанта.");
+        }
+        const commit = () => {
+          if (!w.isConnected || objectDraft !== draft || Wt()?.id !== source.id || ea() !== actor ||
+              JSON.stringify([...new FormData(w).entries()]) !== stamp) {
+            toast("Карточка изменилась. Проверьте ввод и повторите сохранение.");
+            return false;
+          }
+          return saveObject(next);
+        };
         const locks = globalThis.navigator?.locks;
         if (locks?.request) {
           // All tabs that save this form serialize their read/compare/write.
-          await locks.request(Fn("rusocenka:object-save:v1"), () => {
-            if (w.isConnected && objectDraft === draft) return saveObject();
-          });
-        } else saveObject();
-      } catch {
+          await locks.request(Fn("rusocenka:object-save:v1"), commit);
+        } else if (creating || signerInputsChanged()) {
+          toast("Для безопасной записи реквизитов откройте программу в браузере с поддержкой Web Locks.");
+        } else commit();
+      } catch (error) {
         draft?.stash();
-        toast("Не удалось получить доступ к записи. Ввод не заменён.");
+        toast(error?.message || "Не удалось получить доступ к записи. Ввод не заменён.");
       } finally {
         savingObject = false;
         button.removeAttribute("aria-busy");
@@ -6626,7 +6816,12 @@ ${wt}
       if (!item) return false;
       const previous = structuredClone(item.objectData);
       const shares = item.objectData.shares ||= [];
-      if (change(shares) === false) return false;
+      if (change(shares,item.objectData) === false) return false;
+      if(item.objectData.calc17?.enabled){
+        const cfg=item.objectData.calc17;
+        if(cfg.shareDecisions)cfg.shareDecisions=Object.fromEntries(Object.entries(cfg.shareDecisions).filter(([id])=>shares.some(s=>s.id===id)));
+        renewCalcStatus(item);
+      }
       yn(previous, item.objectData, F().name);
       item.revision = (item.revision || 0) + 1;
       item.updatedAt = new Date().toISOString();
@@ -6643,7 +6838,11 @@ ${wt}
       }
     }
     document.getElementById("btn-add-share")?.addEventListener("click", () => {
-      if (editShares(shares => {
+      if (editShares((shares,subject) => {
+        if(isIndividualShareCase(subject)){
+          shares.push({id:"s_"+crypto.randomUUID(),holder:"",num:0,den:1});
+          return;
+        }
         const rest = mc(shares);
         if (rest.num <= 0 && shares.length > 1 && !confirm("Свободной доли нет. Разделить объект поровну между всеми собственниками?")) return false;
         shares.push({ id: "s_" + crypto.randomUUID(), holder: "", num: rest.num, den: rest.den });
@@ -6658,11 +6857,11 @@ ${wt}
     });
     document.querySelectorAll('[data-action="delete-share"]').forEach(button => {
       button.addEventListener("click", () => {
-        if (editShares(shares => {
+        if (editShares((shares,subject) => {
           const index = Number(button.dataset.index);
           if (!shares[index] || shares.length < 2) return false;
           shares.splice(index, 1);
-          if (shares.every(share => share.num === shares[0].num && share.den === shares[0].den)) equalShares(shares);
+          if (!isIndividualShareCase(subject) && shares.every(share => share.num === shares[0].num && share.den === shares[0].den)) equalShares(shares);
         })) toast("Собственник удалён.");
       });
     });
@@ -6671,7 +6870,7 @@ ${wt}
         const key = field.hasAttribute("data-share-num") ? "num" : field.hasAttribute("data-share-den") ? "den" : "holder";
         const index = Number(field.dataset.shareHolder ?? field.dataset.shareNum ?? field.dataset.shareDen);
         const value = field.value;
-        const saved = editShares(shares => {
+        const saved = editShares((shares,subject) => {
           const share = shares[index];
           if (!share) return false;
           if (key === "holder") {
@@ -6685,6 +6884,10 @@ ${wt}
           share[key] = Number(value);
           const rest = mc(shares, index);
           if (share.num * rest.den > rest.num * share.den) {
+            if(isIndividualShareCase(subject)){
+              toast("Сумма долей не может превышать 100%. Введите дробь, начиная со знаменателя.");
+              return false;
+            }
             share.num = rest.num;
             share.den = rest.den;
             toast("Установлен доступный остаток: сумма долей не может превышать 100%.");
@@ -6725,20 +6928,21 @@ ${wt}
   function yd() {
     if (v === "new") return;
     newOrigin = {view:v,tab:C};
-    const owner = Ga().find(item=>item.id === ot.employeeId) || Ga()[0];
+    const owner = Ga().find(item=>item.id === ot.employeeId);
+    if (!owner) return toast("Выберите действующего сотрудника в настройках.");
     pendingAttachments.clear();
     pendingCase = createNewCase({
       assignedTo: owner.id, appraiser: owner.name, status:"Черновик",
       valuationDate:samaraDay(), reportDate:samaraDay(), shares:[],
       tradeAdjustment:Number(G.defaultTradeAdjustment ?? -6),
-      inspectionAccess:G.defaultInspectionAccess || "provided"
+      inspectionAccess:""
     });
     const data = pendingCase.objectData;
     for (const key of ["client","address","cadastralNumber","rooms","area","floor","totalFloors",
       "wallMaterial","finish","condition","bathroom","balcony","furniture","encumbrances","purpose",
-      "envDesc","stopDistance","parking","entranceSecurity","playground","sportsGround"]) data[key] = "";
+      "envDesc","stopDistance","parking","entranceSecurity","playground","sportsGround","inspectionAccess","propertyType"]) data[key] = "";
     data.appraiserId = owner.id;
-    data.housingClass = G.defaultHousingClass || "массовое жилье советской постройки";
+    data.housingClass = "";
     data.infra = Object.fromEntries(Object.keys(Hn).map(key=>[key,false]));
     data.fieldSources = {infra:{confirmedKeys:[]}};
     v = "new";
@@ -7116,7 +7320,7 @@ ${wt}
         actionType: "add_analog",
         label: `Добавлен аналог (${Tt})`,
         details: `${j.address}, ${pe(j.price)}`
-      }), y.close(), Jt(), toast(S ? "Аналог добавлен в расчёт Лейфера" : "Предложение добавлено в первичную выборку");
+      }), y.close(), Jt(), toast(S ? "Аналог добавлен в расчёт" : "Предложение добавлено в первичную выборку");
     };
   }
   function $4() {
@@ -7242,103 +7446,26 @@ ${wt}
     };
     H(), s(y);
   }
-  function Gn(y = "emp_anna") {
-    if (!Ga().some(person => person.id === y)) return toast("Оценщика из дела нет в списке. Выберите оценщика на вкладке «Объект».");
-    const w = document.getElementById("modal-dialog");
-    let A = y || "emp_anna";
-    const H = () => {
-      const base = t.getItem(Re.APPRAISER_PROFILES);
-      const _ = Ga(),
-        W = _.find(N => N.id === A) || _[0];
-      A = W.id, w.innerHTML = `
-      <div class="modal-header">
-        <h3>Реквизиты оценщика (Таблица 7 отчёта)</h3>
-        <button type="button" class="btn btn-secondary btn-sm" id="modal-close" aria-label="Закрыть">${Xt}</button>
-      </div>
-      <form id="form-appraiser-profile" class="modal-form">
-        <div class="form-group">
-          <label>Сотрудник</label>
-          <select id="modal-appraiser-emp-select" name="employeeId">
-            ${_.map(N => `<option value="${N.id}" ${N.id === W.id ? "selected" : ""}>${N.name} (${N.roleLabel})</option>`).join("")}
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Название СРО</label>
-          <input type="text" name="sroName" value="${L(W.sroName)}" placeholder="СРО «Деловой Союз Оценщиков»">
-        </div>
-        <div class="form-group">
-          <label>Сведения о членстве и свидетельство СРО</label>
-          <textarea name="sroCert" rows="2" placeholder="Является членом ... Свидетельство №...">${L(W.sroCert)}</textarea>
-        </div>
-        <div class="form-group">
-          <label>Квалификационный аттестат</label>
-          <textarea name="qualAttest" rows="2" placeholder="Квалификационный аттестат №...">${L(W.qualAttest)}</textarea>
-        </div>
-        <div class="form-group">
-          <label>Образование, диплом, повышение квалификации</label>
-          <textarea name="education" rows="3" placeholder="ВУЗ, диплом о профессиональной переподготовке...">${L(W.education)}</textarea>
-        </div>
-        <div class="form-group">
-          <label>Страхование гражданской ответственности оценщика</label>
-          <textarea name="insurance" rows="2" placeholder="Полис страхования №...">${L(W.insurance)}</textarea>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Стаж в оценочной деятельности</label>
-            <input type="text" name="experience" value="${L(W.experience)}" placeholder="с 2015 года">
-          </div>
-          <div class="form-group">
-            <label>Контактный телефон</label>
-            <input type="text" name="phone" value="${L(W.phone)}" placeholder="8 (900) 000 00 00">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label>Электронная почта</label>
-            <input type="email" name="email" value="${L(W.email)}" placeholder="name@example.ru">
-          </div>
-          <div class="form-group">
-            <label>СНИЛС</label>
-            <input type="text" name="snils" value="${L(W.snils)}" placeholder="000-000-000 00">
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Почтовый адрес</label>
-          <input type="text" name="mailAddress" value="${L(W.mailAddress)}" placeholder="Самарская область, г. Тольятти, ...">
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="modal-cancel">Закрыть</button>
-          <button type="submit" class="btn btn-primary">Сохранить реквизиты</button>
-        </div>
-      </form>
-    `, w.querySelector("#modal-close").onclick = () => w.close(), w.querySelector("#modal-cancel").onclick = () => w.close(), w.querySelector("#modal-appraiser-emp-select").onchange = N => {
-        const dirty = [...N.target.form.querySelectorAll("input[name], textarea[name]")].some(field => field.value !== field.defaultValue);
-        if (dirty && !confirm("Изменения реквизитов не сохранены. Перейти к другому сотруднику и сбросить ввод?")) {
-          // Restore the native value before the custom select resyncs its label.
-          N.target.value = A;
-          return;
-        }
-        A = N.target.value, H(), Jc(w);
-        (w.querySelector(".rc-select-trigger") || w.querySelector("#modal-appraiser-emp-select"))?.focus();
-      }, w.querySelector("#form-appraiser-profile").onsubmit = N => {
-        N.preventDefault();
-        const Q = new FormData(N.target);
-        if (!saveSetting(() => saveAppraiserProfileOverride(A, {
-          sroName: String(Q.get("sroName") || "").trim(),
-          sroCert: String(Q.get("sroCert") || "").trim(),
-          qualAttest: String(Q.get("qualAttest") || "").trim(),
-          education: String(Q.get("education") || "").trim(),
-          insurance: String(Q.get("insurance") || "").trim(),
-          experience: String(Q.get("experience") || "").trim(),
-          phone: String(Q.get("phone") || "").trim(),
-          email: String(Q.get("email") || "").trim(),
-          snils: String(Q.get("snils") || "").trim(),
-          mailAddress: String(Q.get("mailAddress") || "").trim()
-        },base),N.target)) return;
-        w.close(), Jt(), toast(`Реквизиты оценщика сохранены: ${W.shortName}`);
-      };
-    };
-    H(), s(w);
+  function Gn(y = ot.employeeId) {
+    const dialog = document.getElementById("modal-dialog");
+    if (!dialog || dialog.open) return;
+    openSignerProfiles({
+      personId:y, staff:Ga, actor:F(), canManage:ot.role === "manager" && !!ea(),
+      toast, showModal:s, enhance:Jc, dialog,
+      onSaved:() => { if (!objectDraft?.current().rows.length && v !== "new") Jt({animate:false}); }
+    });
+  }
+  function focusCaseSigner() {
+    if (v !== "case" || !Wt()) return;
+    if (C !== "object") {
+      C = "object";
+      Jt({animate:false});
+    }
+    const field = document.querySelector('[data-signer-field]') ||
+      document.querySelector("#form-case-object [name=signerSelection]")?.parentElement;
+    if (!field) return;
+    field.scrollIntoView({block:"center", behavior:"instant"});
+    field.querySelector("button:not([disabled]), select, summary")?.focus({preventScroll:true});
   }
   function _r(y, {
     focusAdj: w = ""
@@ -7469,7 +7596,8 @@ ${wt}
   `;
     s(A);
     const form = A.querySelector("#form-edit-analog");
-    const readOverrides = bindAdjustmentModes(form, W, _);
+    const readOverrides = W.calc17?.enabled ? () => ({}) : bindAdjustmentModes(form, W, _);
+    if (W.calc17?.enabled) form.querySelector(".review-adjustments")?.remove();
     Kz(form);
     const initialField = w ? form.elements.namedItem(w) : null;
     if (initialField instanceof HTMLInputElement) {
@@ -7498,7 +7626,7 @@ ${wt}
         return toast("Проверьте адрес, цену, площадь, этаж, этажность и ссылку.");
       try { Object.assign(edit, readOverrides(At)); }
       catch (error) { return toast(error.message); }
-      const changes = describeAdjustmentChange(_, edit, W);
+      const changes = W.calc17?.enabled ? ["Сверьте зависимые решения в расчёте"] : describeAdjustmentChange(_, edit, W);
       if (edit.price !== _.price) changes.unshift("Цена · " + pe(_.price) + " → " + pe(edit.price));
       const saved = structuredClone(H), index = H.analogs.indexOf(_);
       saved.analogs[index] = edit;
@@ -7523,14 +7651,30 @@ ${wt}
     };
   }
   function S4(newForm) {
-    if (newForm) {
-      for (const [key,value] of new FormData(newForm)) {
-        if (Object.hasOwn(pendingCase.objectData,key) || documentFields.some(([name])=>name===key)) pendingCase.objectData[key] = value;
-      }
-    }
     const y = document.getElementById("modal-dialog"),
       w = Wt();
     if (!w) return;
+    let staged;
+    if (newForm) {
+      staged = structuredClone(w.objectData);
+      const edits = new Set([...newForm.elements].filter(control=>control.name && control.dataset?.edited).map(control=>control.name));
+      const input = new FormData(newForm);
+      for (const [key,value] of input) {
+        if (key !== "buildingType" && (Object.hasOwn(staged,key) || documentFields.some(([name])=>name===key))) staged[key] = value;
+      }
+      try {
+        const measures = new Set([...newForm.querySelectorAll("[data-object-measure]")]
+          .filter(control=>!parseObjectMeasure(control.name,control.value).error).map(control=>control.name));
+        applyObjectMeasures(staged,input,measures);
+        applyCardChoices(staged,newForm,w.objectData);
+        applyInspectionFields(newForm,staged,w.objectData,edits);
+        markObjectClears(staged,w.objectData,edits);
+        yn(w.objectData,staged,F().name,{editedFields:edits});
+      } catch (error) {
+        toast(error?.message || "Проверьте введённые данные перед импортом.");
+        return;
+      }
+    }
     let A = null,
       H = null,
       _ = null,
@@ -7542,7 +7686,7 @@ ${wt}
     let original=null, releasePreview=()=>{};
     const importBase = (incoming=A?.data) => {
       if (!newForm) return w.objectData;
-      const base = {...w.objectData};
+      const base = {...staged};
       for (const key of ["reportNumber","reportDate","valuationDate"]) {
         if (!newForm.elements.namedItem(key).dataset.edited && incoming?.[key] && !base.fieldSources?.[key]) delete base[key];
       }
@@ -7746,7 +7890,7 @@ ${wt}
             ${$t.length ? `
               <div class="egrn-conflicts-box" role="alert">
                 <div style="font-weight: 700; margin-bottom: 6px;">
-                  Выберите верные значения · ${$t.length}
+                  Выберите верные значения · <span data-conflict-count>${$t.length}</span>
                 </div>
                 ${$t.map(Tt => {
             const J = ut[Tt.field];
@@ -7790,6 +7934,12 @@ ${wt}
         const selected = () => [...y.querySelectorAll("[data-transfer]:checked")].map(input=>input.dataset.transfer);
         const refreshSelection=()=>{
           const keys=selected();
+          const count = y.querySelector("[data-conflict-count]");
+          if (count) {
+            const fields = keys.filter(key=>Object.hasOwn(ut,key)).length;
+            count.textContent = String(fields);
+            count.closest(".egrn-conflicts-box").hidden = fields === 0;
+          }
           for(const radio of y.querySelectorAll("[data-conflict-field]"))
             radio.closest(".egrn-conflict-item").hidden=!keys.includes(radio.dataset.conflictField);
           const attachOnly=!keys.length && y.querySelector("[data-attach-original]")?.checked;
@@ -7914,30 +8064,60 @@ ${wt}
             if (newForm ? !newForm.isConnected || pendingCase !== w : !sn.isCurrent(w)) throw new Error("Дело изменилось. Откройте документ заново.");
             const J = structuredClone(w);
             J.objectData = structuredClone(importBase($t));
+            const previous = structuredClone(J.objectData);
             Tt = V5(J.objectData, $t, Q, ut, F().name, void 0, {
               rawText: A.rawText,
               excludedFields: Object.keys(A.data).filter(key=>!Object.hasOwn($t,key)),
               fileName: ct
             }), J.updatedAt = new Date().toISOString();
+            const identity = (data,key) => {
+              const card = data.objectCard;
+              return [existingObjectImportValue(data,key),
+                key === "rooms" ? [card?.layout,card?.roomDescription,card?.apartmentRooms]
+                  : key === "wallMaterial" ? card?.wallMaterialText : key === "floor" ? card?.floorLabel : null];
+            };
+            const imported = new Set(Object.keys($t).filter(key => ut[key] !== "existing" && (
+              JSON.stringify(identity(previous,key)) !== JSON.stringify(identity(J.objectData,key)) ||
+              previous.fieldSources?.[key]?.sourceId !== J.objectData.fieldSources?.[key]?.sourceId)));
+            let moved;
+            if (previousObjectHouse(previous,J.objectData,imported)) {
+              if (!confirm("Документ меняет адрес дома. Сведения о прежнем доме останутся в деле отдельно. Применить выбранные поля?")) return;
+              moved = separateObjectHouse(previous,J.objectData,imported);
+              if (moved) {
+                if (Object.hasOwn(moved.values,"wallMaterial") || Object.hasOwn(moved.details,"wallMaterialText")) imported.add("wallMaterial");
+                if (Object.hasOwn(moved.details,"buildingType")) imported.add("buildingType");
+              }
+            }
             if (newForm) {
+              newForm.dataset.objectImportProjection = "true";
+              try {
+                keepObjectChoices(newForm,J.objectData);
               for (const [key,value] of Object.entries(J.objectData)) {
                 const control = newForm.elements.namedItem(key);
-                if (!control || value === w.objectData[key] || typeof value === "object") continue;
+                if (!control || JSON.stringify(value) === JSON.stringify(previous[key]) || value !== null && typeof value === "object") continue;
+                if (key === "rooms" || key === "wallMaterial" || key === "buildingType" || key === "bathroom" || key === "balcony") continue;
+                if (control.options && ![...control.options].some(option=>option.value===String(value ?? ""))) control.add(new Option(String(value ?? ""),String(value ?? "")));
                 control.value = String(value ?? "");
                 control.dispatchEvent(new Event("input",{bubbles:true}));
                 control.dispatchEvent(new Event("change",{bubbles:true}));
               }
+              if (moved) for (const name of Object.keys(moved.infra)) {
+                const control = newForm.elements.namedItem("infra_" + name);
+                if (control) control.checked = false;
+              }
+              syncImportedChoices(newForm,J.objectData,imported);
+              reconcileInspectionImport(previous,J.objectData,newForm);
+              checkObjectMeasures(newForm);
               if ($t.importedAppraiser) {
                 const name = J.objectData.importedAppraiser;
-                const matches = Ga().filter(person=>person.name.trim().toLowerCase()===name.toLowerCase());
-                const select = newForm.elements.namedItem("appraiserId");
-                if (matches.length===1 && !select.dataset.edited) {
-                  select.value = matches[0].id;
-                  select.dispatchEvent(new Event("change",{bubbles:true}));
-                }
                 const note = newForm.querySelector("[data-imported-appraiser]");
-                note.hidden = false;
-                note.textContent = "В документе указан оценщик: " + name + ". Проверьте выбор сотрудника.";
+                if (note) {
+                  note.hidden = false;
+                  note.textContent = "В документе указан оценщик: " + name + ". Проверьте выбор подписанта.";
+                }
+              }
+              } finally {
+                delete newForm.dataset.objectImportProjection;
               }
               pendingCase = J;
               newForm.dispatchEvent(new Event("input",{bubbles:true}));
@@ -8008,8 +8188,9 @@ ${wt}
           <input type="text" name="macroPeriod" value="${L(H.macroPeriod)}" placeholder="в июле 2026 года" required>
         </div>
         <div class="form-group">
-          <label>Полис страхования ответственности ООО «РусОценка» (Таблица 3.3)</label>
-          <textarea name="companyPolicy" rows="3" required>${L(H.companyPolicy)}</textarea>
+          <label>Полис прежнего формата (исторический справочник)</label>
+          <textarea name="companyPolicy" rows="3">${L(H.companyPolicy)}</textarea>
+          <small>Для новых отчётов полис берётся из редакции организации в реквизитах подписанта.</small>
         </div>
         <div class="form-group">
           <label>Актуальная ссылка на статистику корректировок statrielt.ru</label>
@@ -8178,6 +8359,9 @@ ${wt}
       if (value) observed.set(row.name,{...value,value:row.before});
     }
     applyCaseDraft(form,pending);
+    form.dispatchEvent(new Event("object-card-restored"));
+    syncCardChoices(form);
+    checkObjectMeasures(form);
     const note = document.createElement("section");
     note.className = "pilot-case-link";
     note.dataset.objectDraft = "";
@@ -8285,24 +8469,53 @@ ${wt}
     let fresh;
     try { fresh = JSON.parse(raw)?.find(item => item.id === f); } catch {}
     const record = draft.capture();
-    const current = new Map([...draft.original].map(([key,row]) => {
-      const data=fresh?.objectData;
-      let value = key.startsWith("infra_") ? Boolean(data?.infra?.[key.slice(6)]) :
-        row.type==="check" ? Boolean(data?.[key]) : String(data?.[key] ?? "");
-      if (data && !key.startsWith("infra_") && !Object.hasOwn(data,key)) value=row.value;
-      return [key,{ ...row, value }];
-    }));
+    let current = new Map();
+    if (fresh) {
+      const scratch = document.createElement("template");
+      scratch.innerHTML = i4(fresh);
+      const form = scratch.content.querySelector("#form-case-object");
+      prepareInspectionFields(form,fresh.objectData);
+      keepObjectChoices(form,fresh.objectData);
+      current = editableFormFields(form);
+    }
     const rows = parkedOnly ? record.parked : record.rows;
     const changes = compareCaseDraft(rows,current);
-    const display = value => value === true ? "Да" : value === false ? "Нет" : value === "" || value == null ? "Не заполнено" : value;
+    const groups = [
+      ["roomChoice","rooms","roomDescription","apartmentRooms"], ["wallMaterial","wallDescription"],
+      ["purpose","purposeId"], ["buildingType","buildingTypeId"], ["bathroom","ocBathrooms"],
+      ["balcony","ocOutdoor"], ["inspectionAccess","ocInspection"], ["finish","ocFinishNote"],
+      ["condition","ocManualCondition"], ["furniture","ocManualFurniture"],
+      ["playground","ocManualPlayground"], ["sportsGround","ocManualSportsGround"]
+    ];
+    const groupOf = name => groups.find(group=>group.includes(name))?.[0] || name;
+    const related = name => changes.filter(row=>groupOf(row.name)===groupOf(name));
+    const display = (name,value) => {
+      if (name === "signerSelection") {
+        try {
+          const entry = JSON.parse(value);
+          return [entry?.person?.name, entry?.referenceDate, entry?.documents?.length ? "Файлов: " + entry.documents.length : ""].filter(Boolean).join(" · ") || "Несохранённый выбор";
+        } catch { return "Несохранённый выбор"; }
+      }
+      if (name === "assignedTo") return Ga().find(person => person.id === value)?.name || "Сотрудник недоступен";
+      const formatted = formatInspectionDraft(name,value);
+      if ((name === "purposeId" || name === "buildingTypeId") && value) return "Выбран вариант справочника";
+      return formatted === true ? "Да" : formatted === false ? "Нет" : formatted === "" || formatted == null ? "Не заполнено" : formatted;
+    };
     const dlg = historyDialog("Сверка с другой вкладкой", (fresh
       ? "<p>Отметьте свой ввод, чтобы перенести его в свежую форму. Неотмеченные поля останутся отложенными. Затем проверьте и сохраните дело.</p>"
       : "<p>Дело больше недоступно. Ваш черновик не заменён; скопируйте нужные значения здесь.</p>") +
-      (changes.length ? changes.map(({label, value, before, now, available, conflict}, index) => `<article>
-        <label><input type="checkbox" data-merge="${index}" ${!fresh || !available ? "disabled" : !conflict && !parkedOnly ? "checked" : ""}> ${L(label)}</label>
-        <p>Ваш ввод: ${L(display(value))} · Сохранено: ${L(display(now))}</p><small>На момент начала правки: ${L(display(before))}</small>
+      (changes.length ? changes.map(({name,label, value, before, now}, index) => `<article>
+        <label><input type="checkbox" data-merge="${index}" ${!fresh || related(name).some(row=>!row.available) ? "disabled" : !parkedOnly && related(name).every(row=>!row.conflict) ? "checked" : ""}> ${L(label)}</label>
+        <p>Ваш ввод: ${L(display(name,value))} · Сохранено: ${L(display(name,now))}</p><small>На момент начала правки: ${L(display(name,before))}</small>
       </article>`).join("") : "<p>Различий в полях черновика нет. Обновите форму, чтобы продолжить.</p>") +
       '<button type="button" class="btn btn-primary" data-merge-apply '+(!fresh?'disabled':'')+'>Открыть свежую форму</button>');
+    const boxes = [...dlg.querySelectorAll("[data-merge]")];
+    for (const box of boxes) box.onchange = () => {
+      const key = groupOf(changes[Number(box.dataset.merge)].name);
+      for (const peer of boxes) {
+        if (!peer.disabled && groupOf(changes[Number(peer.dataset.merge)].name) === key) peer.checked = box.checked;
+      }
+    };
     dlg.querySelector("[data-merge-apply]").onclick = () => {
       if (!fresh || t.getItem(Re.CASES) !== raw) { dlg.close(); return toast("Данные изменились ещё раз. Повторите сверку."); }
       const keep = new Set([...dlg.querySelectorAll("[data-merge]:checked")].map(el=>Number(el.dataset.merge)));
@@ -8359,6 +8572,14 @@ ${wt}
   }), window.addEventListener("storage", y => {
     if (y.key === Fn(Re.PROFILE)) return;
     if (y.key === Fn(Re.APPRAISER_PROFILES)) Qg();
+    if (y.key === Fn(SIGNER_REGISTRY_KEY)) {
+      if (e() && !document.querySelector("#modal-dialog[open]") &&
+          !document.querySelector('#form-case-object[data-dirty="true"]') &&
+          !document.querySelector('#staff-add [name="name"]')?.value.trim() &&
+          !dirtyOrderInput() && ["case","new","settings"].includes(v))
+        Jt({animate:false});
+      return;
+    }
     if (e() && v === "settings" && document.querySelector('#staff-add [name="name"]')?.value &&
         [Re.CASES,Re.APPRAISER_PROFILES,Re.PERIODIC_REFS].map(Fn).includes(y.key)) {
       if (y.key === Fn(Re.CASES)) h = xn();

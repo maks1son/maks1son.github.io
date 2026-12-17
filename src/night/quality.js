@@ -1,6 +1,9 @@
-import { calculateValuation as xe, sumSharesFraction as a1 } from "../model.js";
+import { isRoomSpecified, requiresWallReview } from "./object-card-choices.js";
+import { objectReportConflict } from "./object-card-report.js";
+import { calculateValuation as xe, sumSharesFraction as a1, isIndividualShareCase, shareCoverageValid } from "../model.js";
 
 import { Se, en } from "./common.js";
+import { getSignerSnapshot, signerProfile } from "./signer-model-data.js";
 
 // A case may arrive from a different workstation. An unknown employee ID is
 // not the first member of this workstation's staff. Keep a historical snapshot
@@ -14,24 +17,32 @@ function bySignerName(name, staff = Se) {
 }
 export function reportAppraiser(item, staff = Se) {
   const subject = item?.objectData;
-  const id = subject?.appraiserId;
-  // The person assigned to handle the case is not necessarily its signer.
-  // Never pick one homonym from several or use the assignee instead.
-  if (!id && en(subject?.appraiser)) return bySignerName(subject.appraiser, staff);
-  const current = staff.find(person => person.id === (id || item?.assignedTo));
+  if (!subject) return null;
+  if (Object.hasOwn(subject, "signerSnapshot")) return signerProfile(getSignerSnapshot(subject));
+  // An assignee is never a fallback signer. Name-only legacy data can identify
+  // a single staff entry for review, not authorize importing today's details.
+  const id = subject.appraiserId;
+  const candidates = id ? staff.filter(person => person.id === id) : [];
+  const current = id ? (candidates.length === 1 ? candidates[0] : null) : bySignerName(subject.appraiser, staff);
   if (!current) return null;
-  if (!subject?.appraiser || current.name === subject.appraiser) return current;
   const named = bySignerName(subject.appraiser, staff);
-  return named && named.id !== current.id ? null : current;
+  if (named && named.id !== current.id) return null;
+  const name = String(subject.appraiser || current.name || "").trim();
+  return { id:current.id, name, shortName:name };
 }
 export function reportSnapshot(item) {
   const subject = item?.objectData;
+  if (subject && Object.hasOwn(subject, "signerSnapshot")) return signerProfile(getSignerSnapshot(subject));
   const profile = subject?.appraiserProfile;
-  if (!profile || ![profile.sroCert, profile.qualAttest, profile.insurance].some(x => String(x || "").trim())) return null;
+  if (!profile || ![profile.sroCert, profile.qualAttest, profile.insurance].some(x => typeof x === "string" && x.trim())) return null;
   const id = subject.appraiserId;
-  const matches = id && profile.id ? profile.id === id
-    : profile.name && en(profile.name) === en(subject.appraiser);
-  if (!matches) return null;
+  if (id && profile.id && profile.id !== id) return null;
+  // IDs and recorded names on both sides agree. A later rename, namesake or
+  // different workstation must not invalidate that historical confirmation.
+  const sameName = en(profile.name) && en(profile.name) === en(subject.appraiser);
+  if (en(profile.name) && en(subject.appraiser) && !sameName) return null;
+  if (id && id === profile.id && sameName) return profile;
+  if ((!id || !profile.id) && !sameName) return null;
   const named = bySignerName(subject.appraiser);
   if (named && (profile.id || id) && named.id !== (profile.id || id)) return null;
   const saved = bySignerName(profile.name);
@@ -52,8 +63,8 @@ function evaluateCaseQuality(t, e, a = null) {
     h = Number(n.area),
     f = Number(n.floor),
     g = Number(n.totalFloors),
-    b = Number(t?.fromOrder ? n.rooms : n.rooms || 1),
-    v = h >= 10 && h <= 500 && f >= 1 && f <= g && g <= 60 && b >= 1 && b <= 10,
+    b = isRoomSpecified(n) || !t?.fromOrder && !Object.hasOwn(n,"rooms") && !n.objectCard?.layout,
+    v = h >= 10 && h <= 500 && f >= 1 && f <= g && g <= 60 && b,
     M = d && p && u && m && v,
     k = [],
     I = /^\d{4}-\d{2}-\d{2}$/,
@@ -71,9 +82,14 @@ function evaluateCaseQuality(t, e, a = null) {
       : "Оценщика из дела нет в списке, подтверждённые реквизиты не сохранены.") +
       " Выберите оценщика на вкладке «Объект».");
   }
-  if (t?.fromOrder && (!n.wallMaterial || !n.finish)) k.push("Уточните материал стен и отделку объекта до выпуска отчёта");
+  if (requiresWallReview(n) && s.some(analog=>!Number.isFinite(analog.wallAdj))) k.push("Проверьте поправку на материал стен у выбранных аналогов: в справочнике расчёта нет точного соответствия.");
+  if (t?.fromOrder && (!(n.wallMaterial || n.objectCard?.wallMaterialText) || !n.finish)) k.push("Уточните материал стен и отделку объекта до выпуска отчёта");
+  if (n.objectCard?.floorLabel || n.floor != null && n.floor !== "" && f <= 0) k.push("Уточните поправку на нестандартный этаж перед выпуском.");
+  const inspectionConflict = objectReportConflict(n);
+  if (inspectionConflict) k.push(inspectionConflict);
   const z = n.tradeAdjustment != null ? Number(n.tradeAdjustment) : -6;
-  (!Number.isFinite(z) || z > 0 || z < -25) && k.push(`Поправка на торг (${z}%) выходит за разумные пределы от −25% до 0%`);
+  if (i.calc17 && !i.complete) k.push("Расчёт не завершён: " + (i.issues?.[0] || "сверьте поправки и доли"));
+  !i.calc17 && (!Number.isFinite(z) || z > 0 || z < -25) && k.push(`Поправка на торг (${z}%) выходит за разумные пределы от −25% до 0%`);
   const P = s.filter(xt => {
     const Dt = Number(xt.floor),
       Rt = Number(xt.totalFloors);
@@ -81,7 +97,9 @@ function evaluateCaseQuality(t, e, a = null) {
   });
   P.length > 0 && k.push(`У ${P.length} аналог(ов) этаж превышает этажность дома или не указан`);
   const K = k.length === 0,
-    D = c.length >= 1 && c.every(xt => (xt.holder || "").trim().length >= 2 && Number(xt.num) > 0 && Number(xt.den) > 0) && l.num === l.den && l.den > 0,
+    individual = isIndividualShareCase(n),
+    D = c.length >= 1 && c.every(xt => typeof xt?.holder==="string" && xt.holder.trim().length >= 2 && Number(xt.num) > 0 && Number(xt.den) > 0)
+      && shareCoverageValid(n) && (!individual || (i.shares?.length===c.length && i.shares.every(row=>!row.issues?.length))),
     G = s.length >= 3,
     $ = new Map();
   s.forEach(xt => {
@@ -110,14 +128,15 @@ function evaluateCaseQuality(t, e, a = null) {
       key: "logicValid",
       label: "Логика дат, этажности и границ",
       passed: K,
-      targetTab: P.length ? "analogs" : "object",
+      targetTab: i.calc17 && !i.complete ? "calculation" : P.length ? "analogs" : "object",
       reason: K ? "Даты отчёта, этажность и торг без противоречий" : k[0]
     }, {
       key: "sharesValid",
-      label: "Долевая собственность (100%)",
+      label: individual ? "Оцениваемые самостоятельные доли" : "Долевая собственность (100%)",
       passed: D,
       targetTab: "object",
-      reason: D ? "Сумма долей строго 100% (1/1)" : `Распределено ${l.percent.toFixed(1)}% или не указаны ФИО собственников`
+      reason: individual ? (D ? "Проверены доли, собственники и основания. Остаток не оценивается." : "Проверьте собственников, дроби и обоснования.")
+        : D ? "Сумма долей строго 100% (1/1)" : `Распределено ${l.percent.toFixed(1)}% или не указаны ФИО собственников`
     }, {
       key: "analogsCount",
       label: "Минимум 3 аналога в выборке",
@@ -132,10 +151,10 @@ function evaluateCaseQuality(t, e, a = null) {
       reason: et ? "Ссылки активны, цены 1 м² в рынке, дублей нет" : s.length === 0 ? "Нет выбранных аналогов" : Z > 0 ? `Найдены дублирующиеся ссылки (${Z})` : `У ${nt} аналог(ов) нет ссылки или подозрительная цена/площадь`
     }, {
       key: "variationPass",
-      label: "Однородность выборки (V ≤ 33%)",
+      label: "Порог программы (V ≤ 33%)",
       passed: mt,
       targetTab: "calculation",
-      reason: G ? mt ? `V = ${i.variationCoeff.toFixed(2).replace(".", ",")}% ≤ 33%` : `Нарушение ФСО: разброс цен V = ${i.variationCoeff != null ? i.variationCoeff.toFixed(2).replace(".", ",") + "%" : "—"} > 33%` : "Требуется минимум 3 аналога для расчёта вариации"
+      reason: G ? mt ? `V = ${i.variationCoeff.toFixed(2).replace(".", ",")}% ≤ 33%` : i.variationCoeff == null ? "Нет полного расчёта для проверки вариации" : `Порог программы: разброс цен V = ${i.variationCoeff.toFixed(2).replace(".", ",")}% > 33%` : "Требуется минимум 3 аналога для расчёта вариации"
     }],
     ot = ht.filter(xt => xt.passed).length,
     X = Math.round(ot / ht.length * 100),
@@ -159,8 +178,9 @@ function evaluateCaseQuality(t, e, a = null) {
   }), D || yt.push({
     severity: "error",
     code: "shares_invalid",
-    title: "Сумма долей собственности не равна 100%",
-    detail: `Сейчас распределено ${l.percent.toFixed(1)}% (${l.num}/${l.den}).`,
+    title: individual ? "Проверьте самостоятельно оцениваемые доли" : "Сумма долей собственности не равна 100%",
+    detail: individual ? "Проверьте долю каждого владельца, сумму не выше 100% и основание корректировки." :
+      `Сейчас распределено ${l.percent.toFixed(1)}% (${l.num}/${l.den}).`,
     targetTab: "object"
   }), G || yt.push({
     severity: "error",
@@ -183,8 +203,8 @@ function evaluateCaseQuality(t, e, a = null) {
   }), G && !mt && yt.push({
     severity: "error",
     code: "variation_high",
-    title: `Превышен разброс цен аналогов (V = ${i.variationCoeff?.toFixed(2).replace(".", ",") || "—"}% > 33%)`,
-    detail: "Уберите выбросы или проверьте поправки Лейфера.",
+    title: i.variationCoeff == null ? "Недостаточно данных для проверки вариации" : `Превышен разброс цен аналогов (V = ${i.variationCoeff?.toFixed(2).replace(".", ",") || "—"}% > 33%)`,
+    detail: "Уберите выбросы или проверьте поправки и обоснования.",
     targetTab: "calculation"
   });
   const st = an(n.address);
@@ -217,7 +237,7 @@ function evaluateCaseQuality(t, e, a = null) {
     severity: "warning",
     code: "heavy_gross_adjustment",
     title: `У ${qt.length} аналог(ов) суммарная корректировка превышает 30%`,
-    detail: "По практике ФСО №7 лучше подобрать более близкий аналог с меньшим объёмом поправок.",
+    detail: "Внутренний ориентир программы. Проверьте сопоставимость и основания поправок.",
     targetTab: "analogs"
   });
   const pt = [];

@@ -8,18 +8,28 @@ import { calculatePrimaryMarketStats } from '../src/night/market.js';
 
 test('В рабочем месте нет статических циклов и обратных импортов точки запуска', () => {
   const root = new URL('../src/night/', import.meta.url);
+  const src = new URL('../',root);
+  const entry = new Set([new URL('main.js',root).href,new URL('app.js',src).href]);
   const visited = new Set();
   function visit(file, stack = []) {
     assert.ok(!stack.includes(file), [...stack, file].join(' → '));
     if (visited.has(file)) return;
     visited.add(file);
-    const code = readFileSync(new URL(file, root), 'utf8');
+    const origin = new URL(file, src);
+    const code = readFileSync(origin, 'utf8');
+    // Include nested modules and back-references to shared code. Resolve the
+    // specifier against its importer, never against a presumed flat directory.
+    for (const [,spec] of code.matchAll(/(?:from\s*|import\s*\(?\s*)['"](\.{1,2}\/[^'"]+\.js)['"]/g))
+      assert.ok(!entry.has(new URL(spec,origin).href), file + ' → ' + spec);
     assert.doesNotMatch(code, /(?:from\s*|import\s*\(?\s*)['"](?:\.\/main|\.\.\/app)\.js['"]/);
-    for (const [, dependency] of code.matchAll(/^(?:import|export)\s+(?:[^;'"]*?from\s*)?['"]\.\/([^'"]+\.js)['"]/gm)) {
-      visit(dependency, [...stack, file]);
+    for (const [, dependency] of code.matchAll(/^(?:import|export)\s+(?:[^;'"]*?from\s*)?['"](\.{1,2}\/[^'"]+\.js)['"]/gm)) {
+      const target = new URL(dependency,origin);
+      if (target.href.startsWith(src.href)) visit(target.href.slice(src.href.length), [...stack, file]);
     }
   }
-  for (const file of readdirSync(root).filter(name => name.endsWith('.js'))) visit(file);
+  for (const file of readdirSync(root,{recursive:true}).filter(name => name.endsWith('.js'))) visit('night/' + file.replaceAll('\\','/'));
+  assert.ok(visited.has('night/calc17/bridge.js'));
+  assert.ok(visited.has('model.js'));
 });
 
 test('Контроль качества и расчёт согласованы на семи примерах рабочего места', () => {

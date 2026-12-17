@@ -1,4 +1,7 @@
+import { checkSignerArchive, linkedSignerArchive, isSignerRow } from "./signer-file-links.js";
 import { PILOT_KEYS, PILOT_SECTIONS, readPilotSections, diagnoseWorkspaceLinks } from "./workspace-pilot.js";
+import { parsePresets, PRESET_KEY } from "./calc17/library-model.js";
+import { checkLibraryArchive } from "./calc17/library-archive.js";
 import { materializeRelease } from "./release-snapshot.js";
 import { rU as P, sU as T, is as ie, checkReleaseIndex } from "./storage.js";
 import { BB as oe, H1 as ce } from "./transfer.js";
@@ -228,7 +231,7 @@ const C = "rosocenka_cases_v4",
     table: s,
     path: "tables/" + e + "/" + s + ".json"
   }))),
-  x = [["cases", "Дела"], ...PILOT_SECTIONS, ["attachments", "Вложения и снимки", "attachments", "attachments"], ["versions", "Выпуски отчётов", "versions", "index", "files"], ["listings", "Предложения", "listings", "listings"], ["listingLinks", "Связи и история базы", "listings", "usages", "removed", "meta"], ["candidates", "Входящие материалы", "candidates", "queue"], ["originals", "Оригиналы входящих", "candidates", "originals"], ["regions", "Сохранённые области", "regions", "regions"], ["scenarios", "Наборы вариантов расчёта", "scenarios", "workspaces"], ["quality", "Пояснения к проверкам", "quality", "explanations"], ["notes", "Личные заметки и замечания", "notes", "notes"], ["workday", "Моя работа", "workday", "steps"], ["settings", "Профиль, справочники и настройки"]],
+  x = [["cases", "Дела"], ...PILOT_SECTIONS, ["attachments", "Вложения, снимки и база знаний", "attachments", "attachments"], ["versions", "Выпуски отчётов", "versions", "index", "files"], ["listings", "Предложения", "listings", "listings"], ["listingLinks", "Связи и история базы", "listings", "usages", "removed", "meta"], ["candidates", "Входящие материалы", "candidates", "queue"], ["originals", "Оригиналы входящих", "candidates", "originals"], ["regions", "Сохранённые области", "regions", "regions"], ["scenarios", "Наборы вариантов расчёта", "scenarios", "workspaces"], ["quality", "Пояснения к проверкам", "quality", "explanations"], ["notes", "Личные заметки и замечания", "notes", "notes"], ["workday", "Моя работа", "workday", "steps"], ["settings", "Профиль, справочники и настройки"]],
   E = Object.keys,
   k = e => !!e && typeof e == "object" && !Array.isArray(e),
   pe = (e, n) => JSON.stringify(e) === JSON.stringify(n),
@@ -302,6 +305,7 @@ function j(e) {
   } = e;
   d(k(n) && E(n).every(t => P.includes(t) && typeof n[t] == "string")), R(n);
   readPilotSections(n);
+  parsePresets(n[PRESET_KEY]);
   for (const t of D(n)) {
     if (!/^rosocenka_(?:activity|profile|appraiser_profiles|periodic_refs|settings|nav_state|map_prefs)_v\d+$/.test(t)) continue;
     let c;
@@ -326,9 +330,11 @@ function j(e) {
     }
   }
 }
-async function se({
-  databases: e
-}, n, s) {
+async function se(snapshot, n, s, {restoring=false, prior=false}={}) {
+  const e = snapshot.databases;
+  // A damaged live original must not prevent staging a *valid* replacement.
+  // Recovery links still fingerprint the exact old bytes, including damage.
+  if (!prior) await checkSignerArchive(snapshot,n,{signal:s,restoring});
   const o = new Set(e.candidates.originals.map(a => a.key)),
     t = new Set();
   for (const {
@@ -340,7 +346,8 @@ async function se({
   }
   for (const {
     value: a
-  } of e.attachments.attachments) d(a.blob instanceof Blob && (a.size == null || a.size === a.blob.size) && (a.sha256 == null || a.sha256 === n.get(a.blob)), "Вложение отсутствует или не совпадает с исходным файлом.");
+  } of e.attachments.attachments) if (!prior || !isSignerRow(a)) d(a.blob instanceof Blob && (a.size == null || a.size === a.blob.size) && (a.sha256 == null || a.sha256 === n.get(a.blob)), "Вложение отсутствует или не совпадает с исходным файлом.");
+  await checkLibraryArchive(e.attachments.attachments);
   ge(e.listings);
   const c = new Map(e.versions.files.map(a => [a.key, a.value])),
     f = "Состав сохранённых выпусков и реестр версий не совпадают.";
@@ -466,9 +473,12 @@ const J = "local.json",
 async function we(e, n) {
   n.signal?.throwIfAborted(), j(e);
   const s = await N(e, n);
-  return await se(e, s.refs, n.signal), s;
+  return await se(e, s.refs, n.signal, {prior:n.prior===true}), s;
 }
 async function ke(e, n = {}) {
+  // Cancelled uploads have no owner. Keep them out of a transferable ZIP.
+  j(e);
+  e = linkedSignerArchive(e);
   const {
       signal: s,
       onProgress: o
@@ -476,7 +486,7 @@ async function ke(e, n = {}) {
     {
       refs: t,
       parts: c
-    } = await we(e, n);
+    } = await we(e, {...n, prior:false});
   let f = 0,
     a = 0;
   for (const i of c.values()) f += i.size;
@@ -542,7 +552,7 @@ async function Oe(e, n = {}) {
     table: l,
     path: g
   } of M) (r.databases[u] ??= {})[l] = await a(g);
-  d(t.size === U.size + c.used.size), j(r), await se(r, c.refs, s);
+  d(t.size === U.size + c.used.size), j(r), await se(r, c.refs, s, {restoring:true});
   const h = await H(e, s);
   return {
     createdAt: o,

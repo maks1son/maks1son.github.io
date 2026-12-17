@@ -1,0 +1,113 @@
+.ct17 {
+  container: calc17-table / inline-size;
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  font: inherit;
+  color: var(--text-dark);
+  --ct17-accent: var(--action, var(--primary, #2453bd));
+  --ct17-soft: color-mix(in srgb, var(--ct17-accent) 9%, var(--bg-card, Canvas));
+}
+.ct17 [hidden] { display: none !important }
+.ct17 :is(button, input, select, textarea, .ct17-file) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--bg-card, Canvas);
+  font: inherit;
+  line-height: 1.35;
+  padding: 6px 9px;
+}
+.ct17 :is(button, select, summary, .ct17-file) { cursor: pointer }
+.ct17 button:disabled { opacity: .6; cursor: default }
+.ct17 button:not(:disabled):hover, .ct17 .ct17-file:hover {
+  border-color: var(--ct17-accent);
+  background: var(--ct17-soft);
+  color: var(--text-dark);
+}
+.ct17 :is(button, input, select, textarea, summary, .ct17-scroll):focus-visible,
+.ct17 .ct17-file:focus-within { outline: 2px solid var(--ct17-accent); outline-offset: 1px }
+.ct17 :is(.ct17-primary, .ct17-file) { background: var(--ct17-accent); border-color: var(--ct17-accent); color: #fff }
+.ct17 .ct17-file { display: inline-flex; align-items: center; position: relative; overflow: hidden; cursor: pointer }
+.ct17 .ct17-file input { position: absolute; inset: 0; padding: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
+.ct17 :is(.ct17-text, .ct17-original, .ct17-work, .ct17-source-controls, .ct17-crop-tools, details[open]) {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 8px;
+}
+.ct17 :is(.ct17-tools, .ct17-progress, .ct17-error, .ct17-confirm, .ct17-accept) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+.ct17 :is(.ct17-tools, .ct17-confirm, .ct17-accept) > * { min-width: 0; max-width: 100% }
+.ct17 :is(label, small, span, strong, output, p, summary, button) { overflow-wrap: anywhere }
+.ct17 :is(small, .ct17-progress, .ct17-file-name) { color: var(--text-muted); font-size: .9em }
+.ct17 :is(.ct17-progress, .ct17-accept) :is(span, output) { flex: 1 1 150px }
+.ct17 .ct17-progress progress { flex: 0 1 110px; max-width: 100%; accent-color: var(--ct17-accent) }
+.ct17 :is(.ct17-confirm, .ct17-accept, .ct17-error) { padding: 9px; border-radius: 10px; background: var(--ct17-soft) }
+.ct17 .ct17-error { color: var(--negative, var(--red, #ba3535)); overflow-wrap: anywhere }
+.ct17 .ct17-split { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 12px; min-width: 0 }
+.ct17 .ct17-original { padding: 10px; background: var(--bg-subtle, var(--ct17-soft)); border-radius: 12px }
+.ct17 .ct17-source-body { max-height: 38dvh; overflow: auto; min-width: 0; overscroll-behavior: contain }
+.ct17 .ct17-source-body:empty { display: none }
+.ct17 .ct17-picture { position: relative; width: 100%; margin: 0 }
+.ct17 .ct17-picture canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair }
+.ct17 .ct17-region { position: absolute; pointer-events: none; outline: 2px solid #2766c5; background: #357fe32e }
+.ct17 .ct17-zoomed .ct17-picture { width: 200% }
+.ct17 .ct17-zoomed table { font-size: 1.35em }
+.ct17 .ct17-columns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,110px),1fr)); gap: 8px }
+.ct17 label:not(.ct17-file) { display: grid; gap: 4px; min-width: 0 }
+.ct17 label.ct17-check { display: inline-flex; align-items: center; gap: 6px }
+.ct17 .ct17-check input { min-width: 17px; min-height: 17px; width: 17px; height: 17px; accent-color: var(--ct17-accent) }
+.ct17 :is(.ct17-source-controls,.ct17-crop-tools) input[type=number] { width: 6.5em }
+.ct17 .ct17-scroll { max-width: 100%; min-width: 0; max-height: min(44dvh, 390px); overflow: auto; border: 1px solid var(--border); border-radius: 10px; overscroll-behavior: contain }
+.ct17 .ct17-scroll table { border-spacing: 0; border-collapse: separate; table-layout: auto; width: 100%; min-width: 100%; font: inherit; color: inherit }
+.ct17 .ct17-scroll :is(td, th) {
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  padding: 6px;
+  min-width: 5em;
+  max-width: 20em;
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-card, Canvas);
+}
+.ct17 .ct17-scroll th { min-width: 2em; text-align: center; position: sticky; z-index: 1; color: var(--text-muted); font-size: .88em }
+.ct17 .ct17-scroll thead th { top: 0 }
+.ct17 .ct17-scroll tbody th { left: 0 }
+.ct17 .ct17-scroll thead th:first-child { left: 0; z-index: 2 }
+.ct17 .ct17-scroll td:has(input) { padding: 1px; min-width: 7em }
+.ct17 .ct17-scroll td input { width: 100%; min-width: 7em; border: 0; border-radius: 4px; background: transparent; padding: 6px }
+.ct17 .ct17-scroll td input:focus-visible { outline-offset: -2px }
+.ct17 .ct17-scroll .ct17-header td { font-weight: 600; background: var(--ct17-soft) }
+.ct17 .ct17-scroll td.ct17-current { box-shadow: inset 0 0 0 2px var(--ct17-accent); background: var(--ct17-soft) }
+.ct17 .ct17-structure { font-size: .95em }
+.ct17 .ct17-pages { justify-content: flex-end }
+.ct17 textarea { display: block; resize: vertical; width: 100%; min-height: 60px; margin-top: 5px; white-space: pre-wrap }
+.ct17 .ct17-notes { max-height: 10em; overflow: auto; white-space: pre-wrap; margin: 5px 0 }
+@container calc17-table (min-width: 650px) {
+  .ct17 .ct17-split:has(.ct17-original:not([hidden]) + .ct17-work:not([hidden])) {
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  }
+  .ct17 .ct17-original { position: sticky; top: 0 }
+  .ct17 .ct17-source-body { max-height: 52dvh }
+}
+@container calc17-table (max-width: 400px) {
+  .ct17 .ct17-accept { align-items: stretch; flex-direction: column }
+  .ct17 .ct17-accept output { flex: none }
+  .ct17 .ct17-source-body { max-height: 28dvh }
+  .ct17 .ct17-scroll { max-height: 34dvh }
+}

@@ -2,16 +2,17 @@
 // issued documents are exported. No volatile input goes into the registry.
 const allowed = /^[A-Za-z][A-Za-z0-9_]{0,80}$/;
 const maxFields = 160;
-const maxValue = 16000;
-const maxRecord = 180000;
+const maxValue = 64000;
+const maxRecord = 512000;
+const isSignerField = field => field.name === 'signerSelection' && field.type === 'hidden';
 const inputType = field => field.type === 'checkbox' ? 'check' : 'text';
 const fieldValue = (field,type) => type === 'check' ? Boolean(field.checked) : String(field.value ?? '');
-const isValue = (value,type) => type === 'check' ? typeof value === 'boolean' : typeof value === 'string' && value.length <= maxValue;
+const isValue = (value,type,name) => type === 'check' ? typeof value === 'boolean' : typeof value === 'string' && value.length <= (name === 'signerSelection' ? 64000 : maxValue);
 function validateRows(input) {
   const seen=new Set(), rows=[];
   for (const row of Array.isArray(input) ? input.slice(0,maxFields) : []) {
     if (!row || typeof row.name!=='string' || !allowed.test(row.name) || seen.has(row.name) ||
-        !['check','text'].includes(row.type) || !isValue(row.before,row.type) || !isValue(row.value,row.type) ||
+        !['check','text'].includes(row.type) || !isValue(row.before,row.type,row.name) || !isValue(row.value,row.type,row.name) ||
         row.value===row.before) continue;
     seen.add(row.name);
     rows.push({ name:row.name, type:row.type, before:row.before, value:row.value });
@@ -78,10 +79,11 @@ export function editableFormFields(form) {
   const values=new Map();
   for (const field of form?.elements ?? []) {
     if (!allowed.test(field.name ?? '') || !field.matches('input,textarea,select') ||
-        field.disabled || field.readOnly || ['file','hidden','button','reset','submit','radio'].includes(field.type) ||
+        field.disabled || field.readOnly || ['file','button','reset','submit','radio'].includes(field.type) || (field.type === 'hidden' && !isSignerField(field) && !field.hasAttribute('data-object-draft')) ||
         values.has(field.name)) continue;
     const type=inputType(field);
     const label=[
+      field.getAttribute('data-draft-label'),
       field.getAttribute('aria-label'),
       field.labels?.[0]?.querySelector('span')?.textContent,
       field.labels?.[0]?.firstChild?.textContent,
@@ -121,7 +123,7 @@ export function applyCaseDraft(form, rows, { notify = false } = {}) {
     }
     if (notify) {
       field.dispatchEvent(new Event('input',{bubbles:true}));
-      if (field.dataset.rcEnhanced) field.dispatchEvent(new Event('change',{bubbles:true}));
+      if (field.dataset.rcEnhanced || isSignerField(field)) field.dispatchEvent(new Event('change',{bubbles:true}));
     }
   }
 }

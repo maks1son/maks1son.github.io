@@ -1,3 +1,4 @@
+import { validateCatalogs } from "./object-card-catalog.js";
 // Old JSON is a partial import, never a full file archive. Stage it in a new
 // generation through the same preview/verify/rollback pipeline as ZIP.
 import { unrelatedCase, wrongCase, missingCase } from "./case-identity.js";
@@ -47,6 +48,7 @@ function parseLegacy(text) {
       throw new Error("В JSON повреждены профиль, справочники или журнал. Рабочие данные не изменены.");
     }
   }
+  if (payload.objectCardCatalogs != null) payload.objectCardCatalogs = validateCatalogs(payload.objectCardCatalogs);
   for (const item of payload.cases) normalizeCompany(item.objectData);
   return payload;
 }
@@ -59,6 +61,10 @@ function stateObject(local, name) {
   }
 }
 function importSettings(payload, local) {
+  if (payload.objectCardCatalogs != null) {
+    const key = "rosocenka_settings_v1";
+    local[key] = JSON.stringify({...stateObject(local,key),objectCardCatalogs:payload.objectCardCatalogs});
+  }
   for (const [field, name] of Object.entries(settingKeys)) {
     const value = payload[field];
     if (value == null) continue;
@@ -98,6 +104,12 @@ export async function readLegacyWorkspaceInput(file, current, options = {}) {
   for (const item of payload.cases) {
     if (!item.id.trim() || item.id.startsWith("order_")) throw new Error("Повреждён идентификатор дела в JSON.");
     const saved = prior.get(item.id);
+    // A data-only JSON cannot establish ownership of local signer files by
+    // presenting their digests. Do not attach another person's stored scans.
+    const docs = item.objectData?.signerSnapshot?.documents;
+    if (docs?.length && JSON.stringify(saved?.objectData?.signerSnapshot) !== JSON.stringify(item.objectData.signerSnapshot)) {
+      throw new Error("JSON не содержит сканов оценщика. Выберите полную копию ZIP или файл переноса дела.");
+    }
     if (!saved && retained.has(item.id)) throw new Error(missingCase + " Откройте JSON в пустом профиле или используйте полный архив.");
     if (saved && unrelatedCase(saved,item)) throw new Error(wrongCase + " Для проверки откройте JSON в пустом профиле.");
     if (saved?.orderId) item.orderId = saved.orderId;
