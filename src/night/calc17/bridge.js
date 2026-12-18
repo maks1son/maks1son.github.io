@@ -11,9 +11,9 @@ const btn=(id,label,primary=false)=>`<button type="button" class="btn ${primary?
 export function launchBar(item,valuation){
   if(valuation.calc17)return "";
   return `<div class="c17-launch">
-    <div><strong>Расчёт по источникам</strong>
-      <p>${esc(amount(valuation.total))} · В выборке: ${valuation.selectedCount}. Сейчас действует прежний расчёт.</p></div>
-    ${btn("c17-preview",item.objectData.calc17?"Продолжить расчёт по источникам":"Перейти к расчёту по источникам",true)}
+    <div><strong>Поправки к цене</strong>
+      <p>${valuation.selectedCount ? "Измените значения для каждого аналога вручную или по справочнику." : "Сначала выберите объекты во вкладке «Аналоги и поправки»."}</p></div>
+    ${btn("c17-preview","Настроить поправки",true)}
     <div data-migration hidden></div>
   </div>`;
 }
@@ -77,9 +77,9 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
       const before=calc(expected), after=calc(next);
       const initial=!cfg;
       preview.innerHTML=`<p><strong>${esc(amount(before.total))} → ${esc(amount(after.total))}</strong></p>
-        <p>${initial?"Пять прежних поправок перенесём как зафиксированные значения без приписывания им нового источника.":"Откроем сохранённые решения."}
-        Проверьте основания перед выпуском. Прежние выпуски и ручные поля не изменятся.</p>
-        <div class="kb-row">${btn("c17-activate","Подтвердить переход",true)}${btn("c17-cancel","Отмена")}</div>`;
+        <p>${initial?"Сохраним пять текущих поправок без привязки к справочнику.":"Откроем сохранённые решения."}
+        Выпущенные отчёты и ручные поля сохранятся.</p>
+        <div class="kb-row">${btn("c17-activate","Открыть таблицу поправок",true)}${btn("c17-cancel","Отмена")}</div>`;
       open.hidden=true;preview.hidden=false;
       preview.querySelector("#c17-cancel").onclick=()=>{open.hidden=false;preview.hidden=true;open.focus();};
       const confirm=preview.querySelector("#c17-activate");
@@ -88,7 +88,7 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
           item.objectData.calc17=old.calc17;
           if(initial)item.objectData.calc17.migration={author,at:new Date().toISOString(),before:before.total,after:after.total};
         }))return toast("Дело изменилось или недоступно для записи. Обновите страницу.");
-        refresh();
+        refresh("analogs");
       };
       confirm.focus();
     }catch(error){toast(error.message);}

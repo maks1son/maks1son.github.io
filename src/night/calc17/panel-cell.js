@@ -73,7 +73,7 @@ function paramsForm(s,rule) {
       select("direction","Направление",dir,s.direction)));
   }
   if (plainTypes.includes(type) || type==="formula") {
-    arr.push(decimal("value",type==="formula" ? "Параметр K, если нужен" : rule ? "Принято оценщиком" : "Значение",s.value,
+    arr.push(decimal("value",type==="formula" ? "Параметр K, если нужен" : rule ? "Принято оценщиком" : type==="percent" ? "Поправка, %" : "Значение",s.value,
       {placeholder:type==="percent" ? "С учётом знака, %" : ""}));
   }
   if (rule && suggested(rule)!=null) arr.push(line(btn("recommend","Вернуть рекомендацию"),hint(valUnit(suggested(rule),type,rule.unit))));
@@ -146,20 +146,16 @@ function cellForm(item,result,s) {
   const useRule = s.mode==="source";
   const fields = [
     s.custom && grid(field("label","Название",f.label,{required:true}),field("group","Группа",f.group)),
-    !s.custom && currentInfo(item,result,s),
-    !s.custom && line(btn("context","Условия"),!s.shareId && btn("properties","Характеристики")),
     opts.length || s.versionId ? select("versionId","Источник",[["","Собственное решение"],...opts,...(s.versionId && !rule ? [[s.versionId,"Версия недоступна для новых назначений"]] : [])],s.versionId) : "",
-    !s.custom && line(btn("library","База знаний"), btn("add-evidence","Добавить материал")),
-    !s.custom && comparisons(item,s),
     useRule && rule && state ? [
       hint(ruleText(rule)),why(rule,state,idBtn("original","Исходная таблица",rule.versionId)),warn(state.reasons.join(" ")),
       state.status==="review" && !state.missing.length ? check("reviewConfirmed","Допустимость проверена",1,s.reviewConfirmed) : "",
     ].join("") : "",
-    !useRule && select("mode","Решение",editModes,s.mode),
+    !useRule && select("mode","Как задать поправку",editModes,s.mode),
     paramsForm(s,rule),
+    note("reason",["manual","zero","notApplicable"].includes(s.mode) ? "Обоснование для отчёта · обязательно" : "Обоснование для отчёта",s.reason,{placeholder:"Почему принято это значение?"}),
     !useRule && field("sourceNote","Источник информации",s.sourceNote,{placeholder:"Например, реквизиты собственного исследования"}),
     s.custom && line(btn("add-evidence","Добавить файл в базу знаний")),
-    note("reason","Обоснование для отчёта",s.reason,{placeholder:"Почему принято это значение?"}),
     ["f53","f54","f55"].includes(f.id) && field("overlapReason","Чем отличается от других поправок на ремонт",s.overlapReason),
     !s.shareId && !s.custom && select("target","Применить", {cell:"К этому аналогу",factor:"Ко всем подходящим аналогам",subset:"К выбранным аналогам"},s.scope),
     s.scope==="subset" && `<div class="f-choices">${item.analogs.map((a,i)=>check("apply-to",`№ ${i+1} · ${a.address || "Без адреса"}`,a.id,s.aids.includes(a.id))).join("")}</div>`,
@@ -167,6 +163,10 @@ function cellForm(item,result,s) {
       check("overrideCells","Заменить индивидуальные решения у других отмеченных аналогов",1,s.overrideCells),
     s.custom && hint("Для неотмеченных аналогов новая поправка будет записана как «Не требуется»."),
     s.custom && !useRule && check("asSource","Сохранить как собственную методику в базе знаний",1,s.asSource),
+    !s.custom && line(btn("library","База знаний"), btn("add-evidence","Добавить материал")),
+    !s.custom && comparisons(item,s),
+    !s.custom && fold("Исходные данные и текущее решение",currentInfo(item,result,s)+
+      line(btn("context","Условия"),!s.shareId && btn("properties","Характеристики"))),
     d && !s.shareId && line(btn("reset-cell","Вернуть предыдущее назначение")),
   ];
   return fields.filter(Boolean).join("");

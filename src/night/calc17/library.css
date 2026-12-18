@@ -112,3 +112,6 @@
   .kb-card>div:last-child {justify-content:flex-start;}
   .kb-page,.kb-editor,#kb-import {padding:10px;}
 }
+
+.c17-launch [hidden], .c17-launch:has([data-migration]:not([hidden])) > div:first-child { display:none !important; }
+.weights-rule summary { cursor:pointer; font-weight:600; }

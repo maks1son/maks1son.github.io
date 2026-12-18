@@ -111,11 +111,13 @@ function mountPanel(root,api) {
     const out=current.preview?.();
     current.out=out;
     const err=sheet.querySelector("[data-f-error]");
-    err.textContent=out?.message || "";
+    const noTables=current.kind==="bulk" && !current.b.editions.length && !current.b.editing && ["case","group","factor"].includes(current.b.scope);
+    const initial=noTables || !current.edited && ["cell","bulk"].includes(current.kind);
+    err.textContent=initial ? "" : out?.message || "";
     err.hidden=!err.textContent;
     const apply=sheet.querySelector('[data-f="confirm"]');
-    if (apply) apply.disabled=!out?.ok || saving;
-    showErrors(sheet,out?.errors || {});
+    if (apply) { apply.hidden=noTables; apply.disabled=noTables || !out?.ok || saving; }
+    showErrors(sheet,initial ? {} : out?.errors || {});
     const toggle=sheet.querySelector("[data-review-toggle]");
     if (toggle) toggle.hidden=!out?.needReview;
     const counts=sheet.querySelector("[data-f-counts]");
@@ -197,7 +199,7 @@ function mountPanel(root,api) {
   function showBulk(options={}) {
     const b=bulkState(item(),rules,presets,options);
     open({
-      kind:"bulk",b,title:"Выбрать источник",form:()=>bulkForm(item(),b),
+      kind:"bulk",b,title:b.scope==="reset" ? "Сброс поправок" : "Применить справочник",form:()=>bulkForm(item(),b),
       change:el=>updateBulk(b,el),preview:()=>previewSelection(state=>bulkPreview(item(),state,author),b,"bulk-reason"),
     });
   }
@@ -451,6 +453,7 @@ function mountPanel(root,api) {
   function changed(el) {
     if (sheet.contains(el)) {
       if (!current?.change) return;
+      current.edited=true;
       if (current.change(el)) renderSheet(true);
       else preview();
       return;

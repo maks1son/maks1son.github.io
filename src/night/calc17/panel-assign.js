@@ -90,11 +90,17 @@ function bulkForm(item,b) {
       ${input}</div>`;
   }).join("");
   const clashes = groupCrossings(item,b);
-  return [
-    select("scope","Назначить",[
-      ["group","Группе факторов"],["case","Всему делу"],["factor","Одному фактору"],
+  const scope = select("scope","Применить к",[
+      ["group","Группе поправок"],["case","Всему делу"],["factor","Одной поправке"],
       ["company","Набор компании"],["reset","Сбросить выбранные"],
-    ],b.scope),
+    ],b.scope);
+  if (!b.editions.length && !b.editing && ["case","group","factor"].includes(b.scope)) {
+    return scope + (b.scope==="factor" ? heading(byId(b.factorId)?.label || "Поправка") : "") +
+      hint("В базе знаний пока нет проверенных таблиц. Добавьте источник или нажмите на значение в расчёте для ручного ввода.") +
+      line(btn("library","Открыть базу знаний",{},"is-primary"));
+  }
+  return [
+    scope,
     setup,
     b.scope==="factor" ? select("factor-id","Фактор",b.factors.map(f=>[f.id,f.label]),b.factorId) : groupOptions,
     b.scope==="case" ? hint("Для всех включённых факторов. Группы, отдельные факторы и ячейки имеют приоритет.") : "",

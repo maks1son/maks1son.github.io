@@ -1478,7 +1478,7 @@ function mountWorkspace({
     }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);
     detachCalc = connectCalc({
       scope: _, storage: t, current: Wt, tab: C, author: F().name, toast,
-      commit: commitCaseEdit, refresh: () => Jt({animate:false}), closeDrawer: Lt,
+      commit: commitCaseEdit, refresh: tab => { if (tab === "analogs") { C = tab; Le = "table"; } Jt({animate:false}); }, closeDrawer: Lt,
       editAnalog: id => _r(id)
     });
     const dt = _.querySelector("[data-workspace-backup]");
@@ -4417,15 +4417,15 @@ function mountWorkspace({
           </div>
         </div>
 
-        <div class="panel weights-rule">
-          <h4>Формула весов аналогов</h4>
+        <details class="panel weights-rule">
+          <summary>Как рассчитаны веса аналогов</summary>
           <p style="font-size: 14px; color: var(--text-muted); line-height: 1.5; margin-bottom: 8px;">
             ${L(weights.description)}
           </p>
           <code>
             ${L(weights.formula)}
           </code>
-        </div>
+        </details>
       </div>
     </div>
     <div data-scenarios-root></div>

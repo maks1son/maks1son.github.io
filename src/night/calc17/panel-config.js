@@ -107,15 +107,17 @@ function factorsForm(s) {
   const cfg=getConfig(s.next);
   const list=s.choices.filter(f=>!cfg.factors.some(x=>x.id===f.id));
   return [
+    heading("Добавить поправку"),
+    hint("Раскройте группу и отметьте нужные факторы."),
+    ...[...new Set(list.map(f=>f.group))].map(group=>fold(group,list.filter(f=>f.group===group).map(f=>check("enable",f.label,f.id,false)).join(""),false,`data-list="${h(group)}"`)),
+    line(btn("custom","Создать свою поправку")),
+    heading("В расчёте"),
     hint("Порядок сверху вниз. Для общей исходной цены укажите одно имя базы у соседних факторов."),
     cfg.factors.map((f,i)=>`<div class="f-row">
       ${line(`<strong>${i+1}. ${h(f.label)}</strong>`,idBtn("up","Выше",f.id,"f-link",{disabled:i===0}),
         idBtn("down","Ниже",f.id,"f-link",{disabled:i===cfg.factors.length-1}),idBtn("exclude","Отключить",f.id,"f-link"))}
       ${grid(field(`base:${f.id}`,"Общая база",f.groupBase,{placeholder:"Последовательно"}),
         field(`excl:${f.id}`,"Исключающая группа",f.exclusiveGroup,{placeholder:"Без ограничения"}))}</div>`).join(""),
-    hint("Включённый фактор требует решения по каждому аналогу. Отключение сохраняет ранее введённые значения."),
-    ...[...new Set(list.map(f=>f.group))].map(group=>fold(group,list.filter(f=>f.group===group).map(f=>check("enable",f.label,f.id,false)).join(""),false,`data-list="${h(group)}"`)),
-    line(btn("custom","Своя корректировка")),
   ].join("");
 }
 function weightsForm(s) {

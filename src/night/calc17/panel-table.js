@@ -22,7 +22,7 @@ function cellButton(item,row,f) {
   const status=dirty ? mode==="missing" ? "Нет данных" : mode==="proposed" ? "Предложено" : "Сверить" : manual ? d?.mode==="manual" || d?.legacyManual ? "Вручную" : "Исключение" : "";
   return `<button type="button" class="f-cell" data-f="cell" data-aid="${h(aid)}" data-fid="${h(f.id)}" data-tone="${tone}"
     aria-label="${h([f.label,`аналог № ${n}`,value,status].filter(Boolean).join(" · "))}"
-    title="${h([f.label,modes[mode],d && layerName(d),sourceTitle(d?.source),s?.issues?.join(" ")].filter(Boolean).join(" · "))}">
+    title="Изменить · ${h([f.label,modes[mode],d && layerName(d),sourceTitle(d?.source),s?.issues?.join(" ")].filter(Boolean).join(" · "))}">
     <span class="f-factor-name">${h(f.label)}</span><b>${h(value)}</b>${status && status!==value ? `<small>${h(status)}</small>` : ""}</button>`;
 }
 function groupOf(item,fid) {
@@ -41,26 +41,27 @@ function summary(ui,item,result,base) {
   return `<div class="f-summary">
     <div aria-live="polite"><div class="f-caption">${ui.draft ? `Предпросмотр · ${h(ui.draft.name)}` : individual ? "Стоимость квартиры" : "Рыночная стоимость"}</div>
     <div class="f-amount" data-f-total>${h(status)}</div>
-    ${line(`<b data-f-sqm>${h(sqm(result.pricePerSqm))}</b>`,`<span data-f-count>В расчёте <b>${chosen}/${item.analogs.length}</b></span>`,`<span data-f-v>V <b>${h(variation(result))}</b></span>`)}
+    ${line(`<b data-f-sqm>${h(sqm(result.pricePerSqm))}</b>`,`<span data-f-count>В расчёте <b>${chosen}/${item.analogs.length}</b></span>`,`<span data-f-v>Разброс <b>${h(variation(result))}</b></span>`)}
     ${onlyShare ? `<strong data-f-share-total>Доля ${h(onlyShare.num)}/${h(onlyShare.den)}: ${rub(onlyShare.rounded)}</strong>` : ""}
     ${ui.draft ? hint(`В деле: ${rub(base.total)}. Вариант не применён.`) : ""}</div>
     <div class="f-end">
       ${ui.draft ? line(btn("save-draft","Сохранить вариант"),btn("apply-draft","Применить к делу",{disabled:result.total==null},"is-primary"), btn("discard","Вернуть"))
-        : line(calculating ? btn("compare","Сравнить варианты",{},"is-primary") : btn("bulk","Выбрать источник",{},"is-primary"),
-          calculating ? btn("new-draft","Новый вариант") : btn("custom","Своя корректировка"))}
-      ${line(btn("undo","Отменить правку",{disabled:!(ui.draft ? ui.draft.undo.length : ui.undo.length)},"f-link"),
-        btn("history","История",{},"f-link"),(!calculating || ui.draft) && btn("compare","Сравнить варианты",{},"f-link"))}
+        : line(calculating ? idBtn("view","Изменить поправки","compact","is-primary") : btn("factors","Добавить поправку",{},"is-primary"),
+          calculating ? btn("compare","Сравнить варианты") : btn("bulk","Применить справочник"))}
+      ${line(!!(ui.draft ? ui.draft.undo.length : ui.undo.length) && btn("undo","Отменить правку",{},"f-link"),
+        calculating && !ui.draft && btn("new-draft","Новый вариант",{},"f-link"),btn("history","История",{},"f-link"),(!calculating || ui.draft) && btn("compare","Сравнить варианты",{},"f-link"))}
     </div>
   </div>`;
 }
 function toolbar(ui,item) {
   const calculating=ui.view==="influence";
-  const views=[["compact","Компактно"],["matrix","Подробно"],["influence","Влияние и доли"]];
+  const views=[["compact","Поправки"],["matrix","По факторам"],["influence","Выбор аналогов и доли"]];
   return `<div class="f-tools">
     <div role="group" aria-label="Вид расчёта" class="f-line">${views.map(([v,label])=>idBtn("view",label,v,"",{"aria-pressed":String(ui.view===v)})).join("")}</div>
-    ${calculating ? line(btn("weights","Веса"),btn("shares","Изменить доли")) :
-      line(btn("context","Условия"),btn("properties","Характеристики"),btn("factors","Факторы и порядок"),btn("presets","Наборы"),
-        ui.draft && btn("bulk","Выбрать источник"),ui.draft && btn("custom","Своя корректировка"))}
+    ${calculating ? line(btn("weights","Настроить веса"),btn("shares","Изменить доли")) :
+      line(btn("properties","Характеристики"),btn("context","Условия оценки"),
+        ui.draft && btn("bulk","Применить справочник"),ui.draft && btn("factors","Добавить поправку"))}
+    ${!calculating ? fold("Ещё",line(btn("factors","Порядок поправок"),btn("custom","Своя поправка"),btn("presets","Наборы"),btn("reset","Сбросить поправки…"))) : ""}
   </div>`;
 }
 function detailRow(item,result,ui) {
@@ -119,15 +120,15 @@ function compact(item,result,ui) {
   }).join("");
   const labels=merged ? "<th>Поправки</th>" : factors.map(f=>`<th scope="col">${idBtn("factor",shortName(f),f.id,"f-link",{title:`${f.label} · назначить источник всему фактору`})}</th>`).join("");
   return `<div class="f-scroll" tabindex="0" role="region" aria-label="Состав расчёта">
-    <table class="f-table f-compact"><thead><tr><th>Аналог</th><th>Цена за м²</th>${labels}<th>Итог за м²</th><th>Вес</th><th>Сверка</th></tr></thead>
+    <table class="f-table f-compact"><thead><tr><th>Аналог</th><th>До, ₽/м²</th>${labels}<th>После, ₽/м²</th><th>Вес</th><th>Сверка</th></tr></thead>
     <tbody>${body}</tbody></table></div>`;
 }
 function corrections(ui,item,result) {
   const cfg=getConfig(item);
   const left=result.rows.reduce((n,r)=>n+(r.steps || []).filter(dirtyStep).length,0);
   const picks=(cfg.groups || []).map(g=>idBtn("group",g.label,g.id,"f-link",{title:g.factorIds.map(id=>cfg.factors.find(f=>f.id===id)?.label).join(" · ")}));
-  return `${line(check("pending",`Только непроверенные · ${left}`,1,ui.pending),
-    ...picks, btn("reset","Сбросить выбранные",{},"f-link"))}
+  return `${line(result.rows.length > 0 && hint("Нажмите на значение, чтобы изменить поправку для одного или нескольких аналогов."),
+    (left>0 || ui.pending) && check("pending",`Только непроверенные · ${left}`,1,ui.pending), ...picks)}
     ${!result.rows.length ? hint("Нет выбранных аналогов.") + btn("view","Выбрать аналоги",{"data-id":"influence"})
       : ui.pending && !left ? hint("Все значения проверены.") : ui.view==="compact" ? compact(item,result,ui) : detailRow(item,result,ui)}`;
 }
@@ -162,7 +163,7 @@ function stats(result) {
 function influence(ui,item,result) {
   return `<div class="f-columns"><div><section class="f-block">
     ${heading("Влияние аналогов")}
-    ${hint("Галочки меняют вариант. Дело останется прежним до применения.")}
+    ${hint("Отметьте аналоги и сравните итог. Чтобы сохранить выбор, нажмите «Применить к делу».")}
     ${line(btn("select-all","Выбрать все"),btn("reset-selection","Вернуть исходный состав"))}
     <div class="f-sample"><div class="f-running"><span>${result.selectedCount}/${item.analogs.length} · ${sqm(result.pricePerSqm)}</span><b>${rub(result.total)}</b></div>${item.analogs.map((a,i)=>{
       const r=rowOf(result,a.id);
