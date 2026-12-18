@@ -145,3 +145,9 @@ test('акт осмотра квартиры сохраняет способ о�
   assert.deepEqual([data.inspectionAccess,data.condition,data.rooms,data.bathroom],['provided','удовлетворительное',2,'Раздельный']);
   assert.equal(data.finish,undefined);
 });
+
+test('номер под своей подписью не теряется из-за номера записи об ипотеке',()=>{
+  const text='Кадастровый номер:\n\n52:18:0012345:127\nНомер записи об ипотеке:\n52:18:0012345:127-52/005/2023-1';
+  assert.equal(Sn(text).data.cadastralNumber,'52:18:0012345:127');
+  assert.equal(Sn(text.replace('Кадастровый номер:', 'Кадастровый номер здания:')).data.cadastralNumber,undefined);
+});

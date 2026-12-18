@@ -1398,7 +1398,7 @@ function Sn(t, xmlFile = false) {
     const s = card.remaining,
       i = s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
       c = i ? gr(i) : null,
-      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(\d{2}:\d{2}:\d{6,7}:\d+)(?![\p{L}\p{N}:]|[ \t]+\d|[-–]\d)/giu)],
+      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(?:\r?\n[ \t]*(?:\r?\n[ \t]*)?)?(\d{2}:\d{2}:\d{6,7}:\d+)(?![\p{L}\p{N}:]|[ \t]+\d|[-–]\d)/giu)],
       addresses = [...s.matchAll(/^[ \t]*(?:адрес|местоположение)(?:[ \t]+объекта)?[ \t]*:[ \t]*([^\r\n]+)/gimu)];
     if (new Set(numbers.map(item => item[1])).size > 1 || new Set(addresses.map(item => item[1].trim().toLowerCase())).size > 1)
       return ambiguousDocument("text");
