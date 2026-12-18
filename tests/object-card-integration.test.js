@@ -100,3 +100,12 @@ test('объявление с правой колонкой не заимств�
   assert.doesNotMatch(listingScreenText(text,header.replace('4000000','7000000')),/7000000 ₽/);
   assert.doesNotMatch(listingScreenText(text,header+'\n5000000#L'),/4000000 ₽/);
 });
+
+test('разделитель перед инвентарным номером и дата под заголовком договора',()=>{
+  const plan=Sn('Поэтажный план\nЭтаж 5 / Инв. № Т-1042 / Схема').data;
+  assert.equal(plan.floor,5);
+  assert.equal(plan.totalFloors,undefined);
+  const title='Договор купли-продажи № 2-К';
+  assert.equal(Sn(title+'\n\nг. Самара 12.05.2021').data.basisDoc,title+' от 12.05.2021');
+  assert.equal(Sn(title+'\nДата регистрации права: 18.05.2021').data.basisDoc,title);
+});

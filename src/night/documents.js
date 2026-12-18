@@ -1450,7 +1450,7 @@ function Sn(t, xmlFile = false) {
       else skipped.add("этаж и этажность");
     }
     if (!h) {
-      const P = s.match(/(?:Номер[ \t]+этажа|Этаж)[: \t]+(?:№[ \t]*)?(\d{1,3})(?![\d.,]\d|[ \t]*(?:\/|из)|\d)/i);
+      const P = s.match(/(?:Номер[ \t]+этажа|Этаж)[: \t]+(?:№[ \t]*)?(\d{1,3})(?![\d.,]\d|[ \t]*(?:\/(?![ \t]*инв\.)|из)|\d)/i);
       if (P && Number(P[1]) > 0) n.floor = Number(P[1]);
       else if (!P && c?.floor) n.floor = c.floor;
     }
@@ -1531,7 +1531,12 @@ function Sn(t, xmlFile = false) {
     if (C) n.encumbrances = C.replace(/^не\s+зарегистрировано$/iu,"не зарегистрировано");
     const B = labelledBody(/^[ \t]*(?:Основание регистрации права|Документы-основания|Документ-основание)[ \t]*:[ \t]*/imu) ||
       s.match(/^((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/im)?.[1];
-    if (B) n.basisDoc = B.trim();
+    if (B) {
+      n.basisDoc = B.trim();
+      // Use only the dateline immediately below a numbered contract title.
+      const dateline = s.match(/^(Договор (?:купли-продажи|дарения|мены|передачи|долевого участия) №\s*[^\s]+)[ \t]*\n\s*г\. [а-яё -]{2,60}[ \t]+(\d{2}\.\d{2}\.\d{4})[ \t]*$/imu);
+      if (dateline && dateline[1]===n.basisDoc && fn(dateline[2])) n.basisDoc+=" от "+dateline[2];
+    }
     const registrationDates = [...s.matchAll(/^[ \t]*Дата (?:государственной )?регистрации права[ \t]*:[ \t]*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})/gimu),
       ...s.matchAll(/^[ \t]*Вид,[ \t]+номер[ \t]+и[ \t]+дата[ \t]+государственной[ \t]+регистрации[ \t]+права[ \t]*:[^\n]*?,\s*(\d{1,2}\.\d{1,2}\.\d{4}|\d{4}-\d{2}-\d{2})(?=[ \t]*(?:$|[,;]))/gimu)];
     const registrations = new Set(registrationDates.map(match => fn(match[1])).filter(Boolean));
