@@ -34,7 +34,8 @@ function variation(v) {
 }
 function summary(ui,item,result,base) {
   const calculating=ui.view==="influence";
-  const status=result.total==null ? "Нет расчёта" : rub(result.total);
+  const missing=result.rows.some(r=>r.steps?.some(step=>step.mode==="missing"));
+  const status=result.total!=null ? rub(result.total) : missing ? "Заполните поправки" : "Нет расчёта";
   const chosen=result.selectedCount;
   const individual=result.shareMode==="individual";
   const onlyShare=individual && result.shares.length===1 ? result.shares[0] : null;
@@ -114,7 +115,7 @@ function compact(item,result,ui) {
       ${idBtn("audit",`№ ${n} · ${address}`,r.id,"f-address",{title:r.address})}
       ${hint(`${num(r.area)} м² · ${num(r.floor)}/${num(r.totalFloors)} эт.`)}</th>
       <td class="f-start" data-label="Цена за м²">${sqm(r.initialPricePerSqm)}</td>
-      ${merged ? `<td>${fold(`Поправки · ${factors.length}`,`<div class="f-cloud">${factors.map(f=>cellButton(item,r,f)).join("")}</div>`,ui.pending)}</td>` : corrections}
+      ${merged ? `<td>${fold(`Поправки · ${factors.length}`,`<div class="f-cloud">${factors.map(f=>cellButton(item,r,f)).join("")}</div>`,ui.pending || r.steps?.some(dirtyStep))}</td>` : corrections}
       <td class="f-result" data-label="Итог за м²"><b>${sqm(r.finalAdjustedPrice)}</b></td>
       <td class="f-weight" data-label="Вес">${wt(r.weight)}</td><td>${idBtn("audit","Сверить",r.id,"f-link",{"aria-label":`Сверить аналог № ${n}`})}</td></tr>`;
   }).join("");
@@ -127,7 +128,9 @@ function corrections(ui,item,result) {
   const cfg=getConfig(item);
   const left=result.rows.reduce((n,r)=>n+(r.steps || []).filter(dirtyStep).length,0);
   const picks=(cfg.groups || []).map(g=>idBtn("group",g.label,g.id,"f-link",{title:g.factorIds.map(id=>cfg.factors.find(f=>f.id===id)?.label).join(" · ")}));
-  return `${line(result.rows.length > 0 && hint("Нажмите на значение, чтобы изменить поправку для одного или нескольких аналогов."),
+  return `${line(result.rows.length > 0 && hint(result.rows.some(r=>r.steps?.some(step=>step.mode==="missing"))
+      ? "Нажмите «Нет данных» и задайте поправку. В поле «Применить» выберите аналоги."
+      : "Нажмите на значение, чтобы изменить поправку для одного или нескольких аналогов."),
     (left>0 || ui.pending) && check("pending",`Только непроверенные · ${left}`,1,ui.pending), ...picks)}
     ${!result.rows.length ? hint("Нет выбранных аналогов.") + btn("view","Выбрать аналоги",{"data-id":"influence"})
       : ui.pending && !left ? hint("Все значения проверены.") : ui.view==="compact" ? compact(item,result,ui) : detailRow(item,result,ui)}`;
