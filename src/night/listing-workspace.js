@@ -1607,8 +1607,8 @@ function Fr(e, t) {
     e.dataset.lsExamples=String(training);
     holder.dataset.count=String(exampleCount);
     holder.innerHTML=training
-      ? '<strong class="ls-example-tag">Учебные примеры · только просмотр</strong>'+q("examples","К рабочей базе","back","ls-link")
-      : exampleCount ? q("examples","Учебные примеры · "+j(exampleCount),"","ls-link",'title="Открыть примеры отдельно, без влияния на подбор и статистику"') : "";
+      ? '<strong class="ls-example-tag">Учебные примеры (только просмотр)</strong>'+q("examples","К рабочей базе","back","ls-link")
+      : exampleCount ? q("examples","Учебные примеры ("+j(exampleCount)+")","","ls-link",'title="Открыть примеры отдельно, без влияния на подбор и статистику"') : "";
   }
   function Ue() {
     e.dataset.lsView = h, e.dataset.lsAnalytics = String(M), ot.hidden = !M, v("summary").hidden = M, document.activeElement !== Q && !pe && (Q.value = u.query || ""), v("chips").innerHTML = Bn(u, C) + (h === "map" && u.query ? q("remove-filter", u.query, "close", "ls-chip ls-query-chip", 'data-ls-key="query" aria-label="Снять ограничение по тексту"') : "");

@@ -1,3 +1,4 @@
+import { personSummary } from "./signer-ui-fields.js";
 import { launchBar, panelSlot, offerTools, connectCalc, canRelease } from "./calc17/bridge.js";
 import { appendixFiles } from "./calc17/library-store.js";
 import { previewPrint } from "./calc17/print-preview.js";
@@ -909,12 +910,20 @@ function mountWorkspace({
     Le === "split" ? ye?.instance?.selectAnalog(y) : ld(y);
   }
   function setupSidebarEvents(y) {
+    const home=()=>y.querySelector('[data-nav="dashboard"]')?.click();
+    y.addEventListener("click",event=>{
+      if(event.target.closest(".brand-emblem-img,.brand-title"))home();
+    });
+    y.addEventListener("keydown",event=>{
+      if(event.target.matches(".brand-emblem-img") && ["Enter"," "].includes(event.key)){
+        event.preventDefault();home();
+      }
+    });
     let pointerOpen = false, keyboardOpen = false, returnFocus = null, restoringFocus = false;
     function syncRail() {
-      ft = !tt() && (pointerOpen || keyboardOpen || y.classList.contains("reading-alerts"));
+      ft = !tt() && (pointerOpen || keyboardOpen);
       y.classList.toggle("is-expanded", O || ft);
     }
-    y.addEventListener("alerts-change", syncRail);
     // Mounting the rail under a stationary cursor fires mouseenter before
     // any user gesture. Opening then would cover the first page controls.
     const openFromPointer = () => {
@@ -1007,13 +1016,10 @@ function mountWorkspace({
       };
     return `
     <div class="sidebar-header">
-      <img class="brand-emblem-img" src="/images/rusocenka-emblem.png" alt="РусОценка">
+      <img role="button" tabindex="0" aria-label="РусОценка — на главную" class="brand-emblem-img" src="/images/rusocenka-emblem.png" alt="РусОценка">
       <div class="brand-title">
         <strong>РУСОЦЕНКА</strong>
       </div>
-      <button type="button" class="btn-sidebar-pin ${O ? "pinned" : ""}" id="btn-sidebar-pin" title="${O ? "Открепить боковую панель" : "Закрепить боковую панель"}">
-        ${V(O ? "pin-off" : "pin")}
-      </button>
       <button type="button" class="btn-mobile-drawer-close" id="btn-mobile-drawer-close" aria-label="Закрыть меню">
         ${V("x")}
       </button>
@@ -1133,6 +1139,9 @@ function mountWorkspace({
             ${A ? "Руководитель" : "Оценщик"} · ${Et(N.activeSec)}
           </span>
         </div>
+      <button type="button" class="btn-sidebar-pin ${O ? "pinned" : ""}" id="btn-sidebar-pin" title="${O ? "Открепить боковую панель" : "Закрепить боковую панель"}">
+        ${V(O ? "pin-off" : "pin")}
+      </button>
       </div>
     </div>
   `;
@@ -2891,6 +2900,18 @@ function mountWorkspace({
         </button>
       </div>
 
+      <section class="control-panel prod-profile-card">
+        <div class="control-panel-head">
+          <h3>Обо мне ${renderInfoBadge("Данные оценщика для новых отчётов. Сведения и сканы документов доступны в профиле. У выпущенных отчётов своя сохранённая версия.")}</h3>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-prod-edit-profile">
+            ${V("user-check")} Профиль и документы
+          </button>
+        </div>
+        <details class="prod-profile-details">
+          <summary>${L(y.name)} ${V("chevron-down")}</summary>
+          ${personSummary(y)}
+        </details>
+      </section>
       ${Ft ? "" : '<div data-pilot-section="mine"></div>'}
       <div data-workday-search></div>
       <div class="prod-scope-bar">
@@ -3137,35 +3158,7 @@ function mountWorkspace({
     })()}
           </section>
 
-          <!-- Мои реквизиты для автоподстановки в дела и Таблицу 7 отчёта -->
-          ${(() => {
-      const S = [["ФИО оценщика", y.name], ["СРО и свидетельство", y.sroCert || y.sroName], ["Квалаттестат", y.qualAttest], ["Страхование", y.insurance], ["Стаж и контакты", [y.experience, y.phone, y.email].filter(Boolean).join(" · ")]],
-        j = S.filter(([, U]) => String(U || "").trim().length > 0).length;
-      return `
-              <section class="control-panel prod-profile-card">
-                <div class="control-panel-head">
-                  <h3>Реквизиты ${renderInfoBadge("Сведения переносятся в новые дела и в таблицу 7 отчёта Word.")}</h3>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-prod-edit-profile">
-                    ${V("edit-3")} Изменить
-                  </button>
-                </div>
-                <details class="prod-profile-details" ${j < S.length ? "open" : ""}>
-                  <summary>Заполнено ${j} из ${S.length} ${V("chevron-down")}</summary>
-                  <div class="prod-profile-list">
-                  ${S.map(([U, Y]) => {
-        const wt = String(Y || "").trim();
-        return `
-                      <div class="prod-profile-row ${wt ? "" : "is-missing"}">
-                        <span class="prod-profile-lbl">${U}</span>
-                        <span class="prod-profile-val">${wt ? L(wt) : "Не заполнено — нажмите «Изменить»"}</span>
-                      </div>
-                    `;
-      }).join("")}
-                  </div>
-                </details>
-              </section>
-            `;
-    })()}
+
         </div>
       </div>
 

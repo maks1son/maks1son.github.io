@@ -115,3 +115,12 @@
 
 .c17-launch [hidden], .c17-launch:has([data-migration]:not([hidden])) > div:first-child { display:none !important; }
 .weights-rule summary { cursor:pointer; font-weight:600; }
+@media screen {
+  body dialog.kb-shell[open] { width:100vw; inset:0; border:0; border-radius:0; }
+  body dialog.kb-shell[open] > .kb-bar,body dialog.kb-shell .kb-content {
+    padding-inline:max(18px, (100vw - 1400px)/2);
+  }
+  .kb-shell .info-tip-wrap { vertical-align:middle; }
+}
+
+.kb-shell .kb-bar > .info-tip-wrap { flex:0 0 auto; }

@@ -1,3 +1,4 @@
+import { Jc } from "./controls.js";
 import { cr, getActivityStore } from './activity.js';
 import { workMetrics } from '../workMetrics.js';
 import { observedExports } from './orders-export-metrics.js';
@@ -149,16 +150,17 @@ export function mountNotifications(root,ctx) {
       groups.get(day === today ? 'Сегодня' : day === shiftDay(today,-1) ? 'Вчера' : 'Ранее').push(n);
     }
     root.innerHTML = `<div class="or-hub or-stack pilot-page">${feedback}
-      <div class="or-between"><div class="or-switch">${chip('active','','Входящие · ' + pending,!archive)}${chip('archived','','Архив',archive)}</div>
+      <div class="or-between"><div class="or-switch">${chip('active','',pending ? 'Входящие ('+pending+')' : 'Входящие',!archive)}${chip('archived','','Архив',archive)}</div>
       ${pending && !archive ? button('read-all','Прочитать все','or-link') : ''}</div>
       ${renderSettings(prefs)}
       ${notices.length ? Array.from(groups).filter(([,v]) => v.length).map(([name,group]) =>
         `<section><h3>${name}</h3>${group.map(renderNotice).join('')}</section>`).join('')
-        : '<p class="or-empty">Здесь пока нет уведомлений.</p>'}
+        : `<div class="or-empty"><strong>${archive?"Архив пуст":"Новых событий нет"}</strong><p>${archive?"Здесь будут уведомления, которые вы уберёте из входящих.":"Здесь появятся напоминания и изменения по заказам."}</p></div>`}
       ${notices.length > limit ? button('more','Показать ещё') : ''}
     </div>`;
     ctx.icons?.();
     const settings = root.querySelector('[data-or-settings]');
+    if (typeof document !== 'undefined') Jc(settings);
     if (settingsOpen || focus === 'settings') settings.open = true;
     if (focus === 'settings') settings.querySelector('summary').focus({preventScroll:true});
     else if (oldFocus) {

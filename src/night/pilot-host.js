@@ -155,33 +155,13 @@ export function createPilotHost(host) {
       if (trigger.isConnected && (!rail || document.activeElement === document.body)) trigger.focus({ preventScroll: true });
     }, { once: true });
     const rail = trigger.closest('#app-sidebar');
-    if (rail && matchMedia('(min-width: 901px)').matches) {
-      // Keep the active case mounted while the list occupies the navigation area.
-      const nav = rail.querySelector('.sidebar-nav');
-      const events = new AbortController();
-      const options = {signal:events.signal, capture:true};
-      rail.insertBefore(panel, nav);
-      rail.classList.add('reading-alerts');
-      rail.dispatchEvent(new Event('alerts-change'));
-      panel.classList.remove('pilot-sheet');
-      panel.show();
-      const dismiss = () => panel.close();
-      document.addEventListener('keydown', e => {
-        if (e.key === 'Escape' && !document.querySelector('dialog:modal')) dismiss();
-      }, options);
-      document.addEventListener('pointerdown', e => {
-        if (!panel.contains(e.target) && !document.querySelector('dialog:modal')) dismiss();
-      }, options);
-      matchMedia('(min-width: 901px)').addEventListener('change', dismiss, options);
-      panel.addEventListener('close', () => {
-        events.abort();
-        rail.classList.remove('reading-alerts');
-        rail.dispatchEvent(new Event('alerts-change'));
-      }, {once:true});
-    } else {
-      document.body.append(panel);
-      panel.showModal();
-    }
+    document.body.append(panel);
+    panel.showModal();
+    panel.addEventListener("click",event=>{
+      if(event.target!==panel)return;
+      const rect=panel.getBoundingClientRect();
+      if(event.clientX<rect.left || event.clientX>rect.right || event.clientY<rect.top || event.clientY>rect.bottom)panel.close();
+    });
     try {
       const { mountNotifications } = await import('./orders-ui.js');
       if (panel.open) cleanup = mountNotifications(slot, context());

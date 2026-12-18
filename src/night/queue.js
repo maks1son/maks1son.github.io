@@ -675,17 +675,18 @@ function gs(t) {
 }
 const ag = t => {
     const e = t?.objectData?.reportNumber || t?.number || t?.reportNumber;
-    return [e && "№ " + e, gs(t?.objectData?.address)].filter(Boolean).join(" · ");
+    return [e && "Дело № " + e, gs(t?.objectData?.address)].filter(Boolean).join(" — ");
   },
   Qa = t => `<p class="ls-muted">${Mt(t)}</p>`,
   ng = t => `<dl class="ls-facts">${t.map(([e, a]) => `<div><dt>${Mt(e)}</dt><dd>${Mt(a || "—")}</dd></div>`).join("")}</dl>`,
   lU = t => [["Добавлено", t.added], ["Обновлено", t.updated], ["Уже есть", t.duplicates], ["Конфликты", t.conflicts], ["Пропущено", t.excluded]].filter(([, e]) => Number(e) || Array.isArray(e) && e.length).map(([e, a]) => e + ": " + (Array.isArray(a) ? a.length : Fe(a))).join(" · ") || "Без изменений";
 function QV(t, e) {
-  return `<div class="ls-context">${He("folder")}${Rn("caseId", [["", "Без дела"], ...t.map(a => [a.id, ag(a)])], e, "Дело для подбора", "data-ls-case")}
+  return `<div class="ls-context">${He("folder")}${Rn("caseId", [["", "Выбрать дело"], ...t.map(a => [a.id, ag(a)])], e, "Дело для подбора", "data-ls-case")}
     ${e ? Ie("to-case", "К делу", "open", "ls-link") : ""}</div>`;
 }
 function dU(t, e, a) {
-  return `<header class="ls-heading"><h1>База аналогов</h1>
+  return `<header class="ls-heading"><div class="ls-intro"><h1>База аналогов</h1>
+     <p>Сохраните объявления и выберите похожие квартиры для расчёта стоимости.</p></div>
      <div class="ls-actions">
       ${Ie("backup", "Данные", "data", "ls-secondary ls-backup-btn", 'title="Резервная копия базы" aria-label="Данные: резервная копия базы"')}
       ${Ie("candidates", "Кандидаты", "inbox", "ls-secondary")}
@@ -736,7 +737,7 @@ function pU(t, e) {
 }
 function uU(t, e) {
   const a = [["date", "По дате"], ["price", "По цене"], ["pricePerSqm", "По цене м²"], ["area", "По площади"]];
-  return e && a.unshift(["match", "По сходству"], ["distance", "По расстоянию"]), `<span class="ls-sort">${He("sort")}${Rn("sort", a, t.sort, "Сортировка", "data-ls-order")}</span>`;
+  return e && a.unshift(["match", "Сначала похожие"], ["distance", "По расстоянию"]), `<span class="ls-sort">${He("sort")}${Rn("sort", a, t.sort, "Сортировка", "data-ls-order")}</span>`;
 }
 function sg(t, e) {
   const a = Object.entries(t || {}).filter(([, n]) => n > 0).map(([n, r]) => {

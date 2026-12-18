@@ -1,3 +1,4 @@
+import { info } from "./panel-html.js";
 import { Jc } from "../controls.js";
 import { bargaining, levels, aprilLevels, publishedValue } from "./published-values.js";
 import { isBargainingCitation, isFloorCitation } from "./engine-published-criteria.js";
@@ -43,6 +44,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
   dialog.className="kb-shell pilot-sheet";
   dialog.setAttribute("aria-labelledby","kb-title");
   dialog.innerHTML=`<header class="kb-bar"><h2 id="kb-title">${readOnlyRule?"Снимок источника":"База знаний"}</h2>
+    ${info("Здесь хранятся справочники и исследования. Источник объясняет, откуда взялось значение поправки к цене аналога.")}
     <span class="kb-hint" data-kb-context></span>${button("close","Закрыть",'aria-label="Закрыть базу знаний"')}</header>
     <div data-kb-error role="alert" hidden></div><div data-kb-confirm hidden></div>
     <div class="kb-content" role="region" aria-labelledby="kb-title">Открываем источники…</div>`;
@@ -107,6 +109,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     callback?.(book?activeRules(book):undefined,chosen);
   },{once:true});
   dialog.showModal();
+  Jc(dialog.querySelector(".kb-bar"));
   const enhance=new MutationObserver(()=>{if(dialog.open && root.querySelector("select:not([data-rc-enhanced])"))Jc(root);});
   enhance.observe(root,{childList:true,subtree:true});
   dialog.addEventListener("close",()=>enhance.disconnect(),{once:true});
@@ -207,7 +210,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     const filterMap=Object.fromEntries(factors.map(f=>[f.id,f.label]));
     root.innerHTML=`<section class="kb-page">
       <div class="kb-row kb-menu">
-        ${button("new","Добавить источник","",true)}${button("table","Загрузить таблицу")}
+        ${button("new","Добавить источник поправки","",true)}${button("table","Загрузить таблицу")}
         ${button("compare","Сравнить","disabled")}
       </div>
       <div class="kb-filter">
@@ -242,15 +245,15 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
         if(i!==j)choices["s"+i+j]="СтатРиелт 01.01.2024 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
       }));
       const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
-        ?`<section class="kb-card"><div><strong>Квартиры · примеры для сверки</strong>
-          <p class="kb-hint">По отчёту № 483046. До сверки в расчёт не попадут.</p>
-          <div class="kb-row">${!factor || factor==="f01"?button("example","Лейфер 2025 · торг",'data-id="b2"'):""}
-          ${!factor || factor==="f44"?button("example","СтатРиелт 2026 · этаж",'data-id="a01"'):""}</div></div>
+        ?`<section class="kb-card"><div><strong>Поправки для квартир</strong> ${info("2025 и 2026 — годы издания. Торг — возможная скидка от цены объявления до цены сделки. Этаж — разница в цене квартир на разных этажах.")}
+          <p class="kb-hint">Примеры из отчёта № 483046. Перед расчётом сверьте с оригиналом.</p>
+          <div class="kb-row">${!factor || factor==="f01"?button("example","Торг — Лейфер (2025)",'data-id="b2"'):""}
+          ${!factor || factor==="f44"?button("example","Этаж — СтатРиелт (2026)",'data-id="a01"'):""}</div></div>
           ${select("published","Все примеры · объект / аналог",choices)}</section>`:"";
       cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
         "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
         "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
-        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"В разделе пока нет строк"}</h3>
+        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"Сохранённых источников пока нет"}</h3>
           ${scope==="current"?button("refs","Посмотреть издания и исследования"):""}</div>`:""}
         ${rows.map(({rule:r,status:st,reasons})=>{
           const id=refs?r.id:r.versionId;
