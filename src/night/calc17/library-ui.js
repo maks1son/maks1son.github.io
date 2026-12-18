@@ -1,4 +1,5 @@
-import { bargaining, levels, publishedValue } from "./published-values.js";
+import { Jc } from "../controls.js";
+import { bargaining, levels, aprilLevels, publishedValue } from "./published-values.js";
 import { isBargainingCitation, isFloorCitation } from "./engine-published-criteria.js";
 import "./library.css";
 import { FACTORS, REFERENCES, evaluateRule, filterRules } from "./catalog.js";
@@ -106,6 +107,9 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     callback?.(book?activeRules(book):undefined,chosen);
   },{once:true});
   dialog.showModal();
+  const enhance=new MutationObserver(()=>{if(dialog.open && root.querySelector("select:not([data-rc-enhanced])"))Jc(root);});
+  enhance.observe(root,{childList:true,subtree:true});
+  dialog.addEventListener("close",()=>enhance.disconnect(),{once:true});
   function edit(input,original,showImport=false){
     clear();
     editor=editSource(root,{seed:input,factors,warning,back:goBack,original,showImport,picking,
@@ -231,11 +235,18 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
       if(!factor || factor==="f01")bargaining.forEach(([label,value],i)=>{
         choices["b"+i]="Лейфер 2025 · активный рынок · "+label+" · −"+pretty(value)+" %";
       });
+      if(!factor || factor==="f44")aprilLevels.forEach(([x,a],i)=>aprilLevels.forEach(([y,b],j)=>{
+        if(i!==j)choices["a"+i+j]="СтатРиелт 01.04.2026 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
+      }));
       if(!factor || factor==="f44")levels.forEach(([x,a],i)=>levels.forEach(([y,b],j)=>{
         if(i!==j)choices["s"+i+j]="СтатРиелт 01.01.2024 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
       }));
       const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
-        ?select("published","Из опубликованных отчётов · объект / аналог",choices):"";
+        ?`<section class="kb-card"><div><strong>Квартиры · примеры для сверки</strong>
+          <p class="kb-hint">По отчёту № 483046. До сверки в расчёт не попадут.</p>
+          <div class="kb-row">${!factor || factor==="f01"?button("example","Лейфер 2025 · торг",'data-id="b2"'):""}
+          ${!factor || factor==="f44"?button("example","СтатРиелт 2026 · этаж",'data-id="a01"'):""}</div></div>
+          ${select("published","Все примеры · объект / аналог",choices)}</section>`:"";
       cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
         "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
         "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
@@ -282,6 +293,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
       const {kb:cmd,id}=hit.dataset;
       const row=book.versions.find(v=>v.versionId===id);
       oldScroll=pageEl.scrollTop;lastId=id || "";
+      if(cmd==="example")return edit(publishedValue(id));
       if(cmd==="refs"){scope="refs";page=0;list();}
       if(cmd==="new"||cmd==="table")edit({factorId:factor || "f01"},null,cmd==="table");
       if(cmd==="view")view(row);

@@ -271,3 +271,32 @@
   .f17 .f-matrix .f-cell { min-width:0; max-width:100%; }
 }
 @media print { .f17 dialog.f-drawer {display:none!important;} }
+
+.f17 dialog.f-screen { width:100vw; inset:0; border:0; }
+.f17 dialog.f-screen > :is(header,footer,.f-body) {
+  padding-inline:max(18px, (100vw - 1060px) / 2);
+}
+.f17 .f-screen .f-grid { gap:14px; }
+.f17 .f-screen .f-body > * + * { margin-top:16px; }
+.f17 .f-field .rc-select { min-width:0; width:100%; }
+.f17 .rc-select-trigger { text-align:start; }
+.f17 .f-summary .f-reason { font-size:clamp(20px,1.35em,32px); line-height:1.3; letter-spacing:normal; }
+.f17 .f-summary > div:first-child { min-width:0; flex:1 1 350px; }
+.f17 .info-tip-wrap { vertical-align:middle; }
+.f17 .f-summary .f-line { overflow:visible; }
+
+.f17 .f-explain { display:flex; align-items:start; gap:5px; min-width:0; }
+.f17 .f-explain .f-field { flex:1; min-width:0; }
+
+@supports (appearance:base-select) {
+  select[data-native="true"]:not([multiple]),
+  select[data-native="true"]:not([multiple])::picker(select) { appearance:base-select; }
+  select[data-native="true"]::picker(select) {
+    background:var(--surface,Canvas); color:var(--text,CanvasText); font:inherit;
+    border:1px solid var(--border); border-radius:14px; padding:5px; box-shadow:var(--float);
+  }
+  select[data-native="true"] option { border-radius:9px; padding:8px 12px; }
+  select[data-native="true"] option:is(:checked,:hover,:focus) {
+    color:var(--primary); background:color-mix(in srgb,var(--primary) 9%,transparent);
+  }
+}

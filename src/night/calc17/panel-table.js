@@ -1,11 +1,38 @@
+import { info } from "./panel-html.js";
+import { decisionDependencies } from "./engine-context.js";
 import { weightNames,modes,directions,coords,getConfig,decisionAt,rowOf,stepOf,selected,numberOf,dirtyStep,bindingOf,characteristic,sourceTitle } from "./panel-core.js";
 import { h,moneyText,num,rub,sqm,wt,valOf,layerName,hint,warn,fold,heading,btn,idBtn,line,check,select,metrics,issueList } from "./panel-html.js";
 
 function shortAddress(address) {
   const input=String(address || "").trim();
-  const chunks=input.split(/,\s*/);
-  const index=chunks.findIndex(part=>/^(?:ул\.|улица\s|пр-т\s|проспект\s|пер\.|б-р\s|шоссе\s|бул\.)/iu.test(part));
-  return index>0 ? chunks.slice(index).join(", ") : input || "Без адреса";
+  return input || "Без адреса";
+}
+function blockers(item,result) {
+  const pending=result.rows.flatMap(row=>(row.steps || []).filter(dirtyStep).map(step=>({row,step})));
+  const changed=new Set();
+  const names={area:"площадь",address:"адрес",floor:"этаж",totalFloors:"этажность",price:"цена",rooms:"комнаты",city:"город",district:"район",finish:"отделка",wallMaterial:"материал стен",housingClass:"класс жилья",segment:"сегмент",market:"рынок",activity:"активность рынка",priceType:"тип цены"};
+  for(const {row,step} of pending){
+    const d=step.decision, prev=d?.dependencies;
+    if(prev?.calc17Deps!==1 || step.mode!=="review")continue;
+    const next=decisionDependencies(item.objectData,item.analogs.find(a=>a.id===row.id),step.factorId,prev.ruleInputs?d.source:null);
+    if(prev.valuationDate!==next.valuationDate)changed.add("дата оценки");
+    for(const side of ["subject","analog","context"]){
+      if(side==="context" && d.legacy && d.locked && !d.source)continue;
+      for(const [key,value] of Object.entries(next[side] || {})){
+        if(JSON.stringify(prev[side]?.[key])===JSON.stringify(value))continue;
+        const label=names[key] || (key===step.factorId ? step.label : side==="context" ? "условия оценки" : step.label);
+        const before=prev[side]?.[key];
+        const change=[before,value].every(v=>v!=null && ["number","string"].includes(typeof v) && String(v).length<=16) && String(before)!==String(value)
+          ? ` (${before} → ${value})` : "";
+        const who=side==="analog" ? "аналог №"+numberOf(item,row.id) : side==="subject" ? "объект" : "условия";
+        changed.add(who+" · "+label+change);
+      }
+    }
+  }
+  if(changed.size)return "Изменились данные · "+[...changed].slice(0,3).join(", ");
+  if(!result.selectedCount)return item.analogs.length ? "Выберите аналоги" : "Добавьте аналоги во вкладке «Аналоги и поправки»";
+  const first=pending[0];
+  return first ? `Аналог №${numberOf(item,first.row.id)} · ${first.step.label}. ${first.step.issues?.[0] || "Проверьте значение"}` : result.issues?.[0] || "Проверьте исходные данные";
 }
 function shortName(f) {
   const keys={f01:"Торг",f54:"Отделка",f24:"Стены",f44:"Этаж",f38:"Площадь",f04:"Права",f47:"Балкон",f15:"Транспорт"};
@@ -34,20 +61,23 @@ function variation(v) {
 }
 function summary(ui,item,result,base) {
   const calculating=ui.view==="influence";
-  const missing=result.rows.some(r=>r.steps?.some(step=>step.mode==="missing"));
-  const status=result.total!=null ? rub(result.total) : missing ? "Заполните поправки" : "Нет расчёта";
+  const pending=result.rows.reduce((n,r)=>n+(r.steps || []).filter(dirtyStep).length,0);
+  const status=result.total!=null ? rub(result.total) : blockers(item,result);
   const chosen=result.selectedCount;
   const individual=result.shareMode==="individual";
   const onlyShare=individual && result.shares.length===1 ? result.shares[0] : null;
   return `<div class="f-summary">
     <div aria-live="polite"><div class="f-caption">${ui.draft ? `Предпросмотр · ${h(ui.draft.name)}` : individual ? "Стоимость квартиры" : "Рыночная стоимость"}</div>
-    <div class="f-amount" data-f-total>${h(status)}</div>
-    ${line(`<b data-f-sqm>${h(sqm(result.pricePerSqm))}</b>`,`<span data-f-count>В расчёте <b>${chosen}/${item.analogs.length}</b></span>`,`<span data-f-v>Разброс <b>${h(variation(result))}</b></span>`)}
+    <div class="f-amount${result.total==null?" f-reason":""}" data-f-total>${h(status)}</div>
+    ${line(`<span data-f-count>Выбрано аналогов <b>${chosen} из ${item.analogs.length}</b></span>`,
+      result.pricePerSqm!=null && `<b data-f-sqm>${h(sqm(result.pricePerSqm))}</b>`,
+      Number.isFinite(result.variationCoeff) && chosen>=2 && `<span data-f-v>Разброс <b>${h(variation(result))}</b> ${info("Насколько цены за м² после поправок отличаются от средней. Чем меньше процент, тем ближе цены.")}</span>`)}
+    ${result.total==null && pending ? btn("pending-view",`Проверить поправки · ${pending}`,{},"f-link") : ""}
     ${onlyShare ? `<strong data-f-share-total>Доля ${h(onlyShare.num)}/${h(onlyShare.den)}: ${rub(onlyShare.rounded)}</strong>` : ""}
     ${ui.draft ? hint(`В деле: ${rub(base.total)}. Вариант не применён.`) : ""}</div>
     <div class="f-end">
       ${ui.draft ? line(btn("save-draft","Сохранить вариант"),btn("apply-draft","Применить к делу",{disabled:result.total==null},"is-primary"), btn("discard","Вернуть"))
-        : line(calculating ? idBtn("view","Изменить поправки","compact","is-primary") : btn("factors","Добавить поправку",{},"is-primary"),
+        : line(calculating ? idBtn("view","Изменить поправки","compact","is-primary") : btn("factors","Добавить поправку к аналогам",{},"is-primary"),
           calculating ? btn("compare","Сравнить варианты") : btn("bulk","Применить справочник"))}
       ${line(!!(ui.draft ? ui.draft.undo.length : ui.undo.length) && btn("undo","Отменить правку",{},"f-link"),
         calculating && !ui.draft && btn("new-draft","Новый вариант",{},"f-link"),btn("history","История",{},"f-link"),(!calculating || ui.draft) && btn("compare","Сравнить варианты",{},"f-link"))}
@@ -61,7 +91,7 @@ function toolbar(ui,item) {
     <div role="group" aria-label="Вид расчёта" class="f-line">${views.map(([v,label])=>idBtn("view",label,v,"",{"aria-pressed":String(ui.view===v)})).join("")}</div>
     ${calculating ? line(btn("weights","Настроить веса"),btn("shares","Изменить доли")) :
       line(btn("properties","Характеристики"),btn("context","Условия оценки"),
-        ui.draft && btn("bulk","Применить справочник"),ui.draft && btn("factors","Добавить поправку"))}
+        ui.draft && btn("bulk","Применить справочник"),ui.draft && btn("factors","Добавить поправку к аналогам"))}
     ${!calculating ? fold("Ещё",line(btn("factors","Порядок поправок"),btn("custom","Своя поправка"),btn("presets","Наборы"),btn("reset","Сбросить поправки…"))) : ""}
   </div>`;
 }
@@ -129,8 +159,8 @@ function corrections(ui,item,result) {
   const left=result.rows.reduce((n,r)=>n+(r.steps || []).filter(dirtyStep).length,0);
   const picks=(cfg.groups || []).map(g=>idBtn("group",g.label,g.id,"f-link",{title:g.factorIds.map(id=>cfg.factors.find(f=>f.id===id)?.label).join(" · ")}));
   return `${line(result.rows.length > 0 && hint(result.rows.some(r=>r.steps?.some(step=>step.mode==="missing"))
-      ? "Нажмите «Нет данных» и задайте поправку. В поле «Применить» выберите аналоги."
-      : "Нажмите на значение, чтобы изменить поправку для одного или нескольких аналогов."),
+      ? "Нажмите «Нет данных» и задайте поправку. Выберите, к каким аналогам её применить."
+      : "Поправки меняют цены аналогов для сравнения с объектом. Нажмите на значение, чтобы его изменить."),
     (left>0 || ui.pending) && check("pending",`Только непроверенные · ${left}`,1,ui.pending), ...picks)}
     ${!result.rows.length ? hint("Нет выбранных аналогов.") + btn("view","Выбрать аналоги",{"data-id":"influence"})
       : ui.pending && !left ? hint("Все значения проверены.") : ui.view==="compact" ? compact(item,result,ui) : detailRow(item,result,ui)}`;
@@ -138,22 +168,23 @@ function corrections(ui,item,result) {
 function sharesTable(item,result) {
   const cfg=getConfig(item);
   const mode = cfg.shareMode==="individual";
-  return `<section class="f-block">${heading("Стоимость по долям")}
+  return `<section class="f-block"><h3>Стоимость по долям ${info("В обычном режиме стоимость делится по долям собственников. При отдельной оценке долю можно скорректировать.")}</h3>
     ${hint(mode ? "Самостоятельные доли · отдельные решения" : "Распределение стоимости полного права")}
     ${result.partialShares && mode ? hint(`Оценивается ${wt(result.shareFractionTotal)} полного права. Остаток не распределяется.`) : ""}
     ${(item.objectData.shares || []).map(sh=>{
       const r=result.shares.find(x=>x.id===sh.id);
       const d=cfg.shareDecisions?.[sh.id];
       return `<div class="f-share"><div><strong>${h(sh.holder || "Не указан собственник")}</strong>
-        ${hint(`${sh.num}/${sh.den} · номинал ${rub(r?.nominal)}`)}
+        ${hint(`${sh.num}/${sh.den}`+(r?.nominal!=null?` · номинал ${rub(r.nominal)}`:""))}
         ${mode ? hint(`Поправка: ${valOf(d)} · рынок ${rub(r?.marketValue,2)}`) : ""}
         ${mode ? warn(r?.issues?.join(" ")) : ""}</div>
-        <div><b>${h(rub(r?.rounded))}</b>${mode ? idBtn("share-cell","Сверить",sh.id,"f-link") : ""}</div></div>`;
+        <div><b>${r?.rounded==null ? "После расчёта" : h(rub(r.rounded))}</b>${mode ? idBtn("share-cell","Сверить",sh.id,"f-link") : ""}</div></div>`;
     }).join("") || hint("Доли пока не указаны.")}
     ${result.shareRoundingDifference ? warn(`Разница от независимого округления долей: ${rub(result.shareRoundingDifference)}.`) : ""}
     </section>`;
 }
 function stats(result) {
+  if(result.meanPrice==null)return `<section class="f-block">${heading("Качество выборки")}${hint("Цена за м² появится после расчёта. Для разброса нужны цены минимум двух аналогов.")}</section>`;
   const method=weightNames[result.weightMode] || weightNames.count;
   return `<section class="f-block">${heading("Качество выборки")}
     ${metrics([["Средняя цена",sqm(result.meanPrice)],["Медиана",sqm(result.medianPrice,2)],["Минимум",sqm(result.minPrice)],["Максимум",sqm(result.maxPrice)],["Отклонение",sqm(result.stdDev)],["Коэффициент вариации",variation(result)]])}
@@ -165,13 +196,14 @@ function stats(result) {
 }
 function influence(ui,item,result) {
   return `<div class="f-columns"><div><section class="f-block">
-    ${heading("Влияние аналогов")}
+    <h3>Выбор аналогов ${info("Для расчёта берутся цены отмеченных квартир с учётом поправок и веса каждой квартиры.")}</h3>
     ${hint("Отметьте аналоги и сравните итог. Чтобы сохранить выбор, нажмите «Применить к делу».")}
     ${line(btn("select-all","Выбрать все"),btn("reset-selection","Вернуть исходный состав"))}
-    <div class="f-sample"><div class="f-running"><span>${result.selectedCount}/${item.analogs.length} · ${sqm(result.pricePerSqm)}</span><b>${rub(result.total)}</b></div>${item.analogs.map((a,i)=>{
+    <div class="f-sample"><div class="f-running"><span>Выбрано ${result.selectedCount} из ${item.analogs.length}</span><b>${result.total==null ? "" : rub(result.total)}</b></div>${item.analogs.map((a,i)=>{
       const r=rowOf(result,a.id);
+      const pending=r?.steps?.find(dirtyStep);
       return `<div class="f-member" data-aid="${h(a.id)}">${check("sample",`№ ${i+1} · ${shortAddress(a.address)}`,a.id,a.selected,{title:a.address})}
-        <span><b>${r ? sqm(r.finalAdjustedPrice) : "Исключён"}</b> ${r ? wt(r.weight) : ""}</span></div>`;
+        <span><b>${r ? pending ? btn("cell","Проверить",{"data-aid":a.id,"data-fid":pending.factorId},"f-link") : r.finalAdjustedPrice==null ? idBtn("audit","Подробнее",a.id,"f-link") : sqm(r.finalAdjustedPrice) : "Исключён"}</b> ${r?.weight!=null ? wt(r.weight) : ""}</span></div>`;
     }).join("") || hint("В деле нет аналогов.")}</div></section>${sharesTable(item,result)}</div>${stats(result)}</div>`;
 }
 function pageMarkup(ui,item,result,base) {

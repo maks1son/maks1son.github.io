@@ -1,3 +1,4 @@
+import { info } from "./panel-html.js";
 import { types, directions, bindingOf, modes, safeKey, uid, now, asNum, getConfig, decisionAt, calc, stepOf, factorById, selected, numberOf, sourceTitle, coords, characteristic, copyForEdit, reconcileGroups, restore, assign, bookDecision, eligible, suggested, isRange, isOutlier, sourceDecision } from "./panel-core.js";
 import { h, num, rub, sqm, pct, valOf, descOf, valUnit, layerName, ruleText, hint, warn, fold, btn, idBtn, line, grid, field, decimal, note, check, select, list, metrics, why } from "./panel-html.js";
 
@@ -145,7 +146,9 @@ function cellForm(item,result,s) {
   }).sort((a,b)=>["eligible","review","blocked"].indexOf(a[3])-["eligible","review","blocked"].indexOf(b[3]));
   const useRule = s.mode==="source";
   const fields = [
-    s.custom && grid(field("label","Название",f.label,{required:true}),field("group","Группа",f.group)),
+    !s.shareId && (s.custom ? hint("Задайте отличие от объекта и отметьте аналоги, чьи цены нужно изменить.") :
+      line(hint("Меняется расчётная цена аналога. Цена объявления сохранится."), info("Плюс увеличивает цену аналога, минус уменьшает её при прямой процентной поправке. Ноль оставляет цену прежней."))),
+    s.custom && grid(field("label","Название",f.label,{required:true}),field("group","Группа поправок",f.group)),
     opts.length || s.versionId ? select("versionId","Источник",[["","Собственное решение"],...opts,...(s.versionId && !rule ? [[s.versionId,"Версия недоступна для новых назначений"]] : [])],s.versionId) : "",
     useRule && rule && state ? [
       hint(ruleText(rule)),why(rule,state,idBtn("original","Исходная таблица",rule.versionId)),warn(state.reasons.join(" ")),
@@ -157,7 +160,7 @@ function cellForm(item,result,s) {
     !useRule && field("sourceNote","Источник информации",s.sourceNote,{placeholder:"Например, реквизиты собственного исследования"}),
     s.custom && line(btn("add-evidence","Добавить файл в базу знаний")),
     ["f53","f54","f55"].includes(f.id) && field("overlapReason","Чем отличается от других поправок на ремонт",s.overlapReason),
-    !s.shareId && !s.custom && select("target","Применить", {cell:"К этому аналогу",factor:"Ко всем подходящим аналогам",subset:"К выбранным аналогам"},s.scope),
+    !s.shareId && !s.custom && select("target","К каким аналогам применить", {cell:"К этому аналогу",factor:"Ко всем подходящим аналогам",subset:"К выбранным аналогам"},s.scope),
     s.scope==="subset" && `<div class="f-choices">${item.analogs.map((a,i)=>check("apply-to",`№ ${i+1} · ${a.address || "Без адреса"}`,a.id,s.aids.includes(a.id))).join("")}</div>`,
     !s.custom && s.scope==="subset" && item.analogs.some(analog=>analog.id!==a?.id && bindingOf(decisionAt(getConfig(item),analog.id,f.id)).scope==="cell") &&
       check("overrideCells","Заменить индивидуальные решения у других отмеченных аналогов",1,s.overrideCells),

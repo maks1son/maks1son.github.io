@@ -170,7 +170,8 @@ export function evaluateRule(rule, context = {}) {
       else if (String(fact) !== rows[i]) reject('Не совпадает строка этажности ' + (i ? 'аналога' : 'объекта') + ': ' + fact + '; выбрана ' + rows[i] + '.');
     }
     if (rows?.includes('7')) reasons.push('Обоснуйте выбор среднего для верхнего этажа с учётом лифта и технического этажа.');
-    if (validDay(day) && day > '2024-01-01') reasons.push('Срез на 01.01.2024: обоснуйте, почему соотношение применимо на другую дату.');
+    const april=rule.catalogueId==='report-483046-floor-2026Q2';
+    if (validDay(day) && day > (april?'2026-04-01':'2024-01-01')) reasons.push('Срез на '+(april?'01.04.2026':'01.01.2024')+': обоснуйте, почему соотношение применимо на другую дату.');
   }
   const dates = { publicationDate, periodFrom, periodTo, validFrom, validTo, valuationDate: day }
   for (const [key, value] of Object.entries(dates)) {

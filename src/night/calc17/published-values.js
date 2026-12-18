@@ -11,7 +11,17 @@ export const levels = [
   ["Верхний этаж",0.95,7],
   ["Первый с коммерческой перспективой",1.02,5]
 ];
+// Report 483046, pp. 25–26. Keep the 2024 rows intact for existing cases.
+export const aprilLevels = levels.map(([label,,row],i)=>[label,[1,0.94,0.95,1.05][i],row]);
 export function publishedValue(id) {
+  if(/^a[0-3][0-3]$/.test(id) && id[1]!==id[2]){
+    const older=publishedValue("s"+id.slice(1));
+    return {...older,edition:"01.04.2026",catalogueId:"report-483046-floor-2026Q2",
+      asOfDate:"2026-04-01",publicationDate:"2026-04-10",periodFrom:"2026-01-01",periodTo:"2026-03-31",
+      subjectValue:aprilLevels[id[1]][1],analogValue:aprilLevels[id[2]][1],
+      table:"Этаж · отчёт № 483046",page:"25–26",url:"https://ru.scribd.com/document/1050154138/Report",
+      notes:"По цитате в отчёте № 483046. СтатРиелт на 01.04.2026. Сверьте с оригиналом и датой оценки. Для верхнего этажа учитывайте лифт и технический этаж."};
+  }
   if(/^b[0-3]$/.test(id)){
     const i=Number(id[1]), [row,value]=bargaining[i];
     return {factorId:"f01", publisher:"Лейфер", title:"Квартиры · торг", edition:"2025",year:"2025",

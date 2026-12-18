@@ -4662,7 +4662,7 @@ function mountWorkspace({
           <strong>Только проект отчёта</strong>
           <div>${L(W.errors.join(" · "))}</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" data-focus-case-signer>${V("user-check")} Проверить подписанта</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-focus-case-signer>${V("user-check")} Кто подписывает отчёт</button>${renderInfoBadge("Проверьте ФИО и полномочия человека, который подписывает отчёт.")}
       </div>
     `;
     return `

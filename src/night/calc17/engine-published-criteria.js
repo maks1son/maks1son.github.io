@@ -2,7 +2,7 @@
 // Kept apart from the arithmetic. These checks also protect previously saved versions.
 export const isBargainingCitation = r => r?.catalogueId === 'report-483046-bargaining' ||
   (r?.factorId === 'f01' && /^https:\/\/ru\.scribd\.com\/document\/1050154138(?:\/|$)/u.test(r.url || ''));
-export const isFloorCitation = r => r?.catalogueId === 'report-N0512-floor-2024Q1' ||
+export const isFloorCitation = r => r?.catalogueId === 'report-483046-floor-2026Q2' || r?.catalogueId === 'report-N0512-floor-2024Q1' ||
   (r?.factorId === 'f44' && /^https:\/\/rus-on\.ru\/files\/96173\/339549\.pdf(?:#|$)/u.test(r.url || ''));
 const yes = v => v === true || ['да','есть','yes'].includes(String(v ?? '').trim().toLowerCase()) ? true :
   v === false || ['нет','no'].includes(String(v ?? '').trim().toLowerCase()) ? false : null;

@@ -1,3 +1,4 @@
+import { Jc } from "../controls.js";
 import "./panel.css";
 import { getConfig,calc,now,selected,numberOf,decisionAt,suggested,asNum,editionKey,byEdition,makePreset,copyForEdit } from "./panel-core.js";
 import { previewSelection,h,rub,hint,warn,fold,heading,btn,idBtn,line,field,check,list,issueList,descOf,amountPair,showErrors } from "./panel-html.js";
@@ -20,7 +21,7 @@ function identity(el) {
 function refocus(parent,key) {
   if (!key) return false;
   const target=[...parent.querySelectorAll("[data-f],input,select,textarea")].find(el=>identity(el)===key && !el.disabled);
-  target?.focus({preventScroll:true});
+  (target?.closest(".rc-select")?.querySelector(".rc-select-trigger") || target)?.focus({preventScroll:true});
   return !!target;
 }
 
@@ -77,6 +78,7 @@ function mountPanel(root,api) {
     const opened=[...page.querySelectorAll(".f-compact details[open]")].map(el=>el.closest("tr")?.querySelector("[data-id]")?.dataset.id);
     activeResult=calc(item());
     page.innerHTML=pageMarkup(ui,item(),activeResult,ui.draft ? calc(base) : activeResult);
+    Jc(page);
     for (const el of page.querySelectorAll(".f-compact details")) if (opened.includes(el.closest("tr")?.querySelector("[data-id]")?.dataset.id)) el.open=true;
     page.querySelector(".f-scroll")?.scrollTo({top:pos[0],left:pos[1],behavior:"instant"});
     if (focus && !refocus(page,focus)) page.querySelector('[data-f="bulk"],[data-f="compare"]')?.focus({preventScroll:true});
@@ -149,7 +151,9 @@ function mountPanel(root,api) {
       <footer>${btn("preview-details","Сверить",{"data-f-counts":true,hidden:true},"f-link")}<p class="f-error" data-f-error role="alert" hidden></p>
       ${line(btn("back",current.parent ? "Назад" : "Отмена"),current.preview && btn("confirm",current.button || "Применить",{},"is-primary"))}</footer>`;
     for (const el of sheet.querySelectorAll("details")) if (opened.includes(el.querySelector("summary")?.textContent)) el.open=true;
+    sheet.classList.toggle("f-screen",!!current.kind || current.title==="Сравнить варианты");
     if (!sheet.open) sheet.showModal();
+    Jc(sheet);
     preview();
     sheet.querySelector("[data-f-body]").scrollTop=y;
     if (!refocus(sheet,focus)) sheet.querySelector("h2").focus({preventScroll:true});
@@ -389,6 +393,7 @@ function mountPanel(root,api) {
         if (current.submit) return current.submit(out);
         return commit(out.next,out.label);
       }
+      case "pending-view": ui.pending=true;ui.view="compact";return draw();
       case "view": ui.view=id;return draw(identity(el));
       case "fold": if (ui.collapsed.has(id)) ui.collapsed.delete(id); else ui.collapsed.add(id); return draw(identity(el));
       case "bulk": return showBulk();

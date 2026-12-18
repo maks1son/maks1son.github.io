@@ -69,7 +69,7 @@ const check = (name,label,value,checked=false,attrs={}) =>
   `<label class="f-check"><input type="checkbox" name="${h(name)}" value="${h(value)}"${checked ? " checked" : ""} ${attr(attrs)}><span>${h(label)}</span></label>`;
 function select(name,label,options,value="",attrs={}) {
   const entries = Array.isArray(options) ? options : Object.entries(options);
-  return `<label class="f-field">${h(label)}<select name="${h(name)}" class="pilot-field" data-native="true" ${attr(attrs)}>${entries.map(([v,text,disabled]) => `<option value="${h(v)}"${String(v) === String(value) ? " selected" : ""}${disabled ? " disabled" : ""}>${h(text)}</option>`).join("")}</select><small data-error-for="${h(name)}" hidden></small></label>`;
+  return `<label class="f-field">${h(label)}<select name="${h(name)}" class="pilot-field" ${attr(attrs)}>${entries.map(([v,text,disabled]) => `<option value="${h(v)}"${String(v) === String(value) ? " selected" : ""}${disabled ? " disabled" : ""}>${h(text)}</option>`).join("")}</select><small data-error-for="${h(name)}" hidden></small></label>`;
 }
 const list = items => items.filter(Boolean).length ? `<ul class="f-list">${items.filter(Boolean).map(i => `<li>${h(i)}</li>`).join("")}</ul>` : "";
 const moneyText = value => h(value).replace(/₽\/м²$/u,'<span class="f-unit">₽/м²</span>');
@@ -114,3 +114,5 @@ function showErrors(root, entries) {
   }
 }
 export { previewSelection,h,num,rub,sqm,pct,wt,valUnit,valOf,descOf,layerName,rangeText,ruleText,hint,warn,fold,heading,attr,btn,idBtn,line,grid,field,decimal,note,check,select,list,metrics,issueList,amountPair,why,moneyText,showErrors };
+
+export const info = text => `<span class="info-tip-wrap"><button type="button" class="info-tip-btn" aria-label="Пояснение"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 6v1.5"/></svg></button><span class="info-tip-popover" role="tooltip">${h(text)}</span></span>`;

@@ -1,3 +1,4 @@
+import { info } from "./panel-html.js";
 import { floorFacts, boundFloorFacts, floorAnchor, quotedFloor } from './engine-published-criteria.js';
 import { FACTORS } from "./catalog.js";
 import { sumSharesFraction } from "../../model.js";
@@ -90,13 +91,22 @@ function propertiesForm(s) {
   const native={...s.next,objectData:{...s.next.objectData,calc17:{...cfg,characteristics:{}}}};
   const input=f=>{
     const value=characteristic(native,record,f.id);
-    return field(`prop:${f.id}`,f.label,own(bag,f.id) ?? "",{placeholder:value!==""?String(value):"Не указано"});
+    const tips={
+      f10:["Расходы сверх цены квартиры","Например, покупатель отдельно оплачивает оформление сделки. Укажите, кто и за что платит."],
+      f11:["Что входит в цену","Например, мебель, техника или место на парковке. Укажите, что передают вместе с квартирой."],
+      f01:["Торг","Разница между ценой в объявлении и ожидаемой ценой сделки."],
+      f44:["Этаж","Этаж квартиры. Этажность всего дома указывается в карточке."],
+      f38:["Общая площадь","Площадь квартиры в м²."]
+    };
+    const tip=tips[f.id];
+    const control=field(`prop:${f.id}`,tip?.[0] || f.label,own(bag,f.id) ?? "",{placeholder:value!==""?String(value):"Не указано"});
+    return tip ? `<div class="f-explain">${control}${info(tip[1])}</div>` : control;
   };
   const rows=s.choices.filter(f=>!cfg.factors.some(x=>x.id===f.id));
   const groupNames=[...new Set(rows.map(f=>f.group))];
   return [
     select("record","Карточка",[["","Объект оценки"],...s.next.analogs.map((a,i)=>[a.id,`№ ${i+1} · ${a.address || "Без адреса"}`])],s.record),
-    hint("Значения для сравнения по фактору. Исходные поля карточки показаны в подсказках и не заменяются."),
+    hint("Серым показаны данные карточки. Введённые значения действуют только в сравнении."),
     quotedForm(record || s.next.objectData,bag),
     ...(record ? [field("prop:housingClass","Класс квартиры-аналога для скидки",bag.housingClass??"",{placeholder:record.housingClass||"По общим условиям"})] : []),
     grid(...cfg.factors.map(input)),
@@ -108,11 +118,11 @@ function factorsForm(s) {
   const list=s.choices.filter(f=>!cfg.factors.some(x=>x.id===f.id));
   return [
     heading("Добавить поправку"),
-    hint("Раскройте группу и отметьте нужные факторы."),
-    ...[...new Set(list.map(f=>f.group))].map(group=>fold(group,list.filter(f=>f.group===group).map(f=>check("enable",f.label,f.id,false)).join(""),false,`data-list="${h(group)}"`)),
-    line(btn("custom","Создать свою поправку")),
-    heading("В расчёте"),
-    hint("Порядок сверху вниз. Для общей исходной цены укажите одно имя базы у соседних факторов."),
+    hint("Выберите, чем аналоги отличаются от объекта. После добавления задайте значения для каждого аналога."),
+    ...[...new Set(list.map(f=>f.group))].map(group=>fold(group,list.filter(f=>f.group===group).map(f=>check("enable",({f10:"Расходы сверх цены квартиры",f11:"Что входит в цену квартиры"})[f.id] || f.label,f.id,false)).join(""),false,`data-list="${h(group)}"`)),
+    line(btn("custom","Добавить условие, которого нет в списке")),
+    line(heading("В расчёте"),info("Поправки применяются по очереди. Если два фактора описывают одно отличие, отключите лишний, чтобы не учесть его дважды.")),
+    hint("Соседние поправки с одинаковым названием базы считаются от одной цены."),
     cfg.factors.map((f,i)=>`<div class="f-row">
       ${line(`<strong>${i+1}. ${h(f.label)}</strong>`,idBtn("up","Выше",f.id,"f-link",{disabled:i===0}),
         idBtn("down","Ниже",f.id,"f-link",{disabled:i===cfg.factors.length-1}),idBtn("exclude","Отключить",f.id,"f-link"))}
