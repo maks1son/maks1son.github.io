@@ -124,3 +124,6 @@
 }
 
 .kb-shell .kb-bar > .info-tip-wrap { flex:0 0 auto; }
+
+.kb-shell .kb-intro { padding: 16px 20px; background: var(--bg-card); border-radius: 14px; line-height: 1.45; }
+.kb-shell .kb-intro p { margin: 6px 0 0; max-width: 98ch; }

@@ -354,8 +354,8 @@ const wt = {
 function It() {
   return `<div class="ls-stack">
     <div class="ls-stack ls-material-drop" data-ls-drop>
-      <label class="ls-field"><span>Объявления и материалы</span>
-      <textarea data-ls-incoming rows="3" placeholder="Тексты через пустую строку. Файлы можно перетащить."></textarea></label>
+      <label class="ls-field"><span>Объявления для проверки</span>
+      <textarea data-ls-incoming rows="3" placeholder="Вставьте снимок или текст. Отделяйте тексты пустой строкой. Нажмите «В очередь», затем откройте результат для сверки."></textarea></label>
       <div class="ls-row-title">
         <label class="ls-file ls-btn ls-secondary">${Te("attach")}<span>Файлы</span><input type="file" data-ls-materials multiple></label>
         ${$("enqueue", "В очередь", "plus", "ls-primary")}

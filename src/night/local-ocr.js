@@ -947,7 +947,7 @@ function supportsSimd() {
   ]);
   return !!globalThis.WebAssembly?.validate?.(probe);
 }
-async function wr(s, n) {
+async function wr(s, n, language = "rus") {
   n?.throwIfAborted?.();
   const o = me(Je),
     l = new URL(me(supportsSimd() ? simdCore : Ve));
@@ -961,7 +961,7 @@ async function wr(s, n) {
         once: !0
       }), i = setTimeout(f, 25e3);
     }),
-    N = pr.createWorker("rus", 1, {
+    N = pr.createWorker(language, 1, {
       workerPath: o,
       workerBlobURL: !1,
       corePath: l.href,

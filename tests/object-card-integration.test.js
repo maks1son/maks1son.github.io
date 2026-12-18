@@ -58,3 +58,45 @@ test('ручное уточнение цели после предпросмот
   assert.equal(merged.objectData.purpose,'Уточнённый текст\nвручную');
   assert.equal(merged.deal.externalId,'SYNTH-17');
 });
+
+test('заявка, отдельные строки права и паспортные данные не смешиваются',()=>{
+  const data=Sn([
+    'Номер отчёта: 7/24-1',
+    'Кадастровый номер: 63:09:9999999:1042',
+    'Назначение: Жилое помещение','Наименование: Квартира',
+    'Правообладатель: Примерова Вера Ильинична',
+    'Вид права: Собственность','Доля в праве: 1/1',
+    'Ограничения прав и обременения объекта недвижимости: не',
+    'зарегистрировано','УЧЕБНЫЙ МАКЕТ'
+  ].join('\n')).data;
+  assert.equal(data.cadastralNumber,'63:09:9999999:1042');
+  assert.equal(data.reportNumber,'7/24-1');
+  assert.equal(data.shares[0].holder,'Примерова Вера Ильинична');
+  assert.equal(data.encumbrances,'не зарегистрировано');
+  assert.equal(data.propertyType,'Жилое помещение (квартира)');
+  assert.equal(Sn('Кадастровый номер: 63:09:9999999:10З2').data.cadastralNumber,undefined);
+  assert.match(Sn('Паспорт гражданина РФ: 00 00 000042\nДата выдачи: 15.04.2009').data.clientPassport,/00 00 000042/);
+  assert.equal(Sn('16 ноября 2026 г.\nПримеров Иван').data.buildYear,undefined);
+});
+
+test('осмотр даёт дату и сведения об оснащении и дворе',()=>{
+  const data=Sn('Акт осмотра квартиры\nДата осмотра: 16.11.2026, 11:30\nЛоджия одна, остеклена.\nМебель и бытовая техника имеются.\nДетская площадка есть, спортивной нет.\nРасстояние до остановки: 280 м.').data;
+  assert.deepEqual([data.inspectionDate,data.balcony,data.furniture,data.playground,data.sportsGround,data.stopDistance],
+    ['2026-11-16','да','да','да','нет','280 м']);
+});
+
+test('объявление с правой колонкой не заимствует цену дома и ежемесячный платёж',async()=>{
+  const {listingScreenText}=await import('../src/night/listing-screenshot.js');
+  const {C3}=await import('../src/night/listings.js');
+  const header='avito.ru/example/kvartiry/2-k._kvartira_123456789?context=hidden\n4000000#L\n80000P 3am';
+  const text='О доме\nОт 2,4 до 375 млн Р\nСамарская обл. Самара, ул. Тестовая,\n17\nПоказать на карте\n2-к. квартира, 50 м?, 2/5 эт.\nПлощадь кухни: 8 м?\nСанузел: раздельный\nот 35 000 Р/мес.';
+  const result=listingScreenText(text,header);
+  assert.doesNotMatch(result,/hidden|375 млн/);
+  const row=C3(result);
+  assert.deepEqual([row.source,row.price,row.area,row.rooms,row.floor,row.totalFloors,row.kitchenArea,row.bathroom],
+    ['Авито',4000000,50,2,2,5,8,'раздельный']);
+  assert.match(row.address,/Тестовая, 17/);
+  assert.equal(C3('От 2,4 до 375 млн Р\n35 000 ₽/мес.').price,null);
+  assert.doesNotMatch(listingScreenText(text,header.replace('4000000','7000000')),/7000000 ₽/);
+  assert.doesNotMatch(listingScreenText(text,header+'\n5000000#L'),/4000000 ₽/);
+});

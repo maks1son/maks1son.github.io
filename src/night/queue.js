@@ -686,12 +686,17 @@ function QV(t, e) {
 }
 function dU(t, e, a) {
   return `<header class="ls-heading"><div class="ls-intro"><h1>База аналогов</h1>
-     <p>Сохраните объявления и выберите похожие квартиры для расчёта стоимости.</p></div>
+     <p>Добавьте объявления, сверьте цены и адреса. Выберите дело, чтобы подобрать похожие квартиры для расчёта.</p></div>
      <div class="ls-actions">
-      ${Ie("backup", "Данные", "data", "ls-secondary ls-backup-btn", 'title="Резервная копия базы" aria-label="Данные: резервная копия базы"')}
+      ${Ie("backup", "Резервная копия", "data", "ls-secondary ls-backup-btn", 'title="Резервная копия базы" aria-label="Данные: резервная копия базы"')}
       ${Ie("candidates", "Кандидаты", "inbox", "ls-secondary")}
       ${Ie("add", "Добавить объявления", "plus", "ls-primary", 'aria-label="Добавить объявления"')}
      </div></header>
+   <details class="section-guide"><summary>Как перенести объявление в дело</summary>
+     <p>Откройте «Добавить объявления». Вставьте скриншот с адресом, общей площадью и ценой всей квартиры. Нажмите «Разобрать», затем «Править», если нужно исправить поля.</p>
+     <p>Сохраните проверенные строки. Выберите дело под строкой поиска. Отметьте предложения, нажмите «Сравнить», затем «Добавить в дело».</p>
+     <p>В «Кандидатах» можно сверить и объединить несколько снимков одного объявления. «Карта» показывает расположение, «Аналитика» помогает сравнить цены в выборке.</p>
+   </details>
    <div class="ls-toolbar">
      <label class="ls-search">${He("search")}<input data-ls-query type="search" value="${Mt(a)}" autocomplete="off" placeholder="Город, улица, дом или ссылка" aria-label="Поиск по городу, улице, дому, ID или ссылке"></label>
      ${Ie("filters", "Фильтры", "filters", "ls-secondary", 'aria-label="Фильтры" title="Фильтры"')}
@@ -846,7 +851,7 @@ function yU(t, e, a, n, r, s, i = "") {
     d = e.usages || [],
     p = [...new Set([...(e.linkedIds || []), ...(e.mergedIds || [])])],
     u = new Map((e.observations || []).map(g => [g.id, g])),
-    m = [["Материал стен", t.wallMaterial], ["Серия",t.series], ["Год постройки",t.yearBuilt], ["Состояние", t.condition], ["Отделка", t.finish], ["Балкон", t.balcony], ["Мебель", t.furniture]],
+    m = [["Материал стен", t.wallMaterial], ["Серия",t.series], ["Год постройки",t.yearBuilt], ["Состояние", t.condition], ["Отделка", t.finish], ["Балкон", t.balcony], ["Санузел", t.bathroom], ["Мебель", t.furniture]],
     h = m.filter(([, g]) => !g).map(([g]) => g.toLowerCase()),
     f = a.map(g => {
       const b = u.get(g.observationId || g.id),

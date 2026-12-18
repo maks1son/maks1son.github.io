@@ -282,3 +282,23 @@
 @media screen and (min-width:500px) {
   dialog.pilot-alerts [data-or-settings] fieldset .or-stack { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 }
+
+@media screen {
+  #app .section-guide {
+    margin: 0 0 14px; color: var(--text-muted); line-height: 1.5;
+    font-size: 15px; max-width: 76ch;
+  }
+  #app .section-guide summary {
+    cursor: pointer; color: var(--primary); font-weight: 600; width: fit-content;
+    padding-block: 4px;
+  }
+  #app .section-guide svg { display: none; }
+  #app .section-guide p { margin: 6px 0; color: var(--text-dark); }
+  #app [data-view-pane="map"] {position:relative;}
+  #app [data-view-pane="map"] > .section-guide {
+    position:absolute; z-index: 4; left: 18px; bottom: 100px;
+    background:var(--bg-card); border-radius:12px; padding: 5px 12px;
+    max-width:min(420px, 85%); box-shadow:0 2px 10px #0001;
+  }
+}
+@media print { .section-guide { display:none; } }

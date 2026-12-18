@@ -246,6 +246,11 @@ export async function readImage(blob, options) {
     if (region.length !== 4 || !region.every(Number.isFinite) || Math.min(left, top) < 0 ||
       Math.min(width, height) <= 0 || left + width > 100 || top + height > 100)
       throw new Error('Выберите область в пределах изображения.');
+    if (!rotation && !left && !top && width===100 && height===100 && bitmap.width>bitmap.height) {
+      const { desktopOffer }=await import('./listing-screenshot.js');
+      const offer=await desktopOffer(bitmap,signal,step=>options.progress?.(step.stage,step.pct/100));
+      if (offer) { options.onLayoutRetry?.(); return offer.text; }
+    }
     const sx = left * bitmap.width / 100, sy = top * bitmap.height / 100;
     const sw = width * bitmap.width / 100, sh = height * bitmap.height / 100;
     const rotated = rotation % 180 !== 0;

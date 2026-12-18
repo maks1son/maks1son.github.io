@@ -1,3 +1,4 @@
+import { straightenPage } from "./straighten-page.js";
 import { objectCardReport } from "./object-card-report.js";
 import { labelledText, readPersonalFields } from "./field-context.js";
 import { existingObjectImportValue, importProtection, keepManualSource, reconcileObjectImport } from "./object-card-data.js";
@@ -1144,7 +1145,7 @@ function Ta({
     c = String(s ? s.text : n).replace(/\u00a0|\u202f|\u2009/g, " ").replace(/\r/g, ""),
     l = i.url || s?.url || c.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
     d = l && !i.url ? gr(l) : i,
-    p = jf(c).text;
+    p = jf(c).text.split("\n").filter(line=>!/(?:^|\s)(?:(?:от\s+[\d .,]+\s*(?:млн|₽|руб)?\s*)?до\s+\d|ипотек|плат[её]ж)|\/\s*мес/iu.test(line)).join("\n");
   let u = s?.price || null;
   if (!u) {
     const D = p.match(/(\d+(?:[.,]\d+)?)\s*млн/i);
@@ -1229,7 +1230,7 @@ function Ta({
   const rt = [];
   return K && K.replace(/^г\.\s*[А-ЯЁа-яё-]+,\s*$/, "").length > 0 && rt.push("адрес"), u && rt.push("цена"), m && rt.push("площадь"), f && g && rt.push("этаж"), k && rt.push("материал стен"), C && rt.push("отделка"), d.source && rt.push("источник"), {
     url: l,
-    source: d.source || "Открытый рынок",
+    source: d.source || (/^Авито$/im.test(c) ? "Авито" : "Открытый рынок"),
     city: an(K) || d.city.replace(/^г\.\s*/, ""),
     address: K,
     price: u,
@@ -1260,7 +1261,7 @@ function readContractRows(text, skipped) {
   const repeated = new Set();
   const values = {};
   const labels = [
-    ["reportNumber", /номер отч[её]та\s*\/\s*дела/i],
+    ["reportNumber", /номер отч[её]та(?:\s*\/\s*дела|(?=\s*:))/i],
     ["valuationDate", /дата оценки/i],
     ["reportDate", /дата составления отч[её]та/i],
     ["client", /заказчик оценки(?:\s*\(фио\))?/i],
@@ -1397,7 +1398,7 @@ function Sn(t, xmlFile = false) {
     const s = card.remaining,
       i = s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
       c = i ? gr(i) : null,
-      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(\d{2}:\d{2}:\d{6,7}:\d+)\b/giu)],
+      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(\d{2}:\d{2}:\d{6,7}:\d+)(?![\p{L}\p{N}:]|[ \t]+\d|[-–]\d)/giu)],
       addresses = [...s.matchAll(/^[ \t]*(?:адрес|местоположение)(?:[ \t]+объекта)?[ \t]*:[ \t]*([^\r\n]+)/gimu)];
     if (new Set(numbers.map(item => item[1])).size > 1 || new Set(addresses.map(item => item[1].trim().toLowerCase())).size > 1)
       return ambiguousDocument("text");
@@ -1470,7 +1471,7 @@ function Sn(t, xmlFile = false) {
     else if (f && !layout && Number.isSafeInteger(Number(f[1]))) n.rooms = Number(f[1]);
     else if (layout && f) skipped.add("планировку и количество комнат");
     else if (c?.rooms) n.rooms = c.rooms;
-    const g = s.match(/(?:Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i) || s.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?\s*п\.?|года\s+постройки)/i);
+    const g = s.match(/(?:Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i) || s.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?[ \t]*п\.?|года\s+постройки)/i);
     g && (n.buildYear = parseInt(g[1], 10));
     const v = s.match(/^[ \t]*(?:Материал[ \t]+стен(?: здания| дома)?|Стены)[ \t]*:[ \t]*([^\n;]{2,180})/imu)?.[1]?.trim() || "";
     if (v) {
@@ -1483,6 +1484,27 @@ function Sn(t, xmlFile = false) {
     if (houseType) n.buildingType = houseType;
     const legalKind = s.match(/^[ \t]*Вид жилого помещения[ \t]*:[ \t]*(квартира|комната)[ \t]*[.;]?[ \t]*$/imu)?.[1];
     if (legalKind) n.propertyType = "Жилое помещение (" + legalKind.toLowerCase() + ")";
+    if (!legalKind && /^Назначение:\s*Жилое помещение\s*$/im.test(s) && /^Наименование:\s*Квартира\s*$/im.test(s))
+      n.propertyType = "Жилое помещение (квартира)";
+    if (/^(?:Акт|Лист) осмотра/im.test(s)) {
+      const dates = new Set([...s.matchAll(/^Дата осмотра:[ \t]*(\d{2}\.\d{2}\.\d{4})(?=,|\s|$)/gim)].map(m=>fn(m[1])));
+      if (dates.size===1 && [...dates][0]) n.inspectionDate=[...dates][0];
+      if (/^Мебель(?: и бытовая техника)?[ :]+(?:имеются|есть|да)(?:[.,]|$)/im.test(s)) n.furniture="да";
+      if (/^(?:Лоджия|Балкон) (?:одна|один),? (?:остекл|застекл)/im.test(s)) n.balcony="да";
+      const building=s.match(/^Дом (кирпичный|панельный|монолитный), (\d{4}) г\., (\d{1,2}) этаж/im);
+      if (building && !n.wallMaterial && !n.buildYear && !n.totalFloors && +building[2]>=1800 && +building[2]<=new Date().getFullYear()) {
+        n.wallMaterial=building[1].toLowerCase().replace(/ный$/,"");
+        n.buildYear=+building[2];
+        n.totalFloors=+building[3];
+      }
+      const stop=s.match(/^Расстояние до остановки:\s*(\d+(?:[.,]\d+)? (?:км|м))\.?$/im);
+      if(stop) n.stopDistance=stop[1];
+      const grounds=s.match(/^Детская площадка[ :]+(есть|нет), спортивной[ :]+(нет|есть)[.]?$/im);
+      if (grounds) {
+        n.playground=grounds[1].toLowerCase()==="есть" ? "да" : "нет";
+        n.sportsGround=grounds[2].toLowerCase()==="есть" ? "да" : "нет";
+      }
+    }
     const M = s.match(/(?:Отделка|Ремонт|Состояние\s+отделки)[^:\n]*[:\s]+([^\n]{2,50})/i)?.[1] || "";
     M && (/дизайнерск/i.test(M) ? n.finish = "дизайнерская" : /чернов|без\s+отделки|предчистов/i.test(M) ? n.finish = "черновая" : /евро|улучшенн/i.test(M) ? n.finish = "улучшенная" : /косметическ|простая/i.test(M) && (n.finish = "простая")), /санузел[^\n]{0,20}раздельн|раздельный\s+санузел/i.test(s) ? n.bathroom = "Раздельный" : /санузел[^\n]{0,20}совмещ|совмещ[её]нный\s+санузел/i.test(s) && (n.bathroom = "Совмещённый");
     const facilities = s.match(/^[ \t]*Сануз(?:ел|лы)[ \t]*:[ \t]*([^\n;]+)/imu)?.[1]?.trim();
@@ -1500,13 +1522,13 @@ function Sn(t, xmlFile = false) {
       const match = headline.exec(s);
       if (!match) return "";
       const start = match.index + match[0].length;
-      const part = s.slice(start,start+64000).split(/\n(?=[ \t]*(?:(?:[\p{L}][\p{L}\p{N} ,/().–-]{1,100}):[ \t]|(?:Раздел|Страница)\s+\d|Конец выписки|Подпись уполномоченного лица|(?:Все[ \t]+)?сведения[ \t]+(?:вымышлены|условны|носят[ \t]+справочный[ \t]+характер)|Документ[ \t]+подписан[ \t]+электронной[ \t]+подписью))|\n(?:[ \t]*\n){2,}/iu,1)[0];
+      const part = s.slice(start,start+64000).split(/\n(?=[ \t]*(?:(?:[\p{L}][\p{L}\p{N} ,/().–-]{1,100}):[ \t]|(?:Раздел|Страница)\s+\d|Учебный макет|Конец выписки|Подпись уполномоченного лица|(?:Все[ \t]+)?сведения[ \t]+(?:вымышлены|условны|носят[ \t]+справочный[ \t]+характер)|Документ[ \t]+подписан[ \t]+электронной[ \t]+подписью))|\n(?:[ \t]*\n){2,}/iu,1)[0];
       // A bare long digit sequence split by the PDF line edge is one
       // identifier, unlike a new labelled record or a new paragraph.
       return part.replace(/(?<=\d{24})[ \t]*\n[ \t]*(?=\d{2,}(?:\b|_))/gu,"").trim();
     };
     const C = labelledBody(/^[ \t]*(?:Ограничени[ея] прав и обременени[ея](?: объекта недвижимости)?|(?:Ограничения *\/ *)?Обременени[ея])[ \t]*:[ \t]*/imu);
-    if (C) n.encumbrances = C;
+    if (C) n.encumbrances = C.replace(/^не\s+зарегистрировано$/iu,"не зарегистрировано");
     const B = labelledBody(/^[ \t]*(?:Основание регистрации права|Документы-основания|Документ-основание)[ \t]*:[ \t]*/imu) ||
       s.match(/^((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/im)?.[1];
     if (B) n.basisDoc = B.trim();
@@ -1520,6 +1542,11 @@ function Sn(t, xmlFile = false) {
     // A buyer is not necessarily a title holder. A floor like "этаж 5/9"
     // after a name is not a fraction of ownership.
     const z = [...s.matchAll(/([А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+[ \t]+[А-ЯЁ][а-яё-]+)[^;\n]{0,40}?(?:[Дд]оля|[Дд]оли)(?:[ \t]+в[ \t]+праве)?[ \t:–—-]*(\d+)[ \t]*\/[ \t]*(\d+)(?![\d/])/gu)];
+    // Associate a separate fraction only inside one unambiguous owner block.
+    if (!z.length && (s.match(/^Правообладатель/igm)||[]).length===1 && (s.match(/^Доля в праве/igm)||[]).length===1) {
+      const owner=s.match(/^Правообладатель:[ \t]*([А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)\s+Вид права: Собственность\s+Доля в праве: (\d+)\/(\d+)[ \t]*$/mu);
+      if (owner) z.push(owner);
+    }
     if (z.length && z.every(P => validShare(P[2], P[3]))) {
       n.shares = z.map((P, K) => ({
         id: "s_" + (K + 1), holder: P[1].trim(), num: Number(P[2]), den: Number(P[3])
@@ -1662,6 +1689,7 @@ function Bd(t) {
 
 `).trim();
 }
+const photographedSheets = new WeakSet();
 async function c1(t, e) {
   if (e?.throwIfAborted?.(), typeof document > "u") return t;
   let a;
@@ -1729,7 +1757,10 @@ async function c1(t, e) {
     const b = Math.max(0, Math.min(255, Math.round(g)));
     s[f] = s[f + 1] = s[f + 2] = b;
   }
-  return n.putImageData(r, 0, 0), a;
+  const sheet = straightenPage(n, r, e);
+  if (sheet) photographedSheets.add(a);
+  n.putImageData(sheet || r,0,0);
+  return a;
 }
 async function l1(t, e = null, a) {
   a?.throwIfAborted?.();
@@ -1771,6 +1802,20 @@ async function l1(t, e = null, a) {
       if (best.text.trim().length < 70 || best.confidence < 75) {
         const block=await read(t,6);
         if(score(block)>score(best)) best=block;
+      }
+    }
+    if (photographedSheets.has(t)) {
+      const first=Sn(Bd(best.text));
+      // Faint table rules sometimes hide entire rows even at high confidence.
+      if (!first.error && (!first.fieldsCount || /выписк[аи] (?:из )?ЕГРН|экспликация|технический паспорт/i.test(best.text))) {
+        const ctx=t.getContext("2d");
+        const sheet=ctx.getImageData(0,0,t.width,t.height);
+        for(let j=0;j<sheet.data.length;j+=4)
+          sheet.data[j]=sheet.data[j+1]=sheet.data[j+2]=Math.min(255,sheet.data[j]*1.72);
+        ctx.putImageData(sheet,0,0);
+        const retry=await read(t,3);
+        const second=Sn(Bd(retry.text));
+        if (second.fieldsCount > first.fieldsCount) best=retry;
       }
     }
     let text=best.text;
@@ -2001,11 +2046,14 @@ async function yc(t, e = "", {
       stage: "Распознавание скриншота…",
       pct: 8
     });
-    const d = await c1(t, r),
-      {
-        text: p,
-        confidence: u
-      } = await l1(d, n, r);
+    const {desktopOffer}=await import("./listing-screenshot.js");
+    const image=t instanceof Blob ? t : new Blob([await c()]);
+    let offer;
+    if (typeof createImageBitmap==="function") {
+      const bitmap=await createImageBitmap(image);
+      try { offer=await desktopOffer(bitmap,r,n); } finally { bitmap.close(); }
+    }
+    const {text:p,confidence:u}=offer || await l1(await c1(image,r),n,r);
     return {
       ...Ta({
         url: a,
@@ -2072,6 +2120,8 @@ async function yc(t, e = "", {
   };
 }
 export const d1 = [
+  ["inspectionDate","Дата осмотра"], ["furniture","Мебель и техника"], ["stopDistance","До остановки"],
+  ["playground","Детская площадка"], ["sportsGround","Спортивная площадка"],
   ["reportNumber","Номер отчёта"], ["valuationDate","Дата оценки"], ["reportDate","Дата составления отчёта"],
   ["clientPassport","Паспортные данные заказчика"], ["clientAddress","Адрес регистрации заказчика"],
   ["importedAppraiser","Оценщик из документа"], ["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["buildingType", "Тип дома"], ["propertyType", "Вид объекта по ЕГРН"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата выписки ЕГРН"], ["propertyRegistrationDate", "Дата регистрации права"], ["client", "Заказчик оценки"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
@@ -2221,7 +2271,7 @@ function yn(t, e, a, {
     i = new Date().toISOString(),
     c = Tf(e, i),
     l = [],
-    d = [...d1, ["reportNumber", "Номер отчёта"], ["valuationDate", "Дата оценки"], ["reportDate", "Дата отчёта"], ["inspectionDate", "Дата осмотра"], ["appraiser", "Оценщик"], ["condition", "Состояние"], ["furniture", "Мебель"], ["series", "Серия дома"], ["inspectionAccess", "Осмотр"]];
+    d = [...d1.filter(([key])=>!O5.some(([name])=>name===key)), ["appraiser", "Оценщик"], ["condition", "Состояние"], ["series", "Серия дома"], ["inspectionAccess", "Осмотр"]];
   for (const [u, m, h] of [...d, ...O5]) {
     const before = u === "wallMaterial" ? t.objectCard?.wallMaterialText || t[u] : existingObjectImportValue(t,u),
       after = u === "wallMaterial" ? e.objectCard?.wallMaterialText || e[u] : existingObjectImportValue(e,u),

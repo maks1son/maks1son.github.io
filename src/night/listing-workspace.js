@@ -726,12 +726,12 @@ const rn = ".jpg,.jpeg,.png,.webp,.bmp,.txt,.csv,.tsv,.html,.htm,.mhtml,.pdf,.do
   gr = e => rn.split(",").some(t => e.name?.toLowerCase().endsWith(t)) || /^image\/(?:png|jpeg|webp|bmp)$/i.test(e.type);
 function br() {
   return `<div class="ls-stack">
-    <label class="ls-field"><span>Текст объявления или несколько строк из таблицы</span>
-      <textarea data-ls-raw autofocus rows="7" placeholder="Вставьте текст или скриншот. Разделяйте объявления пустой строкой."></textarea>
+    <label class="ls-field"><span>Скриншот, текст объявления или строки таблицы</span>
+      <textarea data-ls-raw autofocus rows="7" placeholder="Вставьте снимок сюда (⌘V или Ctrl+V) или выберите файл ниже. Отделяйте тексты объявлений пустой строкой."></textarea>
     </label>
     <div><label class="ls-file ls-btn ls-secondary">${ss("attach")}<span>Выбрать файлы</span><input type="file" data-ls-files multiple accept="${rn}"></label>
      <p class="ls-muted ls-filenames" data-ls-file-names aria-live="polite"></p></div>
-    <p class="ls-muted">Подойдут скриншоты, текст, таблицы CSV, страницы HTML, PDF и DOCX. Ссылка сама по себе не загружает страницу.</p>
+    <p class="ls-muted">Один снимок — одно объявление. Захватите заголовок, цену и адрес. После вставки проверьте число файлов и нажмите «Разобрать». Ссылка сама по себе не загружает страницу.</p>
     <p class="ls-muted">В базу попадут только проверенные поля объявления. Текст, контакты и файлы не сохранятся.</p>
     <p data-ls-progress role="status"></p></div>`;
 }
@@ -761,7 +761,7 @@ function wr(e, t) {
     ${Re(se("livingArea","Жилая площадь, м²",Fs(e.livingArea),Bs),se("kitchenArea","Кухня, м²",Fs(e.kitchenArea),Bs))}
     ${Re(Se("wallMaterial", "Материал стен", Pe(["панель", "кирпич", "монолит"], e.wallMaterial), e.wallMaterial), Se("finish", "Отделка", Pe(["черновая", "простая", "улучшенная", "дизайнерская"], e.finish), e.finish))}
     ${Re(Se("condition", "Состояние", Pe(["отличное", "хорошее", "требует ремонта"], e.condition), e.condition), Se("balcony", "Балкон", Pe(["да", "нет"], e.balcony), e.balcony))}
-    ${Se("furniture", "Мебель", Pe(["да", "нет"], e.furniture), e.furniture)}
+    ${Re(Se("furniture", "Мебель", Pe(["да", "нет"], e.furniture), e.furniture), Se("bathroom","Санузел",Pe(["раздельный","совмещённый","нет"],e.bathroom),e.bathroom))}
   </form>`;
 }
 function yr(e, t, s) {
@@ -857,7 +857,7 @@ function kr(e, t, s) {
 }
 function Ir(e, t, s, r = !1) {
   return `<div class="ls-stack">${s.map(a => '<p class="ls-warning">' + D(a) + "</p>").join("")}
-   <p class="ls-muted">${r ? "Проверьте выбранные поля. Если даты фиксации нет, база отметит день сохранения. Это не дата публикации." : "Сохранятся только отмеченные строки. Проверьте поля и дату фиксации: при вставке без даты указано сегодня."}</p>
+   <p class="ls-muted">${r ? "Проверьте выбранные поля. Если даты фиксации нет, база отметит день сохранения. Это не дата публикации." : "Нажмите «Править» и сверьте адрес, комнаты, этаж, площадь и полную цену. Дата фиксации — день, когда вы видели объявление. По умолчанию указано сегодня. Сохранятся только отмеченные строки."}</p>
    <ol class="ls-preview">${e.map((a, d) => {
     const c = a.issues?.join(" · "),
       f = Gt(a),

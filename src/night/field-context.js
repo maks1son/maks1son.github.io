@@ -39,7 +39,7 @@ export function readPersonalFields(text, date, skipped) {
     personal="";
     if (headers.length>1) skipped.add("серию и номер");
   }
-  let number = unique(/^[ \t]*(?:паспорт(?: рф)?(?: заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*\d{6})(?!\d)/gim,"серию и номер",personal);
+  let number = unique(/^[ \t]*(?:паспорт(?: гражданина)?(?: рф)?(?: заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*\d{6})(?!\d)/gim,"серию и номер",personal);
   if (!number && !skipped.has("серию и номер")) {
     const series=unique(/^[ \t]*(?:паспорт )?серия(?: паспорта)?[ :]+(\d{2} ?\d{2})[ \t]*$/gim,"серию и номер",personal);
     const serial=unique(/^[ \t]*номер паспорта[ :№]+(\d{6})[ \t]*$/gim,"серию и номер",personal);

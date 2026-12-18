@@ -209,6 +209,12 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     clear();
     const filterMap=Object.fromEntries(factors.map(f=>[f.id,f.label]));
     root.innerHTML=`<section class="kb-page">
+      <div class="kb-intro">
+        <strong>Откуда взять поправку для расчёта</strong>
+        <p>Выберите отличие квартиры от аналога в поле «Фактор». Например, если квартиры на разных этажах, выберите этаж и посмотрите пример ниже.</p>
+        <p>В «Изданиях и исследованиях» найдите справочник. Сверьте город, дату и строку таблицы с оригиналом. Через «Добавить источник поправки» сохраните проверенное значение в «Мои источники».</p>
+        <p>Чтобы использовать значение, откройте соответствующую поправку в деле и выберите источник. Само сохранение расчёт не меняет.</p>
+      </div>
       <div class="kb-row kb-menu">
         ${button("new","Добавить источник поправки","",true)}${button("table","Загрузить таблицу")}
         ${button("compare","Сравнить","disabled")}
@@ -246,14 +252,14 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
       }));
       const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
         ?`<section class="kb-card"><div><strong>Поправки для квартир</strong> ${info("2025 и 2026 — годы издания. Торг — возможная скидка от цены объявления до цены сделки. Этаж — разница в цене квартир на разных этажах.")}
-          <p class="kb-hint">Примеры из отчёта № 483046. Перед расчётом сверьте с оригиналом.</p>
+          <p class="kb-hint">Примеры из отчёта № 483046. Сначала выберите этаж оцениваемой квартиры, затем этаж аналога. Проверьте строку по оригиналу.</p>
           <div class="kb-row">${!factor || factor==="f01"?button("example","Торг — Лейфер (2025)",'data-id="b2"'):""}
           ${!factor || factor==="f44"?button("example","Этаж — СтатРиелт (2026)",'data-id="a01"'):""}</div></div>
           ${select("published","Все примеры · объект / аналог",choices)}</section>`:"";
       cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
         "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
         "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
-        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"Сохранённых источников пока нет"}</h3>
+        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"В этом разделе пока нет сохранённых источников"}</h3>
           ${scope==="current"?button("refs","Посмотреть издания и исследования"):""}</div>`:""}
         ${rows.map(({rule:r,status:st,reasons})=>{
           const id=refs?r.id:r.versionId;
