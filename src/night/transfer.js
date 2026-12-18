@@ -281,7 +281,9 @@ function AB(t) {
     }
   };
 }
-const AU = Object.freeze([["address", "Адрес дома"], ["price", "Цена", "₽"], ["area", "Площадь", "м²"], ["rooms", "Комнат"], ["floor", "Этаж"], ["totalFloors", "Этажность"], ["wallMaterial", "Материал стен"], ["finish", "Отделка"], ["condition", "Состояние"], ["balcony", "Балкон"], ["furniture", "Мебель"], ["source", "Источник"], ["url", "Ссылка"], ["published", "Публикация"], ["observedAt", "Дата фиксации"]].map(([t, e, a = ""]) => Object.freeze({
+const AU = Object.freeze([["address", "Адрес дома"], ["price", "Цена", "₽"], ["area", "Площадь", "м²"],
+  ["livingArea","Жилая площадь","м²"], ["kitchenArea","Кухня","м²"], ["bathroom","Санузел"], ["yearBuilt","Год постройки"],
+  ["rooms", "Комнат"], ["floor", "Этаж"], ["totalFloors", "Этажность"], ["wallMaterial", "Материал стен"], ["finish", "Отделка"], ["condition", "Состояние"], ["balcony", "Балкон"], ["furniture", "Мебель"], ["source", "Источник"], ["url", "Ссылка"], ["published", "Публикация"], ["observedAt", "Дата фиксации"]].map(([t, e, a = ""]) => Object.freeze({
     key: t,
     label: e,
     unit: a
