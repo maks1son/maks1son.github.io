@@ -94,3 +94,53 @@ export async function desktopOffer(bitmap,signal,onProgress) {
     return text!==raw ? {text,confidence:Math.min(side.confidence,body.confidence)} : null;
   } finally { canvas.width=0; await worker.terminate(); }
 }
+
+// A final Cyrillic Б in a house number often reads as 6. Only correct
+// a glyph with both a flat top and a straight left stem.
+function flatStem(ctx,{x0,x1,y0,y1}) {
+  const w=x1-x0,h=y1-y0;
+  if (w<10 || h<15) return false;
+  const {data}=ctx.getImageData(x0,y0,w,h);
+  const ink=(x,y)=>data[4*(y*w+x)]<140;
+  let top=0,stem=0;
+  for(let y=0;y<h*.18;y++){
+    let count=0;
+    for(let x=0;x<w;x++) if(ink(x,y)) count++;
+    top=Math.max(top,count);
+  }
+  for(let x=0;x<w*.22;x++){
+    let count=0;
+    for(let y=0;y<h*.65;y++) if(ink(x,y)) count++;
+    stem=Math.max(stem,count);
+  }
+  return top>=w*.75 && stem>=h*.58;
+}
+
+export async function readOfferAddress(image,signal) {
+  const {russianWorker}=await import("./local-ocr.js");
+  const worker=await russianWorker(()=>{},signal);
+  try {
+    const canvas=document.createElement("canvas");
+    canvas.width=1000;
+    canvas.height=Math.round(2000*image.height/image.width);
+    const ctx=canvas.getContext("2d");
+    ctx.drawImage(image,-1000,0,2000,canvas.height);
+    await worker.setParameters({tessedit_pageseg_mode:"3"});
+    const {data}=await worker.recognize(canvas,{}, {blocks:true});
+    const lines=data.blocks.flatMap(block=>block.paragraphs.flatMap(p=>p.lines));
+    const street=lines.findIndex(line=>/(?:^|, )(?:ул\.|улица |пр-т |проспект |пер\.|б-р )/i.test(line.text));
+    if(street<0) return "";
+    const parts=[lines[street].text.trim()];
+    const city=lines[street-1]?.text.trim();
+    if (/^[А-ЯЁ][а-яё-]+, [А-ЯЁа-яё -]+$/.test(city) && /^район,/i.test(parts[0])) parts.unshift(city);
+    const next=lines[street+1];
+    if (/,$/.test(parts.at(-1)) && /^\d{1,4}[А-Яа-я]?$/.test(next?.text.trim())) {
+      let number=next.text.trim();
+      const last=next.words.at(-1)?.symbols?.at(-1);
+      if (/\d6$/.test(number) && last?.text==="6" && flatStem(ctx,last.bbox)) number=number.slice(0,-1)+"Б";
+      parts.push(number);
+    }
+    const address=parts.join(" ");
+    return /\d[А-Яа-я]?$/.test(address) ? address : "";
+  } finally { await worker.terminate(); }
+}

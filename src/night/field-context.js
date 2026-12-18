@@ -1,6 +1,16 @@
 // Read labelled fragments independently. A page may contain several unrelated records.
 export function labelledText(text) {
-  return text.replace(/[\u00a0\u202f]/g," ")
+  return text
+    .replace(/, ул\.?\s*\n\s*(?=[А-ЯЁ][^\n:]+, д\.? *\d)/gi,", ул. ")
+    .replace(/^Адрес объекта +(?=[А-ЯЁ][а-яё-]+ (?:область|край),)/gm,"Адрес объекта: ")
+    .replace(/санузел\s+(?=раздельн|совмещ)/gi,"санузел ")
+    .replace(/этаж *\/ *этажность *: *(?=\d+ *\/ *\d+)/gi,"Этаж: ")
+    .replace(/доля в праве:\s*(?=\d+\/\d+)/gi,"Доля в праве: ")
+    .replace(/ограничения прав и\s+обременения объекта\s+недвижимости:\s*/gi,"Ограничения прав и обременения объекта недвижимости: ")
+    .replace(/адрес объекта:\s*(?:\|?[А-Я]\s+)?(?=[А-ЯЁ][а-яё-]+ (?:область|край))/gi,"Адрес объекта: ")
+    .replace(/^[| ]*(адрес регистрации заказчика):\s*[—–-]?\s*г\./gim,"$1: г.")
+    .replace(/(ул\.|улица|для|в целях|корп\.|кв\.|д\.)[ \t]*\n\s*(?=[А-ЯЁа-яё\d][^:\n]*(?:\n|$))/g,"$1 ")
+    .replace(/[\u00a0\u202f]/g," ")
     .replace(/(?<!общая|жилая|количество|почтовый|юридический)[ \t;|]+(?=(?:дата (?:оценки|составления отч[её]та|выписки|выдачи|рождения)|код подразделения|заказчик|паспорт|адрес(?: регистрации| объекта)?|цель оценки|этаж(?:ность)?|кадастровый номер|(?:общая |жилая )?площадь(?: кухни)?|обременения|комнат|материал стен)\s*:)/gi,(separator,pos,input)=>{
       const earlier=input.slice(input.lastIndexOf("\n",pos-1)+1,pos);
       // In free prose «предыдущая дата выдачи: …» is not a new label.
@@ -39,7 +49,7 @@ export function readPersonalFields(text, date, skipped) {
     personal="";
     if (headers.length>1) skipped.add("серию и номер");
   }
-  let number = unique(/^[ \t]*(?:паспорт(?: гражданина)?(?: рф)?(?: заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*\d{6})(?!\d)/gim,"серию и номер",personal);
+  let number = unique(/^[ \t]*(?:паспорт(?: гражданина)?(?: рф)?(?: заказчика)?(?: серия)?|серия и номер паспорта|серия паспорта)[ \t:№]*(\d{2} ?\d{2}[ \t,]*(?:№|номер)?[ \t]*(?:\d[ \t]*){5}\d)(?!\d)/gim,"серию и номер",personal);
   if (!number && !skipped.has("серию и номер")) {
     const series=unique(/^[ \t]*(?:паспорт )?серия(?: паспорта)?[ :]+(\d{2} ?\d{2})[ \t]*$/gim,"серию и номер",personal);
     const serial=unique(/^[ \t]*номер паспорта[ :№]+(\d{6})[ \t]*$/gim,"серию и номер",personal);
@@ -61,4 +71,24 @@ export function readPersonalFields(text, date, skipped) {
   if (extractDate && date(extractDate)) values.egrnDate=date(extractDate);
   else if(extractDate) skipped.add("дату выписки");
   return values;
+}
+
+export function readRequest(text, values) {
+  const lower=text.toLowerCase().replaceAll("ё","е");
+  const kind = lower.match(/тип объекта:\s*(одно|двух|тр[её]х|четыр[её]х)комнатная квартира/);
+  if (kind && !values.rooms) values.rooms = ["одно","двух","трех","четырех"].indexOf(kind[1])+1;
+  if (!/заявка на оценку|нужна оценка/i.test(text)) return;
+  const name = text.match(/[Зз]аказывать буду я,\s*([А-ЯЁ][а-яё-]+) ([А-ЯЁ][а-яё-]+(?:вна|ич|ична)) ([А-ЯЁ][а-яё-]+)[.!]/);
+  if (name && !values.client) values.client = [name[3],name[1],name[2]].join(" ");
+  const ordinal = "первом втором третьем четвёртом пятом шестом седьмом восьмом девятом десятом".split(" ");
+  const number = "один два три четыре пять шесть семь восемь девять десять одиннадцать двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать восемнадцать девятнадцать двадцать".split(" ");
+  const floors = text.toLowerCase().replace("четвертом","четвёртом").match(/на ([а-яё]+) этаже, всего ([а-яё]+)/);
+  if (floors && !values.floor && !values.totalFloors) {
+    const floor = ordinal.indexOf(floors[1])+1, total = number.indexOf(floors[2])+1;
+    if (floor && floor<=total) Object.assign(values,{floor,totalFloors:total});
+  }
+  const room = lower.match(/нужна оценка (однушки|двушки|тр[её]шки)/);
+  if (room && !values.rooms) values.rooms = ["однушки","двушки","трешки"].indexOf(room[1])+1;
+  const addresses = [...text.matchAll(/^([А-ЯЁ][а-яё-]+, [А-ЯЁ][А-ЯЁа-яё -]+, \d+[А-Я]?, (?:[а-яё]+ корпус,\s*)?квартира \d+)\.?$/gm)];
+  if (addresses.length===1 && !values.address) values.address = addresses[0][1].replace(/\s+/g," ");
 }

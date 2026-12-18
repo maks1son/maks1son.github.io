@@ -1,6 +1,6 @@
-import { straightenPage } from "./straighten-page.js";
+import { straightenPage, deskewText, clearRules } from "./straighten-page.js";
 import { objectCardReport } from "./object-card-report.js";
-import { labelledText, readPersonalFields } from "./field-context.js";
+import { labelledText, readPersonalFields, readRequest } from "./field-context.js";
 import { existingObjectImportValue, importProtection, keepManualSource, reconcileObjectImport } from "./object-card-data.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En } from "../model.js";
 import { default as pdfWorkerUrl } from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -1280,7 +1280,7 @@ function readContractRows(text, skipped) {
     if (key.endsWith("Date")) {
       const date = fn(value);
       if (date) values[key] = date;
-    } else values[key] = value;
+    } else values[key] = key==="reportNumber" ? value.replace(/\s+\d{1,2}:\d{2}$/,"") : value;
   };
   for (let i=0;i<lines.length;i++) {
     const line = lines[i], fields = headers(line);
@@ -1402,8 +1402,9 @@ function Sn(t, xmlFile = false) {
       addresses = [...s.matchAll(/^[ \t]*(?:адрес|местоположение)(?:[ \t]+объекта)?[ \t]*:[ \t]*([^\r\n]+)/gimu)];
     if (new Set(numbers.map(item => item[1])).size > 1 || new Set(addresses.map(item => item[1].trim().toLowerCase())).size > 1)
       return ambiguousDocument("text");
-    const l = numbers[0] || s.match(/^(?:КН[ :№]*)?(\d{2}:\d{2}:\d{6,7}:\d+)$/im);
-    l && (n.cadastralNumber = l[1]);
+    const l = numbers[0] || !/кадастровый номер\s+(?:здания|дома|земельного участка)|номер (?:записи|регистрации)/i.test(s) && s.match(/^(?:КН[ :№]*)?(\d{2}:\d{2}:\d{6,7}:\d+)$/im);
+    if (l) n.cadastralNumber = l[1];
+    else if (/кадастровый номер:/i.test(s)) skipped.add("кадастровый номер");
     const d = s.normalize("NFKC").replace(/[ ]+/g, " "),
       p = /(?:^|[,;|\t]|[ ](?=общая|общей|жилая|площадь кухни|кухня))[ \t]*(общая\s+площадь|общей\s+площадью|жилая\s+площадь|площадь\s+кухни|кухня|площадь)(?:[ \t]*,[ \t]*(?:м2|кв\.?[ \t]*м\.?))?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(?=\d)/gimu,
       u = {
@@ -1487,16 +1488,25 @@ function Sn(t, xmlFile = false) {
     if (!legalKind && /^Назначение:\s*Жилое помещение\s*$/im.test(s) && /^Наименование:\s*Квартира\s*$/im.test(s))
       n.propertyType = "Жилое помещение (квартира)";
     if (/^(?:Акт|Лист) осмотра/im.test(s)) {
+      const layoutRooms=s.match(/^Планировка:\s*(Две|Три|Четыре) изолированные комнаты/im);
+      if (layoutRooms && !n.rooms) n.rooms=["две","три","четыре"].indexOf(layoutRooms[1].toLowerCase())+2;
+      if (/^Формат:\s*Очный осмотр с фотофиксацией[.,]\s*Доступ\s+во все помещения/im.test(s)) n.inspectionAccess="provided";
+      const condition=s.match(/^Состояние:\s*(хорошее|отличное|удовлетворительное|требует ремонта)(?:[.,]|$)/im);
+      if (condition && /осмотра квартиры/i.test(s)) n.condition=condition[1].toLowerCase();
       const dates = new Set([...s.matchAll(/^Дата осмотра:[ \t]*(\d{2}\.\d{2}\.\d{4})(?=,|\s|$)/gim)].map(m=>fn(m[1])));
       if (dates.size===1 && [...dates][0]) n.inspectionDate=[...dates][0];
       if (/^Мебель(?: и бытовая техника)?[ :]+(?:имеются|есть|да)(?:[.,]|$)/im.test(s)) n.furniture="да";
       if (/^(?:Лоджия|Балкон) (?:одна|один),? (?:остекл|застекл)/im.test(s)) n.balcony="да";
-      const building=s.match(/^Дом (кирпичный|панельный|монолитный), (\d{4}) г\., (\d{1,2}) этаж/im);
+      const building=s.match(/^Дом (кирпичный|панельный|монолитный), (\d{4}) г\.?, (\d{1,2}) этаж/im);
       if (building && !n.wallMaterial && !n.buildYear && !n.totalFloors && +building[2]>=1800 && +building[2]<=new Date().getFullYear()) {
         n.wallMaterial=building[1].toLowerCase().replace(/ный$/,"");
         n.buildYear=+building[2];
         n.totalFloors=+building[3];
       }
+      const entrance=s.match(/^Вход[.:]\s*([^\n:]{3,140}(?:домофон|дверь|консьерж))\.?$/im);
+      const parking=s.match(/^Парковка:\s*([^\n:.]{3,140}(?:\n[а-яё][^\n:.]{0,60})?)\.?$/im);
+      if (entrance) n.entranceSecurity=entrance[1];
+      if (parking) n.parking=parking[1].replace(/\s+/g," ");
       const stop=s.match(/^Расстояние до остановки:\s*(\d+(?:[.,]\d+)? (?:км|м))\.?$/im);
       if(stop) n.stopDistance=stop[1];
       const grounds=s.match(/^Детская площадка[ :]+(есть|нет), спортивной[ :]+(нет|есть)[.]?$/im);
@@ -1522,7 +1532,7 @@ function Sn(t, xmlFile = false) {
       const match = headline.exec(s);
       if (!match) return "";
       const start = match.index + match[0].length;
-      const part = s.slice(start,start+64000).split(/\n(?=[ \t]*(?:(?:[\p{L}][\p{L}\p{N} ,/().–-]{1,100}):[ \t]|(?:Раздел|Страница)\s+\d|Учебный макет|Конец выписки|Подпись уполномоченного лица|(?:Все[ \t]+)?сведения[ \t]+(?:вымышлены|условны|носят[ \t]+справочный[ \t]+характер)|Документ[ \t]+подписан[ \t]+электронной[ \t]+подписью))|\n(?:[ \t]*\n){2,}/iu,1)[0];
+      const part = s.slice(start,start+64000).split(/\n(?=[ \t]*(?:(?:[\p{L}][\p{L}\p{N} ,/().–-]{1,100}):(?=\s)|(?:Раздел|Страница)\s+\d|Учебный макет|Конец выписки|Подпись уполномоченного лица|(?:Все[ \t]+)?сведения[ \t]+(?:вымышлены|условны|носят[ \t]+справочный[ \t]+характер)|Документ[ \t]+подписан[ \t]+электронной[ \t]+подписью))|\n(?:[ \t]*\n){2,}/iu,1)[0];
       // A bare long digit sequence split by the PDF line edge is one
       // identifier, unlike a new labelled record or a new paragraph.
       return part.replace(/(?<=\d{24})[ \t]*\n[ \t]*(?=\d{2,}(?:\b|_))/gu,"").trim();
@@ -1532,7 +1542,7 @@ function Sn(t, xmlFile = false) {
     const B = labelledBody(/^[ \t]*(?:Основание регистрации права|Документы-основания|Документ-основание)[ \t]*:[ \t]*/imu) ||
       s.match(/^((?:Договор\s+(?:купли-продажи|долевого\s+участия|дарения|мены|передачи)|Свидетельство\s+о\s+(?:государственной\s+регистрации|праве))[^\n]{0,120})/im)?.[1];
     if (B) {
-      n.basisDoc = B.trim();
+      n.basisDoc = B.trim().replace(/( от)\s+(?=\d\d\.\d\d\.\d{4})/gi,"$1 ").replace(/( от \d\d\.\d\d\.\d{4})\s+[^:\d\n]{0,15}\s*[^\n]*юридической силы не имеет\s*$/i,"$1");
       // Use only the dateline immediately below a numbered contract title.
       const dateline = s.match(/^(Договор (?:купли-продажи|дарения|мены|передачи|долевого участия) №\s*[^\s]+)[ \t]*\n\s*г\. [а-яё -]{2,60}[ \t]+(\d{2}\.\d{2}\.\d{4})[ \t]*$/imu);
       if (dateline && dateline[1]===n.basisDoc && fn(dateline[2])) n.basisDoc+=" от "+dateline[2];
@@ -1560,12 +1570,15 @@ function Sn(t, xmlFile = false) {
     } else if (z.length) skipped.add("доли собственности");
     if (/выдан[ао]?\s+\d|паспорт|\d{2} \d{2} №/i.test(n.address || "")) delete n.address;
     Object.assign(n,readPersonalFields(labelled,fn,skipped),card.values);
+    readRequest(labelled,n);
+    const asOf = labelled.match(/рыночную стоимость квартиры по\s+состоянию на (\d\d? [а-яё]+ \d{4})/i);
+    if (!n.valuationDate && /договор на оценку/i.test(labelled) && asOf && fn(asOf[1])) n.valuationDate=fn(asOf[1]);
     if (n.client && /[|<>_=/]/.test(n.client)) {
       delete n.client;
       skipped.add("ФИО заказчика");
     }
     for (const key of ["clientAddress","address"]) {
-      if (n[key] && /(?:^| )(?:д|кв|ул);/i.test(n[key])) {
+      if (n[key] && /(?:^| )(?:д|кв|ул);|, *\d\.\d{2,4}, *(?:корп|кв)|(?:^|\s)\||[, ]ул\.?$/i.test(n[key])) {
         delete n[key];
         skipped.add("адрес с неразборчивым номером");
       }
@@ -1670,6 +1683,11 @@ function Bd(t) {
     return `${l(r)}:${l(s)}:${l(i)}:${l(c)}`;
   }), e = e.replace(/(\d)\s*([,.])\s*(\d)/g, "$1$2$3").replace(/(\d{2})\s*\.\s*(\d{2})\s*\.\s*(\d{4})/g, "$1.$2.$3").replace(/(\d{1,3})\s*\/\s*(\d{1,3})/g, "$1/$2");
   e = e.replace(/(?<![\d:])(\d{2})[ \t]*[.‚][ \t]*(\d{2})[ \t]*[.‚][ \t]*(\d{4})(?!\d)/g,"$1.$2.$3");
+  e=e.replace(/(\d\d:\d\d:)((?:\d[ \t]*){6,7})(?=:\d)/g,(_,prefix,block)=>prefix+block.replace(/\s/g,""))
+    .replace(/( от)\s*\n\s*(?=\d\d\.\d\d\.\d{4})/gi,"$1 ")
+    .replace(/:[ \t]*\|[ \t]+(?=[А-ЯЁа-яё\d])/g,": ")
+    .replace(/^‚(?=(?:общая |жилая )?площадь:)/gim,"")
+    .replace(/^[\x60|][ \t]*|[ \t]+\|$/gm,"");
   const a = {
     A: "А",
     B: "В",
@@ -1705,7 +1723,7 @@ async function c1(t, e) {
           const P = new Image();
           P.onload = () => E(P), P.onerror = () => z(new Error("Не удалось прочитать изображение")), P.src = f;
         }),
-        b = Math.min(2600, Math.max(1800, g.naturalWidth || g.width || 1800)),
+        b = Math.min(2600, Math.max(2000, g.naturalWidth || g.width || 1800)),
         v = g.naturalWidth || g.width,
         M = g.naturalHeight || g.height,
         k = Math.min(b / Math.max(1, v), 1e4 / M, Math.sqrt(12e6 / (v * M))),
@@ -1795,35 +1813,101 @@ async function l1(t, e = null, a) {
           once: !0
         }), s = setTimeout(() => p(new Error("Распознавание заняло слишком много времени. Разделите изображение или введите текст вручную.")), 45e3);
       }),
+      houseVotes = new Map(),
       read = async (image, mode) => {
         await r.setParameters({tessedit_pageseg_mode:String(mode)});
-        return (await Promise.race([r.recognize(image),c])).data;
+        const data=(await Promise.race([r.recognize(image),c])).data;
+        const house=data.text.match(/(?:^|, )д\.? +(\d{1,4}[А-Я]?), *(?:корп|кв)/im);
+        if (house) houseVotes.set(house[1],(houseVotes.get(house[1]) || 0)+1);
+        return data;
       };
     let best = await read(t,3);
-    if (best.text.trim().length < 70 || best.confidence < 85) {
+    if (!photographedSheets.has(t) && t.width && !Sn(Bd(best.text)).fieldsCount) {
+      const aligned=deskewText(t);
+      if (aligned) {
+        const retry=await read(aligned,3);
+        if (Sn(Bd(retry.text)).fieldsCount) best=retry;
+      }
+    }
+    if (best.text.trim().length < 70 || best.confidence < 85 || !Sn(Bd(best.text)).fieldsCount) {
       const retry = await read(t,11);
       const score = result => (result.confidence || 0) * Math.min(1,result.text.trim().length/50) + 12*Sn(Bd(result.text)).fieldsCount;
       if (score(retry)>score(best)) best=retry;
-      if (best.text.trim().length < 70 || best.confidence < 75) {
+      if (best.text.trim().length < 70 || best.confidence < 75 || !Sn(Bd(best.text)).fieldsCount) {
         const block=await read(t,6);
         if(score(block)>score(best)) best=block;
       }
     }
-    if (photographedSheets.has(t)) {
+    if (!photographedSheets.has(t) && /экспликация|(?:акт|лист) осмотра дома/i.test(best.text)) {
+      const ctx=t.getContext("2d");
+      const aligned=straightenPage(ctx,ctx.getImageData(0,0,t.width,t.height),a,true);
+      if (aligned) {
+        const original=ctx.getImageData(0,0,t.width,t.height);
+        ctx.putImageData(aligned,0,0);
+        const rows=await read(t,6);
+        if (Sn(Bd(rows.text)).fieldsCount>=Sn(Bd(best.text)).fieldsCount) best=rows;
+        ctx.putImageData(original,0,0);
+      }
+    }
+    if (/экспликация|(?:акт|лист) осмотра дома/i.test(best.text) || (best.text.match(/:[ \t]*$/gm)||[]).length>=3 && !/выписка|технический паспорт/i.test(best.text)) {
+      const rows=await read(t,6);
+      if (Sn(Bd(rows.text)).fieldsCount>Sn(Bd(best.text)).fieldsCount) best=rows;
+    }
+    if (photographedSheets.has(t) || /экспликация/i.test(best.text) || (best.text.match(/:[ \t]*$/gm)||[]).length>=3) {
       const first=Sn(Bd(best.text));
       // Faint table rules sometimes hide entire rows even at high confidence.
       if (!first.error && (!first.fieldsCount || /выписк[аи] (?:из )?ЕГРН|экспликация|технический паспорт/i.test(best.text))) {
         const ctx=t.getContext("2d");
-        const sheet=ctx.getImageData(0,0,t.width,t.height);
+        const pixels=ctx.getImageData(0,0,t.width,t.height);
+        const sheet=(!photographedSheets.has(t) && straightenPage(ctx,pixels,a,true)) || pixels;
+        const ruled=!/номер здания/i.test(best.text) && clearRules(sheet);
         for(let j=0;j<sheet.data.length;j+=4)
           sheet.data[j]=sheet.data[j+1]=sheet.data[j+2]=Math.min(255,sheet.data[j]*1.72);
         ctx.putImageData(sheet,0,0);
-        const retry=await read(t,3);
+        const retry=await read(t,ruled || /экспликация|номер здания|характеристики помещения|технический паспорт|акт при[её]ма/i.test(best.text) ? 6 : 3);
         const second=Sn(Bd(retry.text));
-        if (second.fieldsCount > first.fieldsCount) best=retry;
+        if (/экспликация/i.test(best.text) && /экспликация/i.test(retry.text) && first.data?.area) {
+          // Keep the readable total. Add only complete, unambiguous rows
+          // from a second segmentation of the same single apartment table.
+          const extra=Bd(retry.text).split("\n").filter(line=>/^(?:\d{1,2} +)?(?:кухня|жилая площадь): *[‚,]? *\d+[,.]\d{1,2}(?: м[²?2])?$/i.test(line))
+            .map(line=>line.replace(/^\d{1,2} +/,"").replace(/: *[‚,]/,":"));
+          const combined=[...Bd(best.text).split("\n").filter(line=>!extra.some(row=>row.startsWith(line.trimEnd()) && /^жилая площадь: *\d+[,.]\d+ м$/i.test(line))),...extra].join("\n");
+          if (Sn(Bd(combined)).fieldsCount>first.fieldsCount)
+            best={text:combined,confidence:Math.min(best.confidence,retry.confidence)};
+        } else if (second.fieldsCount > first.fieldsCount && (!first.data?.shares || second.data?.shares?.length>=first.data.shares.length)) best=retry;
       }
     }
+    const splitHouse=/д\.\s*\n\s*\d+,/i.test(best.text);
+    if ((splitHouse || /реквизиты заказчика|паспорт гражданина/i.test(best.text)) && !/дата выдачи[: ]+\d/i.test(best.text)) {
+      const copy=document.createElement("canvas");
+      copy.width=t.width;
+      copy.height=t.height;
+      const ctx=copy.getContext("2d");
+      ctx.filter="blur(22px)";
+      ctx.drawImage(t,0,0);
+      const bg=ctx.getImageData(0,0,t.width,t.height);
+      const pixels=t.getContext("2d").getImageData(0,0,t.width,t.height);
+      for(let j=0;j<pixels.data.length;j+=4) {
+        const shade=255+2*(pixels.data[j]-bg.data[j]);
+        pixels.data[j]=pixels.data[j+1]=pixels.data[j+2]=shade;
+      }
+      ctx.putImageData(pixels,0,0);
+      const retry=await read(copy,splitHouse ? 6 : 3);
+      const before=Sn(Bd(best.text)), after=Sn(Bd(retry.text));
+      const recovered=splitHouse ? after.data?.address?.replace(/(\d)[А-Я],/,"$1,")===before.data?.address && /д\. \d+[А-Я],/.test(after.data?.address) : /дата выдачи[: ]+\d/i.test(retry.text);
+      if (recovered && after.fieldsCount>=before.fieldsCount) best=retry;
+    }
     let text=best.text;
+    // A brighter pass can recover the table while losing a house suffix.
+    // Require two other readings on this page and manual confirmation.
+    if (houseVotes.size===2) {
+      text=text.replace(/((?:^|, )д\.? +)(\d{1,3}4)(?=, *(?:корп|кв))/im,(full,label,number)=>{
+        const alternative=number.slice(0,-1)+"А";
+        if (houseVotes.get(number)!==1 || (houseVotes.get(alternative)||0)<2) return full;
+        best.confidence=Math.min(best.confidence,89);
+        return label+alternative;
+      });
+    }
     // A vertical number is usable only if it is printed twice, identically.
     if (/код подразделения/i.test(text) && /фамилия|паспорт выдан/i.test(text) && t.width) {
       const strip=document.createElement("canvas");
@@ -2051,14 +2135,24 @@ async function yc(t, e = "", {
       stage: "Распознавание скриншота…",
       pct: 8
     });
-    const {desktopOffer}=await import("./listing-screenshot.js");
+    const {desktopOffer,readOfferAddress}=await import("./listing-screenshot.js");
     const image=t instanceof Blob ? t : new Blob([await c()]);
     let offer;
     if (typeof createImageBitmap==="function") {
       const bitmap=await createImageBitmap(image);
       try { offer=await desktopOffer(bitmap,r,n); } finally { bitmap.close(); }
     }
-    const {text:p,confidence:u}=offer || await l1(await c1(image,r),n,r);
+    let {text:p,confidence:u}=offer || await l1(await c1(image,r),n,r);
+    if (!offer && typeof createImageBitmap==="function" && /^О квартире(?:\s+\d|[ \t]*$)/im.test(p) && /ул\.|улица |пр-т |проспект |пер\.|б-р /i.test(p)) {
+      const bitmap=await createImageBitmap(image);
+      try {
+        if (bitmap.width>=bitmap.height && bitmap.height>=bitmap.width*.35) {
+          const address=await readOfferAddress(bitmap,r);
+          p=p.replace(/^О квартире +(?=\d)/im,"").replace(/(Этаж: *\d+ из \d+) +\d+[А-Я]?$/im,"$1");
+          if (address) p="Адрес: "+address+"\n"+p;
+        }
+      } finally { bitmap.close(); }
+    }
     return {
       ...Ta({
         url: a,
@@ -2125,8 +2219,8 @@ async function yc(t, e = "", {
   };
 }
 export const d1 = [
-  ["inspectionDate","Дата осмотра"], ["furniture","Мебель и техника"], ["stopDistance","До остановки"],
-  ["playground","Детская площадка"], ["sportsGround","Спортивная площадка"],
+  ["inspectionDate","Дата осмотра"], ["inspectionAccess","Способ осмотра"], ["condition","Состояние"], ["furniture","Мебель и техника"], ["stopDistance","До остановки"],
+  ["entranceSecurity","Вход в дом"], ["parking","Парковка"], ["playground","Детская площадка"], ["sportsGround","Спортивная площадка"],
   ["reportNumber","Номер отчёта"], ["valuationDate","Дата оценки"], ["reportDate","Дата составления отчёта"],
   ["clientPassport","Паспортные данные заказчика"], ["clientAddress","Адрес регистрации заказчика"],
   ["importedAppraiser","Оценщик из документа"], ["cadastralNumber", "Кадастровый номер"], ["address", "Адрес"], ["rooms", "Комнат"], ["area", "Общая площадь (м²)"], ["livingArea", "Жилая площадь (м²)"], ["kitchenArea", "Площадь кухни (м²)"], ["floor", "Этаж"], ["totalFloors", "Этажность дома"], ["buildYear", "Год постройки"], ["wallMaterial", "Материал стен"], ["buildingType", "Тип дома"], ["propertyType", "Вид объекта по ЕГРН"], ["finish", "Отделка"], ["balcony", "Балкон / лоджия"], ["bathroom", "Санузел"], ["ceilingHeight", "Высота потолков (м)"], ["egrnDate", "Дата выписки ЕГРН"], ["propertyRegistrationDate", "Дата регистрации права"], ["client", "Заказчик оценки"], ["basisDoc", "Документ-основание"], ["encumbrances", "Обременения"], ["purpose", "Цель оценки"], ["shares", "Доли собственности"]],
@@ -2139,6 +2233,7 @@ export const d1 = [
     pharmacy: "Аптека"
   };
 function jn(t, e, a) {
+  if (t==="inspectionAccess" && e==="provided") return "Очный осмотр с фотофиксацией";
   if (t === "infra") {
     const n = Array.isArray(a?.confirmedKeys) ? a.confirmedKeys : [];
     return Object.entries(Bf).filter(([r]) => n.includes(r) && typeof e?.[r] == "boolean").map(([r, s]) => s + ": " + (e[r] ? "да" : "нет")).join("; ");

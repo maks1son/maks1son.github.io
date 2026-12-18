@@ -109,3 +109,39 @@ test('разделитель перед инвентарным номером и
   assert.equal(Sn(title+'\n\nг. Самара 12.05.2021').data.basisDoc,title+' от 12.05.2021');
   assert.equal(Sn(title+'\nДата регистрации права: 18.05.2021').data.basisDoc,title);
 });
+
+test('номер здания не заменяет обрезанный номер помещения, в том числе при разрыве колонок',()=>{
+  const text='Выписка из ЕГРН\nКадастровый номер: 77:03:1234\nКадастровый номер здания:\n77:03:1234567:98\nПлощадь: 51,2 кв. м';
+  const parsed=Sn(text);
+  assert.equal(parsed.data.cadastralNumber,undefined);
+  assert.equal(parsed.data.area,51.2);
+  assert.match(parsed.warning,/кадастровый номер/);
+  const existing={cadastralNumber:'77:03:1234567:981'};
+  V5(existing,parsed.data,'photo',{},'Тест');
+  assert.equal(existing.cadastralNumber,'77:03:1234567:981');
+  assert.equal(Sn(text.replace('77:03:1234\n','77:03:1234567:981\n')).data.cadastralNumber,existing.cadastralNumber);
+});
+
+test('переписка не задаёт точную площадь, долю и дату по косвенным признакам',()=>{
+  const {data}=Sn('Нужна оценка двушки.\nКазань, Лесная, 81, квартира 9.\nПримерно 52 квадрата. На третьем этаже, всего восемь.\nЗаказывать буду я, Пётр Ильич Воронин. Завтра встретит брат.');
+  assert.deepEqual([data.rooms,data.floor,data.totalFloors,data.client],[2,3,8,'Воронин Пётр Ильич']);
+  assert.equal(data.address,'Казань, Лесная, 81, квартира 9');
+  assert.equal(data.area,undefined);
+  assert.equal(data.shares,undefined);
+  assert.equal(data.valuationDate,undefined);
+});
+
+test('переносы в таблице не смешивают доли, ипотеку и характеристики дома',()=>{
+  const {data}=Sn('Адрес объекта: г. Омск, ул.\nЯсная, д. 78Б, кв. 8\nЭтаж / этажность: 4 / 16\nПравообладатель: Воронина Анна Ильинична Доля В праве:\n3/4\nПравообладатель: Воронин Пётр Ильич Доля в праве: 1/4\nОграничения прав и\nобременения объекта\nнедвижимости:\nИпотека в силу закона\nНомер записи об ипотеке:\n12345');
+  assert.equal(data.address,'г. Омск, ул. Ясная, д. 78Б, кв. 8');
+  assert.deepEqual([data.floor,data.totalFloors],[4,16]);
+  assert.deepEqual(data.shares.map(x=>[x.holder,x.num,x.den]),[['Воронина Анна Ильинична',3,4],['Воронин Пётр Ильич',1,4]]);
+  assert.equal(data.encumbrances,'Ипотека в силу закона');
+  assert.equal(data.basisDoc,undefined);
+});
+
+test('акт осмотра квартиры сохраняет способ осмотра и состояние отдельно от отделки',()=>{
+  const {data}=Sn('Акт осмотра квартиры\nФормат: Очный осмотр с фотофиксацией. Доступ\nво все помещения.\nСостояние: Удовлетворительное.\nПланировка: Две изолированные комнаты, санузел\nраздельный.');
+  assert.deepEqual([data.inspectionAccess,data.condition,data.rooms,data.bathroom],['provided','удовлетворительное',2,'Раздельный']);
+  assert.equal(data.finish,undefined);
+});

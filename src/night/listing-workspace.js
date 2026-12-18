@@ -2117,6 +2117,7 @@ function Fr(e, t) {
           }),
           Xe = Fn(z) === "image" ? Pn(de.rawText) : de.rawText,
           Me = Xe ? Ds(Xe) : [ht(de)];
+        if (Fn(z) === "image" && Me.length===1) Me[0].hasScreenshot=true;
         if (!Me.length || !Me.some(Le => Le.address || Le.url || Le.price || Le.area)) throw new Error("Данные объявления не распознаны.");
         y.push(...Me);
       } catch (V) {
