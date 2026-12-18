@@ -1869,7 +1869,9 @@ async function l1(t, e = null, a) {
         if (/экспликация/i.test(best.text) && /экспликация/i.test(retry.text) && first.data?.area) {
           // Keep the readable total. Add only complete, unambiguous rows
           // from a second segmentation of the same single apartment table.
-          const extra=Bd(retry.text).split("\n").filter(line=>/^(?:\d{1,2} +)?(?:кухня|жилая площадь): *[‚,]? *\d+[,.]\d{1,2}(?: м[²?2])?$/i.test(line))
+          const extra=Bd(retry.text).split("\n")
+            .map(line=>line.replace(/^\d{1,2} +[°—–-]* *кухня *:?\s*(?=\d+[.,]\d)/i,"Кухня: "))
+            .filter(line=>/^(?:\d{1,2} +)?(?:кухня|жилая площадь): *[‚,]? *\d+[,.]\d{1,2}(?: м[²?2])?$/i.test(line))
             .map(line=>line.replace(/^\d{1,2} +/,"").replace(/: *[‚,]/,":"));
           const combined=[...Bd(best.text).split("\n").filter(line=>!extra.some(row=>row.startsWith(line.trimEnd()) && /^жилая площадь: *\d+[,.]\d+ м$/i.test(line))),...extra].join("\n");
           if (Sn(Bd(combined)).fieldsCount>first.fieldsCount)
