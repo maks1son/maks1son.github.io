@@ -1313,7 +1313,7 @@ function Gs(e, {
     b = E("span", "pm-as-count");
   b.append(E("span", "pm-as-label", t.some(point=>point.demo) ? "Учебные цены" : r ? "С ценой" : _s[a]), E("b", "", At.format(p.count)));
   const A = E("span", "pm-as-value");
-  p.count ? A.append(E("span", "pm-as-label", "Медиана"), E("strong", "", Te(p.median))) : A.append(E("span", "pm-as-empty", t.length ? "Нет цен" : "Выборка пуста")), h.append(b, A);
+  p.count ? A.append(E("span", "pm-as-label", "Медиана"), E("strong", "", Te(p.median))) : A.append(E("span", "pm-as-empty", t.length ? "У объявлений нет цен" : "Нет объявлений в выборке")), h.append(b, A);
   const x = [i, Ot[a], "Цен без повторов: " + p.count, p.count ? "Медиана: " + Te(p.median) : "Нет цен", "Показатели и легенда"].filter(Boolean).join(". ");
   h.title = x, h.setAttribute("aria-label", x);
   const d = E("div", "pm-as-panel");

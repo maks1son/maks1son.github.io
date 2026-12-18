@@ -88,8 +88,8 @@ function toolbar(ui,item) {
   const calculating=ui.view==="influence";
   const views=[["compact","Поправки"],["matrix","По факторам"],["influence","Выбор аналогов и доли"]];
   return `<div class="f-tools">
-    <div role="group" aria-label="Вид расчёта" class="f-line">${views.map(([v,label])=>idBtn("view",label,v,"",{"aria-pressed":String(ui.view===v)})).join("")}</div>
-    ${calculating ? line(btn("weights","Настроить веса"),btn("shares","Изменить доли")) :
+    <div role="group" aria-label="Вид расчёта" class="f-line">${views.map(([v,label])=>idBtn("view",label,v,"",{"aria-pressed":String(ui.view===v)})).join("")} ${info("В «Поправках» видно, как меняется цена каждой квартиры. «По факторам» позволяет сравнить одно отличие сразу у всех квартир. В последней вкладке можно выбрать аналоги и проверить доли.")}</div>
+    ${calculating ? line(btn("weights","Настроить веса"),btn("shares","Изменить доли"),info("Вес определяет, насколько цена аналога влияет на итог. Доля показывает, какая часть объекта принадлежит собственнику.")) :
       line(btn("properties","Характеристики"),btn("context","Условия оценки"),
         ui.draft && btn("bulk","Применить справочник"),ui.draft && btn("factors","Добавить поправку к аналогам"))}
     ${!calculating ? fold("Ещё",line(btn("factors","Порядок поправок"),btn("custom","Своя поправка"),btn("presets","Наборы"),btn("reset","Сбросить поправки…"))) : ""}

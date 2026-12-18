@@ -1980,7 +1980,7 @@ function mountWorkspace({
     return `
     <div class="dashboard-heading">
       <div>
-        <h2>Мои дела</h2>
+        <h2>Мои дела ${renderInfoBadge("В каждом деле собраны документы, аналоги и расчёт по одному объекту. Откройте дело, чтобы продолжить работу.")}</h2>
       </div>
       <div class="cabinet-heading-actions">
         <details class="data-menu">
@@ -2039,7 +2039,7 @@ function mountWorkspace({
         <div class="stat-card-value" style="color: var(--green);">${counts.get("Готов") || 0}</div>
       </div>
       <div class="stat-card">
-        <span class="stat-card-title">Портфель</span>
+        <span class="stat-card-title">Портфель ${renderInfoBadge("Сумма рассчитанных стоимостей объектов по всем делам. Дела без расчёта пропускаются.")}</span>
         <div class="stat-card-value">${pe(w)}</div>
       </div>
     </div>
@@ -2704,7 +2704,7 @@ function mountWorkspace({
       <!-- Шапка и гибкий фильтр периодов -->
       <div class="control-header">
         <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-          <h2>Контроль команды</h2>${Dt()}
+          <h2>Контроль команды ${renderInfoBadge("Здесь можно сравнить загрузку сотрудников и узнать, какие дела требуют внимания.")}</h2>${Dt()}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-open-appraiser-profiles" title="Реквизиты оценщиков, таблица 7">
             ${V("user-check")} Реквизиты оценщиков
           </button>
@@ -2894,7 +2894,7 @@ function mountWorkspace({
     return `
     <div class="control-view productivity-view">
       <div class="control-header">
-        <div class="work-heading"><h2>Моя работа</h2>${Dt()}</div>
+        <div class="work-heading"><h2>Моя работа ${renderInfoBadge("Здесь можно проверить свои результаты за выбранный период и обновить сведения об оценщике.")}</h2>${Dt()}</div>
         <button type="button" class="btn btn-primary" id="btn-prod-new-case">
           ${V("plus")} Новое дело
         </button>
@@ -2973,7 +2973,7 @@ function mountWorkspace({
         <div class="control-kpi-card">
           <div class="kpi-card-top-row">
             <div class="kpi-label">Вариация</div>
-            ${renderInfoBadge("Среднее по делам с тремя и более выбранными аналогами, известными ценами и площадями. Порог программы: V ≤ 33%.")}
+            ${renderInfoBadge("Чем меньше разброс цен за м², тем ближе аналоги по цене. Учтены дела с тремя и более аналогами с ценой и площадью. Ориентир программы — до 33%.")}
           </div>
           <div class="kpi-val">${ne != null ? `<span data-anim-key="prod-var" data-anim-val="${ne}" data-anim-fmt="dec2pct">${ne.toFixed(2).replace(".", ",")}%</span>` : "—"}</div>
         </div>
@@ -3341,7 +3341,7 @@ function mountWorkspace({
           <div class="settings-card-head">
             <span class="settings-card-icon">${V("file-text")}</span>
             <div>
-              <h3>Отчёт и справочники ${renderInfoBadge("Статика шаблона ООО «РусОценка» (неизменная основа) и общие справочники зелёной зоны (раз в 3–4 мес.)")}</h3>
+              <h3>Отчёт и справочники ${renderInfoBadge("Шаблон задаёт общие тексты отчёта. В справочниках хранятся значения, которые можно использовать в разных делах.")}</h3>
             </div>
           </div>
 
@@ -3503,7 +3503,7 @@ function mountWorkspace({
     <div class="object-flow">
       <div class="object-flow-top">
         <div>
-          <h3>${creating ? "Объект оценки" : "Параметры объекта"} ${renderInfoBadge("Последовательное заполнение данных по договору, выписке ЕГРН и акту осмотра")}</h3>
+          <h3>${creating ? "Объект оценки" : "Параметры объекта"} ${renderInfoBadge("Заполните данные вручную или перенесите их из документов. Проверьте адрес и площадь перед подбором аналогов.")}</h3>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           ${creating ? `<button type="button" class="btn btn-secondary btn-sm" id="cancel-new-object">Отмена</button>` : `
@@ -3527,7 +3527,7 @@ function mountWorkspace({
           <div class="obj-step-head">
             <span class="obj-step-num">1</span>
             <div>
-              <h4>Дело и договор ${renderInfoBadge("Основные реквизиты отчёта и заказчика")}</h4>
+              <h4>Дело и договор ${renderInfoBadge("Укажите, кто заказал оценку и по какому договору. Эти данные попадут в отчёт.")}</h4>
             </div>
           </div>
           <div class="form-grid-3" style="margin-bottom: 14px;">
@@ -3569,7 +3569,7 @@ function mountWorkspace({
           <div class="obj-step-head">
             <span class="obj-step-num">2</span>
             <div>
-              <h4>ЕГРН и характеристики объекта ${renderInfoBadge("Сведения из выписки ЕГРН и правоустанавливающих документов")}</h4>
+              <h4>ЕГРН и характеристики объекта ${renderInfoBadge("ЕГРН — Единый государственный реестр недвижимости. Сверьте адрес, площадь и кадастровый номер с выпиской.")}</h4>
             </div>
           </div>
           <div class="form-field" style="margin-bottom: 14px;">
@@ -3624,7 +3624,7 @@ function mountWorkspace({
           <div class="obj-step-head">
             <span class="obj-step-num">3</span>
             <div>
-              <h4>Осмотр и состояние ${renderInfoBadge("Отделка, оснащение и формат проведения осмотра")}</h4>
+              <h4>Осмотр и состояние ${renderInfoBadge("Укажите, как осматривали квартиру, какая в ней отделка и что установлено.")}</h4>
             </div>
           </div>
           <div class="form-grid-3" style="margin-bottom: 14px;">
@@ -4126,6 +4126,7 @@ function mountWorkspace({
               Первичная <span data-value="${ut}">${ut}</span>
             </button>
           </div>
+          ${renderInfoBadge("«Первичная» показывает квартиры, которые пока не участвуют в расчёте. «В расчёте» показывает выбранные аналоги.")}
           ${gt ? `
             <div class="analogs-city-pills">
               ${St.map(lt => `
@@ -4155,6 +4156,7 @@ function mountWorkspace({
           <button class="btn btn-primary btn-sm" id="btn-add-analog-modal">
             ${V("plus")} Аналог
           </button>
+          ${renderInfoBadge("«+ Аналог» — ввод вручную. «Найти аналоги» — импорт объявлений. «Подобрать лучшие» выбирает от 3 до 5 квартир из уже добавленных.")}
         </div>
       </div>
 
@@ -4174,6 +4176,7 @@ function mountWorkspace({
           <span>1 м²: <b>${dt(Q.minPSqm)}–${dt(Q.maxPSqm)} ₽</b></span>
           <span>Медиана: <b>${dt(Q.medianPSqm)} ₽/м²</b></span>
           <span>Вариация: <b>${Q.count > 1 ? Math.round(Q.variationPct) + "%" : "—"}</b></span>
+          ${renderInfoBadge("Медиана — середина ряда цен за м², если расположить их по порядку. Чем выше вариация, тем сильнее различаются цены.")}
         </div>
         <details class="analogs-t16-details">
           <summary>Табл. 16</summary>
@@ -4313,7 +4316,7 @@ function mountWorkspace({
       <div class="valuation-column">
         <!-- Valuation Card -->
         <div class="panel valuation-summary">
-          <h3>Рыночная стоимость ${renderInfoBadge("Итоговая стоимость объекта целиком, доля 100%.")}</h3>
+          <h3>Рыночная стоимость ${renderInfoBadge("Стоимость всей квартиры. Удельная цена — стоимость одного м². Нажмите «Сравнить варианты», чтобы увидеть, как выбор аналогов влияет на итог.")}</h3>
           <div class="valuation-amount">
             ${w.total ? pe(w.total) : "—"}
           </div>
@@ -4328,7 +4331,7 @@ function mountWorkspace({
 
         ${w.rows.length ? `<section class="panel pilot-calc-list" aria-label="Состав расчёта">
           <h3>В расчёте · ${w.rows.length}</h3>
-          <p>Номера из общей таблицы. Цена за 1 м² после поправок и вес в расчёте.</p>
+          <p>Цена за м² после поправок. Чем больше вес, тем сильнее аналог влияет на итог.</p>
           <ol>${w.rows.map(row => {
             const number = y.analogs.findIndex(item => item.id === row.id) + 1;
             return `<li data-calc-number="${number}">
@@ -4343,7 +4346,7 @@ function mountWorkspace({
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Стоимость по долям ${renderInfoBadge("Таблица 12.5 отчёта. Рыночная стоимость права каждого владельца.")}</h3>
+              <h3>Стоимость по долям ${renderInfoBadge("Доля — часть объекта, которая принадлежит собственнику. Здесь показана стоимость права каждого владельца.")}</h3>
             </div>
           </div>
 
@@ -4373,7 +4376,7 @@ function mountWorkspace({
         <div class="panel">
           <div class="panel-header">
             <div class="panel-title">
-              <h3>Качество выборки ${renderInfoBadge("Таблица 22 отчёта")}</h3>
+              <h3>Качество выборки ${renderInfoBadge("Показывает, насколько близки цены аналогов за м². При большом разбросе проверьте отличающиеся квартиры и поправки.")}</h3>
             </div>
           </div>
 
@@ -4639,6 +4642,7 @@ function mountWorkspace({
         </button>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" id="case-versions">${V("history")} Версии</button>
+      ${renderInfoBadge("В версиях можно найти ранее выпущенный отчёт. Текущие правки смотрите в редакторе.")}
 
     </div>
     <div data-version-root></div>
@@ -4726,6 +4730,7 @@ function mountWorkspace({
           <div class="report-export-head">
             <div>
               <strong data-report-export-title>${N.canMarkReady ? "Выгрузка отчёта" : "Выгрузка проекта"}</strong>
+              ${renderInfoBadge("Word — текст отчёта, Excel — таблицы расчёта. Если на файле стоит «ПРОЕКТ», сначала пройдите проверки отчёта.")}
             </div>
           </div>
 

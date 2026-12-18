@@ -199,7 +199,7 @@ export function visibleOrders(state) {
 export function renderRows(state,ctx) {
   const items = visibleOrders(state);
   if (!items.length && state.filters.mode !== 'calendar') return `<p class="or-empty">${state.data.orders.length
-    ? 'Заказов по этим условиям нет.' : 'Здесь появятся заказы. Для первого достаточно адреса.'}</p>`;
+    ? 'Заказов по этим условиям нет.' : 'Заказ — заявка клиента на оценку. Для начала укажите адрес объекта.'}</p>`;
   if (state.filters.mode === 'calendar') return calendar(items,state);
   if (state.filters.mode === 'board') return board(items,state);
   const rest = state.shown.length - items.length;
