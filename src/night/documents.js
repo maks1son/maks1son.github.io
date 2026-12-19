@@ -1261,9 +1261,9 @@ function readContractRows(text, skipped) {
   const repeated = new Set();
   const values = {};
   const labels = [
-    ["reportNumber", /номер отч[её]та(?:\s*\/\s*дела|(?=\s*:))/i],
-    ["valuationDate", /дата оценки/i],
-    ["reportDate", /дата составления отч[её]та/i],
+    ["reportNumber", /^отч[её]т\s*№(?=\s*\d)|(?:номер |^№ *)отч[её]та(?:\s*\/\s*дела|(?=\s*:))/i],
+    ["valuationDate", /дата (?:проведения )?оценки/i],
+    ["reportDate", /дата (?:составления )?отч[её]та/i],
     ["client", /заказчик оценки(?:\s*\(фио\))?/i],
     ["clientPassport", /паспортные данные заказчика/i],
     ["clientAddress", /адрес регистрации(?: заказчика)?(?=\s|:|$)/i],
@@ -1296,7 +1296,11 @@ function readContractRows(text, skipped) {
         result.push(line);
         continue;
       }
-      if (rest) put(key,rest);
+      if (rest && key==="purpose") {
+        let purpose=rest;
+        while (/^[а-яё][а-яё -]{1,70}[.]?$/.test(lines[i+1]||"") && !headers(lines[i+1]).length) purpose+=" "+lines[++i];
+        put(key,purpose);
+      } else if (rest) put(key,rest);
       else if (lines[i+1] && !headers(lines[i+1]).length && !/^[^:]{1,60}:|^(?:этаж|площадь|дата |кадастровый|обременени|паспорт выдан|собственник|адрес )/i.test(lines[i+1])) put(key,lines[++i]);
       continue;
     }
@@ -1398,13 +1402,13 @@ function Sn(t, xmlFile = false) {
     const s = card.remaining,
       i = s.match(/https?:\/\/[^\s<>"')]+/i)?.[0] || "",
       c = i ? gr(i) : null,
-      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+объекта)?[ \t:№]*(?:\r?\n[ \t]*(?:\r?\n[ \t]*)?)?(\d{2}:\d{2}:\d{6,7}:\d+)(?![\p{L}\p{N}:]|[ \t]+\d|[-–]\d)/giu)],
+      numbers = [...s.matchAll(/(?:^|[\s;|])кадастровый[ \t]+номер(?:[ \t]+(?:объекта|помещения|квартиры))?[ \t:№]*(?:\r?\n[ \t]*(?:\r?\n[ \t]*)?)?(\d{2}:\d{2}:\d{6,7}:\d+)(?![\p{L}\p{N}:]|[ \t]+\d|[-–]\d)/giu)],
       addresses = [...s.matchAll(/^[ \t]*(?:адрес|местоположение)(?:[ \t]+объекта)?[ \t]*:[ \t]*([^\r\n]+)/gimu)];
     if (new Set(numbers.map(item => item[1])).size > 1 || new Set(addresses.map(item => item[1].trim().toLowerCase())).size > 1)
       return ambiguousDocument("text");
     const l = numbers[0] || !/кадастровый номер\s+(?:здания|дома|земельного участка)|номер (?:записи|регистрации)/i.test(s) && s.match(/^(?:КН[ :№]*)?(\d{2}:\d{2}:\d{6,7}:\d+)$/im);
     if (l) n.cadastralNumber = l[1];
-    else if (/кадастровый номер:/i.test(s)) skipped.add("кадастровый номер");
+    else if (/кадастровый номер(?: объекта| помещения| квартиры)?:/i.test(s)) skipped.add("кадастровый номер");
     const d = s.normalize("NFKC").replace(/[ ]+/g, " "),
       p = /(?:^|[,;|\t]|[ ](?=общая|общей|жилая|площадь кухни|кухня))[ \t]*(общая\s+площадь|общей\s+площадью|жилая\s+площадь|площадь\s+кухни|кухня|площадь)(?:[ \t]*,[ \t]*(?:м2|кв\.?[ \t]*м\.?))?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(?=\d)/gimu,
       u = {
@@ -1490,7 +1494,7 @@ function Sn(t, xmlFile = false) {
     if (/^(?:Акт|Лист) осмотра/im.test(s)) {
       const layoutRooms=s.match(/^Планировка:\s*(Две|Три|Четыре) изолированные комнаты/im);
       if (layoutRooms && !n.rooms) n.rooms=["две","три","четыре"].indexOf(layoutRooms[1].toLowerCase())+2;
-      if (/^Формат:\s*Очный осмотр с фотофиксацией[.,]\s*Доступ\s+во все помещения/im.test(s)) n.inspectionAccess="provided";
+      if (/^Формат:\s*Очный\s+осмотр\s+с\s+фотофиксацией[.,]\s*Доступ\s+во\s+все\s+помещения/im.test(s)) n.inspectionAccess="provided";
       const condition=s.match(/^Состояние:\s*(хорошее|отличное|удовлетворительное|требует ремонта)(?:[.,]|$)/im);
       if (condition && /осмотра квартиры/i.test(s)) n.condition=condition[1].toLowerCase();
       const dates = new Set([...s.matchAll(/^Дата осмотра:[ \t]*(\d{2}\.\d{2}\.\d{4})(?=,|\s|$)/gim)].map(m=>fn(m[1])));

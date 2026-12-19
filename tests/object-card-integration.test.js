@@ -151,3 +151,36 @@ test('номер под своей подписью не теряется из-�
   assert.equal(Sn(text).data.cadastralNumber,'52:18:0012345:127');
   assert.equal(Sn(text.replace('Кадастровый номер:', 'Кадастровый номер здания:')).data.cadastralNumber,undefined);
 });
+
+test('альтернативные подписи заказа, перенос цели и этаж помещения',()=>{
+  for (const header of ['№ отчёта: 17/А','Отчет № 17/А']) {
+    const {data}=Sn(header+'\nДата проведения оценки: 01.09.2025\nДата отчета: 03.09.2025\nЦель оценки: Для раздела\nобщего имущества\nЭтаж расположения квартиры: 8');
+    assert.deepEqual([data.reportNumber,data.valuationDate,data.reportDate,data.purpose,data.floor],
+      ['17/А','2025-09-01','2025-09-03','Для раздела общего имущества',8]);
+  }
+  for(const label of ['помещения','квартиры']) {
+    const {data}=Sn('Кадастровый номер здания: 55:02:1000001:23\nКадастровый номер '+label+': 55:02:1000001:234');
+    assert.equal(data.cadastralNumber,'55:02:1000001:234');
+  }
+});
+
+test('OCR assembles separate address rows and distinguishes layout from finish', async()=>{
+  const {parseOffer}=await import('../src/night/import-listing.js');
+  const {fields}=parseOffer('Город: Самара\nУлица: Лесная ул.\nНомер дома: 9\nПланировка: Улучшенная\nМатериал стен: Блочные\nЭтаж: 3/9\nПлощадь общая: 58\nЦена | 5900 000 р.',{method:'ocr'});
+  assert.equal(fields.address,'Самара, Лесная ул., 9');
+  assert.equal(fields.wallMaterial,'блочный');
+  assert.equal(Number(fields.price),5900000);
+  assert.ok(!fields.finish);
+  assert.ok(!Number(parseOffer('Цена: & 172 000 р.',{method:'ocr'}).fields.price));
+});
+
+test('Published apartment examples stay unverified and preserve direction', async()=>{
+  const {examples,publishedValue}=await import('../src/night/calc17/published-values.js');
+  for(const item of examples){
+    const draft=publishedValue(item.id);
+    assert.ok(!draft.verified && draft.conditions.all.length>=3);
+    assert.notEqual(draft.conditions,item.conditions);
+  }
+  assert.equal(publishedValue('walls').subjectValue,1.07);
+  assert.equal(publishedValue('time21').analogValue,92179);
+});

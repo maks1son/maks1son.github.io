@@ -1,6 +1,7 @@
 // Read labelled fragments independently. A page may contain several unrelated records.
 export function labelledText(text) {
   return text
+    .replace(/^Этаж расположения(?: помещения| квартиры)? *:/gim,"Этаж:")
     .replace(/, ул\.?\s*\n\s*(?=[А-ЯЁ][^\n:]+, д\.? *\d)/gi,", ул. ")
     .replace(/^Адрес объекта +(?=[А-ЯЁ][а-яё-]+ (?:область|край),)/gm,"Адрес объекта: ")
     .replace(/санузел\s+(?=раздельн|совмещ)/gi,"санузел ")

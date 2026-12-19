@@ -38,8 +38,11 @@ export function normalizeField(key, input) {
     return Number.isInteger(number) && number > 0 &&
       (key === 'yearBuilt' ? number >= 1000 && number <= 2300 : number <= 999) ? number : null;
   }
+  if (key === 'condition' && /^(хорошее|отличное|требует ремонта)$/i.test(value)) return value.toLowerCase();
+  if (key === 'bathroom' && /^[1-9] сануз(?:ла|ел|лов)$/i.test(value)) return value[0];
   if (key === 'wallMaterial') {
     if (/монолит(?:но)?[- ]?кирпич/iu.test(value)) return null;
+    if (/^блочн(ый|ые|ая)$/iu.test(value)) return 'блочный';
     return /панел/iu.test(value) ? 'панель' : /кирпич/iu.test(value) ? 'кирпич' : /монолит/iu.test(value) ? 'монолит' : null;
   }
   if (['balcony', 'elevator', 'furniture'].includes(key)) {
@@ -276,8 +279,8 @@ function details(line, put) {
     balcony: /(?:балкон|лоджия)\s*[:=]?\s*(да|нет|есть|\d+)|(?:^|\s)(без балкона|балкон|лоджия)(?=[\s,.]|$)/iu,
     furniture: /мебель\s*[:=]\s*(да|нет|есть)/iu,
     wallMaterial: /(?:тип дома|материал(?: стен)?|стены)\s*[:=]?\s*(панел[а-яё]*|кирпич[а-яё]*|монолит(?:но[- ]кирпич)?[а-яё]*)|(панельн[а-яё]*|кирпичн[а-яё]*|монолитн[а-яё-]*)\s+дом/iu,
-    condition: /(?:состояние|ремонт)\s*[:=]?\s*(хорошее|отличное|требует ремонта)/iu,
-    finish: /(дизайнерск[а-яё]*|чернов[а-яё]*|без отделки|евроремонт|улучшенн[а-яё]*|косметическ[а-яё]*|простая|требует ремонта|без ремонта)/iu,
+    condition: /(?:состояние|ремонт)\s*[:=]?\s*(?:очень )?(хорошее|отличное|требует ремонта)/iu,
+    finish: /(дизайнерск[а-яё]*|чернов[а-яё]*|без отделки|евроремонт|евростандарт|улучшенн[а-яё]*|косметическ[а-яё]*|простая|требует ремонта|без ремонта)/iu,
     city: /^город\s*[:=]\s*(.+)$/iu, district: /^район\s*[:=]\s*(.+)$/iu,
     microdistrict: /^микрорайон\s*[:=]\s*(.+)$/iu, description: /^описание\s*[:=]\s*(.+)$/iu,
     latitude: /^широта\s*[:=]\s*([-.,\d]+)$/iu, longitude: /^долгота\s*[:=]\s*([-.,\d]+)$/iu,
@@ -289,7 +292,7 @@ function details(line, put) {
     let value = found[1] || found[2];
     if (key === 'finish') {
       value = /дизайн/iu.test(value) ? 'дизайнерская' : /чернов|без отделки/iu.test(value) ? 'черновая'
-        : /улучшенн|евроремонт/iu.test(value) ? 'улучшенная' : /простая|косметич/iu.test(value) ? 'простая' : '';
+        : /улучшенн|евроремонт|евростандарт/iu.test(value) ? 'улучшенная' : /простая|косметич/iu.test(value) ? 'простая' : '';
     }
     if (value) put(key, value, found[0]);
   }
@@ -339,6 +342,14 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
   }
   const clean = text.replace(/https?:\/\/\S+/gi, ' ');
   const lines = clean.split('\n').map(line => line.trim()).filter(Boolean);
+  const streets = lines.filter(line=>/^улица:\s*\S/i.test(line));
+  const houses = lines.filter(line=>/^номер дома:\s*\d+[а-яё]?(?:\/\d+)?$/i.test(line));
+  if (streets.length===1 && houses.length===1 && !multiple) {
+    const street=streets[0].split(':')[1].trim(), house=houses[0].split(':')[1].trim();
+    const city=lines.find(line=>/^город: *[а-яё -]+$/i.test(line))?.split(':')[1].trim();
+    put('address',[city,street,house].filter(Boolean).join(', '),streets[0]+'\n'+houses[0]);
+    lines.splice(lines.indexOf(streets[0]),1);
+  }
   const content = [];
   for (const line of lines) {
     if (line.length > 20000) { warnings.push('Слишком длинная строка. Проверьте содержимое вручную.'); continue; }
@@ -346,10 +357,24 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
       readPrices(line, (_, value) => ignored.push(value.trim()), ignored);
       continue;
     }
+    if (/^состояние: *удовлетв(?:-но|орительное)\.?$/i.test(line)) {
+      put('condition','удовлетворительное',line);
+      continue;
+    }
+    if (method==='ocr' && /^цена[ :|]+[&?]{1,2} +\d/i.test(line) && !/за |м²|м2/i.test(line)) {
+      put('price','?',line,method,true);
+      continue;
+    }
+    const ticket=method==='ocr' && line.match(/^цена[ :|]*([\d ]{6,15})\s*(?:р|руб|₽)?\.?[ \x60|]*$/i);
+    if(ticket && (/\||\d{4,} \d{3}|\d$/.test(line)) && /^\d{6,10}$/.test(ticket[1].replaceAll(' ',''))) {
+      put('price',ticket[1].replaceAll(' ',''),line,method,true);
+      continue;
+    }
     content.push(line);
   }
   for (const line of readLabelledLines(filterPriceNoise(joinAddressLines(content), ignored), info.adapter, put)) {
     if (putFloorLocation(line)) continue;
+    if (/^планировка *:/i.test(line)) continue;
     dates(line, put);
     readPrices(line, put, ignored, method);
     areas(line, put);

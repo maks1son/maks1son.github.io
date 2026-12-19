@@ -180,6 +180,40 @@ function normalizeLightHeading(canvas) {
   context.putImageData(pixels, 0, 0, 0, 0, width, bottom);
 }
 
+// Some property cards use white digits on a solid coloured price badge.
+// Require a wide, flat band with contrasting ink, not a photograph.
+function lightenBadges(canvas) {
+  const {width:w,height:h}=canvas;
+  if (h<w) return;
+  const ctx=canvas.getContext("2d"), image=ctx.getImageData(0,0,w,h), p=image.data;
+  const bands=[], badges=[];
+  for(let y=0;y<h;y++){
+    let first=w,last=-1,count=0;
+    for(let x=0;x<w;x++){
+      const i=4*(y*w+x);
+      if (p[i+2]-p[i]>140 && p[i+1]-p[i]>65) { first=Math.min(first,x); last=x; count++; }
+    }
+    const prev=bands.at(-1);
+    if(count<w*.16) continue;
+    if(prev && prev.bottom===y-1 && Math.abs(first-prev.left)<w*.04 && Math.abs(last-prev.right)<w*.04)
+      prev.bottom=y;
+    else bands.push({left:first,right:last,top:y,bottom:y});
+  }
+  for(const {left,right,top,bottom} of bands) {
+    if(bottom-top<18 || bottom-top>w*.22 || right-left<3*(bottom-top)) continue;
+    let ink=0;
+    for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) if(p[4*(y*w+x)]>200) ink++;
+    if(ink<(bottom-top)*(right-left)*.025 || ink>(bottom-top)*(right-left)*.35) continue;
+    badges.push({left,top,width:right-left+1,height:bottom-top+1});
+    for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++){
+      const i=4*(y*w+x);
+      p[i]=p[i+1]=p[i+2]=255-p[i];
+    }
+  }
+  ctx.putImageData(image,0,0);
+  return badges.length===1 ? badges[0] : null;
+}
+
 async function recognize(draw, count, { signal, progress, onLayoutRetry }, wholeImage = false) {
   const { russianWorker } = await import('./local-ocr.js');
   const chunks = [];
@@ -196,6 +230,7 @@ async function recognize(draw, count, { signal, progress, onLayoutRetry }, whole
       const canvas = await draw(tile);
       let stop;
       try {
+        const badge=wholeImage && lightenBadges(canvas);
         await enhanceOcrImage(canvas, signal);
         if (!tile) normalizeLightHeading(canvas);
         signal.throwIfAborted();
@@ -204,9 +239,46 @@ async function recognize(draw, count, { signal, progress, onLayoutRetry }, whole
           signal.addEventListener('abort', stop, { once: true });
         });
         const read = async mode => {
-          const result = await Promise.race([worker.recognize(canvas, mode), abort]);
+          const result = await Promise.race([worker.recognize(canvas, mode, {blocks:!!badge || (wholeImage && canvas.height>canvas.width)}), abort]);
           // Keep physical line boundaries, including dates and decimals.
-          return (result.data?.text || '').split(/\r?\n/).map(line => cleanOcrText(line)).filter(Boolean).join('\n');
+          let raw=result.data?.text || '';
+          const lines=result.data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines)) || [];
+          try {
+            if (/^Этаж:\s*\d{3,5}\s*$/im.test(raw)) {
+              const row=lines.find(l=>/^Этаж:\s*\d{3,5}\s*$/i.test(l.text));
+              if (row && row.words.length===2) {
+                const {x0,y0,x1,y1}=row.words[1].bbox;
+                const digits=await russianWorker(()=>{},signal,"eng");
+                try {
+                  await digits.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789/"});
+                  const cropped=await digits.recognize(canvas,{rectangle:{left:Math.max(0,x0-4),top:Math.max(0,y0-5),width:Math.min(canvas.width-x0+4,x1-x0+8),height:Math.min(canvas.height-y0+5,y1-y0+10)}});
+                  const pair=cropped.data.text.trim();
+                  if (/^\d{1,2}\/\d{1,2}$/.test(pair)) raw=raw.replace(row.text.trim(),"Этаж: "+pair);
+                } finally { await digits.terminate(); }
+              }
+            }
+            if (badge && lines.filter(l=>/^цена[ :|]/i.test(l.text)).length===1 &&
+                lines.some(l=>/^цена[ :|]/i.test(l.text) && l.bbox.y0<badge.top+badge.height && l.bbox.y1>badge.top) &&
+                /^цена[ :|]+[\d &|рp₽.\x60]+$/im.test(raw)) {
+              const chip=document.createElement("canvas");
+              chip.width=badge.width+36;
+              chip.height=badge.height+36;
+              const ctx=chip.getContext("2d");
+              ctx.fillStyle="white";
+              ctx.fillRect(0,0,chip.width,chip.height);
+              ctx.drawImage(canvas,badge.left,badge.top,badge.width,badge.height,18,18,badge.width,badge.height);
+              const latin=await russianWorker(()=>{},signal,"eng");
+              let price;
+              try { price=await Promise.race([latin.recognize(chip,{tessedit_pageseg_mode:"7"}),abort]); } finally { await latin.terminate(); }
+              const value=price.data.text.trim();
+              if (/^\d[\d ]{5,13} *[р₽pP]\.?$/i.test(value))
+                raw=raw.replace(/^цена[ :|]+[\d &|рp₽.\x60]+$/im,"Цена: "+value.replace(/[pP]/,"р"));
+            }
+          } catch (error) {
+            if (signal.aborted) throw error;
+            // Keep the first pass if the optional digit model is unavailable.
+          }
+          return raw.replace(/^(Микрорайон: *)б(?=[А-Я] *$)/gm,"$16").split(/\r?\n/).map(line => cleanOcrText(line)).filter(Boolean).join('\n');
         };
         wide = wholeImage && count === 1 && canvas.width > canvas.height;
         const text = await read();
@@ -258,7 +330,7 @@ export async function readImage(blob, options) {
     const scale = Math.min(2, 1700 / w, Math.max(1, 1200 / w));
     const total = Math.round(h * scale);
     if (total > 150000 || w * scale < 32 || total < 20) throw new Error('Выберите более крупную область изображения.');
-    const step = 1900, overlap = 220;
+    const step = total <= 3000 ? 3000 : 1900, overlap = 220;
     const count = Math.max(1, Math.ceil((total - overlap) / step));
     return await recognize(tile => {
       const canvas = document.createElement('canvas');

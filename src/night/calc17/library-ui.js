@@ -1,6 +1,6 @@
 import { info } from "./panel-html.js";
 import { Jc } from "../controls.js";
-import { bargaining, levels, aprilLevels, publishedValue } from "./published-values.js";
+import { bargaining, levels, aprilLevels, examples, publishedValue } from "./published-values.js";
 import { isBargainingCitation, isFloorCitation } from "./engine-published-criteria.js";
 import "./library.css";
 import { FACTORS, REFERENCES, evaluateRule, filterRules } from "./catalog.js";
@@ -250,11 +250,15 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
       if(!factor || factor==="f44")levels.forEach(([x,a],i)=>levels.forEach(([y,b],j)=>{
         if(i!==j)choices["s"+i+j]="СтатРиелт 01.01.2024 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
       }));
+      for(const item of examples) if(!factor || factor===item.factorId)
+        choices[item.id]=item.publisher+" · "+item.title+" · "+item.subjectValue+" / "+item.analogValue;
       const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
         ?`<section class="kb-card"><div><strong>Поправки для квартир</strong> ${info("2025 и 2026 — годы издания. Торг — возможная скидка от цены объявления до цены сделки. Этаж — разница в цене квартир на разных этажах.")}
-          <p class="kb-hint">Примеры из отчёта № 483046. Сначала выберите этаж оцениваемой квартиры, затем этаж аналога. Проверьте строку по оригиналу.</p>
+          <p class="kb-hint">Выберите пример, сверьте источник и сохраните черновик. Первым указан объект, вторым аналог. Для поправки на дату сравните цены за м² одной комнатности.</p>
           <div class="kb-row">${!factor || factor==="f01"?button("example","Торг — Лейфер (2025)",'data-id="b2"'):""}
-          ${!factor || factor==="f44"?button("example","Этаж — СтатРиелт (2026)",'data-id="a01"'):""}</div></div>
+          ${!factor || factor==="f44"?button("example","Этаж — СтатРиелт (2026)",'data-id="a01"'):""}
+          ${!factor || factor==="f03"?button("example","Дата — Тольятти",'data-id="time21"'):""}
+          ${!factor || factor==="f24"?button("example","Стены — Лейфер",'data-id="walls"'):""}</div></div>
           ${select("published","Все примеры · объект / аналог",choices)}</section>`:"";
       cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
         "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
