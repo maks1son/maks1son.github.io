@@ -1410,7 +1410,7 @@ function Sn(t, xmlFile = false) {
     if (l) n.cadastralNumber = l[1];
     else if (/кадастровый номер(?: объекта| помещения| квартиры)?:/i.test(s)) skipped.add("кадастровый номер");
     const d = s.normalize("NFKC").replace(/[ ]+/g, " "),
-      p = /(?:^|[,;|\t]|[ ](?=общая|общей|жилая|площадь кухни|кухня))[ \t]*(общая\s+площадь|общей\s+площадью|жилая\s+площадь|площадь\s+кухни|кухня|площадь)(?:[ \t]*,[ \t]*(?:м2|кв\.?[ \t]*м\.?))?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(?=\d)/gimu,
+      p = /(?:^|[,;|\t]|[ ](?=общая|общей|жилая|площадь кухни|кухня))[ \t]*((?:общая|жилая)\s+площадь(?:[ \t]+(?:квартиры|помещения|объекта))?|общей\s+площадью|площадь\s+кухни|кухня|площадь)(?:[ \t]*,[ \t]*(?:м2|кв\.?[ \t]*м\.?))?[ \t]*:?[ \t]*(?:\r?\n[ \t]*)?(?=\d)/gimu,
       u = {
         area: [10, 500],
         livingArea: [5, 400],
@@ -1476,7 +1476,7 @@ function Sn(t, xmlFile = false) {
     else if (f && !layout && Number.isSafeInteger(Number(f[1]))) n.rooms = Number(f[1]);
     else if (layout && f) skipped.add("планировку и количество комнат");
     else if (c?.rooms) n.rooms = c.rooms;
-    const g = s.match(/(?:Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i) || s.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?[ \t]*п\.?|года\s+постройки)/i);
+    const g = s.match(/(?:Год[ \t]+строительства(?:[ \t]+(?:дома|здания))?(?=[ \t]*:)|Год\s+постройки|Год\s+ввода\s+в\s+эксплуатацию|Построен)[^:\n]*[:\s]+(19\d{2}|20\d{2})/i) || s.match(/\b(19[5-9]\d|20[0-2]\d)\s*(?:г\.?[ \t]*п\.?|года\s+постройки)/i);
     g && (n.buildYear = parseInt(g[1], 10));
     const v = s.match(/^[ \t]*(?:Материал[ \t]+стен(?: здания| дома)?|Стены)[ \t]*:[ \t]*([^\n;]{2,180})/imu)?.[1]?.trim() || "";
     if (v) {
@@ -1497,7 +1497,7 @@ function Sn(t, xmlFile = false) {
       if (/^Формат:\s*Очный\s+осмотр\s+с\s+фотофиксацией[.,]\s*Доступ\s+во\s+все\s+помещения/im.test(s)) n.inspectionAccess="provided";
       const condition=s.match(/^Состояние:\s*(хорошее|отличное|удовлетворительное|требует ремонта)(?:[.,]|$)/im);
       if (condition && /осмотра квартиры/i.test(s)) n.condition=condition[1].toLowerCase();
-      const dates = new Set([...s.matchAll(/^Дата осмотра:[ \t]*(\d{2}\.\d{2}\.\d{4})(?=,|\s|$)/gim)].map(m=>fn(m[1])));
+      const dates = new Set([...s.matchAll(/^Дата[ \t]+(?:проведения[ \t]+)?осмотра[ \t]*:[ \t]*(\d{2}\.\d{2}\.\d{4})(?=,|\s|$)/gim)].map(m=>fn(m[1])));
       if (dates.size===1 && [...dates][0]) n.inspectionDate=[...dates][0];
       if (/^Мебель(?: и бытовая техника)?[ :]+(?:имеются|есть|да)(?:[.,]|$)/im.test(s)) n.furniture="да";
       if (/^(?:Лоджия|Балкон) (?:одна|один),? (?:остекл|застекл)/im.test(s)) n.balcony="да";
@@ -1826,6 +1826,7 @@ async function l1(t, e = null, a) {
         return data;
       };
     let best = await read(t,3);
+    const numberSource=/№[ \t]*\d+[ЗОІI]\d+[/\-]/iu.test(best.text) ? t.getContext("2d").getImageData(0,0,t.width,t.height) : null;
     if (!photographedSheets.has(t) && t.width && !Sn(Bd(best.text)).fieldsCount) {
       const aligned=deskewText(t);
       if (aligned) {
@@ -1904,6 +1905,28 @@ async function l1(t, e = null, a) {
       if (recovered && after.fieldsCount>=before.fieldsCount) best=retry;
     }
     let text=best.text;
+    // Mixed digit/letter runs in document numbers need independent readings.
+    const suspect=/№[ \t]*(\d+[ЗОІI]\d+)([/\-][а-яёa-z0-9]+)/giu;
+    const tokens=[...text.matchAll(suspect)];
+    if (tokens.length===1 && numberSource) {
+      t.getContext("2d").putImageData(numberSource,0,0);
+      const [,number,suffix]=tokens[0];
+      const readings=[];
+      for(const scale of [0.85,1.3,1.1]) {
+        const copy=document.createElement("canvas");
+        copy.width=Math.round(t.width*scale);
+        copy.height=Math.round(t.height*scale);
+        copy.getContext("2d").drawImage(t,0,0,copy.width,copy.height);
+        const retry=await read(copy,6);
+        const matches=[...retry.text.matchAll(/№[ \t]*(\d+)([/\-][а-яёa-z0-9]+)/giu)].filter(m=>m[2]===suffix);
+        if(matches.length===1) readings.push(matches[0][1]);
+        if(readings.length===2 && readings[0]===readings[1]) break;
+      }
+      const agreed=readings.find(v=>readings.filter(x=>x===v).length>=2);
+      if(agreed && number.replace(/[ЗОІI]/iu,"")===agreed)
+        text=text.replace(suspect,full=>full.replace(number,agreed));
+      best.confidence=Math.min(best.confidence,89);
+    }
     // A brighter pass can recover the table while losing a house suffix.
     // Require two other readings on this page and manual confirmation.
     if (houseVotes.size===2) {

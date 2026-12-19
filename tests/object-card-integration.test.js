@@ -184,3 +184,28 @@ test('Published apartment examples stay unverified and preserve direction', asyn
   assert.equal(publishedValue('walls').subjectValue,1.07);
   assert.equal(publishedValue('time21').analogValue,92179);
 });
+
+test('Уточняющие слова в подписях площадей, года строительства и даты осмотра',()=>{
+  const {data}=Sn('Акт осмотра квартиры\nДата проведения осмотра: 15.03.2025\nГод строительства дома: 2005\nОбщая площадь помещения: 54,2 кв. м\nЖилая площадь квартиры: 32 кв. м\nПлощадь кухни: 8 кв. м');
+  assert.deepEqual([data.inspectionDate,data.buildYear,data.area,data.livingArea,data.kitchenArea],
+    ['2025-03-15',2005,54.2,32,8]);
+  assert.equal(Sn('Год строительства гаража: 1995\nОбщая площадь участка: 75 кв. м').data.buildYear,undefined);
+});
+
+test('OCR checks dotted groups in total ruble prices without multiplying decimals',async()=>{
+  const {parseOffer}=await import('../src/night/import-listing.js');
+  const read=line=>parseOffer(line,{method:'ocr'});
+  for(const [text,price] of [['Цена | 750.000 р.',750000],['Цена: 4.250.000 ₽',4250000]]){
+    assert.equal(Number(read(text).fields.price),price);
+    assert.equal(read(text).evidence.price.state,'disputed');
+  }
+  assert.notEqual(Number(read('Цена: 750.00 ₽').fields.price),75000);
+  assert.notEqual(Number(read('Цена: 750.000 р. за м²').fields.price),750000);
+});
+
+test('Импорт сохраняет состояние «Нормальное» отдельно от отделки',async()=>{
+  const {parseOffer}=await import('../src/night/import-listing.js');
+  const {fields}=parseOffer('Состояние: Нормальное\nПланировка: Улучшенная',{method:'ocr'});
+  assert.equal(fields.condition,'нормальное');
+  assert.ok(!fields.finish);
+});

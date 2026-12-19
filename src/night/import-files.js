@@ -244,6 +244,28 @@ async function recognize(draw, count, { signal, progress, onLayoutRetry }, whole
           let raw=result.data?.text || '';
           const lines=result.data.blocks?.flatMap(b=>b.paragraphs.flatMap(p=>p.lines)) || [];
           try {
+            // Re-read isolated non-numeric glyphs only in explicitly numeric rows.
+            const invalidMeasure=/^((?:Площадь (?:кухни|общая|жилая)|Комнат|Кухня):)\s+[$§ЗОІISВ]\s*$/i;
+            for (const row of lines.filter(l=>invalidMeasure.test(l.text)).slice(0,4)) {
+              const word=row.words.at(-1);
+              if (!word || word.text.trim().length!==1) continue;
+              const {x0,y0,x1,y1}=word.bbox;
+              const chip=document.createElement("canvas");
+              chip.width=(x1-x0)*2+32;
+              chip.height=(y1-y0)*2+32;
+              const ctx=chip.getContext("2d");
+              ctx.fillStyle="white";
+              ctx.fillRect(0,0,chip.width,chip.height);
+              ctx.drawImage(canvas,x0,y0,x1-x0,y1-y0,16,16,chip.width-32,chip.height-32);
+              const digits=await russianWorker(()=>{},signal,"eng");
+              try {
+                await digits.setParameters({tessedit_pageseg_mode:"10",tessedit_char_whitelist:"0123456789"});
+                const {data}=await Promise.race([digits.recognize(chip),abort]);
+                const value=data.text.trim();
+                if (/^[1-9]$/.test(value) && data.confidence>=70)
+                  raw=raw.replace(row.text.trim(),row.text.match(invalidMeasure)[1]+" "+value);
+              } finally { await digits.terminate(); }
+            }
             if (/^Этаж:\s*\d{3,5}\s*$/im.test(raw)) {
               const row=lines.find(l=>/^Этаж:\s*\d{3,5}\s*$/i.test(l.text));
               if (row && row.words.length===2) {

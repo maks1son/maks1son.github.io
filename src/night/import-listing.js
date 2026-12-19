@@ -38,7 +38,7 @@ export function normalizeField(key, input) {
     return Number.isInteger(number) && number > 0 &&
       (key === 'yearBuilt' ? number >= 1000 && number <= 2300 : number <= 999) ? number : null;
   }
-  if (key === 'condition' && /^(хорошее|отличное|требует ремонта)$/i.test(value)) return value.toLowerCase();
+  if (key === 'condition' && /^(хорошее|отличное|нормальное|требует ремонта)$/i.test(value)) return value.toLowerCase();
   if (key === 'bathroom' && /^[1-9] сануз(?:ла|ел|лов)$/i.test(value)) return value[0];
   if (key === 'wallMaterial') {
     if (/монолит(?:но)?[- ]?кирпич/iu.test(value)) return null;
@@ -279,7 +279,7 @@ function details(line, put) {
     balcony: /(?:балкон|лоджия)\s*[:=]?\s*(да|нет|есть|\d+)|(?:^|\s)(без балкона|балкон|лоджия)(?=[\s,.]|$)/iu,
     furniture: /мебель\s*[:=]\s*(да|нет|есть)/iu,
     wallMaterial: /(?:тип дома|материал(?: стен)?|стены)\s*[:=]?\s*(панел[а-яё]*|кирпич[а-яё]*|монолит(?:но[- ]кирпич)?[а-яё]*)|(панельн[а-яё]*|кирпичн[а-яё]*|монолитн[а-яё-]*)\s+дом/iu,
-    condition: /(?:состояние|ремонт)\s*[:=]?\s*(?:очень )?(хорошее|отличное|требует ремонта)/iu,
+    condition: /(?:состояние|ремонт)\s*[:=]?\s*(?:очень )?(хорошее|отличное|нормальное|требует ремонта)/iu,
     finish: /(дизайнерск[а-яё]*|чернов[а-яё]*|без отделки|евроремонт|евростандарт|улучшенн[а-яё]*|косметическ[а-яё]*|простая|требует ремонта|без ремонта)/iu,
     city: /^город\s*[:=]\s*(.+)$/iu, district: /^район\s*[:=]\s*(.+)$/iu,
     microdistrict: /^микрорайон\s*[:=]\s*(.+)$/iu, description: /^описание\s*[:=]\s*(.+)$/iu,
@@ -363,6 +363,13 @@ export function parseOffer(input, { now = new Date().toISOString(), method = 'te
     }
     if (method==='ocr' && /^цена[ :|]+[&?]{1,2} +\d/i.test(line) && !/за |м²|м2/i.test(line)) {
       put('price','?',line,method,true);
+      continue;
+    }
+    // OCR can render thousands separators as dots. Require complete
+    // three-digit groups and a ruble suffix, then request confirmation.
+    const grouped=method==='ocr' && line.match(/^цена[ :|]+(\d{1,3}(?:[. ]\d{3}){1,2})\s*(?:р|руб|₽)\.?$/i);
+    if (grouped && grouped[1].includes('.')) {
+      put('price',grouped[1].replace(/[. ]/g,''),line,method,true);
       continue;
     }
     const ticket=method==='ocr' && line.match(/^цена[ :|]*([\d ]{6,15})\s*(?:р|руб|₽)?\.?[ \x60|]*$/i);
