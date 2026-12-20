@@ -171,7 +171,8 @@ test("OBJECT-02 · печать и книга XLSX: те же факты, без
   const sheet = await workbook.file("xl/worksheets/sheet4.xml").async("text");
   assert.doesNotMatch(sheet,/<f[ >]/);
   assert.match(sheet,/<c r="B11"[^>]*><v>44\.37145<\/v>/);
-  assert.match(sheet,/<c r="B15"[^>]*><v>0<\/v>/);
+  assert.doesNotMatch(html+sheet,/Площадь кухни/i);
+  assert.match(sheet,/<c r="B14"[^>]*><v>0<\/v>/);
   for (const [text,livingArea] of [[plain(html),"20,01235"],[plain(sheet),"20.01235"]]) {
     for (const token of [plain(data.address),data.cadastralNumber,"Студия","3санузла","частичноеостекление","Втораястрока","фотографии,предоставленныезаказчиком","0м","01.06.2020",livingArea]) {
       assert.ok(text.includes(token),token);

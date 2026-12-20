@@ -1,3 +1,4 @@
+import {passportFields,passportForForm,formatPassport} from "./field-context.js";
 import { personSummary } from "./signer-ui-fields.js";
 import { launchBar, panelSlot, offerTools, connectCalc, canRelease } from "./calc17/bridge.js";
 import { appendixFiles } from "./calc17/library-store.js";
@@ -24,7 +25,7 @@ import { L4, uc, Ju, Yu, Xu, da, F4, T4, H4, V4, ef, fc, Se, pe, er, Ae, ln, We,
 import { defaultAnalogs, Hn, createNewCase, defaultCases } from "./cases.js";
 import { evaluateCaseQuality, an } from "./quality.js";
 import { calculatePrimaryMarketStats, buildDistrictStats, buildMarketSeries, buildCityOptions } from "./market.js";
-import { rs, lr, o1, _5, Ta, d1 as documentFields, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
+import { rs, lr, o1, _5, Ta, d1 as documentFields, objectImportFields, Sn, Nd, Nf, yc, jn, detectDocumentConflicts, V5, yn } from "./documents.js";
 import { qf, R5, Ia as normalizeListingIdentity } from "./listings.js";
 import { workspaceGenerationKey, Xr, Fn, Vr, nb, rb } from "./storage.js";
 import { ib, Jo, gm as getCaseReleases } from "./queue.js";
@@ -79,7 +80,7 @@ function mountWorkspace({
     }), y.showModal();
   }
   const i = "rosocenka_nav_state_v1",
-    c = new Set(["dashboard", "orders", "import", "cabinet", "map", "listings", "case", "control", "productivity", "settings"]),
+    c = new Set(["dashboard", "orders", "import", "cabinet", "map", "listings", "knowledge", "case", "control", "productivity", "settings"]),
     l = new Set(["object", "analogs", "calculation", "report"]),
     d = new Set(["overview", "editor"]);
   function p() {
@@ -1051,7 +1052,7 @@ function mountWorkspace({
         <span class="nav-icon">${V("library-big")}</span>
         <span class="nav-label">База аналогов</span>
       </button>
-      <button type="button" class="nav-item" id="c17-library" aria-label="База знаний" title="База знаний" aria-haspopup="dialog">
+      <button type="button" class="nav-item ${v === "knowledge" ? "active" : ""}" data-nav="knowledge" id="c17-library" aria-label="База знаний" title="База знаний">
         <span class="nav-icon">${V("book-open")}</span>
         <span class="nav-label">База знаний</span>
       </button>
@@ -1296,7 +1297,7 @@ function mountWorkspace({
   }
   function Wv(y) {
     if (v === "new") return "Новое дело · Объект оценки";
-    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Найти аналоги" : v === "cabinet" ? "Мои дела" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
+    return v === "dashboard" ? "РусОценка" : v === "orders" ? "Заказы" : v === "import" ? "Найти аналоги" : v === "cabinet" ? "Мои дела" : v === "knowledge" ? "База знаний" : v === "listings" ? "База аналогов" : v === "map" ? "Карта" : v === "control" ? "Контроль" : v === "productivity" ? "Моя работа" : v === "settings" ? "Настройки" : y ? `Дело ${Ee(y)}` : "Дело";
   }
   function Zv(y) {
     return v === "case" && y ? `
@@ -1391,10 +1392,10 @@ function mountWorkspace({
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
           <strong>Мои дела</strong>
-        ` : v === "listings" ? `
+        ` : ["listings","knowledge"].includes(v) ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
-          <strong>База аналогов</strong>
+          <strong>${v === "knowledge" ? "База знаний" : "База аналогов"}</strong>
         ` : v === "map" ? `
           <a href="#" id="crumb-dashboard">Главная</a>
           <span>/</span>
@@ -1499,7 +1500,7 @@ function mountWorkspace({
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
       ${sectionGuide(v==="case" ? C : v)}
-      ${v === "new" ? i4(St, true) : v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
+      ${v === "new" ? i4(St, true) : v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "knowledge" ? '<div data-knowledge-root></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
     </div>
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
@@ -3516,6 +3517,14 @@ function mountWorkspace({
     return H.some(([_]) => _ === A) || H.push([A, A]), H.map(([_, W]) => `<option value="${L(_)}"${A === _ ? " selected" : ""}>${L(W)}</option>`).join("");
   }
   function i4(y, creating = false) {
+    const personal=passportForForm(y.objectData);
+    const legacy=personal.passportNote;
+    const passportControl=(key,attrs="")=>{
+      const label=passportFields.find(([name])=>name===key)[1];
+      const isDate=key.endsWith("Date");
+      return `<div class="form-field"><label for="case-${key}">${label}</label>
+        <input id="case-${key}" name="${key}" type="${isDate?"date":"text"}" value="${L(personal[key]||"")}" autocomplete="off" ${attrs}></div>`;
+    };
     const w = y.objectData,
       A = w.shares || [],
       H = a1(A),
@@ -3572,16 +3581,24 @@ function mountWorkspace({
               <label>Заказчик оценки (ФИО)</label>
               <input type="text" name="client" value="${L(w.client)}" required>
             </div>
-            <div class="form-field">
-              <label>Паспортные данные заказчика</label>
-              <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="clientPassport" placeholder="Серия, номер, кем и когда выдан">${L(w.clientPassport)}</textarea>
-            </div>
+            ${passportControl("clientBirthDate")}
           </div>
-          <div class="form-grid-2" style="margin-bottom: 14px;">
+          <div class="form-grid-3" style="margin-bottom:14px">
+            ${passportControl("passportSeries",'inputmode="numeric" placeholder="00 00" maxlength="5" pattern="[0-9]{2} ?[0-9]{2}" title="Четыре цифры серии"')}
+            ${passportControl("passportNumber",'inputmode="numeric" placeholder="000000" maxlength="6" pattern="[0-9]{6}" title="Шесть цифр номера"')}
+            ${passportControl("passportCode",'placeholder="000-000" maxlength="7" pattern="[0-9]{3}-?[0-9]{3}" title="Шесть цифр кода"')}
+          </div>
+          <div class="form-grid-2" style="margin-bottom:14px">
+            ${passportControl("passportIssuer")}
+            ${passportControl("passportIssueDate")}
+            ${passportControl("clientBirthPlace")}
             <div class="form-field">
               <label>Адрес регистрации заказчика</label>
               <textarea rows="1" style="field-sizing:content;min-height:40px;overflow-wrap:anywhere" name="clientAddress" placeholder="г. Тольятти, ул. ...">${L(w.clientAddress)}</textarea>
             </div>
+          </div>
+          <div class="form-field" ${legacy ? "" : "hidden"}><label for="case-passport-note">Прочие паспортные сведения</label><textarea id="case-passport-note" name="passportNote">${L(legacy||"")}</textarea></div>
+          <div style="margin-bottom:14px">
             ${renderPurpose(w)}
           </div>
           ${renderSignerField({item:y, staff:Ga(), creating, canManage:ot.role === "manager"})}
@@ -3633,8 +3650,8 @@ function mountWorkspace({
             ${renderObjectMeasure("floor",w,{required:false})}
             ${renderObjectMeasure("totalFloors",w,{required:false})}
           </div>
-          <div class="form-grid-4">
-            ${["livingArea","kitchenArea","ceilingHeight"].map(key=>renderObjectMeasure(key,w)).join("")}
+          <div class="form-grid-3">
+            ${["livingArea","ceilingHeight"].map(key=>renderObjectMeasure(key,w)).join("")}
             <div class="form-field">
               <label for="object-registration-date">Дата регистрации права</label>
               <input type="date" name="propertyRegistrationDate" id="object-registration-date" value="${L(w.propertyRegistrationDate ?? "")}">
@@ -4187,7 +4204,6 @@ function mountWorkspace({
       <div class="marketplace-search-bar" role="group" aria-label="Поиск и разбор объявлений">
         <div class="marketplace-search-links">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-listing-market">${V("search")} Искать на площадках</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-listing-candidates">${V("inbox")} Кандидаты</button>
         </div>
         <span class="marketplace-search-params">Без адреса и данных клиента</span>
       </div>
@@ -5529,26 +5545,34 @@ function mountWorkspace({
     if (w) {
       bindInspectionFields(w,{enhance:Jc});
       checkObjectMeasures(w);
-      const offerPreference = (name,preferred,caption) => {
+      const offerPreference = (name,preferred) => {
         const mode = w.elements.namedItem(name);
         const suggestion = creating && mode && [...mode.options].find(option=>option.value && option.value===preferred);
-        if (!suggestion || mode.value) return;
+        const field=mode?.closest(".form-field");
+        if (!suggestion || !field) return;
         const pick = document.createElement("button");
         pick.type = "button";
         pick.className = "btn btn-secondary btn-sm";
-        pick.textContent = caption;
-        mode.closest(".form-field")?.append(pick);
-        const update = () => { pick.hidden = !!mode.value; };
+        pick.textContent = "Выбрать «"+suggestion.textContent.trim()+"»";
+        pick.dataset.preference=name;
+        const update = () => {
+          if (mode.value) pick.remove();
+          else if (!field.contains(pick)) field.append(pick);
+        };
         mode.addEventListener("change", update);
+        mode.addEventListener("input", update);
+        update();
         pick.onclick = () => {
+          if(mode.value)return update();
           mode.value = suggestion.value;
+          mode.dispatchEvent(new Event("input",{bubbles:true}));
           mode.dispatchEvent(new Event("change",{bubbles:true}));
         };
       };
-      offerPreference("inspectionAccess",G.defaultInspectionAccess,"Выбрать предпочитаемый способ");
-      offerPreference("housingClass",G.defaultHousingClass,"Выбрать предпочитаемый класс");
+      offerPreference("inspectionAccess",G.defaultInspectionAccess);
+      offerPreference("housingClass",G.defaultHousingClass);
     }
-    document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-listing-candidates")?.addEventListener("click", () => Da(f, null, "candidates")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
+    document.getElementById("btn-pick-listings")?.addEventListener("click", () => Da(f)), document.getElementById("btn-listing-market")?.addEventListener("click", () => Da(f, null, "market")), document.getElementById("btn-undo-listings")?.addEventListener("click", ws), document.getElementById("btn-show-case-map")?.addEventListener("click", () => {
       if (leaveObject("Сохранить изменения объекта и открыть карту?")) gn("case", !0);
     }), document.getElementById("btn-return-scenarios")?.addEventListener("click", bi), document.querySelectorAll("[data-map-mode]").forEach(S => S.addEventListener("click", () => {
       Le !== S.dataset.mapMode && gn(S.dataset.mapMode);
@@ -5826,7 +5850,7 @@ function mountWorkspace({
           if (j !== "listings" && !leaveObject()) return;
           if (j === "listings") return leaveObject("Сохранить изменения объекта и открыть базу?") ? Da(null) : void 0;
           $e(() => {
-            j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
+            j === "knowledge" ? v = "knowledge" : j === "dashboard" ? v = "dashboard" : j === "map" ? v = "map" : j === "control" ? v = "control" : j === "productivity" ? v = "productivity" : j === "settings" ? v = "settings" : (v = "cabinet", j === "all-cases" && (Yt = "all"), j === "in-progress" && (Yt = "В работе"), j === "ready" && (Yt = "Готов"));
           });
         }
       });
@@ -6701,7 +6725,7 @@ ${lines.join("\n")}
         U = structuredClone(Wt());
       if (U) {
         const Y = structuredClone(U.objectData);
-        U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || "", U.objectData.client = j.get("client"), U.objectData.clientPassport = String(j.get("clientPassport") || "").trim(), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
+        U.objectData.reportNumber = j.get("reportNumber"), U.objectData.valuationDate = j.get("valuationDate"), U.objectData.reportDate = j.get("reportDate") || "", U.objectData.client = j.get("client"), U.objectData.clientAddress = String(j.get("clientAddress") || "").trim(), U.objectData.purpose = j.get("purpose");
         if (preparedSigner) {
           for (const key of ["signerSnapshot","signingDate","appraiser","appraiserId","appraiserProfile","appraiserSnapshotAck","company"]) {
             if (Object.hasOwn(preparedSigner,key)) U.objectData[key] = preparedSigner[key];
@@ -6723,6 +6747,11 @@ ${lines.join("\n")}
         let changesHouse = false;
         try {
           preserveObjectInput(U.objectData,Y,j,A,{creating});
+          if(creating || passportFields.some(([key])=>A.has(key)) || A.has("passportNote")){
+            for(const [key] of passportFields)U.objectData[key]=String(j.get(key)||"").trim();
+            U.objectData.passportNote=String(j.get("passportNote")||"").trim();
+            U.objectData.clientPassport=formatPassport(U.objectData);
+          }
           applyObjectMeasures(U.objectData,j,A,{creating});
           applyCardChoices(U.objectData,S,Y);
           applyInspectionFields(S,U.objectData,Y,A);
@@ -7217,7 +7246,7 @@ ${lines.join("\n")}
         }
         const Tt = jB($t.results);
         if (Tt.length) {
-          ut.textContent = "Не совпадают данные: " + Tt.join(", ") + ". Поля не изменены. Добавьте эти файлы в «Кандидаты», чтобы сравнить их.", ut.style.display = "block";
+          ut.textContent = "Не совпадают данные: " + Tt.join(", ") + ". Поля не изменены. Проверьте файлы по отдельности через импорт.", ut.style.display = "block";
           return;
         }
         const J = {};
@@ -7696,7 +7725,7 @@ ${lines.join("\n")}
     if (!w) return;
     let staged;
     if (newForm) {
-      staged = structuredClone(w.objectData);
+      staged = structuredClone(passportForForm(w.objectData));
       const edits = new Set([...newForm.elements].filter(control=>control.name && control.dataset?.edited).map(control=>control.name));
       const input = new FormData(newForm);
       for (const [key,value] of input) {
@@ -7725,7 +7754,7 @@ ${lines.join("\n")}
       ut = {};
     let original=null, releasePreview=()=>{};
     const importBase = (incoming=A?.data) => {
-      if (!newForm) return w.objectData;
+      if (!newForm) return passportForForm(w.objectData);
       const base = {...staged};
       for (const key of ["reportNumber","reportDate","valuationDate"]) {
         if (!newForm.elements.namedItem(key).dataset.edited && incoming?.[key] && !base.fieldSources?.[key]) delete base[key];
@@ -7734,6 +7763,7 @@ ${lines.join("\n")}
     };
     const St = () => {
         if (ut = {}, !A?.ok || !A?.data) return;
+        A.data=objectImportFields(A.data,A.rawText);
         const R = detectDocumentConflicts(importBase(), A.data, {
           existingSource: "Текущие данные дела",
           incomingSource: Q
@@ -7843,6 +7873,8 @@ ${lines.join("\n")}
         releasePreview();
         const preview = original && !H;
         y.classList.toggle("import-review",Boolean(preview));
+        const sameClient=R.client && String(importBase()?.client||"").trim().toLowerCase()===R.client.trim().toLowerCase();
+        const confirmPerson=!sameClient && !/заказчик|клиент/i.test(A?.rawText||"");
         const caution=typeof A?.ocrConfidence==="number" && A.ocrConfidence<90;
         y.innerHTML = `
       <div class="modal-header">
@@ -7923,7 +7955,8 @@ ${lines.join("\n")}
               ${A.warning ? `<p role="status">${L(A.warning)}</p>` : ""}
               <div style="display: grid; gap: 6px;">
                 ${caution ? "<strong>Низкая уверенность. Сверьте каждое значение с оригиналом и отметьте верные строки.</strong>" : ""}
-                ${vt.map(([key,label]) => `<label class="review-choice"><input type="checkbox" data-transfer="${key}" ${caution || (["client","clientPassport"].includes(key) && !/заказчик|клиент/i.test(A.rawText||"")) ? "" : "checked"}>
+                ${!caution && confirmPerson && R.passportNumber ? "<p>Если это паспорт заказчика, отметьте его реквизиты для переноса.</p>" : ""}
+                ${vt.map(([key,label]) => `<label class="review-choice"><input type="checkbox" data-transfer="${key}" ${caution || (["client","clientPassport","passportNote",...passportFields.map(([name])=>name)].includes(key) && confirmPerson) ? "" : "checked"}>
                   <span>${L(label)}<b>${L(jn(key,R[key]))}</b></span></label>`).join("")}
               </div>
             </div>
@@ -8137,6 +8170,7 @@ ${lines.join("\n")}
                 if (!control || JSON.stringify(value) === JSON.stringify(previous[key]) || value !== null && typeof value === "object") continue;
                 if (key === "rooms" || key === "wallMaterial" || key === "buildingType" || key === "bathroom" || key === "balcony") continue;
                 if (control.options && ![...control.options].some(option=>option.value===String(value ?? ""))) control.add(new Option(String(value ?? ""),String(value ?? "")));
+                if(key==="passportNote")control.closest(".form-field").hidden=!value;
                 control.value = String(value ?? "");
                 control.dispatchEvent(new Event("input",{bubbles:true}));
                 control.dispatchEvent(new Event("change",{bubbles:true}));
@@ -8356,7 +8390,7 @@ ${lines.join("\n")}
     // At the object tab, these values appear only in the native fields and
     // evidence dialog (which reads the updated case on open). Never skip a
     // remount for address, measurements, appraiser, dates, map or file logic.
-    const safe=new Set(["client","clientAddress","clientPassport","purpose","fieldSources","importHistory","sourceVersions"]);
+    const safe=new Set([...passportFields.map(([key])=>key),"passportNote","client","clientAddress","clientPassport","purpose","fieldSources","importHistory","sourceVersions"]);
     const next=item.objectData;
     for (const key of new Set([...Object.keys(previous),...Object.keys(next)])) {
       if (!safe.has(key) && JSON.stringify(previous[key])!==JSON.stringify(next[key])) return false;

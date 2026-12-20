@@ -412,7 +412,7 @@ function fu({
   failed: e
 }) {
   const a = "Обработано файлов: " + t.length;
-  return e.length ? a + ". Не прочитаны: № " + e.slice(0, 5).join(", ") + (e.length > 5 ? " и ещё " + (e.length - 5) : "") + ". Добавьте их в «Кандидаты» отдельно." : a;
+  return e.length ? a + ". Не прочитаны: № " + e.slice(0, 5).join(", ") + (e.length > 5 ? " и ещё " + (e.length - 5) : "") + ". Импортируйте их по отдельности." : a;
 }
 function jB(t) {
   if (t.length < 2) return [];

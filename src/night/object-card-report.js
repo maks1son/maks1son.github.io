@@ -126,7 +126,7 @@ export function objectCardReport(data = {}) {
   const card = readObjectCard(data) || {};
   const distance = buildingText(data, "stopDistance", "в шаговой доступности.");
   const supplement = populated([
-    ["Жилая площадь, м²", decimal(data.livingArea)], ["Площадь кухни, м²", decimal(data.kitchenArea)],
+    ["Жилая площадь, м²", decimal(data.livingArea)],
     ["Высота потолков, м", decimal(data.ceilingHeight)], ["Класс жилья", clean(data.housingClass)],
     ["Вид объекта по ЕГРН", clean(data.propertyType)],
     ["Уточнение отделки", clean(card.finishNote)]
@@ -145,7 +145,7 @@ export function objectCardReport(data = {}) {
 
 export function objectSheetRows(data = {}, report = objectCardReport(data)) {
   return populated([
-    ...report.supplement.filter(([key]) => !/^(Жилая площадь|Площадь кухни)/.test(key)),
+    ...report.supplement.filter(([key]) => !/^Жилая площадь/.test(key)),
     ["Тип дома", report.houseType], ["Серия дома", clean(data.series)], ["Газоснабжение", clean(data.gasSupply)],
     ["Санузлы", report.bathroom], ["Балконы и лоджии", report.balcony], ["Мебель и техника", clean(data.furniture)],
     ["Осмотр и материалы", report.inspection], ["Ссылка на дом", report.domclickUrl],
@@ -160,7 +160,7 @@ export function objectSheetRows(data = {}, report = objectCardReport(data)) {
 
 export function objectPrintRows(data = {}, report = objectCardReport(data)) {
   const rows = populated([
-    ["Жилая площадь, м²", decimal(data.livingArea)], ["Площадь кухни, м²", decimal(data.kitchenArea)],
+    ["Жилая площадь, м²", decimal(data.livingArea)],
     ["Год постройки", clean(data.buildYear)], ["Состояние", clean(data.condition)], ["Дата выписки ЕГРН", date(data.egrnDate)],
     ...objectSheetRows(data, report)
   ]);

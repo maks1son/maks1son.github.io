@@ -1,6 +1,6 @@
 import { straightenPage, deskewText, clearRules } from "./straighten-page.js";
 import { objectCardReport } from "./object-card-report.js";
-import { labelledText, readPersonalFields, readRequest } from "./field-context.js";
+import { passportFields, passportParts, formatPassport, labelledText, readPersonalFields, readRequest } from "./field-context.js";
 import { existingObjectImportValue, importProtection, keepManualSource, reconcileObjectImport } from "./object-card-data.js";
 import { calculateFloorAdjustment as kn, calculateFinishAdjustment as An, calculateWallAdjustment as Cn, calculateAreaAdjustment as En } from "../model.js";
 import { default as pdfWorkerUrl } from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -393,7 +393,7 @@ function g5(t, e, card) {
   if (n) e("rooms", "Комнаты", n, "В квартире " + card.rooms);
   else if (card.rooms !== "—" && _n(card.rooms, 240)) e("rooms", "Планировка", card.rooms, "Планировка: " + card.rooms);
   const r = Ca("area", t.area);
-  for (const [l, d, p] of [["area", "Общая площадь", card.layout === "apartment" ? "Общая площадь квартиры" : "Общая площадь объекта"], ["livingArea", "Жилая площадь", "Жилая площадь"], ["kitchenArea", "Площадь кухни", "Площадь кухни"]]) {
+  for (const [l, d, p] of [["area", "Общая площадь", card.layout === "apartment" ? "Общая площадь квартиры" : "Общая площадь объекта"], ["livingArea", "Жилая площадь", "Жилая площадь"]]) {
     const u = Ca(l, t[l]);
     u == null || u < .05 || r && u > r || e(l, d, h5.format(u) + " м²", p + " — " + ln(u));
   }
@@ -2247,7 +2247,29 @@ async function yc(t, e = "", {
     sourceFormat: "текст"
   };
 }
+export function objectImportFields(parsed,raw="") {
+  // Keep the original OCR intact. Kitchen size is only relevant in listing imports.
+  const {kitchenArea,...data}=parsed;
+  if(!data.clientPassport)return data;
+  const parts=passportParts(data.clientPassport);
+  if(!Object.keys(parts).length){
+    data.passportNote=data.clientPassport;
+    delete data.clientPassport;
+    return data;
+  }
+  const result={...data,...parts};
+  delete result.clientPassport;
+  if(data.client && !/(?:собственник|представитель|покупатель|продавец|правообладатель)\s*:/i.test(raw)){
+    const dates=[...raw.matchAll(/^(?:[а-яё]{1,2} +)?дата рождения[ :]+(\d{1,2}\.\d{1,2}\.\d{4})[ \t]*$/gim)];
+    const places=[...raw.matchAll(/^место рождения[ :]+([^\n;:]{2,130})$/gim)];
+    const birth=dates.length===1 && fn(dates[0][1]);
+    if(birth && (!parts.passportIssueDate || birth<parts.passportIssueDate))result.clientBirthDate=birth;
+    if(places.length===1)result.clientBirthPlace=places[0][1].trim();
+  }
+  return result;
+}
 export const d1 = [
+  ...passportFields, ["passportNote","Прочие паспортные сведения"],
   ["inspectionDate","Дата осмотра"], ["inspectionAccess","Способ осмотра"], ["condition","Состояние"], ["furniture","Мебель и техника"], ["stopDistance","До остановки"],
   ["entranceSecurity","Вход в дом"], ["parking","Парковка"], ["playground","Детская площадка"], ["sportsGround","Спортивная площадка"],
   ["reportNumber","Номер отчёта"], ["valuationDate","Дата оценки"], ["reportDate","Дата составления отчёта"],
@@ -2262,6 +2284,7 @@ export const d1 = [
     pharmacy: "Аптека"
   };
 function jn(t, e, a) {
+  if (["passportIssueDate","clientBirthDate"].includes(t) && /^\d{4}-\d{2}-\d{2}$/.test(e))return e.split("-").reverse().join(".");
   if (t==="inspectionAccess" && e==="provided") return "Очный осмотр с фотофиксацией";
   if (t === "infra") {
     const n = Array.isArray(a?.confirmedKeys) ? a.confirmedKeys : [];
@@ -2352,8 +2375,8 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
   if (u.some(row=>["floor","totalFloors"].includes(row.field)) && Number(combined.totalFloors)>0 && Number(combined.floor)>Number(combined.totalFloors))
     throw new Error("Этаж выше этажности дома. Проверьте выбранные значения.");
   if (u.some(row=>["area","livingArea","kitchenArea"].includes(row.field)) && Number(combined.area)>0 &&
-      Number(combined.livingArea||0)+Number(combined.kitchenArea||0)>Number(combined.area)+0.00001)
-    throw new Error("Жилая площадь и кухня превышают общую площадь. Проверьте выбранные значения.");
+      Number(combined.livingArea||0)+Number(e.kitchenArea ? combined.kitchenArea : 0)>Number(combined.area)+0.00001)
+    throw new Error(e.kitchenArea ? "Жилая площадь и кухня превышают общую площадь. Проверьте выбранные значения." : "Жилая площадь превышает общую. Проверьте выбранные значения.");
   const beforeImport = {...t};
   const changed = u.filter(({field,value}) => existingObjectImportValue(t,field) !== value || Boolean(importProtection(t,field,value))).map(({field}) => field);
   const m = t.fieldSources ??= {};
@@ -2365,6 +2388,7 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
     if (f !== "buildingType" || changed.includes(f)) t[f] = b;
     m[f] = {label:g,source:a,at:s,author:r,version:l,sourceId:d.sourceId};
   }
+  if(u.some(row=>row.field==="passportNote" || passportFields.slice(0,5).some(([key])=>key===row.field)))t.clientPassport=formatPassport(t);
   reconcileObjectImport(t,changed,beforeImport);
   const h = u.length;
   return t.importHistory ??= [], t.importHistory.unshift({

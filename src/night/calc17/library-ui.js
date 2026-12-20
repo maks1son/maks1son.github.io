@@ -37,18 +37,19 @@ const details=(row,factors)=>[
 const description=(row,factors)=>`<dl class="kb-description">${details(row,factors).filter(([,value])=>value!=="" && value!=null)
   .map(([label,value])=>`<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
 
-export async function openKnowledge({caseItem,author,factorId="",versionId="",callback,seed,readOnlyRule,picking=false,toast=()=>{}}){
+export async function openKnowledge({host,signal,caseItem,author,factorId="",versionId="",callback,seed,readOnlyRule,picking=false,toast=()=>{}}){
   if(document.querySelector("dialog.kb-shell[open]"))return;
   const returnTo=document.activeElement;
-  const dialog=document.createElement("dialog");
-  dialog.className="kb-shell pilot-sheet";
+  const dialog=document.createElement(host?"section":"dialog");
+  dialog.className=host?"kb-shell kb-inline-page pilot-page":"kb-shell pilot-sheet";
   dialog.setAttribute("aria-labelledby","kb-title");
   dialog.innerHTML=`<header class="kb-bar"><h2 id="kb-title">${readOnlyRule?"Снимок источника":"База знаний"}</h2>
     ${info("Здесь хранятся справочники и исследования. Источник объясняет, откуда взялось значение поправки к цене аналога.")}
     <span class="kb-hint" data-kb-context></span>${button("close","Закрыть",'aria-label="Закрыть базу знаний"')}</header>
     <div data-kb-error role="alert" hidden></div><div data-kb-confirm hidden></div>
     <div class="kb-content" role="region" aria-labelledby="kb-title">Открываем источники…</div>`;
-  document.body.append(dialog);
+  if(host)dialog.querySelector('[data-kb="close"]').remove();
+  (host || document.body).append(dialog);
   const find=selector=>dialog.querySelector(selector), root=find(".kb-content"), alerts=find("[data-kb-error]"), ask=find("[data-kb-confirm]");
   const object=caseItem?.objectData || {},ctx=ruleContext(object,caseItem?.analogs?.find(a=>a.selected),factorId || undefined);
   const factors=[...new Map([...FACTORS,...(object.calc17?.factors || [])].map(f=>[f.id,f])).values()];
@@ -86,7 +87,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     chosen=rule?snapshotRule(rule):undefined;
     dialog.close();
   }
-  find('[data-kb="close"]').onclick=close;
+  if(!host)find('[data-kb="close"]').onclick=close;
   // A second rapid Escape can produce a non-cancelable native 'cancel'.
   // Handle the key before the browser asks its close watcher to dismiss us.
   dialog.addEventListener("keydown",event=>{
@@ -101,6 +102,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
   };
   function dismiss(){
     if(!ask.hidden){ask.querySelector('[data-kb="no"]').click();return;}
+    if(host){if(!find("[data-kb-items]"))goBack();return;}
     close();
   }
   dialog.addEventListener("close",()=>{
@@ -108,9 +110,25 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     if(returnTo?.isConnected)returnTo.focus({preventScroll:true});
     callback?.(book?activeRules(book):undefined,chosen);
   },{once:true});
-  dialog.showModal();
+  if(!host)dialog.showModal();
+  else {
+    let leaving=false;
+    document.addEventListener("click",event=>{
+      const target=event.target.closest("#app-sidebar button:not(#c17-library,.sidebar-toggle),#app-topbar a,#mobile-bottom-nav button");
+      if(!target || leaving || (!writing && !editor?.busy() && !editor?.dirty()))return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if(writing || editor?.busy())return;
+      confirmation("Уйти со страницы и потерять несохранённые изменения?",()=>{
+        leaving=true;
+        try{target.click();}finally{leaving=false;}
+      },"Уйти без сохранения");
+    },{capture:true,signal});
+  }
+  const visible=()=>host?dialog.isConnected && !signal.aborted:dialog.open;
   Jc(dialog.querySelector(".kb-bar"));
-  const enhance=new MutationObserver(()=>{if(dialog.open && root.querySelector("select:not([data-rc-enhanced])"))Jc(root);});
+  const enhance=new MutationObserver(()=>{if(visible() && root.querySelector("select:not([data-rc-enhanced])"))Jc(root);});
+  if(host)signal.addEventListener("abort",()=>{enhance.disconnect();clear();},{once:true});
   enhance.observe(root,{childList:true,subtree:true});
   dialog.addEventListener("close",()=>enhance.disconnect(),{once:true});
   function edit(input,original,showImport=false){
@@ -209,12 +227,6 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
     clear();
     const filterMap=Object.fromEntries(factors.map(f=>[f.id,f.label]));
     root.innerHTML=`<section class="kb-page">
-      <div class="kb-intro">
-        <strong>Откуда взять поправку для расчёта</strong>
-        <p>Выберите отличие квартиры от аналога в поле «Фактор». Например, если квартиры на разных этажах, выберите этаж и посмотрите пример ниже.</p>
-        <p>В «Изданиях и исследованиях» найдите справочник. Сверьте город, дату и строку таблицы с оригиналом. Через «Добавить источник поправки» сохраните проверенное значение в «Мои источники».</p>
-        <p>Чтобы использовать значение, откройте соответствующую поправку в деле и выберите источник. Само сохранение расчёт не меняет.</p>
-      </div>
       <div class="kb-row kb-menu">
         ${button("new","Добавить источник поправки","",true)}${button("table","Загрузить таблицу")}
         ${button("compare","Сравнить","disabled")}
@@ -225,7 +237,26 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
         ${select("set","Раздел",{current:"Мои источники",drafts:"Черновики",refs:"Издания и исследования",archive:"Архив"},scope)}
       </div>
       <div data-kb-items></div>
+      <div class="kb-guide">
+        <button type="button" aria-expanded="false" aria-controls="kb-help">Как подобрать поправку для расчёта</button>
+        <div id="kb-help" inert><div class="kb-intro">
+          <p>В поле «Фактор» выберите, чем квартира отличается от аналога. Например, для квартир на разных этажах выберите фактор этажа и откройте пример.</p>
+          <p>В разделе «Издания и исследования» найдите справочник. Сверьте город, дату и строку таблицы с оригиналом. Нажмите «Добавить источник поправки» и сохраните значение в «Мои источники».</p>
+          <p>Чтобы применить значение, откройте поправку в деле и выберите сохранённый источник. Само сохранение расчёт не меняет.</p>
+        </div></div>
+      </div>
     </section>`;
+    const toggle=find(".kb-guide button"), help=find("#kb-help");
+    const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+    help.ontransitionend=event=>{
+      if(event.target===help && event.propertyName==="grid-template-rows" && !help.inert && document.activeElement===toggle)
+        help.scrollIntoView({block:"nearest",behavior:"smooth"});
+    };
+    toggle.onclick=()=>{
+      help.inert=!help.inert;
+      if(!help.inert && reduced.matches)help.scrollIntoView({block:"nearest",behavior:"instant"});
+      toggle.setAttribute("aria-expanded",String(!help.inert));
+    };
     const cards=find("[data-kb-items]"), pageEl=find(".kb-page");
     const action=(cmd,label,id,primary=false)=>button(cmd,label,`data-id="${esc(id)}"`,primary);
     function count(){
@@ -322,7 +353,7 @@ export async function openKnowledge({caseItem,author,factorId="",versionId="",ca
   }
   try{
     book=await readBook();
-    if(!dialog.open)return;
+    if(!visible())return;
     const ids=new Set(factors.map(f=>f.id));
     for(const rule of book.versions.toReversed()){
       if(rule.factorLabel && !ids.has(rule.factorId)){

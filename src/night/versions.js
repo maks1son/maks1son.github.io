@@ -1,3 +1,4 @@
+import {passportFields} from "./field-context.js";
 import { compareCalcMethods, compareCalcRows, multiSource } from "./calc17/version-diff.js";
 import { objectCardReport } from "./object-card-report.js";
 import { Xu, da, ni, pe } from "./common.js";
@@ -46,7 +47,7 @@ function TN(t) {
     snapshot: n
   } of t) {
     const r = n.caseItem?.objectData,
-      s = [r?.client, r?.clientAddress, r?.clientPassport, r?.clientEmail, r?.clientPhone, r?.appraiser, n.author, n.profile?.name, n.profile?.shortName, r?.appraiserProfile?.name, r?.appraiserProfile?.shortName, n.profile?.sroCert, n.profile?.qualAttest, n.profile?.insurance, ...(Ra(n.calculation?.shares) ?? []).map(i => i?.holder), ...(Ra(r?.shares) ?? []).map(i => i?.holder)];
+      s = [r?.client, r?.clientAddress, r?.clientPassport,r?.passportNote,...passportFields.map(([key])=>r?.[key]), r?.clientEmail, r?.clientPhone, r?.appraiser, n.author, n.profile?.name, n.profile?.shortName, r?.appraiserProfile?.name, r?.appraiserProfile?.shortName, n.profile?.sroCert, n.profile?.qualAttest, n.profile?.insurance, ...(Ra(n.calculation?.shares) ?? []).map(i => i?.holder), ...(Ra(r?.shares) ?? []).map(i => i?.holder)];
     for (const i of s) typeof i == "string" && i.trim().length > 3 && e.add(Vl(i));
   }
   const a = [...e].sort((n, r) => r.length - n.length);
@@ -313,6 +314,7 @@ function UN(t, e, a) {
     company: "Организация",
     appraiser: "Оценщик",
     client: "Заказчик",
+    ...Object.fromEntries(passportFields),
     clientPassport: "Паспорт заказчика",
     clientAddress: "Адрес заказчика",
     clientPhone: "Телефон заказчика",

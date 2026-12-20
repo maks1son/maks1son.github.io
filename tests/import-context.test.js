@@ -63,3 +63,39 @@ test("Оборванный адрес и чужие номера не попад
     {clientPassport:"00 00 123456, 12.05.2020"});
   assert.deepEqual(parse("Серия: 12 34\nНомер договора: 123456").data,{});
 });
+
+test('Паспорт в импорте — отдельные строки, конфликты и даты с ведущими нулями',async()=>{
+  const {objectImportFields}=await import('../src/night/documents.js');
+  const {passportForForm}=await import('../src/night/field-context.js');
+  const text='Фамилия: Тестова\nИмя: Вера\nОтчество: Ивановна\nПаспорт выдан: Учебным отделом № 7\nСерия паспорта: 00 01\nНомер паспорта: 002344\nДата выдачи: 15.05.2020\nКод подразделения: 000-002\nДата рождения: 14.05.1990\nМесто рождения: г. Самара';
+  const parsed=parse(text).data;
+  const fields=objectImportFields(parsed,text);
+  assert.deepEqual(fields,{client:'Тестова Вера Ивановна',passportSeries:'00 01',passportNumber:'002344',
+    passportIssuer:'Учебным отделом № 7',passportCode:'000-002',passportIssueDate:'2020-05-15',
+    clientBirthDate:'1990-05-14',clientBirthPlace:'г. Самара'});
+  const data={};
+  apply(data,fields,'Фото',{},'Тест');
+  assert.equal(data.clientPassport,parsed.clientPassport);
+  assert.equal(passportForForm(parsed).passportNumber,'002344');
+  assert.equal(passportForForm({clientPassport:'Старый текст'}).passportNote,'Старый текст');
+  assert.throws(()=>apply(data,{passportNumber:'001111'},'Другое фото',{},'Тест'),/Выберите/);
+  apply(data,{passportNumber:'001111'},'Другое фото',{passportNumber:'incoming'},'Тест');
+  assert.equal(data.clientPassport,parsed.clientPassport.replace('002344','001111'));
+  assert.ok(!objectImportFields(parsed,text+'\nДата рождения: 01.01.1991').clientBirthDate);
+});
+
+test('Импорт в дело оставляет общую и жилую площади без разбивки по помещениям',async()=>{
+  const {objectImportFields}=await import('../src/night/documents.js');
+  const data=parse('Общая площадь: 59 м²\nЖилая площадь: 34 м²\nПлощадь кухни: 8 м²').data;
+  assert.deepEqual(objectImportFields(data),{area:59,livingArea:34});
+  assert.equal(data.kitchenArea,8);
+});
+
+test('Неразобранные реквизиты прежнего формата не теряются',async()=>{
+  const {objectImportFields}=await import('../src/night/documents.js');
+  const input={clientPassport:'Учебный документ иной формы'};
+  const data={};
+  apply(data,objectImportFields(input),'Фото',{},'Тест');
+  assert.equal(data.passportNote,input.clientPassport);
+  assert.equal(data.clientPassport,input.clientPassport);
+});

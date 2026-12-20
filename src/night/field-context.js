@@ -93,3 +93,46 @@ export function readRequest(text, values) {
   const addresses = [...text.matchAll(/^([А-ЯЁ][а-яё-]+, [А-ЯЁ][А-ЯЁа-яё -]+, \d+[А-Я]?, (?:[а-яё]+ корпус,\s*)?квартира \d+)\.?$/gm)];
   if (addresses.length===1 && !values.address) values.address = addresses[0][1].replace(/\s+/g," ");
 }
+
+// Keep the report string compatible with previously saved cases and exports.
+export const passportFields = [
+  ["passportSeries","Серия паспорта"],["passportNumber","Номер паспорта"],
+  ["passportIssueDate","Дата выдачи"],["passportCode","Код подразделения"],
+  ["passportIssuer","Кем выдан паспорт"],["clientBirthDate","Дата рождения"],
+  ["clientBirthPlace","Место рождения"]
+];
+export function passportParts(value) {
+  const text=String(value||"").trim();
+  const match=text.match(/^(?:(?:паспорт(?: РФ)?|серия)\s*[:№]?\s*)?(\d{2})\s?(\d{2})\s*(?:№|номер)?\s*(\d{6})(?=$|[, ])/i);
+  const fields={};
+  if(match){
+    fields.passportSeries=match[1]+" "+match[2];
+    fields.passportNumber=match[3];
+  }
+  let rest=text.slice(match?.[0].length||0).replace(/^,?\s*/,"");
+  rest=rest.replace(/(?:^|,\s*)код подразделения[: ]+(\d{3}-\d{3})$/i,(_,code)=>{
+    fields.passportCode=code;return "";
+  });
+  rest=rest.replace(/(?:^|,\s*|\s+от )(\d{1,2})\.(\d{1,2})\.(\d{4})$/, (all,d,m,y)=>{
+    const date=y+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0");
+    if(!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date)return all;
+    fields.passportIssueDate=date;return "";
+  });
+  if(/^выдан[: ]+\S/i.test(rest))fields.passportIssuer=rest.replace(/^выдан[: ]+/i,"");
+  else if(rest)return {};
+  return fields;
+}
+export function passportForForm(data) {
+  if(passportFields.slice(0,5).some(([key])=>Object.hasOwn(data,key)))return data;
+  const parts=passportParts(data.clientPassport);
+  if(!Object.keys(parts).length && data.clientPassport)return {...data,passportNote:data.clientPassport};
+  return {...data,...parts};
+}
+export function formatPassport(data) {
+  const {passportSeries,passportNumber,passportIssueDate,passportIssuer,passportCode}=data;
+  return [[passportSeries,passportNumber].filter(Boolean).join(" "),
+    passportIssuer && "выдан "+passportIssuer,
+    passportIssueDate && passportIssueDate.split("-").reverse().join("."),
+    passportCode && "код подразделения "+passportCode,
+    data.passportNote].filter(Boolean).join(", ");
+}

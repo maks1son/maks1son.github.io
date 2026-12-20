@@ -58,7 +58,7 @@ export function measureContradictions(values) {
     ...(floor !== null && totalFloors !== null && floor > totalFloors
       ? {floor:"Этаж выше этажности. Проверьте оба значения."} : {}),
     ...(area !== null && (livingArea ?? 0) + (kitchenArea ?? 0) > area + 0.00001
-      ? {livingArea:"Жилая площадь и площадь кухни в сумме больше общей площади."} : {})
+      ? {livingArea:kitchenArea ? "Жилая площадь и площадь кухни в сумме больше общей площади." : "Жилая площадь больше общей площади."} : {})
   };
 }
 

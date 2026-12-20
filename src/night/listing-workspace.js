@@ -1869,7 +1869,7 @@ function Fr(e, t) {
       const F = g.size;
       for (const z of g) if (!S.has(z) || isExampleListing(S.get(z))!==!!working) g.delete(z);
       if (F !== g.size && Y("Некоторые выбранные объявления удалены. Проверьте подборку."), f && !p()) throw new Error("Дело больше недоступно. Выберите другое.");
-      Fe(i), ce && (ce = !1, v("case").disabled = W("candidates").disabled = W("add").disabled = W("backup").disabled = !1, h === "list" && Ge > 0 && window.scrollTo({
+      Fe(i), ce && (ce = !1, v("case").disabled = W("add").disabled = W("backup").disabled = !1, h === "list" && Ge > 0 && window.scrollTo({
         top: Ge,
         behavior: "instant"
       }), t.initialAction==="source" ? openOriginal() : a ? (ee = {
@@ -2550,7 +2550,7 @@ function Fr(e, t) {
   const kn = s.subscribe?.(() => {
     c.aborted || (us() && (Z = !0), I.open ? I.error("База изменилась в другой вкладке. Проверьте значения перед сохранением.") : Y("База обновлена в другой вкладке."), $e());
   });
-  return dt(), v("case").disabled = W("candidates").disabled = W("add").disabled = W("backup").disabled = !0, v("list").hidden = h !== "list", v("map").hidden = h !== "map", $e(!0), {
+  return dt(), v("case").disabled = W("add").disabled = W("backup").disabled = !0, v("list").hidden = h !== "list", v("map").hidden = h !== "map", $e(!0), {
     refresh: on,
     dispose() {
       c.aborted || (Ie = {

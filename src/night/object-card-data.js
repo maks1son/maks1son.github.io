@@ -1,3 +1,4 @@
+import {passportFields} from "./field-context.js";
 // OBJECT-02. Cases and released snapshots remain self-contained. Do not infer
 // legal property type, the number of balconies or an inspection from old flags.
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -104,6 +105,7 @@ export function patchObjectCard(data, patch) {
 }
 
 const preserved = [
+  ...passportFields.map(([key])=>key),
   'reportNumber','valuationDate','reportDate','client','clientPassport','clientAddress',
   'purpose','address','cadastralNumber','egrnDate','propertyRegistrationDate','propertyType','basisDoc','encumbrances','wallMaterial',
   'rooms','area','floor','totalFloors','livingArea','kitchenArea','ceilingHeight',

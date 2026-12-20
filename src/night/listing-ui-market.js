@@ -143,7 +143,7 @@ function et({
 }) {
   function e(n, s) {
     const l = Q(n, s);
-    r("market", "Искать на площадках", X(l), h("close", "Закрыть", "", "ls-secondary") + h("candidates", "Кандидаты", "inbox", "ls-primary"));
+    r("market", "Искать на площадках", X(l), h("close", "Закрыть", "", "ls-secondary"));
     const i = t.querySelector("#ls-market"),
       d = i.querySelector("[data-ls-market-results]"),
       c = () => {

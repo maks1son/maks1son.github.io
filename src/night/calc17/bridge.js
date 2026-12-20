@@ -23,7 +23,7 @@ export function offerTools(item){
     ${btn("btn-add-analog-modal","Добавить аналог",!item.analogs.length)}
     ${btn("btn-import-analogs-modal","Импортировать")}
     ${btn("btn-auto-select-analogs","Подобрать выборку")}
-    ${btn("btn-listing-market","Искать на площадках")}${btn("btn-listing-candidates","Кандидаты")}
+    ${btn("btn-listing-market","Искать на площадках")}
     ${item.analogs.length?`<details><summary>Карточки аналогов · ${item.analogs.length}</summary>
     ${item.analogs.map((offer,i)=>`<div class="kb-row"><span>№ ${i+1} · ${esc(offer.address || "Без адреса")} · ${esc(amount(offer.price))}</span>
       <button type="button" class="btn btn-secondary btn-sm" data-action="edit-analog" data-id="${esc(offer.id)}">Редактировать № ${i+1}</button>
@@ -67,7 +67,8 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
       callback?.(rules,chosen);
     }});
   }
-  document.querySelector("#c17-library")?.addEventListener("click",()=>library().catch(e=>toast(e.message)),{signal});
+  const host=scope.querySelector("[data-knowledge-root]");
+  if(host)library({host,signal}).catch(e=>toast(e.message));
   const open=scope.querySelector("#c17-preview"), preview=scope.querySelector("[data-migration]");
   open?.addEventListener("click",()=>{
     try{

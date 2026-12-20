@@ -847,3 +847,5 @@
     padding-block: 6px;
   }
 }
+
+#app #form-case-object .form-field[hidden]:has(#case-passport-note) { display:none !important; }
