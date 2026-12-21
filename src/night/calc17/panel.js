@@ -6,7 +6,7 @@ import { pageMarkup,audit } from "./panel-table.js";
 import { removeGroupPreview,availableFactors,bulkState,bulkForm,bulkPreview,updateBulk } from "./panel-assign.js";
 import { parseMatrix,cellState,cellForm,cellPreview,updateCell,resetPreview,changeRule } from "./panel-cell.js";
 import { cfgNames,configState,configForm,configAction,configChange,configPreview } from "./panel-config.js";
-import { prepareScenarioSave,scenarios,projectCase,applyProjection,draftOf,putScenario,selectOffers,compareForm,scenarioForm } from "./panel-variants.js";
+import { prepareScenarioSave,scenarios,projectCase,applyProjection,draftOf,putScenario,selectOffers,selectionSummary,compareForm,scenarioForm } from "./panel-variants.js";
 
 const simple = (ok, label, errors={}, details="") => ({ok, label, errors, details, message:Object.values(errors)[0] || ""});
 const titleFor = (item,s) => s.custom ? "Своя корректировка" : s.shareId ? `Самостоятельная доля · ${s.current.num}/${s.current.den}` :
@@ -457,6 +457,11 @@ function mountPanel(root,api) {
   }
   function changed(el) {
     if (sheet.contains(el)) {
+      if (el.name==="selection-preview") {
+        const ids=Array.from(sheet.querySelectorAll('input[name="selection-preview"]:checked'),box=>box.value);
+        sheet.querySelector("[data-selection-total]").textContent=selectionSummary(selectOffers(item(),ids));
+        return;
+      }
       if (!current?.change) return;
       current.edited=true;
       if (current.change(el)) renderSheet(true);

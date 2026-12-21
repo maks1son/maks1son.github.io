@@ -1315,6 +1315,10 @@ function readContractRows(text, skipped) {
     if (right==="importedAppraiser") parts = row.match(/^(.+?)\s+([А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)$/);
     if (!parts) continue;
     let left = parts[1];
+    // OCR may put the issuing authority below both passport and address.
+    if (key==="clientPassport" && /выдан\s+\d{1,2}\.\d{1,2}\.\d{4}$/i.test(left)
+        && /^(?:[А-ЯЁа-яё-]+\s+){0,4}(?:отдел|управлен|о[у]?фмс|мвд|умвд|овд|гу мвд)/i.test(lines[i+1] || "")
+        && !headers(lines[i+1]).length && !lines[i+1].includes(":")) left += " " + lines[++i];
     if (["clientPassport","purpose"].includes(key)) {
       while (/^[а-яё]/.test(lines[i+1] || "") && !headers(lines[i+1]).length && !lines[i+1].includes(":")) left += " " + lines[++i];
     }

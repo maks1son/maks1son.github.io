@@ -1,5 +1,5 @@
 import { getConfig,calc,copyForEdit,now,uid,weightNames,selected,numberOf,sourceTitle,contextOf } from "./panel-core.js";
-import { h,num,rub,sqm,pct,wt,hint,warn,fold,heading,btn,idBtn,line,field,note,list,metrics,descOf } from "./panel-html.js";
+import { check,h,num,rub,sqm,pct,wt,hint,warn,fold,heading,btn,idBtn,line,field,note,list,metrics,descOf } from "./panel-html.js";
 
 // Scenarios are private siblings of objectData: an export always reads the
 // committed objectData, never an in-progress preview. Keep no document bodies.
@@ -66,7 +66,21 @@ function comparison(item,result) {
     fold("Принятые поправки",result.rows.map(r=>heading(`№ ${numberOf(item,r.id)} · ${wt(r.weight)}`)+
       list(r.steps.map(s=>s.label+": "+descOf(s.decision)))).join(""));
 }
+export function selectionSummary(item) {
+  const count=selected(item).length;
+  if(count<3) return "Выбрано: "+count+". Для сравнения нужны минимум три аналога.";
+  const result=calc(item);
+  if(result.total==null) return result.issues?.[0] || "Проверьте характеристики и поправки.";
+  const warning=result.issues?.[0] || result.warnings?.[0];
+  return "Итого: "+rub(result.total)+" · "+sqm(result.pricePerSqm)+" · Аналогов: "+count+
+    (warning ? " · "+warning : "");
+}
+
 function compareForm(base,draft) {
+  const source=draft?.item || base;
+  const picker=heading("Влияние аналогов")+hint("Меняйте состав выборки для сравнения. Дело и сохранённые варианты останутся без изменений.")+
+    '<output aria-live="polite" data-selection-total>'+h(selectionSummary(source))+'</output>'+
+    '<div class="f-offer-preview">'+source.analogs.map((a,i)=>check("selection-preview","№ "+(i+1)+" · "+(a.address || "Без адреса"),a.id,a.selected)).join("")+'</div>';
   const start=calc(base);
   const rows=[{title:"В деле",result:start,item:base}];
   if (draft) rows.push({title:draft.name+" · предпросмотр",item:draft.item,result:calc(draft.item),reason:draft.reason});
@@ -76,7 +90,7 @@ function compareForm(base,draft) {
   }
   const overview=`<div class="f-scroll" tabindex="0" aria-label="Сравнение вариантов"><table class="f-table"><thead><tr><th>Вариант</th><th>Сумма</th><th>Выборка</th><th>V</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><th>${h(r.title)}</th><td>${rub(r.result.total)}</td><td>${num(r.result.selectedCount)}</td><td>${variationLabel(r.result)}</td></tr>`).join("")}</tbody></table></div>`;
-  return [overview, rows.length===1 && hint("Пока сохранён только расчёт дела. Создайте вариант, чтобы менять поправки, источники, доли и веса отдельно."),
+  return [overview, picker, rows.length===1 && hint("Пока сохранён только расчёт дела. Создайте вариант, чтобы менять поправки, источники, доли и веса отдельно."),
     line(btn("new-draft","Новый вариант"),draft && btn("save-draft","Сохранить вариант")),
     ...rows.map(({title,item,result,record,stale,reason})=>
       `<div class="f-row">${heading(title)}${record ? line(idBtn("load-draft","Открыть",record.id),idBtn("delete-draft","Удалить",record.id,"f-link")) : ""}

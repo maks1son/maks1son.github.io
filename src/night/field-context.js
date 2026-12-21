@@ -113,6 +113,8 @@ export function passportParts(value) {
   rest=rest.replace(/(?:^|,\s*)код подразделения[: ]+(\d{3}-\d{3})$/i,(_,code)=>{
     fields.passportCode=code;return "";
   });
+  rest=rest.replace(/^выдан[: ]+(\d{1,2}\.\d{1,2}\.\d{4})(?:[, ]+([а-яё].*))?$/i,
+    (_,date,authority)=>authority ? "выдан "+authority+", "+date : date);
   rest=rest.replace(/(?:^|,\s*|\s+от )(\d{1,2})\.(\d{1,2})\.(\d{4})$/, (all,d,m,y)=>{
     const date=y+"-"+m.padStart(2,"0")+"-"+d.padStart(2,"0");
     if(!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10)!==date)return all;

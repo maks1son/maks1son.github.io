@@ -838,6 +838,11 @@ function Ev(t, e = null) {
   const a = Mr(t);
   return Cv(a, e && kr(e, a));
 }
+export function previewSelection(snapshot, ids) {
+  return Jl(Ho(snapshot, snapshot.analogs.map(({id}) => ({
+    analogId:id, key:"selected", value:ids.has(id)
+  }))), snapshot);
+}
 function LU(t, e = null) {
   const a = Ev(t, e);
   return a.analogs.filter(n => n.selected).map(({

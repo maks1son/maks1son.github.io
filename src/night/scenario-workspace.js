@@ -1,7 +1,7 @@
 import "./scenario-workspace.css";
 import { Mt as c, He as Ne, os as O, Fe as z, ko as Pe, gs as Be, M1 as is, li as us, bm as hs } from "./queue.js";
 import { pe as cs, da as ae } from "./common.js";
-import { fv as os, Ev as K, _U as ls, EU as ds, Av as ye, xv as fs, dz as Se, wz as xe, Dv as Fe, Mr as Ce, pz as ps, LU as ms, IU as vs, jU as gs } from "./excel.js";
+import { previewSelection, fv as os, Ev as K, _U as ls, EU as ds, Av as ye, xv as fs, dz as Se, wz as xe, Dv as Fe, Mr as Ce, pz as ps, LU as ms, IU as vs, jU as gs } from "./excel.js";
 const y = (e, t, {
     icon: n = "",
     kind: r = "ls-secondary",
@@ -751,9 +751,29 @@ function qs(e, t) {
       I = L() ? y(s ? "influence" : "influence-base", s ? "Для черновика" : "Для исходного", {
         kind: "ls-link"
       }) : "";
-    E("influence", "Без каждого аналога", Ss(d.base.analogs, $, o), j() + I, {
+    const snapshot = K(d.base, a);
+    const choices = snapshot.analogs.map(row =>
+      `<label class="sc-check"><input type="checkbox" data-preview-id="${c(row.id)}" ${row.selected ? "checked" : ""}>
+        <span>${c(ue(snapshot.analogs,row.id))}</span></label>`).join("");
+    const picker = `<section class="sc-stack" data-selection>
+      <h3>${c(o)} · состав выборки</h3>
+      ${S("Отметьте минимум три аналога. Предпросмотр не меняет дело или отчёт.")}
+      ${choices}<output aria-live="polite" class="sc-impact"></output></section>
+      <h3>Поочерёдное исключение из исходной выборки</h3>`;
+    E("influence", "Влияние аналогов", picker + Ss(d.base.analogs, $, o), j() + I, {
       wide: !0
     });
+    const panel = m("[data-selection]");
+    function update() {
+      const ids = new Set([...panel.querySelectorAll("input:checked")].map(el=>el.dataset.previewId));
+      const result = previewSelection(snapshot, ids);
+      panel.querySelector("output").textContent = result.valid
+        ? "Итого: " + O(result.total) + " · " + Pe(result) + " · Аналогов: " + z(result.selectedCount) +
+          " · Вариация " + W(result.variationCoeff) + (result.variationPass ? "" : " · превышен порог 33%")
+        : result.reason;
+    }
+    panel.addEventListener("change", update);
+    update();
   }
   function $e(s, a = !1) {
     if (!D().analogs.some($ => $.id === s)) throw new Error("Этого аналога уже нет в деле.");
