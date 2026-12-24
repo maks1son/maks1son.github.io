@@ -133,7 +133,16 @@ function excelDate(serial, oldSystem) {
   return new Date(Date.UTC(1899, 11, 30) + days * 86400000).toISOString().slice(0, 10);
 }
 async function readXlsx(blob) {
-  const zip = await JSZip.loadAsync(await blob.arrayBuffer());
+  let bytes, zip;
+  try { bytes = await blob.arrayBuffer(); }
+  catch { invalid('Не удалось прочитать файл. Выберите его заново. Исходный файл не изменён.'); }
+  try { zip = await JSZip.loadAsync(bytes); }
+  catch (error) {
+    if (/encrypt|password/i.test(error?.message || '')) {
+      invalid('Книга защищена паролем. Для импорта сохраните отдельную копию XLSX без пароля.');
+    }
+    invalid('Не удалось открыть книгу XLSX. Откройте её в табличном редакторе и сохраните заново. Для текстового списка используйте CSV или TSV.');
+  }
   let total = 0;
   for (const file of Object.values(zip.files)) {
     const size = file._data?.uncompressedSize || 0;
@@ -144,7 +153,9 @@ async function readXlsx(blob) {
     const entry = zip.file(path);
     if (!entry && optional) return null;
     if (!entry) invalid('Не найден раздел XLSX: ' + path + '.');
-    const text = await entry.async('string');
+    let text;
+    try { text = await entry.async('string'); }
+    catch { invalid('Не удалось прочитать данные листа XLSX. Откройте книгу в табличном редакторе и сохраните новую копию.'); }
     if (text.length > MAX_CHARS) invalid('Раздел XLSX слишком велик. Разделите таблицу на части.');
     return xml(text);
   }

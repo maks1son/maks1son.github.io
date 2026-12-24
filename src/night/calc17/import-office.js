@@ -259,6 +259,20 @@ async function word(read, signal) {
     previous = ''
   }
   if (!sheets.length) fail('Не нашли таблицы Word. Вставьте текст или выберите изображение страницы.')
+  // Word permits repeated captions. A human needs to distinguish each actual
+  // source table in both the picker and an exported reference; a title alone
+  // cannot identify the original after rows are joined.
+  const captions = new Set(sheets.map(s => s.name))
+  const seen = new Set()
+  for (const [i,sheet] of sheets.entries()) {
+    if (seen.has(sheet.name)) {
+      const stem = sheet.name
+      let name = stem + ' · таблица ' + (i + 1), suffix = 1
+      while (captions.has(name) || seen.has(name)) name = stem + ' · таблица ' + (i + 1) + ' (' + suffix++ + ')'
+      sheet.name = name
+    }
+    seen.add(sheet.name)
+  }
   return sheets
 }
 

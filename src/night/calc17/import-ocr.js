@@ -1,4 +1,4 @@
-import { preparePage, detectTables, originalRegion, mayBeSideways, quarterTurn } from './import-ocr-layout.js';
+import { preparePage, detectTables, originalRegion, mayBeSideways, quarterTurn, halfTurn } from './import-ocr-layout.js';
 import { marginQuad, sampleCell, renderCell, visibleSign, lastSuperscript, withoutFirstStroke, reconcileSign } from './import-ocr-pixels.js';
 import { parseCell, coordinate } from './import-values.js';
 
@@ -59,21 +59,34 @@ const numeric = s => ['number', 'range'].includes(parseCell(s).kind);
 
 async function orientByWriting(worker, layout, signal) {
   const { page, tables } = layout;
-  if (!mayBeSideways(page, tables)) return layout;
+  const sideways=mayBeSideways(page,tables);
+  if (!sideways) {
+    // Most landscape tables are upright. One or two confidently legible header
+    // words are sufficient to avoid reprocessing the page. Sparse, numeric-only
+    // and ambiguous headings must not silently get a different orientation.
+    const table=tables.reduce((a,b)=>a.cells.length>=b.cells.length?a:b)
+    const top=table.cells.filter(c=>c.r===0).slice(0,2);
+    for(const c of top) {
+      const sample=sampleCell(page,c.quad,{mask:table.mask,border:table.ruled});
+      if(!sample || visibleSign(sample)==='—')continue;
+      const title=await read(worker,sample,signal,36);
+      if(/^[\p{L}]{3,}(?:[ -][\p{L}]{2,})*$/u.test(title.text) && title.confidence>=72)return layout;
+    }
+  }
   // Score the top row and interior numeric cells in each proposed *reading*
   // direction. Inverting digits can still look like digits (100 → 001);
   // reward words in the header, as well as numbers in the body. A long
   // caption alone is ambiguous and is never a vote for either direction.
   const candidates = []
-  for (const angle of [0,-90,90]) {
+  for (const angle of (sideways ? [0,-90,90] : [0,180])) {
     signal?.throwIfAborted()
-    const candidate = angle ? detectTables(quarterTurn(page,angle),{inferFromMargin:false}) : layout
+    const candidate = angle ? detectTables(angle===180 ? halfTurn(page) : quarterTurn(page,angle),{inferFromMargin:false}) : layout
     if (!candidate.tables.length) continue
     const t = candidate.tables.reduce((a,b)=>a.cells.length>=b.cells.length?a:b)
     const header = t.cells.filter(cell=>cell.r===0).slice(0,4)
     const body = t.cells.filter(cell=>cell.r>0 && cell.c>0)
     const interior = [body[0],body[1],body[Math.floor(body.length/2)],body.at(-1)].filter(Boolean)
-    let score = 0, count = 0
+    let score = 0, count = 0, headers = 0, numbers = 0
     for (const cell of new Set([...header,...interior])) {
       const crop = sampleCell(candidate.page,cell.quad,{mask:t.mask,border:t.ruled})
       if (!crop || visibleSign(crop)==='—') continue
@@ -82,6 +95,8 @@ async function orientByWriting(worker, layout, signal) {
       const letters=words.join('').length
       const strength=Math.max(.12,Math.min(1,confidence/100))
       const value=numeric(text)
+      if(cell.r===0 && letters>=3 && confidence>=55)headers++;
+      if(cell.r>0 && value && confidence>=45)numbers++;
       const leadingZero=/^[+−-]?0\d/.test(text)
       const unexpected=/[|{}<>`\\]/.test(text)
       score+=cell.r===0 ? Math.min(8,letters)*strength + (letters>=3 ? 1 : 0) :
@@ -89,10 +104,12 @@ async function orientByWriting(worker, layout, signal) {
       if(unexpected)score-=1.5
       count++
     }
-    candidates.push({candidate,score:count?score/count:0,angle})
+    candidates.push({candidate,score:count?score/count:0,angle,headers,numbers})
   }
   candidates.sort((a,b)=>b.score-a.score)
   if (candidates.length<2 || candidates[0].score<candidates[1].score+.22) return layout
+  if (candidates[0].angle===180 && (candidates[0].headers<2 || !candidates[0].numbers ||
+      candidates[0].score<candidates[1].score+.8)) return layout
   return candidates[0].candidate
 }
 

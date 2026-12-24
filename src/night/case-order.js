@@ -1,3 +1,4 @@
+import { newTradeFields } from "./trade-decision.js";
 import { applyOrderChoices, isRoomSpecified } from "./object-card-choices.js";
 import { objectCardReport } from "./object-card-report.js";
 import { en, Nn, readLocation } from './common.js';
@@ -48,13 +49,12 @@ export function orderDraft(order, { author, settings = {}, at = new Date().toISO
     assignedTo: order.employeeId, appraiser: author, number, status: 'Черновик',
     createdAt: at, updatedAt: at, progress: 0, progressStep: 'Заполнить параметры объекта',
     valuationDate: day, reportDate: day, analogs: [], shares: [],
-    tradeAdjustment: Number(settings.defaultTradeAdjustment ?? -6),
   });
   item.orderId = order.id;
   item.revision = 1;
   item.fromOrder = true;
   const data = item.objectData;
-  Object.assign(data, {
+  Object.assign(data, newTradeFields(settings), {
     address: '', client: '', purpose: '', cadastralNumber: '', propertyType: '', area: null, rooms: null,
     floor: null, totalFloors: null, wallMaterial: '', finish: '', condition: '', bathroom: '',
     balcony: '', furniture: '', inspectionAccess: '', encumbrances: '', playground: '',

@@ -1,3 +1,4 @@
+import { pendingTradeDecision, tradeDecisionMessage } from "./night/trade-decision.js";
 /**
  * Модель сравнительного подхода для оценки жилой недвижимости (квартир).
  * Построена строго по официальной методике и формулам ООО «РусОценка»
@@ -1249,6 +1250,17 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
     }
   }
 
+  // The factual unadjusted meter price and candidate non-trade corrections
+  // can be inspected; effective downstream prices and weights cannot.
+  if (pendingTradeDecision(objectData)) return {
+    price,area,rawPricePerSqm,initialPricePerSqm,tradeAdj:null,finishAdj,wallAdj,floorAdj,areaAdj,
+    pTrade:null,pFinish:null,pWall:null,pFloor:null,pArea:null,
+    priceAfterTrade:null,priceAfterFinish:null,priceAfterWall:null,priceAfterFloor:null,priceAfterArea:null,
+    weight:null,correctionsCount:null,totalCorrections,selectedCount,pendingTradeDecision:true,
+    objFinish:objectData.finish,analogFinish:analog.finish,objWallMaterial:objectData.wallMaterial,
+    analogWallMaterial:analog.wallMaterial,objFloor:objectData.floor,objTotalFloors:objectData.totalFloors,
+    analogFloor:analog.floor,analogTotalFloors:analog.totalFloors,objArea:objectData.area,analogArea:analog.area,
+  };
   return {
     price,
     area,
@@ -1292,17 +1304,25 @@ export function calculateAnalogAudit(analog, objectData, tradeAdjustment = -6.0,
 export function calculateValuation(objectData, analogsList, tradeAdjustment = -6.0) {
   if (objectData?.calc17?.enabled === true) return calculateCalc17(objectData, analogsList);
   const selected = (analogsList || []).filter(a => a.selected);
-  if (!selected.length) {
+  // Legacy drafts may contain selected offers without a genuine market price.
+  // Never silently dilute the other prices, substitute an area or export Infinity.
+  const positiveInput = value => (typeof value === 'number' || typeof value === 'string' && value.trim() !== '')
+    && Number.isFinite(Number(value)) && Number(value) > 0;
+  const issues = [];
+  const tradePending = pendingTradeDecision(objectData);
+  if (tradePending) issues.push(tradeDecisionMessage);
+  if (objectData?.requireTradeDecision === true) tradeAdjustment = objectData.tradeAdjustment;
+  if (!positiveInput(objectData?.area)) issues.push('Площадь объекта должна быть больше нуля.');
+  for (const [index, offer] of (analogsList || []).entries()) {
+    if (!offer?.selected) continue;
+    if (!positiveInput(offer.price)) issues.push('Аналог №' + (index + 1) + ': укажите положительную цену предложения.');
+    if (!positiveInput(offer.area)) issues.push('Аналог №' + (index + 1) + ': укажите положительную площадь аналога.');
+  }
+  if (!selected.length || issues.length) {
     return {
-      selectedCount: 0,
-      total: null,
-      pricePerSqm: null,
-      meanPrice: null,
-      stdDev: null,
-      variationCoeff: null,
-      variationPass: false,
-      rows: [],
-      shares: [],
+      selectedCount: selected.length, total: null, rawTotal: null, pricePerSqm: null, exactWeightedPrice: null,
+      meanPrice: null, stdDev: null, variationCoeff: null, variationPass: false, totalCorrections: 0,
+      rows: [], shares: [], issues, pendingTradeDecision:tradePending,
     };
   }
 
@@ -1383,9 +1403,9 @@ export function calculateValuation(objectData, analogsList, tradeAdjustment = -6
   // 5. Статистический контроль выборки (Таблица 22 отчёта)
   const meanPrice = Math.round(rows.reduce((sum, r) => sum + r.finalAdjustedPrice, 0) / N);
   const variance = rows.reduce((sum, r) => sum + Math.pow(r.finalAdjustedPrice - meanPrice, 2), 0) / (N > 1 ? N - 1 : 1);
-  const stdDev = Math.round(Math.sqrt(variance));
-  const variationCoeff = meanPrice > 0 ? (stdDev / meanPrice) * 100 : 0;
-  const variationPass = variationCoeff <= 33.0;
+  const stdDev = N > 1 ? Math.round(Math.sqrt(variance)) : null;
+  const variationCoeff = N > 1 && meanPrice > 0 ? (stdDev / meanPrice) * 100 : null;
+  const variationPass = variationCoeff !== null && variationCoeff <= 33.0;
 
   // 6. Расчёт стоимости долей (Таблица 12.5 отчёта)
   const shares = (objectData.shares || []).map(sh => {

@@ -1,3 +1,4 @@
+import { getSignerSnapshot } from "../signer-model-data.js";
 import { formulaToExcel } from './engine.js';
 import { literal, methodText, quantity, safeUrl, sharesText, usesParameter, weightText } from './export-data.js';
 
@@ -105,6 +106,12 @@ function objectSheet(tools,view) {
   tab.record(['Условия оценки',context || 'Не указаны']);
   tab.record(['Ввод и проверка','Значения на светло-жёлтом фоне можно менять для сверки. Строки источников и обоснования фиксируют решение на момент выгрузки. Результат эксперимента не меняет исходное дело.']);
   for (const f of view.factors) tab.record([f.order+'. '+f.label,f.object]);
+  // These are the parties in this case, not a lookup in today's personnel directory.
+  // Append below all input rows: existing cross-sheet formulas (notably B5) stay stable.
+  const signer = getSignerSnapshot(o);
+  tab.record(['Заказчик оценки',literal(o.client,'Не указан')]);
+  tab.record(['Оценщик по делу',signer?.person?.name || 'Подписант не сверен']);
+  tab.record(['Организация оценщика',signer?.organization?.name || signer?.organization?.shortName || 'Не указана']);
   return tab.finish();
 }
 function offersSheet(tools,view,offers) {
@@ -198,10 +205,12 @@ function parameters(entry, matrix, refs, subject) {
 
 // Only validated expression trees may add terms to a workbook. Cell refs come
 // from the active row, never from text pasted into a source or a justification.
+const isInverse = step => step?.direction === 'inverse' || step?.type === 'inverse';
+
 function operation(step,refs,share = false) {
   const {B,K,X,Y,A} = refs;
   if (!step || step.mode === 'notApplicable') return valid(all(B),B);
-  const inverse = step.direction === 'inverse' || step.type === 'inverse';
+  const inverse = isInverse(step);
   const type = step.effectiveType;
   let expression;
   const checks = [all(B),B+'>0'];
@@ -258,7 +267,8 @@ function chainSheet(tools,view,matrix,bounds) {
       const rate = s?.percent == null ? null : s.percent/100;
       const expression = group ? 'C'+r+'+I'+r : 'H'+r;
       const ok = ['COUNT(C'+r+':D'+r+')=2','COUNT(H'+r+')=1','H'+r+'>0'];
-      if (s?.factorId === 'f01' && s.direction !== 'inverse' && !s.decision?.legacy) ok.push('H'+r+'<=D'+r);
+      const lockedLegacy = s?.decision?.legacy && s.decision.locked && !s.source;
+      if (s?.factorId === 'f01' && !lockedLegacy) ok.push('H'+r+'<=D'+r);
       const count = rate == null ? 0 : Math.abs(s.percent)>0.001 ? 1 : 0;
       const counted = s?.effectiveType === 'percent' && s.direction !== 'inverse' ?
         'ABS(E'+r+')>0.001' : 'ABS(ROUND(K'+r+',14))>0.00001';

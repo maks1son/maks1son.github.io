@@ -22,7 +22,7 @@ const fields={
   priceType:"Тип цены",housingClass:"Класс жилья",
   "subject.statFloorRow":"Строка этажности объекта","analog.statFloorRow":"Строка этажности аналога",
   "subject.floorBand":"Группа этажа объекта","analog.floorBand":"Группа этажа аналога",
-  population:"Население",city:"Город",region:"Регион",country:"Страна",territory:"Территория",
+  population:"Население",priceZone:"Ценовая зона",cityClass:"Категория города",city:"Город",region:"Регион",country:"Страна",territory:"Территория",
   market:"Рынок",activity:"Активность рынка",segment:"Сегмент",propertyType:"Тип недвижимости",
   expertGroup:"Группа экспертов",valuationDate:"Дата оценки",offerDate:"Дата предложения",
   "subject.area":"Площадь объекта","analog.area":"Площадь аналога","analog.price":"Цена аналога",

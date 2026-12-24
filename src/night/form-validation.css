@@ -1,0 +1,15 @@
+.rv-field-error {
+  display:block;
+  grid-column:1 / -1;
+  max-width:100%;
+  margin:.28rem 0 0;
+  color:var(--negative, #9e2236);
+  font-size:.875rem;
+  font-weight:500;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+:where(input,textarea,select)[aria-invalid="true"][aria-describedby*="rv-error-"] {
+  outline:2px solid var(--negative, #9e2236);
+  outline-offset:1px;
+}

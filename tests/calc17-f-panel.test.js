@@ -582,3 +582,17 @@ test("F · при смене даты список для повторной с�
   const html=pageMarkup({view:"compact",undo:[],pending:true},preview.next,preview.result,preview.result);
   assert.match(html,/0% · Сверить/);
 });
+
+test("E · перенос одной версии компании не передвигает её перед рублёвой поправкой другого дела",()=>{
+  const floor=rule("f44",8), finish=rule("f54",1000,{type:"perSqm",unit:"₽/м²"});
+  const donor=bulk(sample(1),[floor]).next;
+  const preset=makePreset(donor,"Учебный набор",true,author);
+  const target=bulk(sample(1),[finish]).next, ids=getConfig(target).factors.map(f=>f.id);
+  const s=bulkState(target,[floor,finish],[preset],{scope:"company"});
+  const next=bulkPreview(target,{...s,useOrder:true},author);
+  assert.equal(next.ok,true,next.message);
+  assert.deepEqual(getConfig(next.next).factors.map(f=>f.id),ids);
+  assert.equal(next.result.pricePerSqm,109080); // (100000 + 1000) × 1.08
+  assert.equal(next.result.total,5454000);
+  assert.equal(next.skipped.length,0,"Факторы, не назначенные в наборе, не являются пропущенными строками.");
+});

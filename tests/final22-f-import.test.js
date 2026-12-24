@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeSheet, readSelection, parseCell } from '../src/night/calc17/import-values.js'
+import { makeSheet, readSelection, parseCell, appendSheet, adjustGrid, makeBook, editNotes } from '../src/night/calc17/import-values.js'
 
 // Synthetic source designed independently of the application.
 const sheet = (headers,row,merges=[])=>makeSheet({rows:[...headers,row],headerRows:headers.length,merges})
@@ -25,4 +25,19 @@ test('Надстрочная сноска не меняет число, знак
   }
   assert.equal(parseCell('3²').kind,'text')
   const r=parseCell('−9…−3 %²');assert.deepEqual([r.kind,r.min,r.max,r.footnote],['range',-9,-3,'²'])
+})
+
+test('После объединения сноска принадлежит выбранному исходному фрагменту; отсутствие не подменяется соседней сноской',()=>{
+  const s = (notes,page) => makeSheet({name:'Таблица',page,rows:[['Класс','Торг, %'],['Жильё','−3,75%']],notes})
+  const a=s('Только вторичный рынок','1'), b=s('Только первичный рынок','2'), c=s('','3')
+  let result=appendSheet(appendSheet(a,b,true),c,true)
+  const notes=r=>readSelection(result,r,1).notes
+  assert.deepEqual([notes(1),notes(2),notes(3)],[a.notes,b.notes,''])
+  editNotes(result,2,'Только новые дома');assert.equal(notes(1),a.notes)
+  result=adjustGrid(result,1,1,'row');result=adjustGrid(result,2,1,'row',true)
+  result=makeBook(JSON.parse(JSON.stringify([result]))).sheets[0]
+  assert.deepEqual([notes(1),notes(2),notes(3)],[a.notes,'Только новые дома',''])
+  const old=structuredClone(result);delete old.noteMap
+  assert.throws(()=>readSelection(old,2,1),/старой объединённой таблице/)
+  assert.equal(readSelection(a,1,1).notes,a.notes)
 })

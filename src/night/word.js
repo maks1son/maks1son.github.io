@@ -1,6 +1,8 @@
+import { manualTradeBasis } from "./trade-decision.js";
 import { isMapSnapshot } from "../map/word-slots.js";
 import { reportView, reportAttachments, requireExportable, characteristic, quantity, safeUrl } from "./calc17/export-data.js";
 import { calcWord, calcAppendix, trimTemplateNotes, legacyWord, adjustmentDrafts } from "./calc17/export-word.js";
+import { wordEncumbrances, wordEncumbranceReference, wordCaseAssumptions } from "./word-encumbrances.js";
 import { objectCardReport, objectDocumentTemplate, objectReportConflict } from "./object-card-report.js";
 import { reportAppraiser, reportSnapshot } from "./quality.js";
 import { validDay } from "./orders-time.js";
@@ -1560,9 +1562,9 @@ function Po(t, e, a = {}) {
     P = String(z.cityOverviews?.[u] || "").trim(),
     K = card.inspection,
     rt = yf(t),
-    D = P || (u === "—" ? "Населённый пункт не указан." : `В городе ${u} достаточно развиты все сегменты рынка недвижимости. Оценщиком выполнен анализ состояния рынка недвижимости города ${u} на основании открытых предложений на дату оценки.`),
-    G = E.count ? `Таким образом, на рынке присутствия объекта на дату оценки представлено ${E.count} ${co(E.count, "предложение", "предложения", "предложений")} к продаже квартир (первичная выборка). Общий объем рынка составляет ${nr(E.sumArea)} кв.м. или ${(E.sumPrice / 1e6).toFixed(2).replace(".", ",")} млн. руб. (в ценах предложения). Цены предложений объектов колеблются от ${Qt(E.minPrice)} до ${Qt(E.maxPrice)} руб. Площади – от ${nr(E.minArea)} кв.м. до ${nr(E.maxArea)} кв.м., среднее (медианное) значение площади составляет ${nr(E.medianArea)} кв.м.` : "Первичная выборка предложений на дату оценки отсутствует.",
-    $ = Math.abs(n) < .001 ? "Корректировка на торг не вносится (0%)." : n < 0 ? `В цены всех объектов-аналогов вводится понижающая корректировка -${jo(Math.abs(n))}%.` : `В цены всех объектов-аналогов вводится повышающая корректировка ${jo(n)}%.`,
+    D = P || "Обзор рынка не представлен. Показатели ниже относятся только к предложениям, включённым в дело.",
+    G = E.count ? `В первичную выборку включено ${E.count} ${co(E.count, "предложение", "предложения", "предложений")}. Суммарная площадь выборки — ${nr(E.sumArea)} кв.м.; суммарная цена предложений — ${(E.sumPrice / 1e6).toFixed(2).replace(".", ",")} млн руб. Диапазон цен: ${Qt(E.minPrice)}–${Qt(E.maxPrice)} руб. Площадь: от ${nr(E.minArea)} до ${nr(E.maxArea)} кв.м., медиана — ${nr(E.medianArea)} кв.м. Эти показатели не характеризуют объём всего рынка.` : "Первичная выборка предложений на дату оценки отсутствует.",
+    $ = result.pendingTradeDecision ? "Поправка на торг не указана; расчёт не сформирован. Если поправка не требуется, подтвердите 0%." : (Math.abs(n) < .001 ? "Корректировка на торг не вносится (0%)." : n < 0 ? `В цены всех объектов-аналогов вводится понижающая корректировка -${jo(Math.abs(n))}%.` : `В цены всех объектов-аналогов вводится повышающая корректировка ${jo(n)}%.`) + (!result.calc17 && manualTradeBasis(t) ? " " + manualTradeBasis(t) : ""),
     Z = [...new Set(s.map(x => String(x.published || "").trim()).filter(Boolean))],
     offerDates = (Z.length ? Z.join(", ") : l).replace(/\.+$/u,""),
     et = absentOfferInfo(s, "published", "Дата предложения") || [
@@ -1572,8 +1574,8 @@ function Po(t, e, a = {}) {
     ].join(" "),
     mt = Ts(s, x => x.finish, !0),
     ht = absentOfferInfo(s, "finish", "Тип отделки") || (v === "—" ? "Тип отделки объекта не указан." : `Тип отделки исследуемого Объекта ${C} принимается соответствующим категории «${v}». Тип отделки всех объектов-аналогов был определен на основании ${B}, и соответствует категории ${mt}`),
-    ot = Wc(s, x => x.finishAdj, "Корректировка на тип отделки не требуется."),
-    X = Wc(s, x => x.floorAdj, "Корректировка на этаж расположения не требуется."),
+    ot = Wc(s, x => x.finishAdj, "Корректировка на тип отделки в расчёте не применялась."),
+    X = Wc(s, x => x.floorAdj, "Корректировка на этаж расположения в расчёте не применялась."),
     at = [...new Set(s.map(x => x.wallMaterial))],
     Bt = s.some(x => Math.abs(Number(x.wallAdj) || 0) > .001),
     yt = Wc(s, x => x.wallAdj, "Корректировка на материал стен в расчёте не вносилась."),
@@ -1737,7 +1739,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
   }
   const Xt = [`${apartment} ${P}, общей площадью ${rt} кв.м., расположенное по адресу: ${k}.`, "", `Имущественные права на объект оценки – ${Yt}.`, ...ft];
   l = ze(l, 3, F => F.map((Et, _t) => ve(Et, q => (_t === 1 && q[1] && (q[1] = ma(q[1], Xt)), _t === 2 && q[1] && (q[1] = Zt(q[1], m === "—" ? m : `${m}г.`)), _t === 3 && q[1] && (q[1] = Zt(q[1], `${Qt(Bt)} (${st}) рублей`)), _t === 5 && q[1] && (q[1] = Zt(q[1], `Договор №${d} от ${m}г.`)), _t === 6 && q[1] && (q[1] = Zt(q[1], `№${d}`)), _t === 7 && q[1] && (q[1] = Zt(q[1], h === "—" ? h : `${h}г.`)), q)))), l = ze(l, 5, F => F.map((Et, _t) => ve(Et, q => {
-    if (_t === 1 && q[2] && (q[2] = ma(q[2], Xt)), _t === 3 && q[2] && (q[2] = ma(q[2], [`${apartment}, площадью ${rt} кв.м.${hasFloor ? `, этаж: ${G} из ${$}` : ""}.`, "Характеристики объекта оценки приведены в таких документах:", It])), _t === 4 && q[2] && (q[2] = ma(q[2], s.calc17 ? ["Имущественные права: " + Yt + ".", "Ограничения и обременения: " + characteristic(t,null,"f05") + "."] : [Rt.length ? ee ? "Право общей долевой собственности." : "Индивидуальная собственность." : "Сведения об имущественных правах не указаны.", "Прочие ограничения (обременения), не относящиеся к описанным выше и не учитываемые при оценке объекта оценки, указаны в разделе 6."])), _t === 5 && q[2] && (q[2] = Zt(q[2], at)), _t === 7 && q[2] && (q[2] = Fo(q[2], [["19.08.2026", m]])), _t === 8 && q[2] && (q[2] = Zt(q[2], m === "—" ? m : `${m}г.`)), _t === 11 && q[2]) {
+    if (_t === 1 && q[2] && (q[2] = ma(q[2], Xt)), _t === 3 && q[2] && (q[2] = ma(q[2], [`${apartment}, площадью ${rt} кв.м.${hasFloor ? `, этаж: ${G} из ${$}` : ""}.`, "Характеристики объекта оценки приведены в таких документах:", It])), _t === 4 && q[2] && (q[2] = ma(q[2], s.calc17 ? ["Имущественные права: " + Yt + ".", wordEncumbranceReference] : [Rt.length ? ee ? "Право общей долевой собственности." : "Индивидуальная собственность." : "Сведения об имущественных правах не указаны.", wordEncumbranceReference])), _t === 5 && q[2] && (q[2] = Zt(q[2], at)), _t === 7 && q[2] && (q[2] = Fo(q[2], [["19.08.2026", m]])), _t === 8 && q[2] && (q[2] = Zt(q[2], m === "—" ? m : `${m}г.`)), _t === 11 && q[2]) {
       const Ot = card.inspection;
       q[2] = Zt(q[2], Ot);
     }
@@ -1772,7 +1774,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       q[1] = Zt(q[1], value);
       return q;
     }))
-  ]), l = ze(l, 13, F => F.map((Et, _t) => ve(Et, q => (_t === 1 && q[0] && (q[0] = ma(q[0], [It, "Справочная информация по объектам недвижимости в режиме online (общедоступные сведения об объектах недвижимости с сайта Росреестра)"])), _t === 2 && q[1] && (q[1] = Zt(q[1], `${apartment} – объект недвижимого имущества ${P}, назначение: жилое помещение, площадью ${rt} кв.м., расположенное по адресу: ${k}`)), _t === 3 && q[1] && (q[1] = ma(q[1], [`Имущественные права на объект оценки – ${Yt}.`, ...ft, ...(card.registrationDate ? ["Дата регистрации права: " + card.registrationDate] : [])])), _t === 4 && q[1] && (t.basisDoc || !tt) && (q[1] = Zt(q[1], t.basisDoc || "Не указаны")), _t === 5 && q[1] && (q[1] = Zt(q[1], t.encumbrances || "Сведения не указаны")), q)))), l = ze(l, 15, F => {
+  ]), l = ze(l, 13, F => F.map((Et, _t) => ve(Et, q => (_t === 1 && q[0] && (q[0] = ma(q[0], [It, "Справочная информация по объектам недвижимости в режиме online (общедоступные сведения об объектах недвижимости с сайта Росреестра)"])), _t === 2 && q[1] && (q[1] = Zt(q[1], `${apartment} – объект недвижимого имущества ${P}, назначение: жилое помещение, площадью ${rt} кв.м., расположенное по адресу: ${k}`)), _t === 3 && q[1] && (q[1] = ma(q[1], [`Имущественные права на объект оценки – ${Yt}.`, ...ft, ...(card.registrationDate ? ["Дата регистрации права: " + card.registrationDate] : [])])), _t === 4 && q[1] && (t.basisDoc || !tt) && (q[1] = Zt(q[1], t.basisDoc || "Не указаны")), _t === 5 && q[1] && (q[1] = Zt(q[1], wordEncumbrances(t.encumbrances).text)), q)))), l = ze(l, 15, F => {
     if (F.length < 2) return F;
     const Et = F[0],
       _t = F[5] || F[1],
@@ -1822,7 +1824,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
         7: mt,
         8: Z,
         9: rt,
-        10: propertyText(t.balcony),
+        10: card.balcony,
         11: nt,
         12: X,
         13: ht
@@ -1858,7 +1860,7 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       27: Z,
       30: rt,
       33: ht,
-      36: propertyText(t.balcony)
+      36: card.balcony
     },
     Qe = {
       1: F => Qt(F.price),
@@ -1934,7 +1936,6 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     sn = String(ge.marketOverviewText || "").trim(),
     ja = String(ge.marketSummaryText || "").trim(),
     Ue = $e("finalSummaryText", Wt.finalSummaryText),
-    ic = jR(xt),
     bi = b === "Не указан" ? b : LR(b),
     Un = E.city.replace(/^г\.\s*/, ""),
     Le = (g?.sroName || "").trim() || "СРО не указана",
@@ -2020,13 +2021,13 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       replacements: (F, Et) => [[Et, Dt.count ? `Диапазон удельных предложений на объекты недвижимости в первичной выборке составляет от ${Qt(Dt.minPSqm)} руб./кв.м до ${Qt(Dt.maxPSqm)} руб./кв.м. Среднее арифметическое значение удельной цены составляет ${Qt(Dt.meanPSqm)} руб./кв.м., среднее значение (медианное) составляет ${Qt(Dt.medianPSqm)} руб./кв.м.` : ""]]
     }, {
       test: (_, __, id) => id === "6A9BC0DA",
-      replacements: (F, Et) => [[Et, `Для оценки стоимости объекта оценки используются предложения продажи квартир в ${E.city}, представленные в публичной оферте на ${ic} на дату оценки – ${m}г.`]]
+      replacements: (F, Et) => [[Et, `${p ? "Расчёт на дату оценки – " + m + "." : "Дата оценки не указана."} Использованы предложения из первичной выборки дела. Источники и даты, указанные для каждого предложения, приведены в таблице 9.2.`]]
     }, {
       test: F => F.includes("В результате анализа рынка, проведенного в п. 9 настоящего Отчета"),
       replacements: (F, Et) => [[Et, `В результате анализа рынка, проведенного в п. 9 настоящего Отчета, была составлена первичная выборка объектов-аналогов${E.city === "—" ? "" : " в " + E.city}, отобранных для дальнейшего анализа и расчетов в рамках сравнительного подхода оценки рыночной стоимости объекта оценки.`]]
     }, {
       test: F => F.includes("Объем данной выборки составляет 12 объектов"),
-      replacements: (F, Et) => [[Et, `Объем данной выборки составляет ${Dt.count} ${co(Dt.count, "объект", "объекта", "объектов")}. Руководствуясь принципом разумной достаточности, из этих объектов ${qt.length === 1 ? "был отобран" : "были отобраны"} ${qt.length} ${co(qt.length, "объект-аналог", "объекта-аналога", "объектов-аналогов")}, которые максимально приближены к объекту исследования.`]]
+      replacements: (F, Et) => [[Et, `Первичная выборка: ${Dt.count} ${co(Dt.count, "объект", "объекта", "объектов")}. Для сравнения выбрано: ${qt.length}.`]]
     }, {
       test: F => F.includes("В цены всех объектов-аналогов вводится"),
       replacements: (F, Et) => [[Et, Ma]]
@@ -2054,6 +2055,11 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
     }, {
       test: F => F.includes("Вносится повышающая корректировка 5% в цену"),
       replacements: (F, Et) => [[Et, na]]
+    }, {
+      test: (_, __, id) => id === "5AC89C23",
+      replacements: (F, Et) => [[Et, K > 0 && qt.length && qt.every(offer => Number(offer.area) === K)
+        ? "Площадь объекта оценки и всех выбранных аналогов одинакова."
+        : "Площади объекта оценки и выбранных аналогов приведены в таблице сравнения."]]
     }, {
       test: F => F.includes("Техническое состояние исследуемого Объекта"),
       replacements: (F, Et) => [[Et, bs]]
@@ -2103,8 +2109,9 @@ async function exportApartmentReport(t, e, a = null, n = {}) {
       "7F79BD27": [["Общество с ограниченной ответственностью «РусОценка»", M]]
     };
   l = objectDocumentTemplate(wR(donor, Wn, id => slots[id], l), t, card);
+  l = wordCaseAssumptions(l, t.encumbrances);
   const calc = s.calc17 ? reportView(t,s,qt) : null;
-  const wordTools = {rows:ov,cells:ve,cell:Zt,fit:$R,paragraph:buildTextParagraph,marketOverview:gn,macroPeriod:mn,legacyLink:Wt.statrieltUrl};
+  const wordTools = {rows:ov,cells:ve,cell:Zt,fit:$R,paragraph:buildTextParagraph,marketOverview:gn,macroPeriod:mn,legacyLink:Wt.statrieltUrl,legacyOffers:sourceOffers};
   l = calc ? calcWord(l,calc,wordTools) : legacyWord(SR(l,se),t,qt,wordTools);
   l = signerTables(signerFragments(l,signer,d,h,templateContacts && !signer.managed && /^ООО\s*["«]РусОценка[»"]$/iu.test(v)),signer);
   const ws = c.file("word/_rels/document.xml.rels");

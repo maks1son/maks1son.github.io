@@ -18,7 +18,7 @@ const names = {
   validFrom: 'Начало действия', validTo: 'Конец действия',
   market: 'Рынок', activity: 'Активность рынка', segment: 'Сегмент',
   territory: 'Территория', country: 'Страна', city: 'Город', region: 'Регион',
-  population: 'Население', district: 'Район', priceType: 'Тип цены',
+  population: 'Население', priceZone: 'Ценовая зона', cityClass: 'Категория города', district: 'Район', priceType: 'Тип цены',
   'subject.statFloorRow':'Строка этажности объекта (Характеристики → Этаж)', 'analog.statFloorRow':'Строка этажности аналога (Характеристики → Этаж)', dateEvidence:'Основание сверки дат в карточке источника',
   housingClass: 'Класс жилья', propertyType: 'Тип объекта',
   expertGroup: 'Категория экспертов', dealDate: 'Дата сделки', offerDate: 'Дата предложения',

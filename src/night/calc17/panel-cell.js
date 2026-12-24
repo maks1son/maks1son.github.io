@@ -1,3 +1,4 @@
+import { dateLabel, describeIndexBasis, differentIndexBasis, exactComparisonDay, indexComparisonBasis } from './comparison-date.js';
 import { info } from "./panel-html.js";
 import { types, directions, bindingOf, modes, safeKey, uid, now, asNum, getConfig, decisionAt, calc, stepOf, factorById, selected, numberOf, sourceTitle, coords, characteristic, copyForEdit, reconcileGroups, restore, assign, bookDecision, eligible, suggested, isRange, isOutlier, sourceDecision } from "./panel-core.js";
 import { h, num, rub, sqm, pct, valOf, descOf, valUnit, layerName, ruleText, hint, warn, fold, btn, idBtn, line, grid, field, decimal, note, check, select, list, metrics, why } from "./panel-html.js";
@@ -136,6 +137,18 @@ function comparisons(item,s) {
   }).join("");
   return fold("Сравнить источники",hint("Сравнение для одной ячейки по опубликованному значению или среднему. Без объединения методик.")+rows);
 }
+const dateFactor = id => id === "f02" || id === "f03";
+const indexBasisOf = (item, a, id) => a && indexComparisonBasis(a,characteristic(item,a,id));
+function indexDateControls(item,s) {
+  const {factor:f,current:a} = s;
+  if (s.custom || s.shareId || !dateFactor(f.id) || !a) return "";
+  const manual = s.mode==="manual" && s.method==="index";
+  const basis = manual && indexBasisOf(item,a,f.id);
+  return metrics([["Дата оценки",dateLabel(characteristic(item,null,f.id)) || "Не указана"],
+    ["Дата предложения или сделки",basis ? describeIndexBasis(basis) : dateLabel(characteristic(item,a,f.id)) || "Не указана"]]) +
+    hint(manual ? "При общем назначении эта пара индексов действует только для аналогов с той же точной датой и тем же видом цены."
+      : "Если цены изменились, выберите «Индексы» и укажите значения из одного ряда за оба периода. Разница дат сама по себе не задаёт величину поправки.");
+}
 function cellForm(item,result,s) {
   const {factor:f, current:a, previous:d} = s;
   const rule = s.pool.find(r=>r.versionId===s.versionId);
@@ -148,6 +161,7 @@ function cellForm(item,result,s) {
   const fields = [
     !s.shareId && (s.custom ? hint("Задайте отличие от объекта и отметьте аналоги, чьи цены нужно изменить.") :
       line(hint("Меняется расчётная цена аналога. Цена объявления сохранится."), info("Плюс увеличивает цену аналога, минус уменьшает её при прямой процентной поправке. Ноль оставляет цену прежней."))),
+    indexDateControls(item,s),
     s.custom && grid(field("label","Название",f.label,{required:true}),field("group","Группа поправок",f.group)),
     opts.length || s.versionId ? select("versionId","Источник",[["","Собственное решение"],...opts,...(s.versionId && !rule ? [[s.versionId,"Версия недоступна для новых назначений"]] : [])],s.versionId) : "",
     useRule && rule && state ? [
@@ -157,7 +171,7 @@ function cellForm(item,result,s) {
     !useRule && select("mode","Как задать поправку",editModes,s.mode),
     paramsForm(s,rule),
     note("reason",["manual","zero","notApplicable"].includes(s.mode) ? "Обоснование для отчёта · обязательно" : "Обоснование для отчёта",s.reason,{placeholder:"Почему принято это значение?"}),
-    !useRule && field("sourceNote","Источник информации",s.sourceNote,{placeholder:"Например, реквизиты собственного исследования"}),
+    !useRule && field("sourceNote",dateFactor(f.id) && s.mode==="manual" && s.method==="index" ? "Источник обоих индексов · обязательно" : "Источник информации",s.sourceNote,{placeholder:"Например, реквизиты собственного исследования"}),
     s.custom && line(btn("add-evidence","Добавить файл в базу знаний")),
     ["f53","f54","f55"].includes(f.id) && field("overlapReason","Чем отличается от других поправок на ремонт",s.overlapReason),
     !s.shareId && !s.custom && select("target","К каким аналогам применить", {cell:"К этому аналогу",factor:"Ко всем подходящим аналогам",subset:"К выбранным аналогам"},s.scope),
@@ -193,6 +207,16 @@ function cellPreview(item,s,author) {
   const ignore=["missing","notApplicable"].includes(s.mode);
   const value=ignore ? null : s.mode==="zero" ? 0 : asNum(s.value);
   const type=s.mode==="zero" ? "percent" : rule?.type || s.method;
+  const manualDateIndex = !s.custom && !s.shareId && s.mode==="manual" && type==="index" && dateFactor(f.id);
+  const referenceBasis = manualDateIndex ? indexBasisOf(item,s.current,f.id) : null;
+  if (manualDateIndex) {
+    const day = exactComparisonDay(item.objectData.valuationDate);
+    if (!day || day!==exactComparisonDay(characteristic(item,null,f.id)))
+      errors.subjectValue="Сверьте точную дату оценки в карточке объекта и в характеристиках.";
+    if (!referenceBasis)
+      errors.analogValue="Сверьте точную дату предложения или сделки в карточке аналога и в характеристиках. Без неё нельзя выбрать индекс.";
+    if (!s.sourceNote.trim()) errors.sourceNote="Укажите ряд или источник, из которого взяты оба индекса.";
+  }
   const params={};
   if (!ignore && s.mode!=="zero") {
     if ((plainTypes.includes(type) || s.value) && value==null) errors.value="Введите число. Ноль укажите явно.";
@@ -225,6 +249,15 @@ function cellPreview(item,s,author) {
   for (const a of targets) {
     const name = s.shareId ? `${a.num}/${a.den}` : `№ ${numberOf(item,a.id)}`;
     const prior=decisionAt(cfg,a.id,f.id);
+    if (manualDateIndex) {
+      if (!referenceBasis || errors.subjectValue) continue;
+      const mismatch = differentIndexBasis(referenceBasis,indexBasisOf(item,a,f.id));
+      if (mismatch) { skipped.push(`${name}: ${mismatch}`); continue; }
+      if (a.id!==s.current?.id && ["manual","confirmed","calculated","notApplicable"].includes(prior?.mode)) {
+        kept.push(`${name}: ${descOf(prior)} · ранее принятое решение. Измените его отдельно.`);
+        continue;
+      }
+    }
     if (!s.custom && s.scope==="subset" && a.id!==s.current?.id && bindingOf(prior).scope==="cell") {
       if (!s.overrideCells) {
         kept.push(`${name}: ${descOf(prior)} · индивидуальное решение`);
@@ -238,7 +271,8 @@ function cellPreview(item,s,author) {
       if (s.scope==="cell") errors.reason=spec.error;
       continue;
     }
-    const d=bookDecision(next,a,f.id,spec,binding,author,at);
+    const indexed = manualDateIndex ? {...spec,dateIndexBasis:{...referenceBasis,valuationDay:exactComparisonDay(item.objectData.valuationDate)}} : spec;
+    const d=bookDecision(next,a,f.id,indexed,binding,author,at);
     if (s.shareId) {
       cfg.shareMode="individual";
       cfg.shareDecisions[a.id]=d;
@@ -280,6 +314,8 @@ function cellPreview(item,s,author) {
     changes.length>1 && fold(`Изменения · ${changes.length}`,list(changes)),
     kept.length && fold(`Сохранятся исключения · ${kept.length}`,list(kept),true),
     skipped.length && fold(`Не применится · ${skipped.length}`,list(skipped),true),
+    manualDateIndex && skipped.length && hint("Индексы пропущенных аналогов не изменятся. Чтобы завершить расчёт, проверьте у них даты и примите отдельные решения."),
+
     (s.mode==="missing" || ["review","proposed"].includes(s.mode)) && hint("Можно сохранить черновик. До сверки числовых данных выпуск ограничен."),
   ].filter(Boolean).join("");
   return {

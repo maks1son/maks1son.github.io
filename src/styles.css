@@ -11604,6 +11604,7 @@ html {
 :root[data-font-size="normal"]   { --text-scale: 1; }
 :root[data-font-size="large"]    { --text-scale: 1.1; }
 :root[data-font-size="xlarge"]   { --text-scale: 1.2; }
+:root[data-font-size="plus125"]  { --text-scale: 1.25; }
 :root[data-font-size="xxlarge"]  { --text-scale: 1.3; }
 :root[data-font-size="xxxlarge"] { --text-scale: 1.4; }
 :root[data-font-size="max"]      { --text-scale: 1.5; }
@@ -13454,12 +13455,12 @@ html {
   #app .app-sidebar:is(.is-expanded,.is-pinned,.is-mobile-open) .role-toggle-pills { max-height: none !important; }
   #app .app-sidebar .role-toggle-pills button { font-size: var(--fine); flex: 1 0 auto; min-height: 36px; padding-inline: 5px; }
   /* При крупном тексте сохраняем полное название и свободное место для значка. */
-  :root:is([data-font-size="xlarge"], [data-font-size="xxlarge"], [data-font-size="xxxlarge"], [data-font-size="max"]) #app
+  :root:is([data-font-size="xlarge"], [data-font-size="plus125"], [data-font-size="xxlarge"], [data-font-size="xxxlarge"], [data-font-size="max"]) #app
   .app-sidebar .sidebar-nav .nav-item {
     height: auto;
     padding-block: 8px;
   }
-  :root:is([data-font-size="xlarge"], [data-font-size="xxlarge"], [data-font-size="xxxlarge"], [data-font-size="max"]) #app
+  :root:is([data-font-size="xlarge"], [data-font-size="plus125"], [data-font-size="xxlarge"], [data-font-size="xxxlarge"], [data-font-size="max"]) #app
   .app-sidebar .sidebar-nav .nav-label {
     min-width: 0;
     line-height: 1.24;

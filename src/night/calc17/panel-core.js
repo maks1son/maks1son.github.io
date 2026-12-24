@@ -1,3 +1,4 @@
+import { comparableDate } from './comparison-date.js';
 import { calculateValuation } from "../../model.js";
 import { FACTORS, evaluateRule } from "./catalog.js";
 import { decisionDependencies, ruleContext } from "./engine.js";
@@ -88,7 +89,7 @@ function characteristic(item, analog, fid) {
   const cfg = getConfig(item);
   const bag = analog ? own(cfg.characteristics?.analogs, analog.id) : cfg.characteristics?.subject;
   const data = analog || item.objectData;
-  const initial = fid === "f02" ? (analog ? analog.offerDate || analog.date : data.valuationDate)
+  const initial = ["f02","f03"].includes(fid) ? (analog ? comparableDate(analog) : data.valuationDate)
     : own(data, own(attrs, fid)) ?? own(cfg.context, own(attrs, fid));
   return own(bag, fid) ?? initial ?? "";
 }
@@ -157,7 +158,7 @@ function bookDecision(item, analog, fid, spec, binding, author, at = now()) {
   const source = spec.source ? structuredClone(spec.source) : null;
   const input = {};
   for (const key of ["direction","unit","matrix","matrixType","subjectKey","analogKey","subjectValue","analogValue",
-    "exponent","expression","overlapReason","reviewConfirmed","dependsOn","sourceNote","attachmentId"]) {
+    "exponent","expression","overlapReason","reviewConfirmed","dependsOn","sourceNote","attachmentId","dateIndexBasis"]) {
     if (spec[key] != null && spec[key] !== "") input[key] = structuredClone(spec[key]);
   }
   return {

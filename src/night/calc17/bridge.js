@@ -1,9 +1,11 @@
+import { pendingTradeDecision } from "../trade-decision.js";
 import "./library.css";
 import { createCalc17, calculateValuation } from "../../model.js";
 import { mountPanel } from "./panel.js";
 import { activeRules, presetSession } from "./library-model.js";
 import { readBook } from "./library-store.js";
 import { esc } from "./source-controls.js";
+import { explainLibraryLoadError } from "./library-load-error.js";
 
 const calc=caseItem=>calculateValuation(caseItem.objectData,caseItem.analogs,caseItem.objectData.tradeAdjustment);
 const amount=value=>Number.isFinite(value)?new Intl.NumberFormat("ru-RU").format(value)+" ₽":"Нет расчёта";
@@ -58,7 +60,15 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
   };
   async function library(options={}){
     closeDrawer();
-    const {openKnowledge}=await import("./library-ui.js");
+    let openKnowledge;
+    try {
+      ({openKnowledge}=await import("./library-ui.js"));
+    } catch (cause) {
+      // Only a failed module load is translated here: keep storage, method and
+      // source errors from openKnowledge itself distinct and actionable.
+      if (!alive()) return;
+      throw explainLibraryLoadError(cause);
+    }
     if(!alive())return;
     const {callback,...other}=options;
     await openKnowledge({caseItem:current(),author,toast,...other,picking:!!callback,callback:(updated,chosen)=>{
@@ -78,7 +88,7 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
       const before=calc(expected), after=calc(next);
       const initial=!cfg;
       preview.innerHTML=`<p><strong>${esc(amount(before.total))} → ${esc(amount(after.total))}</strong></p>
-        <p>${initial?"Сохраним пять текущих поправок без привязки к справочнику.":"Откроем сохранённые решения."}
+        <p>${initial?(pendingTradeDecision(expected.objectData)?"Торг останется пустым, пока вы не введёте поправку или не выберете источник. Прочие прежние поправки откроются без новой привязки к справочнику.":"Сохраним пять текущих поправок без привязки к справочнику."):"Откроем сохранённые решения."}
         Выпущенные отчёты и ручные поля сохранятся.</p>
         <div class="kb-row">${btn("c17-activate","Открыть таблицу поправок",true)}${btn("c17-cancel","Отмена")}</div>`;
       open.hidden=true;preview.hidden=false;

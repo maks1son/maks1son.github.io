@@ -324,7 +324,7 @@
   #app #app-sidebar .nav-item .nav-label { white-space: normal; text-align: left; overflow-wrap: anywhere; min-width: 0; }
   /* mobile.css задаёт важные отступы для листа. При увеличенном тексте
      отдаём часть бокового отступа длинным названиям, не уменьшая шрифт. */
-  :root:is([data-font-size="xlarge"],[data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"])
+  :root:is([data-font-size="xlarge"],[data-font-size="plus125"],[data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"])
     #app #app-sidebar .sidebar-nav .nav-item {
       padding-inline: 6px !important; gap: 6px !important; height: auto;
   }
@@ -390,4 +390,28 @@
 #modal-dialog [data-doc-preview] { overflow-wrap:anywhere; }
 @media (max-width:520px) {
   #modal-dialog .object-import-methods .add-analog-quick-import { grid-template-columns:1fr; }
+}
+
+/* Справочники и параметры оценки остаются внутри собственной карточки
+   при крупном тексте и закреплённом меню. Не уменьшаем шрифт. */
+@media screen {
+  #app .settings-card { container-type:inline-size; }
+  #app .settings-action-bar { display:flex; flex-wrap:wrap; gap:8px; }
+  #app .settings-action-bar > button {
+    max-inline-size:100%; min-inline-size:0; height:auto; white-space:normal;
+    text-align:start; line-height:1.28; overflow-wrap:anywhere;
+  }
+  #app .settings-action-bar > button > svg { flex:none; }
+  #app #page-container .settings-row .settings-font-seg {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  @container (max-width: 470px) {
+    :root:is([data-font-size="xlarge"],[data-font-size="plus125"],[data-font-size="xxlarge"],[data-font-size="xxxlarge"],[data-font-size="max"])
+      #app .settings-card .settings-form-grid { grid-template-columns:minmax(0,1fr); }
+  }
+  @container (max-width: 220px) {
+    #app #page-container .settings-row .settings-font-seg {
+      grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+  }
 }

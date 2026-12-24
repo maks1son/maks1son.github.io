@@ -1,5 +1,5 @@
 import { info } from "./panel-html.js";
-import { decisionDependencies } from "./engine-context.js";
+import { decisionDependencies, sameDecisionFact } from "./engine-context.js";
 import { weightNames,modes,directions,coords,getConfig,decisionAt,rowOf,stepOf,selected,numberOf,dirtyStep,bindingOf,characteristic,sourceTitle } from "./panel-core.js";
 import { h,moneyText,num,rub,sqm,wt,valOf,layerName,hint,warn,fold,heading,btn,idBtn,line,check,select,metrics,issueList } from "./panel-html.js";
 
@@ -7,6 +7,11 @@ function shortAddress(address) {
   const input=String(address || "").trim();
   return input || "Без адреса";
 }
+const glassLabel = value => String(value).split(';').map(pair=>{
+  const [type,glass] = pair.split(':');
+  const kinds={balcony:'балкон',loggia:'лоджия'}, states={open:'без остекления',glazed:'остекление',partial:'частичное остекление',unknown:'не уточнено'};
+  return kinds[type] && states[glass] ? kinds[type]+': '+states[glass] : '';
+}).filter(Boolean).join(', ');
 function blockers(item,result) {
   const pending=result.rows.flatMap(row=>(row.steps || []).filter(dirtyStep).map(step=>({row,step})));
   const changed=new Set();
@@ -15,14 +20,14 @@ function blockers(item,result) {
     const d=step.decision, prev=d?.dependencies;
     if(prev?.calc17Deps!==1 || step.mode!=="review")continue;
     const next=decisionDependencies(item.objectData,item.analogs.find(a=>a.id===row.id),step.factorId,prev.ruleInputs?d.source:null);
-    if(prev.valuationDate!==next.valuationDate)changed.add("дата оценки");
+    if(!sameDecisionFact(prev.valuationDate,next.valuationDate))changed.add("дата оценки");
     for(const side of ["subject","analog","context"]){
       if(side==="context" && d.legacy && d.locked && !d.source)continue;
       for(const [key,value] of Object.entries(next[side] || {})){
-        if(JSON.stringify(prev[side]?.[key])===JSON.stringify(value))continue;
+        if(sameDecisionFact(prev[side]?.[key],value,key))continue;
         const label=names[key] || (key===step.factorId ? step.label : side==="context" ? "условия оценки" : step.label);
         const before=prev[side]?.[key];
-        const change=[before,value].every(v=>v!=null && ["number","string"].includes(typeof v) && String(v).length<=16) && String(before)!==String(value)
+        const change=key==="outdoorGlazing" && before && value ? (String(before).length+String(value).length<=35 ? ` (${glassLabel(before)} → ${glassLabel(value)})` : "") : [before,value].every(v=>v!=null && ["number","string"].includes(typeof v) && String(v).length<=16) && String(before)!==String(value)
           ? ` (${before} → ${value})` : "";
         const who=side==="analog" ? "аналог №"+numberOf(item,row.id) : side==="subject" ? "объект" : "условия";
         changed.add(who+" · "+label+change);
@@ -31,6 +36,8 @@ function blockers(item,result) {
   }
   if(changed.size)return "Изменились данные · "+[...changed].slice(0,3).join(", ");
   if(!result.selectedCount)return item.analogs.length ? "Выберите аналоги" : "Добавьте аналоги во вкладке «Аналоги и поправки»";
+  const missingInput=result.rows.find(row=>row.rawPricePerSqm==null && row.issues?.length);
+  if(missingInput)return 'Аналог №'+numberOf(item,missingInput.id)+' · '+missingInput.issues[0];
   const first=pending[0];
   return first ? `Аналог №${numberOf(item,first.row.id)} · ${first.step.label}. ${first.step.issues?.[0] || "Проверьте значение"}` : result.issues?.[0] || "Проверьте исходные данные";
 }

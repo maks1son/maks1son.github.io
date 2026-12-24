@@ -102,3 +102,11 @@
     grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;
   }
 }
+
+/* A shareholder may be a legal entity with a long full name. Preserve the
+   fraction and actions in the existing responsive grid; do not scroll the name horizontally. */
+.share-row textarea[data-share-holder] {
+  min-width: 0; max-width: 100%; min-height: 2.4em; box-sizing: border-box;
+  field-sizing: content; white-space: pre-wrap; overflow-wrap: anywhere;
+  resize: none; line-height: 1.35;
+}

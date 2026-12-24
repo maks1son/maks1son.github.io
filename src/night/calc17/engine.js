@@ -1,3 +1,4 @@
+import { manualTradeBasis, pendingTradeDecision } from "../trade-decision.js";
 import { FACTORS } from './catalog.js';
 import { decisionDependencies } from './engine-context.js';
 import { decimal, positive, ZERO, ONE } from './engine-numbers.js';
@@ -26,13 +27,19 @@ export function migrateCalc17(objectData, analogs, tradeAdjustment, legacyAudit)
     if (!validId(analog?.id)) continue;
     const audit = legacyAudit(analog, legacy, tradeAdjustment);
     const cells = previousFields.map(([id, key]) => {
-      const value = audit[key];
+      const pending = id === "f01" && pendingTradeDecision(legacy);
+      const explicit = id === "f01" && legacy.requireTradeDecision === true && !pending;
+      const value = pending ? null : explicit ? legacy.tradeAdjustment : audit[key];
       const known = Number.isFinite(value);
       return [id, {
-        id: 'legacy:' + analog.id + ':' + id, legacy: true, locked: true,
+        id: 'legacy:' + analog.id + ':' + id, legacy: !pending && !explicit, locked: !pending && !explicit,
+        // A single case-wide rate did not create an override on each analogy.
+        // Keep it below future group/factor assignments and real cell exceptions.
+        ...(explicit ? { binding: { scope: 'case' } } : {}),
         legacyManual: key !== 'tradeAdj' && Number.isFinite(analog[key]),
-        mode: known ? 'confirmed' : 'missing', type: 'percent', value: known ? value : null,
-        reason: 'Перенесено из прежнего расчёта без назначения нового источника.',
+        mode: known ? explicit ? 'manual' : 'confirmed' : 'missing', type: 'percent', value: known ? value : null,
+        reason: pending ? '' : explicit ? manualTradeBasis(legacy)
+          : 'Перенесено из прежнего расчёта без назначения нового источника.',
         author: '', at: null, suggested: null, source: null, warnings: [],
         dependencies: decisionDependencies(legacy, analog, id),
       }];
@@ -158,8 +165,9 @@ function auditRow(row, objectData, totalCorrections, selectedCount) {
 function weightsFor(rows, mode, totalCorrections, weights, n = rows.length) {
   if (mode === 'manual') {
     const amounts = rows.map((row, index) => {
-      const amount = decimal(own(weights, row.id), 'вес аналога №' + (index + 1));
-      if (amount.n < 0n) throw new Error('Вес аналога №' + (index + 1) + ' не может быть отрицательным.');
+      const number = row.inputNumber ?? index + 1;
+      const amount = decimal(own(weights, row.id), 'вес аналога №' + number);
+      if (amount.n < 0n) throw new Error('Вес аналога №' + number + ' не может быть отрицательным.');
       return amount;
     });
     const sum = amounts.reduce((a, b) => a.add(b), ZERO);
@@ -335,7 +343,7 @@ function allocateShares(v, objectData) {
 
 export function calculateCalc17(objectData, analogs) {
   const cfg = objectData.calc17;
-  const selected = list(analogs).filter(a => a?.selected);
+  const selected = list(analogs).map((analog,i)=>({analog, inputNumber:i+1})).filter(({analog}) => analog?.selected);
   const v = {
     calc17: true, complete: false, issues: validateFactors(cfg), warnings: [],
     selectedCount: selected.length, total: null, rawTotal: null, pricePerSqm: null, exactWeightedPrice: null,
@@ -351,11 +359,12 @@ export function calculateCalc17(objectData, analogs) {
   try { area = positive(objectData.area, 'Площадь объекта'); }
   catch (error) { v.issues.push(error.message); }
   const ids = new Set();
-  for (const [i, analog] of selected.entries()) {
+  for (const {analog,inputNumber} of selected) {
     const row = calculateRow(objectData, analog);
+    row.inputNumber = inputNumber;
     if (!validId(analog.id) || ids.has(analog.id)) row.issues.push('Проверьте уникальный идентификатор аналога.');
     ids.add(analog.id);
-    const label = 'Аналог №' + (i + 1) + ': ';
+    const label = 'Аналог №' + inputNumber + ': ';
     v.rows.push(row);
     v.issues.push(...row.issues.map(s => label + s));
     v.warnings.push(...row.warnings.map(s => label + s));

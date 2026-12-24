@@ -333,6 +333,11 @@ export function quarterTurn(page, angle) {
   return { ...page, width: height, height: width, gray, mask, angle };
 }
 
+// A half turn keeps dimensions; the original raster retained by the UI is never modified.
+export function halfTurn(page) {
+  return {...page,gray:page.gray.slice().reverse(),mask:page.mask.slice().reverse(),angle:180};
+}
+
 export function mayBeSideways(page, tables) {
   if (page.angle || !tables.length) return false;
   return median(tables.map(({ bounds: [x0, y0, x1, y1], rows, columns }) =>
@@ -412,9 +417,9 @@ export function originalRegion(page, [x0, y0, x1, y1]) {
   // Invert pixel indices (0…N-1), not edge coordinates. Round endpoints
   // before subtracting so a crop can never run past 100% through rounding.
   const rect = angle === 90 ? [y0, width - 1 - x1, y1, width - 1 - x0]
-    : angle === -90 ? [height - 1 - y1, x0, height - 1 - y0, x1] : [x0, y0, x1, y1];
+    : angle === -90 ? [height - 1 - y1, x0, height - 1 - y0, x1] : angle === 180 ? [width-1-x1, height-1-y1, width-1-x0, height-1-y0] : [x0, y0, x1, y1];
   const [left, top, right, bottom] = rect.map((v, i) => {
-    const length = (i % 2 === 0) !== !!angle ? width : height;
+    const length = (i % 2 === 0) !== (Math.abs(angle) === 90) ? width : height;
     return Math.round(clamp(v / length, 0, 1) * 10000);
   });
   return [left / 100, top / 100, (right - left) / 100, (bottom - top) / 100];

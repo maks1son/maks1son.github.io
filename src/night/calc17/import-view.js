@@ -1,4 +1,4 @@
-import { columnName, coordinate, parseCell, units, coveredCell } from './import-values.js'
+import { columnName, coordinate, parseCell, units, coveredCell, notesAt } from './import-values.js'
 
 export const escape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]))
 export const command = (key, caption, extra = '') => `<button type="button" data-c17-import="${key}" ${extra}>${escape(caption)}</button>`
@@ -76,6 +76,7 @@ export function sheetPicker(book, key = 'sheet') {
 export function editorHtml(book, readOnly, unit, interval) {
   const sheet = book.sheets[book.active]
   const [r,c] = book.selection
+  const notes = notesAt(sheet,r)
   const start = Math.floor(r / pageSize) * pageSize
   const merge = coveredCell(sheet,r,c)
   return `<div class="ct17-tools">
@@ -98,8 +99,8 @@ export function editorHtml(book, readOnly, unit, interval) {
           ${book.sheets.length > 1 ? command('remove-sheet','Удалить таблицу') : ''}
           ${book.active + 1 < book.sheets.length ? `<label class="ct17-check"><input type="checkbox" data-c17-skip>Пропустить заголовок продолжения</label>${command('join','Присоединить следующую')}` : ''}
         </div></div>`}
-    ${readOnly ? sheet.notes ? `<p class="ct17-notes">${escape(sheet.notes)}</p>` : '' : `<details${sheet.notes ? ' open' : ''}>
-      <summary>Сноски, ограничения и примечания</summary><textarea data-c17-notes rows="2" aria-label="Сноски, ограничения и примечания" maxlength="15000">${escape(sheet.notes)}</textarea></details>
+    ${readOnly ? notes ? `<p class="ct17-notes">${escape(notes)}</p>` : '' : `<details${notes ? ' open' : ''}>
+      <summary>Сноски, ограничения и примечания${sheet.noteMap ? ' · выбранный фрагмент' : ''}</summary><textarea data-c17-notes rows="2" aria-label="Сноски, ограничения и примечания" maxlength="15000">${escape(notes)}</textarea></details>
       <div class="ct17-tools">
         <label>Единица<select data-c17-unit>${options([['','По таблице'], ...units.map(u=>[u,u])],unit)}</select></label>
         <label class="ct17-check"><input type="checkbox" data-c17-range${interval ? ' checked' : ''}>Интервал из строки</label>

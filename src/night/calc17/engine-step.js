@@ -1,3 +1,4 @@
+import { exactComparisonDay, indexComparisonBasis, describeIndexBasis, dateLabel } from './comparison-date.js';
 import { evaluateRule } from './catalog.js';
 import { decisionChanged, ruleContext } from './engine-context.js';
 import { evaluateFormula } from './engine-formula.js';
@@ -102,8 +103,10 @@ function compute(step, state, context) {
   const { objectData, analog, factor, isShare, base, before, previous } = state;
   const { decision: d, source, factorId, direction, type } = step;
   const param = (k, fallback = null) => own(d, k) ?? own(source, k) ?? fallback;
-  const x = param('subjectValue', own(context.subject, factorId));
-  const y = param('analogValue', own(context.analog, factorId));
+  // A date or publication year is never a numerical price index.
+  const dateIndex = type === 'index' && ['f02','f03'].includes(factorId);
+  const x = param('subjectValue', dateIndex ? null : own(context.subject, factorId));
+  const y = param('analogValue', dateIndex ? null : own(context.analog, factorId));
   step.subjectValue = x ?? null;
   step.analogValue = y ?? null;
   let value = d.value;
@@ -174,7 +177,7 @@ function compute(step, state, context) {
     expression = 'B ' + (reverse ? '/ ' : '× ') + expression;
   }
   const delta = target.sub(base);
-  if (factorId === 'f01' && !reverse && delta.n > 0n && !(d.legacy && d.locked && !source)) {
+  if (factorId === 'f01' && delta.n > 0n && !(d.legacy && d.locked && !source)) {
     throw new Error('Проверьте знак: скидка на торг не должна повышать цену.');
   }
   message(target.n > 0n, 'Расчёт на базе даёт неположительную цену.');
@@ -216,6 +219,21 @@ export function runStep(state) {
     message(step.mode !== 'manual' || step.reason, 'Добавьте обоснование ручного решения.');
     message(before && base, 'Сначала исправьте предыдущий шаг.');
     const context = ruleContext(objectData, analog, factor.id);
+    if (!step.source && step.mode==='manual' && type==='index' && ['f02','f03'].includes(factor.id)) {
+      const valuationDay=exactComparisonDay(objectData?.valuationDate);
+      const comparable=indexComparisonBasis(analog,context.analog[factor.id]);
+      if (!valuationDay || valuationDay!==exactComparisonDay(context.subject[factor.id]) || !comparable) {
+        step.mode='review';
+        throw new Error('Для индексов нужны точные даты оценки и предложения или сделки. Сверьте карточки и принятое решение.');
+      }
+      const saved=d.dateIndexBasis;
+      if (saved && (saved.valuationDay!==valuationDay || saved.day!==comparable.day || saved.kind!==comparable.kind || !filled(d.sourceNote))) {
+        step.mode='review';
+        throw new Error('Изменилась основа индексов или не указан источник. Повторно проверьте обе даты и значения.');
+      }
+      if (saved) step.warnings.push(`Пара индексов (ручной ввод): оценка ${dateLabel(valuationDay)}; ${describeIndexBasis(comparable)}.`);
+      else step.warnings.push('Ранее принятое решение без зафиксированной пары дат. Сверьте источник и значения индексов.');
+    }
     checkRule(step, context);
     return { step, result: compute(step, state, context) };
   } catch (error) {

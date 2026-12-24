@@ -668,10 +668,17 @@ const YV = new Intl.NumberFormat("ru-RU", {
 function gs(t) {
   const e = Nn(t).replace(/^(?:\d{6}[,\s]+)?(?:россия[,\s]+)?(?:самарская (?:область|обл\.?)[,\s]+)?/iu, ""),
     a = e.match(/^(?:г(?:ород)?[.\s]+|городской округ\s+)([^,;]+)[,;]\s*(.+)$/iu);
-  if (!a || /^тольятти$/iu.test(a[1].trim())) return Tp(e);
+  // Keep the locality the user supplied. Compact street/house typography
+  // must not make two observations from different settlements look identical.
+  if (!a) {
+    const label = tg(e);
+    return [label.place, label.short].filter(Boolean).join(", ");
+  }
   const n = a[1].trim(),
     r = a[2].replace(/^[а-яё-]+ (?:район|р-н|рн)\.?[,;]\s*(?=\D)/iu, "");
-  return n + ", " + Tp(r);
+  const label = tg(r);
+  return [n, label.place && label.place.toLocaleLowerCase("ru") !== n.toLocaleLowerCase("ru") ? label.place : "", label.short]
+    .filter(Boolean).join(", ");
 }
 const ag = t => {
     const e = t?.objectData?.reportNumber || t?.number || t?.reportNumber;
@@ -820,8 +827,8 @@ function vU(t, e, a) {
   return `<div class="ls-empty">
     ${He(t ? "search" : "data")}
     <h2>${t ? "Совпадений нет" : "Здесь будут ваши объявления"}</h2>
-    ${Qa(t ? "Измените запрос или уберите одно из ограничений." : "Добавьте предложение вручную, вставьте текст или выберите скриншот.")}
-    ${t ? sg(e, a) + Ie("clear-filters", "Сбросить фильтры", "", "ls-secondary") : Ie("add", "Добавить объявления", "plus", "ls-primary")}
+    ${Qa(t ? "Измените запрос или уберите одно из ограничений." : "Начните с адреса, цены и площади. Для ввода из текста или файла выберите «Добавить объявления» вверху.")}
+    ${t ? sg(e, a) + Ie("clear-filters", "Сбросить фильтры", "", "ls-secondary") : Ie("first-manual", "Ввести первое объявление", "edit", "ls-primary")}
   </div>`;
 }
 function bU(t, e, a, n, readOnly = false) {

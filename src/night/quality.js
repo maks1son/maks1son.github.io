@@ -1,3 +1,4 @@
+import { pendingTradeDecision, tradeDecisionMessage } from "./trade-decision.js";
 import { isRoomSpecified, requiresWallReview } from "./object-card-choices.js";
 import { objectReportConflict } from "./object-card-report.js";
 import { calculateValuation as xe, sumSharesFraction as a1, isIndividualShareCase, shareCoverageValid } from "../model.js";
@@ -88,8 +89,9 @@ function evaluateCaseQuality(t, e, a = null) {
   const inspectionConflict = objectReportConflict(n);
   if (inspectionConflict) k.push(inspectionConflict);
   const z = n.tradeAdjustment != null ? Number(n.tradeAdjustment) : -6;
+  if (pendingTradeDecision(n)) k.push(tradeDecisionMessage);
   if (i.calc17 && !i.complete) k.push("Расчёт не завершён: " + (i.issues?.[0] || "сверьте поправки и доли"));
-  !i.calc17 && (!Number.isFinite(z) || z > 0 || z < -25) && k.push(`Поправка на торг (${z}%) выходит за разумные пределы от −25% до 0%`);
+  !i.calc17 && !pendingTradeDecision(n) && (!Number.isFinite(z) || z > 0 || z < -25) && k.push(`Поправка на торг (${z}%) выходит за разумные пределы от −25% до 0%`);
   const P = s.filter(xt => {
     const Dt = Number(xt.floor),
       Rt = Number(xt.totalFloors);

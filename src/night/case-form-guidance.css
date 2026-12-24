@@ -1,0 +1,5 @@
+#form-case-object .case-required-note {
+  color: var(--negative, var(--red));
+  font-size: var(--fine, .875rem);
+  line-height: 1.45;
+}

@@ -1,3 +1,5 @@
+import { comparableDate } from './comparison-date.js';
+import { tradeDecisionMessage } from "../trade-decision.js";
 // A report reads the accepted, ordered steps, never today's edition of the library.
 // This projection is shared by Word, Excel and browser print. It does not recalculate.
 const isValue = value => value !== null && value !== undefined && value !== '';
@@ -92,7 +94,7 @@ export function characteristic(subject, row, factorId) {
   const record = row || subject;
   if (fields && Object.hasOwn(fields, factorId) && isValue(fields[factorId])) return literal(fields[factorId]);
   if (factorId === 'f02' || factorId === 'f03') return date(row ?
-    row.dealDate || row.offerDate || row.date || row.publishedAt || row.published : subject.valuationDate);
+    comparableDate(row) : subject.valuationDate);
   const v = record[attributes[factorId]] ?? (factorId === 'f07' ? record.saleConditions : factorId === 'f08' ? record.dealConditions : null);
   if (factorId === 'f55') return [record.condition,record.finish].map(x=>literal(x,'')).filter(Boolean).join(' / ') || '—';
   if (factorId === 'f04' && !v && !row) {
@@ -285,14 +287,16 @@ export function reportView(subject, result, rows) {
     part, order:index + 1,
     entry:part.step ? entry(part.step, 'Доля №' + (index + 1), true) : null
   }));
-  // The engine numbers the current selection densely. Reports retain the
-  // ordinal of the primary sample even if some earlier offers were excluded.
+  // New results identify the actual row in the primary sample. Older stored
+  // results have dense ordinals; preserve their historical report mapping.
+  const numbers = new Map(rows.map((row,index)=>[row.inputNumber ?? index+1,row.documentOrdinal]));
   const remap = items => [...new Set((items || []).map(item => String(item).trim().replace(/\s+/g,' ').replace(/^Аналог №(\d+):/,
-    (label,i) => rows[Number(i)-1]?.documentOrdinal ? 'Аналог №' + rows[Number(i)-1].documentOrdinal + ':' : label)))];
+    (label,i) => numbers.get(Number(i)) ? 'Аналог №' + numbers.get(Number(i)) + ':' : label)))];
   return {subject,result,rows,sources,factors,shares,context:contextText(subject),
     warnings:remap(result.warnings),issues:remap(result.issues)};
 }
 export function requireExportable(result) {
+  if (result.pendingTradeDecision) throw new Error(tradeDecisionMessage);
   if (result.calc17 && (!result.complete || !Number.isFinite(result.total) || result.total <= 0)) {
     const invalid = [...result.rows.flatMap(r=>r.steps || []), ...result.shares.map(s=>s.step)]
       .find(s=>s?.type==='formula' && s.issues?.length);

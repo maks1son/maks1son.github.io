@@ -543,8 +543,12 @@ function autoGrow(form) {
     area.style.height = 'auto';
     area.style.height = Math.ceil(area.scrollHeight+borders)+'px';
   };
-  const all = () => form.querySelectorAll('textarea').forEach(measure);
-  for (const event of ['input','focusin']) form.addEventListener(event,e=>measure(e.target));
+  const owners = Array.from(form.parentElement?.querySelectorAll('textarea[data-share-holder]') || []);
+  const all = () => { form.querySelectorAll('textarea').forEach(measure); owners.forEach(measure); };
+  for (const event of ['input','focusin']) {
+    form.addEventListener(event,e=>measure(e.target));
+    owners.forEach(owner=>owner.addEventListener(event,()=>measure(owner)));
+  }
   form.addEventListener('change',all);
   form.addEventListener('toggle',all,true);
   let width;

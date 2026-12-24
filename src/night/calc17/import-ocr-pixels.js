@@ -122,11 +122,16 @@ export function visibleSign(sample) {
   if (!sample) return '';
   const { width, height, bits } = sample;
   if (width >= 5 && width >= 3.5 * height) {
+    // A wide, blurred word can have a nearly continuous baseline. A dash
+    // must also look like one ink stroke through its entire thickness.
+    let ink = 0, longest = 0;
     for (let y = 0; y < height; ++y) {
       let n = 0;
       for (let x = 0; x < width; ++x) n += bits[y * width + x];
-      if (n >= .88 * width) return '—';
+      ink += n;
+      longest = Math.max(longest, n);
     }
+    if (longest >= .88 * width && ink >= (height <= 3 ? .66 : .74) * width * height) return '—';
   }
   let firstEnd = 0, min = height, max = -1;
   for (let x = 0; x < width; ++x) {

@@ -179,7 +179,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
     }
     pending=false;manual=false;
     cell={address:selection.address || "",page:selection.page || "",unit:selection.unit || "",
-      notes:selection.notes || table?.sheets?.[table.active]?.notes || "",verifiedAt:new Date().toISOString()};
+      notes:selection.notes ?? table?.sheets?.[table.active]?.notes ?? "",verifiedAt:new Date().toISOString()};
     for(const key of ["value","min","mean","max","row","column","page","table"]){
       if(Object.hasOwn(selection,key) || ["value","min","mean","max"].includes(key))
         get(key).value=selection[key]??"";

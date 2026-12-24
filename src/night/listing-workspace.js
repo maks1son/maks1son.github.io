@@ -747,6 +747,7 @@ function wr(e, t) {
     ${s ? '<p class="ls-muted">' + s + "</p>" : ""}
     ${se("address", "Город, улица и дом", e.address, 'maxlength="250" placeholder="Тольятти, б-р Орджоникидзе, 13"')}
     <details class="ls-offer-location"><summary>Координаты дома</summary>
+      <p class="ls-muted">Если точка проверена, укажите широту и долготу в десятичных градусах. Без координат объявление останется в списке.</p>
       ${Re(se("listingLat","Широта",Lt(e)?.coordinates[1]??"",Bs),se("listingLon","Долгота",Lt(e)?.coordinates[0]??"",Bs))}
       <label><input type="checkbox" name="confirmLocation" value="yes"> Точка дома проверена</label>
     </details>
@@ -775,7 +776,8 @@ function yr(e, t, s) {
     const num=x=>/^[+−-]?\d+(?:[.,]\d+)?$/u.test(x)?Number(x.replace(",",".").replace("−","-")):NaN;
     const pos=[num(lon),num(lat)];
     if(!lat&&!lon){delete r.mapLocation;}
-    else if(!Un(pos) || Math.abs(pos[1])>85 || !r.address)throw new Error("Проверьте адрес и обе координаты дома: сначала широту, затем долготу.");
+    else if(!r.address)throw new Error("Для точки на карте укажите населённый пункт, улицу и дом, без контактов или номера квартиры.");
+    else if(!Un(pos) || Math.abs(pos[1])>85)throw new Error("Проверьте координаты дома: широта от −85 до 85, долгота от −180 до 180.");
     else if(!(old && ns(t.address)===ns(r.address) && old.coordinates.every((v,i)=>v===pos[i]))){
       if(e.confirmLocation!=="yes")throw new Error("Подтвердите точку дома по источнику или очистите координаты.");
       r.mapLocation={coordinates:pos,precision:"manual",confirmed:true,addressKey:ns(r.address),source:"Отмечено вручную",at:new Date().toISOString()};
@@ -2087,8 +2089,9 @@ function Fr(e, t) {
       }), await b.open();
     }
   }
+  function resetImportDraft() { R = null; N = []; me = []; P = []; ee = null; }
   function fn() {
-    R = null, N = [], me = [], P = [], ee = null, G("add", "Добавить объявления", (t.openImport ? '<div class="ls-import-entry">'+q("unified-import","Импорт с сохранением оригиналов","inbox","ls-secondary")+"</div>" : "") + br(), q("manual", "Ввести вручную", "edit", "ls-secondary") + ue("parse", "Разобрать", "next"), {
+    resetImportDraft(); G("add", "Добавить объявления", (t.openImport ? '<div class="ls-import-entry">'+q("unified-import","Импорт с сохранением оригиналов","inbox","ls-secondary")+"</div>" : "") + br(), q("manual", "Ввести вручную", "edit", "ls-secondary") + ue("parse", "Разобрать", "next"), {
       focus: "[data-ls-raw]"
     });
   }
@@ -2426,6 +2429,8 @@ function Fr(e, t) {
         return un();
       case "add":
         return fn();
+      case "first-manual":
+        resetImportDraft(); return Qe("manual");
       case "manual":
         return Qe("manual");
       case "parse":

@@ -1,8 +1,10 @@
+import { pendingTradeDecision, tradeDecisionMessage } from "./trade-decision.js";
 import { documentCopyStatus, documentLabel } from "./document-label.js";
 import { printCalculation, printMaterials } from "./calc17/export-print.js";
 import { reportView, reportAttachments, requireExportable, permittedDocument, quantity, partialShareTitle } from "./calc17/export-data.js";
 import { calcSheets, calcExcelStyles } from "./calc17/export-excel.js";
 import { objectCardReport, objectPrintRows, objectSheetRows } from "./object-card-report.js";
+import { legacySourceNote } from "./legacy-source-note.js";
 import { numberedSelection } from "./release-snapshot.js";
 import { outputSigner } from "./signer-output.js";
 import { validDay } from "./orders-time.js";
@@ -425,6 +427,7 @@ function Mr(t) {
     caseId: e,
     objectData: {
       ...bv(a, [...mv, "tradeAdjustment"]),
+      ...(a.requireTradeDecision === true ? {requireTradeDecision:true} : {}),
       ...yv(a),
       valuationDate: br(a.valuationDate)
     },
@@ -796,6 +799,7 @@ function IU(t, e, a = {}) {
 }
 const Qn = t => Number.isFinite(t) && t > 0;
 function hz(t, e) {
+  if (t.pendingTradeDecision) return tradeDecisionMessage;
   return t.selectedCount ? t.selectedCount < 3 ? "В выборке меньше трёх аналогов. Сравнение невозможно." : Qn(e.area) ? t.rows.some(a => !Qn(a.area) || !Qn(a.price)) ? "Проверьте цену и площадь каждого выбранного аналога." : e.tradeAdjustment === null || e.tradeAdjustment < -25 || e.tradeAdjustment > 0 ? "Проверьте торг: допустимы значения от −25 до 0 %." : !Qn(t.total) || !Qn(t.pricePerSqm) || !Number.isFinite(t.variationCoeff) || t.rows.some(a => !Qn(a.finalAdjustedPrice) || [a.audit.pFinish, a.audit.pWall, a.audit.pFloor].some(n => !Qn(n))) ? "Проверьте поправки: цена после каждого шага должна быть положительной." : !Number.isSafeInteger(t.total) || t.rows.some(a => !Number.isSafeInteger(a.finalAdjustedPrice)) ? "Слишком большая величина для точного расчёта. Проверьте числа и поправки." : "" : "Укажите площадь объекта оценки." : "Нет выбранных аналогов. Для сравнения нужны хотя бы три.";
 }
 function Jl(t, e = null) {
@@ -1145,6 +1149,12 @@ function uz(t, e, a) {
       });
     });
   }
+  const sourceNotice=legacySourceNote(e,a.rows);
+  if (sourceNotice) {
+    const row=(i.at(-1)?.index || 0)+1;
+    i.push({index:row,height:45,cells:[Ht("A"+row,sourceNotice,3)]});
+    c.push(`A${row}:${d}${row}`);
+  }
   const f = [48, 23, ...r.map(() => 22)];
   for (; f.length < 5;) f.push(22);
   return zn({
@@ -1257,6 +1267,7 @@ function mz(t, e, a, n) {
 function K1(t) {
   if (t?.calc17?.enabled === true) return;
   const e = t?.tradeAdjustment;
+  if (pendingTradeDecision(t)) throw new Error(tradeDecisionMessage);
   if (e !== void 0 && !Number.isFinite(e)) throw new Error("Укажите поправку на торг числом (можно 0) на вкладке «Аналоги и поправки».");
 }
 async function Iv(t, e, a = {}) {
@@ -1989,6 +2000,7 @@ function renderPrintReport(t, e, a = null, options = {}) {
     d = signer.name,
     selected = numberedSelection(t.analogs,r.rows),
     active = r.calc17 && reportView(n,r,selected),
+    sourceNotice = !active ? legacySourceNote(t.analogs,selected) : "",
     materials = (a?.documents || []).filter(m=>m.kind === 'calc17' && permittedDocument(m,r)),
     documents = (a?.documents || []).filter(m=>m.kind !== 'calc17'),
     p = active ? "" : selected.map(m => `
@@ -2105,6 +2117,7 @@ function renderPrintReport(t, e, a = null, options = {}) {
             </thead>
             <tbody>${p}</tbody>
           </table>
+          ${sourceNotice ? `<p class="print-note legacy-source-note">${me(sourceNotice)}</p>` : ""}
           <p class="print-note">Поправка на торг: ${We(n.tradeAdjustment)}. Веса зависят от числа учтённых поправок. Итог округлён до тысяч рублей.</p>
         ` : `
           <p class="print-note">Выборка аналогов не сформирована. Добавьте не менее трёх аналогов со ссылками на объявления.</p>

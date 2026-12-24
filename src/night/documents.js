@@ -1,4 +1,5 @@
 import { straightenPage, deskewText, clearRules } from "./straighten-page.js";
+import { collectPdfIntake, pdfIntakeLabels } from "./pdf-intake.js";
 import { objectCardReport } from "./object-card-report.js";
 import { passportFields, passportParts, formatPassport, labelledText, readPersonalFields, readRequest } from "./field-context.js";
 import { existingObjectImportValue, importProtection, keepManualSource, reconcileObjectImport } from "./object-card-data.js";
@@ -1264,6 +1265,7 @@ function readContractRows(text, skipped) {
     ["reportNumber", /^отч[её]т\s*№(?=\s*\d)|(?:номер |^№ *)отч[её]та(?:\s*\/\s*дела|(?=\s*:))/i],
     ["valuationDate", /дата (?:проведения )?оценки/i],
     ["reportDate", /дата (?:составления )?отч[её]та/i],
+    ["inspectionDate", /^дата осмотра(?=\s*:|$)/i],
     ["client", /заказчик оценки(?:\s*\(фио\))?/i],
     ["clientPassport", /паспортные данные заказчика/i],
     ["clientAddress", /адрес регистрации(?: заказчика)?(?=\s|:|$)/i],
@@ -1278,8 +1280,9 @@ function readContractRows(text, skipped) {
     if (!value || repeated.has(key)) return;
     if (values[key] && values[key] !== value) { delete values[key]; repeated.add(key); skipped.add("повторяющиеся реквизиты"); return; }
     if (key.endsWith("Date")) {
-      const date = fn(value);
+      const date = fn(key === "inspectionDate" ? value.replace(/,?\s+(?:[01]?\d|2[0-3]):[0-5]\d$/, "") : value);
       if (date) values[key] = date;
+      else if (key === "inspectionDate") { delete values[key]; repeated.add(key); skipped.add("дату осмотра"); }
     } else values[key] = key==="reportNumber" ? value.replace(/\s+\d{1,2}:\d{2}$/,"") : value;
   };
   for (let i=0;i<lines.length;i++) {
@@ -1616,7 +1619,7 @@ function Nd(t = {}, e = {}) {
   }
   const l = String(t.wallMaterial || "").trim().toLowerCase(),
     d = String(e.wallMaterial || "").trim().toLowerCase();
-  l && d && l !== d && a.push(`Разный материал стен (${d} vs ${l}) — учтено поправкой Лейфера`);
+  l && d && l !== d && a.push(`Разный материал стен (${d} vs ${l}) — проверьте, нужна ли поправка`);
   const p = Number(e.price) || 0;
   return p > 0 && p < 1e5 && (n = !0, a.push("Подозрительно низкая цена (< 100 000 ₽)")), /^https?:\/\/.+\..+/i.test(String(e.url || "").trim()) || a.push("Нет прямой ссылки на объявление"), {
     status: n ? "bad" : a.length > 0 ? "warn" : "good",
@@ -1647,41 +1650,54 @@ async function extractTextFromDocxBuffer(t) {
   const r = await n.async("string");
   return P5(r);
 }
-async function Vf(t) {
-  const e = await (() => import("pdfjs-dist"))();
-  typeof window < "u" && e.GlobalWorkerOptions && !e.GlobalWorkerOptions.workerSrc && (e.GlobalWorkerOptions.workerSrc = new URL(pdfWorkerUrl, import.meta.url).href);
-  const a = t instanceof Uint8Array ? new Uint8Array(t) : new Uint8Array(t.slice(0)),
-    n = e.getDocument({
-      data: a,
-      useSystemFonts: !0,
-      isEvalSupported: !1,
-      disableFontFace: typeof window > "u"
-    });
+async function readPdfIntake(data, onProgress, signal) {
+  const pdfjs = await import("pdfjs-dist");
+  signal?.throwIfAborted();
+  pdfjs.GlobalWorkerOptions.workerSrc ||= new URL(pdfWorkerUrl, import.meta.url).href;
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(data instanceof Uint8Array ? data : data.slice(0)),
+    useSystemFonts: true, isEvalSupported: false, disableFontFace: typeof window === "undefined"
+  });
+  const abort = () => { void task.destroy().catch(() => {}); };
+  signal?.addEventListener("abort", abort, { once: true });
+  const destroy = () => task.destroy().catch(error => { if (!signal?.aborted) throw error; });
   try {
-    return await T5(await n.promise);
+    const doc = await task.promise;
+    const withPage = async (index, callback) => {
+      const page = await doc.getPage(index);
+      try { return await callback(page); } finally { page.cleanup(); }
+    };
+    return await collectPdfIntake(doc.numPages, {
+      signal, onProgress,
+      readText: index => withPage(index, readPdfTextPage),
+      readScan: typeof document === "undefined" ? undefined
+        : (index, tick) => withPage(index, page => readPdfScanPage(page, tick, signal)),
+    });
   } finally {
-    await n.destroy();
+    signal?.removeEventListener("abort", abort);
+    await destroy();
   }
 }
-async function T5(t) {
-  const e = [];
-  for (let a = 1; a <= t.numPages; a++) {
-    const r = await (await t.getPage(a)).getTextContent(),
-      s = [];
-    let i = null,
-      c = [];
-    for (const l of r.items || []) {
-      const d = String(l.str || "");
-      if (!d.trim() && !l.hasEOL) continue;
-      const p = Array.isArray(l.transform) ? Math.round(l.transform[5]) : i;
-      i !== null && p !== null && Math.abs(p - i) > 4 && (c.length && s.push(c.join(" ").replace(/\s+/g, " ").trim()), c = []), d.trim() && c.push(d), i = p, l.hasEOL && c.length && (s.push(c.join(" ").replace(/\s+/g, " ").trim()), c = [], i = null);
-    }
-    c.length && s.push(c.join(" ").replace(/\s+/g, " ").trim()), e.push(s.filter(Boolean).join(`
-`));
-  }
-  return e.filter(Boolean).join(`
 
-`).trim();
+async function readPdfTextPage(page) {
+  const { items } = await page.getTextContent();
+  const lines = [];
+  let y = null, row = [];
+  function flush() {
+    if (row.length) lines.push(row.join(" ").replace(/\s+/g, " ").trim());
+    row = [];
+  }
+  for (const item of items || []) {
+    const text = String(item.str || "");
+    if (!text.trim() && !item.hasEOL) continue;
+    const nextY = Array.isArray(item.transform) ? Math.round(item.transform[5]) : y;
+    if (y !== null && nextY !== null && Math.abs(nextY - y) > 4) flush();
+    if (text.trim()) row.push(text);
+    y = nextY;
+    if (item.hasEOL) { flush(); y = null; }
+  }
+  flush();
+  return lines.filter(Boolean).join("\n");
 }
 function Bd(t) {
   let e = String(t || "").replace(/\r\n?/g, `
@@ -1958,71 +1974,29 @@ async function l1(t, e = null, a) {
     clearTimeout(s), i && a?.removeEventListener("abort", i), await r.terminate();
   }
 }
-async function Of(t, e = null, a = 3, n) {
-  if (n?.throwIfAborted?.(), typeof document > "u") return {
-    text: "",
-    confidence: 0
-  };
-  const r = await (() => import("pdfjs-dist"))();
-  typeof window < "u" && r.GlobalWorkerOptions && !r.GlobalWorkerOptions.workerSrc && (r.GlobalWorkerOptions.workerSrc = new URL(pdfWorkerUrl, import.meta.url).href);
-  const s = t instanceof Uint8Array ? new Uint8Array(t) : new Uint8Array(t.slice(0)),
-    i = r.getDocument({
-      data: s,
-      useSystemFonts: !0,
-      isEvalSupported: !1
-    });
+async function readPdfScanPage(page, onProgress, signal) {
+  signal?.throwIfAborted();
+  const size = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({
+    scale: Math.min(2.2, 1e4 / Math.max(size.width, size.height), Math.sqrt(12e6 / (size.width * size.height))),
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(viewport.width), canvas.height = Math.round(viewport.height);
+  let prepared, render;
+  const cancel = () => render?.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
   try {
-    return await H5(await i.promise, e, a, n);
+    render = page.render({ canvasContext: canvas.getContext("2d", { willReadFrequently: true }), viewport, background: "white" });
+    await render.promise;
+    signal?.throwIfAborted();
+    prepared = await c1(canvas, signal);
+    const { text, confidence } = await l1(prepared, onProgress, signal);
+    return { text: Bd(text), confidence };
   } finally {
-    await i.destroy();
+    signal?.removeEventListener("abort", cancel);
+    canvas.width = canvas.height = 0;
+    if (prepared && prepared !== canvas && typeof prepared.getContext === "function") prepared.width = prepared.height = 0;
   }
-}
-async function H5(t, e, a, n) {
-  const r = Math.min(t.numPages, a),
-    s = [];
-  let i = 0;
-  for (let c = 1; c <= r; c++) {
-    n?.throwIfAborted?.(), e && e({
-      stage: `OCR страницы ${c} из ${r}…`,
-      pct: Math.round((c - 1) / r * 100)
-    });
-    const l = await t.getPage(c),
-      d = l.getViewport({
-        scale: 1
-      }),
-      p = Math.min(2.2, 1e4 / Math.max(d.width, d.height), Math.sqrt(12e6 / (d.width * d.height))),
-      u = l.getViewport({
-        scale: p
-      }),
-      m = document.createElement("canvas");
-    m.width = Math.round(u.width), m.height = Math.round(u.height);
-    const h = m.getContext("2d", {
-      willReadFrequently: !0
-    });
-    await l.render({
-      canvasContext: h,
-      viewport: u
-    }).promise;
-    const f = await c1(m, n),
-      {
-        text: g,
-        confidence: b
-      } = await l1(f, v => {
-        e && e({
-          stage: `Стр. ${c}/${r}: ${v.stage}`,
-          pct: v.pct
-        });
-      }, n);
-    g.trim() && s.push(g.trim().replace(/\r\n?/g, `
-`).replace(/\n(?:[ \t]*\n)+/gu, `
-`)), i += b;
-  }
-  return {
-    text: s.join(`
-
-`),
-    confidence: r ? Math.round(i / r) : 0
-  };
 }
 async function Nf(t, e = "", {
   onProgress: a, signal
@@ -2110,35 +2084,18 @@ async function Nf(t, e = "", {
     };
   }
   if (n.endsWith(".pdf")) {
-    const c = await s(),
-      l = await Vf(c);
-    if (l && l.length >= 25) return {
-      ...Sn(l),
-      rawText: l,
-      sourceFormat: "pdf"
-    };
-    if (typeof document < "u") {
-      const {
-          text: d,
-          confidence: p
-        } = await Of(c, a, 3, signal),
-        u = Bd(d),
-        m = Sn(u);
-      return {
-        ...m,
-        rawText: u,
-        ocrConfidence: p,
-        sourceFormat: `PDF-скан (OCR · ${p}%)`,
-        error: m.ok ? void 0 : "Скан-PDF распознан не полностью. Проверьте текст ниже или загрузите электронную выписку с Госуслуг."
-      };
-    }
+    const intake = await readPdfIntake(await s(), a, signal);
+    const { sourceFormat, warning } = pdfIntakeLabels(intake);
+    const parsed = Sn(intake.text);
     return {
-      ok: !1,
-      format: "pdf_scan",
-      sourceFormat: "pdf",
-      data: {},
-      fieldsCount: 0,
-      error: "В этом PDF нет текстового слоя (это скан-картинка)."
+      ...parsed,
+      rawText: intake.text,
+      ocrConfidence: intake.confidence,
+      sourceFormat,
+      warning: [warning, parsed.warning].filter(Boolean).join(" "),
+      error: parsed.ok ? undefined : [warning, intake.ocrPages.length
+        ? "При OCR не удалось уверенно извлечь реквизиты. Сверьте оригинал или загрузите электронную выписку."
+        : parsed.error || "В PDF не найдены распознаваемые реквизиты."].filter(Boolean).join(" "),
     };
   }
   const i = t && typeof t.text == "function" ? await t.text() : new TextDecoder("utf-8").decode(await s());
@@ -2218,27 +2175,13 @@ async function yc(t, e = "", {
     };
   }
   if (s.endsWith(".pdf")) {
-    const d = await c(),
-      p = await Vf(d);
-    if (r?.throwIfAborted?.(), (!p || p.length < 25) && typeof document < "u") {
-      const u = await Of(d, n, 3, r);
-      return {
-        ...Ta({
-          url: a,
-          text: u.text
-        }),
-        rawText: u.text,
-        ocrConfidence: u.confidence,
-        sourceFormat: "pdf"
-      };
-    }
+    const intake = await readPdfIntake(await c(), n, r);
+    const { sourceFormat, warning } = pdfIntakeLabels(intake);
     return {
-      ...Ta({
-        url: a,
-        text: p
-      }),
-      rawText: p,
-      sourceFormat: "pdf"
+      ...Ta({ url: a, text: intake.text }),
+      rawText: intake.text,
+      ocrConfidence: intake.confidence,
+      sourceFormat, warning,
     };
   }
   const l = t && typeof t.text == "function" ? await t.text() : new TextDecoder("utf-8").decode(await c());
@@ -2366,7 +2309,7 @@ function V5(t, e, a, n, r, s = new Date().toISOString(), i) {
       if (f === "rooms" && /^(?:студия|комната|свободная планировка)$/iu.test(String(v).trim())) v = String(v).trim().toLowerCase();
       else if (f === "rooms" && /^[1-9]\d*$/u.test(String(v).trim()) && Number.isSafeInteger(Number(v))) v = Number(v);
       else if (v = Ca(f, v), v === null) throw new Error(g + ": проверьте число и единицу измерения в документе.");
-    } else if (["egrnDate","valuationDate","reportDate","propertyRegistrationDate"].includes(f)) {
+    } else if (["egrnDate","valuationDate","reportDate","propertyRegistrationDate","inspectionDate"].includes(f)) {
       if (v = fn(v), !v) throw new Error("Дата документа не распознана однозначно. Проверьте день, месяц и год.");
     } else f === "address" && !b && dr(f, t[f]) && (v = t[f]);
     u.push({
@@ -2428,7 +2371,7 @@ function yn(t, e, a, {
     i = new Date().toISOString(),
     c = Tf(e, i),
     l = [],
-    d = [...d1.filter(([key])=>!O5.some(([name])=>name===key)), ["appraiser", "Оценщик"], ["condition", "Состояние"], ["series", "Серия дома"], ["inspectionAccess", "Осмотр"]];
+    d = [...d1.filter(([key])=>!O5.some(([name])=>name===key)), ["appraiser", "Оценщик"], ["series", "Серия дома"]];
   for (const [u, m, h] of [...d, ...O5]) {
     const before = u === "wallMaterial" ? t.objectCard?.wallMaterialText || t[u] : existingObjectImportValue(t,u),
       after = u === "wallMaterial" ? e.objectCard?.wallMaterialText || e[u] : existingObjectImportValue(e,u),

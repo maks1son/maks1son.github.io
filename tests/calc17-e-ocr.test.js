@@ -196,3 +196,14 @@ test('OCR: tilted whitespace table is located from ink rather than rules', () =>
   assert.deepEqual([table.ruled, table.rows, table.columns], [false, 5, 4]);
   assert.ok(Math.abs(table.h[0].m - .075) < .01);
 });
+
+test('OCR: a blurred, wide word with one connected baseline is not replaced by a dash', () => {
+  const width = 60, height = 13;
+  const bits = new Uint8Array(width * height);
+  bits.fill(1, width * 10, width * 11);
+  for (let y = 0; y < height; y++) {
+    for (let x = y % 3; x < width; x += 3) bits[y * width + x] = 1;
+  }
+  assert.equal(visibleSign({width, height, bits}), '');
+  assert.equal(visibleSign({width:17, height:4, bits:new Uint8Array(68).fill(1)}), '—');
+});

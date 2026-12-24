@@ -25,10 +25,10 @@ test('Минимальный заказ: пустые поля без учебн
   assert.equal(d.fieldSources.address.source, 'Заказ № РО-135 · Битрикс24');
   assert.equal(orderDraft({ ...order, address: undefined }).objectData.address, '');
 });
-test('Подтверждённые характеристики переносятся без потери нулевой поправки', () => {
+test('Подтверждённые характеристики переносятся; нулевая настройка торга остается только подсказкой', () => {
   const d = orderDraft({ ...order, customer:'Тестовый заказчик', area:'51,5', floor:'3', totalFloors:14, rooms:'2', valuationDate:'2026-12-01' },
     { at: now, settings:{defaultTradeAdjustment:0} }).objectData;
-  assert.equal(d.area, 51.5); assert.equal(d.rooms, 2); assert.equal(d.tradeAdjustment, 0);
+  assert.equal(d.area, 51.5); assert.equal(d.rooms, 2); assert.equal(d.tradeAdjustment, null); assert.equal(d.tradeSuggestion, 0); assert.equal(d.requireTradeDecision, true);
   assert.equal(d.valuationDate, '2026-12-01'); assert.equal(d.reportDate, '2027-01-01');
   assert.equal(d.client, 'Тестовый заказчик'); assert.deepEqual(d.shares, []);
 });

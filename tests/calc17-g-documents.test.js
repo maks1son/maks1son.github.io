@@ -338,3 +338,23 @@ test('CALC17 G · реквизиты бланка оставляем для ег
   assert.equal(redacted.file('word/media/image1.png'),null);
   assert.doesNotMatch(text(await xml(redacted,'word/footer1.xml')),/\d\(\d{4}\)\d\d-\d\d-\d\d/);
 });
+
+test('Excel and the engine guard against increases for inverse and direct bargaining', async()=>{
+ for (const [type,direction,value,guard] of [
+   ['inverse','direct',0.94,false], ['coefficient','inverse',0.94,false], ['inverse','direct',1.06,true], ['coefficient','inverse',1.06,true], ['percent','discount',6,true]
+ ]) {
+   const item=fixture(),cfg=item.objectData.calc17;
+   cfg.factors=[{id:'f01',label:'Торг'}];
+   cfg.decisions=Object.fromEntries(item.analogs.map(({id})=>[id,{f01:{mode:'manual',type,direction,value,sourceNote:'Учебный контроль',reason:'Проверка направления'}}]));
+   const result=run(item);
+   if (!guard) {
+     assert.equal(result.complete,false);
+     assert.match(result.issues.join('; '),/Проверьте знак/);
+     continue;
+   }
+   assert.ok(result.complete,result.issues.join('; '));
+   const b=await book(item), s=await xml(b,'xl/worksheets/sheet3.xml');
+   assert.equal(cell(s,'J4').includes('H4&lt;=D4'),guard,type+' '+direction);
+   assert.ok(cell(s,'J4').includes('H4&gt;0'));
+ }
+});

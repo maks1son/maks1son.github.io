@@ -79,6 +79,8 @@ function zz(t = document) {
   if (typeof document > "u" || !t) return;
   Pv(), t.querySelectorAll('select:not([data-native="true"]):not([data-rc-enhanced="1"])').forEach(a => {
     a.dataset.rcEnhanced = "1", a.classList.add("rc-native-hidden"), a.tabIndex = -1;
+    // The accessible trigger and listbox below replace this form-value carrier.
+    a.setAttribute("aria-hidden", "true");
     const n = document.createElement("div");
     n.className = "rc-select", (a.classList.contains("sidebar-appraiser-select") || a.classList.contains("compact-select")) && n.classList.add("rc-select-compact");
     const r = document.createElement("button");

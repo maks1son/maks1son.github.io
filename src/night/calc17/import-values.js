@@ -110,10 +110,21 @@ export function makeSheet(input, index = 0) {
     }
     merges.push([...box])
   }
+  let noteMap = null
+  if (input.noteMap != null || input.noteScope != null) {
+    const { blocks, ids } = input.noteMap ?? {blocks:input.noteScope.texts, ids:input.noteScope.refs}
+    if (!Array.isArray(blocks) || !blocks.length || blocks.length > LIMITS.rows ||
+        !Array.isArray(ids) || ids.length !== rows.length ||
+        !ids.every(n => Number.isInteger(n) && n >= 0 && n < blocks.length))
+      throw new Error('Повреждена привязка примечаний к строкам.')
+    const used = [...new Set(ids)]
+    const indices = new Map(used.map((id,i)=>[id,i]))
+    noteMap = { blocks: used.map(id=>clean(blocks[id])), ids: ids.map(id=>indices.get(id)) }
+  }
   const headerRows = Number.isInteger(input.headerRows) ? Math.max(0, Math.min(rows.length - 1, input.headerRows)) : defaultHeaders(rows)
   return {
     name: clean(input.name) || 'Таблица ' + (index + 1), rows, merges, headerRows,
-    notes: clean(input.notes), method: clean(input.method), page: clean(input.page),
+    notes: noteMap ? noteMap.blocks.filter(Boolean).join('\n') : clean(input.notes), ...(noteMap ? {noteMap} : {}), method: clean(input.method), page: clean(input.page),
     labelColumn: Number.isInteger(input.labelColumn) && input.labelColumn < width && input.labelColumn >= -1
       ? input.labelColumn : width === 1 ? -1 : 0,
     confidence: Number.isFinite(input.confidence) ? input.confidence : null,
@@ -142,7 +153,7 @@ export function makeBook(sheets, attrs = {}) {
   const cleanSheets = sheets.map((input, index) => {
     const sheet = makeSheet(input, index)
     count += sheet.rows.length * sheet.rows[0].length
-    size += sheet.rows.reduce((sum, line) => sum + line.join('').length, sheet.name.length + sheet.notes.length + sheet.origins.join('').length + sheet.sourceNames.join('').length)
+    size += sheet.rows.reduce((sum, line) => sum + line.join('').length, sheet.name.length + sheet.notes.length + (sheet.noteMap?.blocks.join('').length || 0) + sheet.origins.join('').length + sheet.sourceNames.join('').length)
     if (count > LIMITS.cells || size > LIMITS.text) throw new Error('Разделите материал: до 25 000 ячеек и 1,5 млн символов.')
     return sheet
   })
@@ -158,6 +169,21 @@ export function hasReadableNumbers(sheet) {
     col !== sheet.labelColumn && ['number','range'].includes(parseCell(value).kind)))
 }
 
+// Source fragments can have identical captions or empty notes. Match their order,
+ // not their caption, and do not infer missing restrictions from adjacent rows.
+function hasMultipleSources(sheet) {
+  return new Set(sheet.rows.map((_,r)=>JSON.stringify([
+    sheet.sourceNames?.[r] || sheet.name, sheet.origins?.[r] ?? sheet.page
+  ]))).size > 1
+}
+export function notesAt(sheet, row) {
+  return sheet.noteMap ? sheet.noteMap.blocks[sheet.noteMap.ids[row]] : sheet.notes
+}
+export function editNotes(sheet, row, text) {
+  if (!sheet.noteMap) { sheet.notes = text; return }
+  sheet.noteMap.blocks[sheet.noteMap.ids[row]] = text
+  sheet.notes = sheet.noteMap.blocks.filter(Boolean).join('\n')
+}
 export function sourcePage(sheet, row) {
   const parse = value => /^[1-9][0-9]*$/.test(String(value || '')) ? Number(value) : 0
   return parse(sheet?.origins?.[row] ?? sheet?.page)
@@ -228,12 +254,14 @@ export function readSelection(sheet, r, c, { unit = '', interval = false } = {})
   if (cell.unit === 'индекс' && (cell.kind !== 'number' || interval || !(cell.value > 0))) {
     throw new Error('Индекс должен быть одним положительным числом. Сверьте базу сравнения.')
   }
+  if (!sheet.noteMap && sheet.notes && hasMultipleSources(sheet))
+    throw new Error('В старой объединённой таблице сноски не разделены. Заново откройте исходный файл или внесите проверенную строку вручную.')
   const [labelRow, labelCol] = coveredCell(sheet, r, sheet.labelColumn) || [r, sheet.labelColumn]
   const rowName = clean(sheet.rows[labelRow]?.[labelCol])
   const data = {
     ...cell, row: (rowName ? rowName + ' · ' : '') + (rawRow == null ? 'вручную · ' + (r+1) : rawRow+1),
     column: (description ? description + ' · ' : '') + (sourceCol(c) == null ? 'вручную · ' + columnName(c) : columnName(sourceCol(c))),
-    page: sheet.origins[r] ?? sheet.page, table: sheet.sourceNames?.[r] || sheet.name, address,
+    notes: notesAt(sheet, r), page: sheet.origins[r] ?? sheet.page, table: sheet.sourceNames?.[r] || sheet.name, address,
   }
   if (interval) {
     // Bind min, mean and max to the same physical ancestor header cells.
@@ -299,6 +327,7 @@ export function adjustGrid(sheet, row, col, axis, remove = false) {
   let { labelColumn, headerRows } = sheet
   const origins = rows.map((_, r) => sheet.origins[r] ?? sheet.page)
   const sourceNames = rows.map((_, r) => sheet.sourceNames[r] || '')
+  const noteMap = sheet.noteMap && {blocks:[...sheet.noteMap.blocks], ids:[...sheet.noteMap.ids]}
   const sourceRows = [...sheet.sourceRows], sourceCols = [...sheet.sourceCols]
   const map = horizontal ? sourceCols : sourceRows
   if (remove) map.splice(point, 1)
@@ -310,9 +339,10 @@ export function adjustGrid(sheet, row, col, axis, remove = false) {
   } else {
     if (remove) { rows.splice(point, 1); origins.splice(point, 1); sourceNames.splice(point, 1) }
     else { rows.splice(point, 0, rows[0].map(() => '')); origins.splice(point, 0, origins[at]); sourceNames.splice(point, 0, sourceNames[at]) }
+    if (noteMap) remove ? noteMap.ids.splice(point,1) : noteMap.ids.splice(point,0,noteMap.ids[at])
     if (headerRows > point) headerRows += remove ? -1 : 1
   }
-  return makeSheet({ ...sheet, rows, merges, labelColumn, headerRows, origins, sourceNames, sourceRows, sourceCols })
+  return makeSheet({ ...sheet, rows, merges, labelColumn, headerRows, origins, sourceNames, sourceRows, sourceCols, noteMap })
 }
 export function appendSheet(first, second, skipHeaders = false) {
   if (first.rows[0].length !== second.rows[0].length) throw new Error('Сначала выровняйте число столбцов.')
@@ -322,6 +352,18 @@ export function appendSheet(first, second, skipHeaders = false) {
   const offset = first.rows.length - skip
   if (first.sourceCols.some((x,i) => x !== second.sourceCols[i]))
     throw new Error('Исходные столбцы разные. Согласуйте структуру обеих таблиц.')
+  // The merged grid displays one set of headers. Different units or differently
+  // named columns must not silently acquire the first fragment's labels.
+  if (first.labelColumn !== second.labelColumn || first.rows[0].some((_, c) =>
+      headerAt(first,c).toLocaleLowerCase('ru') !== headerAt(second,c).toLocaleLowerCase('ru')))
+    throw new Error('У таблиц разные заголовки или подписи строк. Сверьте столбцы либо перенесите значение из отдельной таблицы.')
+  const fragment = s => {
+    if (!s.noteMap && s.notes && hasMultipleSources(s))
+      throw new Error('В старой объединённой таблице сноски не разделены. Откройте исходный файл заново.')
+    return s.noteMap || {blocks:[s.notes], ids:s.rows.map(() => 0)}
+  }
+  const a = fragment(first), b = fragment(second)
+  const noteMap = {blocks:[...a.blocks,...b.blocks], ids:[...a.ids,...b.ids.slice(skip).map(i=>i+a.blocks.length)]}
   const origins = sheet => sheet.rows.map((_, r) => sheet.origins[r] ?? sheet.page)
   const names = sheet => sheet.rows.map((_, r) => sheet.sourceNames[r] || sheet.name)
   return makeSheet({
@@ -329,7 +371,7 @@ export function appendSheet(first, second, skipHeaders = false) {
     origins: [...origins(first), ...origins(second).slice(skip)],
     sourceNames: [...names(first), ...names(second).slice(skip)],
     sourceRows: [...first.sourceRows, ...second.sourceRows.slice(skip)],
-    notes: [first.notes, second.notes].filter(Boolean).join('\n'),
+    notes: noteMap.blocks.filter(Boolean).join('\n'), noteMap,
     merges: [...first.merges, ...second.merges.filter(([a]) => a >= skip).map(([a,b,c,d]) => [a+offset,b,c+offset,d])],
   })
 }

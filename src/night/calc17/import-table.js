@@ -1,5 +1,5 @@
 import './import.css'
-import { makeSheet, makeBook, coordinate, parseCell, readSelection, mergeNext, coveredCell, adjustGrid, appendSheet, appendPasted, sourcePage, hasReadableNumbers } from './import-values.js'
+import { makeSheet, makeBook, coordinate, parseCell, readSelection, mergeNext, coveredCell, adjustGrid, appendSheet, appendPasted, sourcePage, hasReadableNumbers, notesAt, editNotes } from './import-values.js'
 import { frame, editorHtml, sheetPicker, tableHtml, pageControls, cropHtml, pageSize } from './import-view.js'
 import { readOffice, parseTextTable } from './import-office.js'
 import { openVisual, isVisual, extractTables, pixels, whole } from './import-visual.js'
@@ -545,6 +545,11 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     book.selection = [+el.dataset.c17R, +el.dataset.c17C]
     work.querySelector('.ct17-current')?.classList.remove('ct17-current')
     el.closest('td').classList.add('ct17-current')
+    const field = work.querySelector('[data-c17-notes]')
+    if (field && sheet().noteMap) {
+      field.value = notesAt(sheet(),book.selection[0])
+      if (field.value) field.closest('details').open = true
+    }
     if (original && (sheet().sourceNames.length || sheet().rows.length > pageSize)) followOriginal()
     else if (!original && visual) followVisual()
     updateSelection()
@@ -560,7 +565,7 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
       el.closest('td').title = parsed.issue || el.value
       el.setAttribute('aria-label', 'Ячейка ' + coordinate(r,c))
       updateSelection()
-    } else if (el.matches('[data-c17-notes]')) s.notes = el.value
+    } else if (el.matches('[data-c17-notes]')) editNotes(s,book.selection[0],el.value)
     else if (el.matches('[data-c17-name]')) s.name = el.value
     else return
     error()

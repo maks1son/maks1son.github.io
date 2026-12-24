@@ -31,7 +31,8 @@ function bulkState(item, suppliedRules, presets, options={}) {
 }
 const groupDefault = b => b.label.trim() || b.editions.find(e=>e.key===b.edition)?.label || "Группа";
 const targets = b => b.scope==="factor" ? [b.factorId] : b.scope==="case" ? b.active
-  : b.scope==="company" ? (b.presets.find(p=>p.id===b.presetId)?.entries || []).map(e=>e.factor.id) : b.ids;
+  : b.scope==="company" ? (b.presets.find(p=>p.id===b.presetId)?.entries || [])
+    .filter(e=>e.versionId || e.versions?.some(v=>v.versionId)).map(e=>e.factor.id) : b.ids;
 function bulkRows(b) {
   const edition = b.editions.find(e=>e.key===b.edition);
   const preset = b.presets.find(p=>p.id===b.presetId);
@@ -222,7 +223,18 @@ function bulkPreview(item,b,author) {
       ...cfg.factors.find(f=>f.id===e.factor.id),
       groupBase:e.factor.groupBase || "",exclusiveGroup:e.factor.exclusiveGroup || "",
     }));
-    cfg.factors=[...ordered,...cfg.factors.filter(f=>!groups.has(f.id))];
+    // A partial preset orders its compatible slots, not the entire calculation.
+    // Moving a single percent ahead of an unrelated ₽/m² adjustment changes money.
+    let index=0;
+    cfg.factors=cfg.factors.map(f=>groups.has(f.id) ? ordered[index++] : f);
+    // A named common base is shared only by adjacent steps in the engine.
+    // Keep an explicitly transferred, consecutive donor block contiguous.
+    for(let i=1;i<preset.entries.length;i++) {
+      const prev=preset.entries[i-1].factor, cur=preset.entries[i].factor;
+      if(!groups.has(prev.id) || !groups.has(cur.id) || !prev.groupBase || prev.groupBase!==cur.groupBase) continue;
+      const left=cfg.factors.findIndex(f=>f.id===prev.id), right=cfg.factors.findIndex(f=>f.id===cur.id);
+      if(right>left+1) cfg.factors.splice(left+1,0,cfg.factors.splice(right,1)[0]);
+    }
     order="Порядок: "+cfg.factors.map(f=>f.label+(f.groupBase ? " ("+f.groupBase+")" : "")).join(" → ");
   }
   if (needReview && b.review && !b.reason) errors["bulk-reason"]="Укажите основание ретроспективного применения.";

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {decisionDependencies,decisionChanged,sameDecisionFact} from '../src/night/calc17/engine-context.js';
+import {calculateValuation} from '../src/model.js';
+const analogue={id:'a',price:5e6,area:50,selected:true,address:'Тест, синтетика'};
+const base=()=>({area:50,address:'Тест, условный объект',valuationDate:'2026-03-31',calc17:{enabled:true,version:1,factors:[],decisions:{a:{}}}});
+const missing=['encumbrances','stopDistance','buildYear','series','bathroom','balcony','furniture','parking','entranceSecurity'];
+test('повторное открытие импортированной карточки не превращает три пустых поля в изменение и не останавливает цепь',()=>{
+ const o=base(),f=['f05','f16','f25','f47','f51','f56','f63'];
+ o.calc17.factors=f.map(id=>({id}));
+ for(const id of f)o.calc17.decisions.a[id]={mode:'notApplicable',reason:'Учебный пример',dependencies:decisionDependencies(o,analogue,id)};
+ assert.equal(calculateValuation(o,[analogue]).total,5000000);
+ const reopened={...structuredClone(o),...Object.fromEntries(missing.map(k=>[k,'']))};
+ assert.equal(calculateValuation(reopened,[analogue]).total,5000000);
+ for(const id of f) assert.equal(decisionChanged(o.calc17.decisions.a[id],reopened,analogue,id),false);
+ const edited={...reopened,buildYear:'2017'};
+ assert.equal(decisionChanged(o.calc17.decisions.a.f25,edited,analogue,'f25'),true);
+ assert.equal(calculateValuation(edited,[analogue]).total,null);
+});
+test('пустое к пустому, но не известное к неизвестному, 0 к неизвестному или обследование к отсутствию сведений',()=>{
+ assert.equal(sameDecisionFact('',null),true);
+ assert.equal(sameDecisionFact(' ',null),true);
+ for(const token of [0,false,'не обнаружено'])assert.equal(sameDecisionFact('',token),false);
+ assert.equal(sameDecisionFact(null,'','outdoorGlazing'),false);
+ assert.equal(sameDecisionFact(null,0,'outdoorCount'),false);
+ const o=base(),s={id:'u',versionId:'v1',conditions:{key:'subject.buildYear',op:'eq',value:'2020'}};
+ const d={source:s,dependencies:decisionDependencies(o,analogue,'f25',s)};
+ assert.equal(decisionChanged(d,{...o,buildYear:''},analogue,'f25'),false);
+ assert.equal(decisionChanged(d,{...o,buildYear:'2020'},analogue,'f25'),true);
+});

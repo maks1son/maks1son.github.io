@@ -1,3 +1,4 @@
+import { wordEncumbrances, wordEncumbranceReference, wordCaseAssumptions } from "./night/word-encumbrances.js";
 import {legacyChapters} from './night/calc17/export-word.js';
 import { fitMapSnapshots } from './map/word-slots.js';
 import JSZip from 'jszip';
@@ -1486,7 +1487,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
         if (rIdx === 4 && c[2]) {
           c[2] = setCellParagraphs(c[2], [
             isShared ? 'Право общей долевой собственности.' : 'Индивидуальная собственность.',
-            'Прочие ограничения (обременения), не относящиеся к описанным выше и не учитываемые при оценке объекта оценки, указаны в разделе 6.',
+            wordEncumbranceReference,
           ]);
         }
         if (rIdx === 5 && c[2]) c[2] = setCellText(c[2], purpose);
@@ -1669,7 +1670,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
           cells[1] = setCellText(cells[1], objectData.basisDoc || 'Правоустанавливающие документы, предоставленные Заказчиком');
         }
         if (rIdx === 5 && cells[1]) {
-          cells[1] = setCellText(cells[1], objectData.encumbrances || 'Не зарегистрировано');
+          cells[1] = setCellText(cells[1], wordEncumbrances(objectData.encumbrances).text);
         }
         return cells;
       })
@@ -2330,6 +2331,7 @@ export async function exportApartmentReport(objectData, analogsList, appraiserPr
     }
   }
 
+  xml = wordCaseAssumptions(xml, objectData.encumbrances);
   zip.file('word/document.xml', xml);
   if (relsFile && relsXml) {
     zip.file('word/_rels/document.xml.rels', relsXml);

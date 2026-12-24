@@ -1,3 +1,4 @@
+import { publisherEdition } from "./citation-links.js";
 import { info } from "./panel-html.js";
 import { Jc } from "../controls.js";
 import { bargaining, levels, aprilLevels, examples, publishedValue } from "./published-values.js";
@@ -16,10 +17,12 @@ const stateLabel=rule=>rule.archived?"Архив":rule.verified?(isCitation(rule
 const tableAddress=row=>[["стр.",row.page],[/^табл/i.test(row.table)?"":"табл.",row.table],["строка",row.row],["столбец",row.column]]
   .filter(([,v])=>v!=null && v!=="").map(([name,v])=>name?name+" "+v:v).join(" · ");
 const meta=(...parts)=>parts.filter(Boolean).join(" · ");
+const link=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${esc(label)} ↗</a>`;
 const referenceLink=rule=>{
   try{
-    const href=checkedURL(rule.url);
-    return href?`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${isCitation(rule)?"Вторичная цитата":"Открыть источник"} ↗</a>`:"";
+    const href=checkedURL(rule.url), publication=publisherEdition(rule);
+    return [href && link(href,isCitation(rule)?"Вторичная цитата":"Открыть источник"),
+      publication && link(publication,"Издание у издателя")].filter(Boolean).join(" · ");
   }catch{return "";}
 };
 const details=(row,factors)=>[
@@ -181,6 +184,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
       <p class="kb-hint">${esc(status[checked.status])} · ${esc([...checked.reasons,...checked.matches].join(" "))}</p>
       <div class="kb-preview">
         <div>${description(row,factors)}
+        ${publisherEdition(row)?'<p class="kb-hint">У издателя можно проверить выпуск. Число взято из отдельно указанной цитаты; для сверки значения нужна сама строка таблицы.</p>':""}
         ${history.length?`<details><summary>История изменений · ${history.length}</summary>${history.toReversed().map(entry=>
           `<p>v${entry.versionNo} · ${esc(({verified:"Сверено",draft:"Черновик",archive:"В архив",restore:"Возврат",delete:"Удалено"})[entry.action])}
           · ${esc(entry.author)} · ${esc(entry.at)}</p>`).join("")}</details>`:""}</div>

@@ -2,6 +2,7 @@ import {
   accepted, characteristic, date, literal, safeUrl, methodText, number, percent, partialShareTitle, sharesText, stepExplanation,
   variationText, weightText
 } from './export-data.js';
+import { legacySourceNote } from '../legacy-source-note.js';
 
 // Keys are w14:paraId from the verified corporate template. A label, a blank
 // cell or an ordinal position is not an identity (in particular there is no
@@ -199,6 +200,9 @@ function populateTables(xml, view, tools) {
 function contextualChapters(xml,view,tools,p) {
   const {subject,context} = view;
   const captions = new Map([
+    // This local product computes the report. Delivering an XLSX does not mean
+    // Microsoft Excel was installed or used to produce the signed document.
+    ['73F4A216','Расчёты выполнены в расчётном модуле программы по данным этого дела. В таблицах показаны округлённые значения. При проверке по отображаемым значениям возможны отличия из-за округления. Для расчёта программа использует исходные значения в соответствии с выбранной методикой.'],
     ['39E7F74B','8.1. Территория оценки'],['3C842EF6','8.1. Территория оценки'],
     ['4FD0D12A','9.1.1. Условия анализа'],['3937CDC1','9.1.1. Условия анализа'],
     ['2B81560B','9.1.2. Территория и период наблюдений'],['2CDD2687','9.1.2. Территория и период наблюдений'],
@@ -324,6 +328,13 @@ export function calcWord(xml, view, tools) {
     ['6331BFC1',p('Оценщик ____________________ ' + literal(subject.appraiser,''))],
     ['108F67B5',title]
   ]);
+  // Keep the new landscape table on its own page, without exporting an empty
+  // page when the preceding table already ends at the physical page boundary.
+  // The donor's separate break paragraph inherited keepNext. Move the break
+  // to the actual heading, preserving all other paragraphs, sections and data.
+  xml = xml.replace(/(<w:p\b(?=[^>]*\bw14:paraId="3E5164DD")[^>]*>[\s\S]*?<\/w:p>)\s*(<w:p\b(?=[^>]*\bw14:paraId="53974514")[^>]*>[\s\S]*?<\/w:p>)/,
+    (pair, spacer, heading) => !/<w:t\b/.test(spacer) && /<w:br w:type="page"\s*\/>/.test(spacer) && heading.includes('<w:keepLines/>')
+      ? heading.replace('<w:keepLines/>','<w:keepLines/><w:pageBreakBefore/>') : pair);
   return xml.replace(paragraphPattern, block => individual.get(idOf(block)) ?? block);
 }
 
@@ -351,8 +362,12 @@ export function legacyWord(xml,subject,rows,tools) {
   const p=tools.paragraph;
   xml=legacyChapters(xml,subject,tools);
   const url=safeUrl(tools.legacyLink);
-  const reference=url ? 'Ссылка, заданная для этого дела: '+url+'.' :
-    'Использован прежний расчёт дела. Подтверждённые редакции источников поправок не назначены.';
+  const sourceNotice=legacySourceNote(tools.legacyOffers,rows);
+  const reference=[
+    url ? 'Общая ссылка, заданная для дела (не реквизиты строки поправки): '+url+'.' :
+      'Использован прежний расчёт дела. Подтверждённые редакции источников поправок не назначены.',
+    sourceNotice
+  ].filter(Boolean).join(' ');
   const descriptions = new Map([
     ['33911E5D','Класс жилья: '+literal(subject.housingClass,'не указан')+'.'],
     ['000E53AA','Сведения об аналогах приведены в таблице 12.1. Неуказанные характеристики не считаются совпавшими.'],

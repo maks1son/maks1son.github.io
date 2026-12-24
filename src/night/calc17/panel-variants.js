@@ -22,11 +22,28 @@ function scenarioFacts(item) {
   const entries=item.analogs.map(a=>[a.id,contextOf(item,a,"").analog]);
   return JSON.stringify([ctx.subject,entries]);
 }
+// Visiting the object form can materialise a previously omitted optional
+// characteristic as "". It still means “no data”, not a change of market
+// assumptions. Preserve falsy, non-empty facts (0 and false) and array order.
+function canonicalFacts(value) {
+  if (value == null || typeof value === "string" && !value.trim()) return null;
+  if (Array.isArray(value)) return value.map(canonicalFacts);
+  if (typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonicalFacts(value[k])]).filter(([,v])=>v!==null));
+}
+export function factsMatch(saved, current) {
+  if (saved === current) return true;
+  try {
+    const a=JSON.parse(saved), b=JSON.parse(current);
+    if (!Array.isArray(a) || !Array.isArray(b)) return false;
+    return JSON.stringify(canonicalFacts(a)) === JSON.stringify(canonicalFacts(b));
+  } catch { return false; }
+}
 function draftOf(item,saved) {
   return {
     id:saved?.id || uid("scenario"),name:saved?.name || `Вариант ${scenarios(item).length+1}`,
     reason:saved?.reason || "",item:saved ? applyProjection(item,saved.data) : copyForEdit(item),
-    stale:saved && saved.facts!==scenarioFacts(item), saved:!!saved,undo:[],
+    stale:saved && !factsMatch(saved.facts,scenarioFacts(item)), saved:!!saved,undo:[],
   };
 }
 function prepareScenarioSave(draft) {

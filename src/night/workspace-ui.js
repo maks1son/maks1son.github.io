@@ -1,4 +1,8 @@
 import {passportFields,passportForForm,formatPassport} from "./field-context.js";
+import { manualTradeBasis, newTradeFields, pendingTradeDecision, tradeDecisionMessage, tradeRateValid } from "./trade-decision.js";
+import { bindCaseRequiredHints } from "./case-form-guidance.js";
+import "./case-form-guidance.css";
+import { retainOutdoorBasis } from "./calc17/engine-context.js";
 import { personSummary } from "./signer-ui-fields.js";
 import { launchBar, panelSlot, offerTools, connectCalc, canRelease } from "./calc17/bridge.js";
 import { appendixFiles } from "./calc17/library-store.js";
@@ -12,6 +16,7 @@ import { objectCardReport, objectReportConflict } from "./object-card-report.js"
 import "./object-card-choices.css";
 import "./object-card-inspection.css";
 import { showOriginal } from "./source-preview.js";
+import { legacySourceNote } from "./legacy-source-note.js";
 import { bindAdjustmentModes, describeAdjustmentChange, weightExplanation } from "./adjustments.js";
 import { bindCaseDeal } from "./case-deal.js";
 import { createPilotHost } from "./pilot-host.js";
@@ -1542,11 +1547,10 @@ function mountWorkspace({
     if (ut && (Q || !ct)) window.scrollTo({top:Q ? 0 : ut,behavior:"instant"});
     if (v === "case" && C === "object" && f) lc(f);
   }
+  // Keep the locality (and region) in every case/offer label. Identical street
+  // names and house numbers in different towns must remain distinguishable.
   function bn(y) {
-    if (!y) return "";
-    const w = y.split(/,\s*/),
-      A = w.findIndex(H => /^(?:ул\.|улица |пр-т |проспект |б-р |бульвар |пер\.|шоссе |проезд |наб\.)| (?:б-р|пр-т|шоссе|проезд|проспект|бульвар)$/i.test(H.trim()));
-    return A > 0 ? w.slice(A).join(", ") : y.replace(/^(Самарская область|Самарская обл\.),?\s*/i, "");
+    return typeof y === "string" ? y.trim() : "";
   }
   function Kv(y, result) {
     const w = result || xe(y.objectData, y.analogs, y.objectData.tradeAdjustment),
@@ -1570,6 +1574,7 @@ function mountWorkspace({
           <span class="case-tag">${y.objectData.area ? ln(y.objectData.area) : "Площадь не указана"}</span>
           <span class="case-tag">${y.objectData.floor ?? "—"}/${y.objectData.totalFloors ?? "—"} эт.</span>
           <span class="case-tag">${L(y.objectData.client || "Без заказчика")}</span>
+          ${cr(y.id) ? '<span class="case-tag">Пример</span>' : ""}
         </div>
       </div>
 
@@ -1648,6 +1653,7 @@ function mountWorkspace({
     }
   }
   function Xv() {
+    const exampleCount = h.filter(row => cr(row.id)).length;
     const y = h.filter(J => J.status === "В работе"),
       w = h.filter(J => J.status === "Готов"),
       A = h.filter(J => J.status === "Черновик"),
@@ -1703,7 +1709,8 @@ function mountWorkspace({
     return `
     <!-- Clean Minimalist Header (No clutter, no top period toggle) -->
     <section class="dash-top-row anim-fade-up">
-      <h1 class="welcome-title">Здравствуйте, ${R}!</h1>
+      <div><h1 class="welcome-title">Здравствуйте, ${R}!</h1>
+        ${exampleCount ? `<small class="kpi-card-label">${exampleCount === h.length ? "Показатели рассчитаны по учебным примерам." : `В показатели включены учебные примеры: ${exampleCount} из ${h.length} дел.`}</small>` : ""}</div>
       <button class="btn btn-primary" id="btn-hero-new">
         ${V("plus")} Новое дело
       </button>
@@ -1744,11 +1751,11 @@ function mountWorkspace({
       <article class="kpi-card">
         <div class="kpi-card-top-row">
           <div class="kpi-card-label">Вариация</div>
-          ${renderInfoBadge("Коэффициент вариации V по выбранным аналогам. Внутренний порог программы: V ≤ 33%. Это не требование ФСО.")}
+          ${renderInfoBadge("Среднее по делам, для которых рассчитан разброс цен выбранных аналогов. Ориентир в отдельном деле: V ≤ 33%. Это порог программы, не требование ФСО.")}
         </div>
         <div class="kpi-card-body">
           <div class="kpi-card-main">
-            <div class="kpi-card-val">${gt != null ? gt.toFixed(1).replace(".", ",") : "—"}%</div>
+            <div class="kpi-card-val">${gt != null ? gt.toFixed(1).replace(".", ",") + "%" : "—"}</div>
           </div>
           ${St.length >= 2 ? Ot(St.slice(-7), "#10b981", "fso") : ""}
         </div>
@@ -1761,7 +1768,7 @@ function mountWorkspace({
         <div class="dash-chart-head portfolio-head-row">
           <h2 class="gw-cashflow-title">Статусы дел</h2>
           <div class="portfolio-head-right">
-            ${renderInfoBadge(`Готовые отчёты: ${w.length} из ${h.length} (${zt}%). Выберите сектор или статус, чтобы отфильтровать реестр.`)}
+            ${renderInfoBadge(`Статус «Готов»: ${w.length} из ${h.length} дел (${zt}%). Он не означает, что отчёт выпущен. Нажмите на статус, чтобы отфильтровать реестр.`)}
           </div>
         </div>
 
@@ -1793,7 +1800,7 @@ function mountWorkspace({
 
             <div class="portfolio-readiness-box">
               <div class="portfolio-readiness-head">
-                <span class="portfolio-readiness-title">Готовность</span>
+                <span class="portfolio-readiness-title">Готовность по проверкам</span>
                 <div class="portfolio-readiness-metrics">
                   <strong class="portfolio-readiness-pct">${dt}%</strong>
                 </div>
@@ -1960,7 +1967,7 @@ function mountWorkspace({
               </td>
               <td class="reg-num-cell">
                 <strong>${L(Ee(w))}</strong>
-                <span>${L((w.objectData.client || "").split(" ").slice(0, 2).join(" "))}</span>
+                <span>${L((w.objectData.client || "").split(" ").slice(0, 2).join(" "))}${cr(w.id) ? " · Пример" : ""}</span>
               </td>
               <td class="reg-addr-cell">
                 <strong>${L(bn(w.objectData.address))}</strong>
@@ -2004,7 +2011,7 @@ function mountWorkspace({
     return `
     <div class="dashboard-heading">
       <div>
-        <h2>Мои дела ${renderInfoBadge("В каждом деле собраны документы, аналоги и расчёт по одному объекту. Откройте дело, чтобы продолжить работу.")}</h2>
+        <h2>Мои дела ${renderInfoBadge("Заказ — заявка клиента, а дело — документы, аналоги и расчёт по объекту. Статус «Готов» относится к делу. Выпуск отчёта проверяйте в разделе «Готовый документ» → «Версии».")}</h2>
       </div>
       <div class="cabinet-heading-actions">
         <details class="data-menu">
@@ -2059,7 +2066,7 @@ function mountWorkspace({
         <div class="stat-card-value" style="color: var(--amber);">${counts.get("В работе") || 0}</div>
       </div>
       <div class="stat-card">
-        <span class="stat-card-title">Готовые отчёты</span>
+        <span class="stat-card-title">Статус «Готов»</span>
         <div class="stat-card-value" style="color: var(--green);">${counts.get("Готов") || 0}</div>
       </div>
       <div class="stat-card">
@@ -2094,7 +2101,7 @@ function mountWorkspace({
         <div style="background: var(--bg-card); border: 1px dashed var(--border); border-radius: 10px; padding: 48px; text-align: center; color: var(--text-muted);">
           <div style="font-size: 18px; font-weight: 600; margin-bottom: 6px;">Дел не найдено</div>
           <p style="font-size: 15px; margin-bottom: 16px;">Попробуйте изменить параметры поиска или создайте новое дело.</p>
-          <button class="btn btn-primary" id="btn-empty-create">${V("plus")} Новый объект оценки</button>
+          <button class="btn btn-primary" id="btn-empty-create">${V("plus")} Новое дело</button>
         </div>
     `;
   }
@@ -3080,11 +3087,11 @@ function mountWorkspace({
           <!-- Уже сделанные отчёты -->
           <section class="control-panel">
             <div class="control-panel-head">
-              <h3>Готовые отчёты</h3>
+              <h3>Дела со статусом «Готов»</h3>
             </div>
 
             ${Q.length === 0 ? `
-              <div class="control-empty">Пока нет отчётов</div>
+              <div class="control-empty">Нет дел с таким статусом</div>
             ` : `
               <div class="prod-done-list">
                 ${Q.map(({
@@ -3266,8 +3273,8 @@ function mountWorkspace({
               <strong>Размер текста ${renderInfoBadge("Масштаб текста в интерфейсе от 80% до 150%. Размер шрифта в отчёте не меняется.")}</strong>
             </div>
             <div class="analogs-seg settings-font-seg" role="group">
-              ${["compact", "small", "normal", "large", "xlarge", "xxlarge", "xxxlarge", "max"].map((ct, ut) => `
-                <button type="button" class="analogs-seg-btn ${y.fontSize === ct ? "active" : ""}" aria-pressed="${y.fontSize === ct}" data-set-setting="fontSize" data-set-val="${ct}">${80 + 10 * ut}%</button>
+              ${[["compact", 80], ["small", 90], ["normal", 100], ["large", 110], ["xlarge", 120], ["plus125", 125], ["xxlarge", 130], ["xxxlarge", 140], ["max", 150]].map(([ct, percent]) => `
+                <button type="button" class="analogs-seg-btn ${y.fontSize === ct ? "active" : ""}" aria-pressed="${y.fontSize === ct}" data-set-setting="fontSize" data-set-val="${ct}">${percent}%</button>
               `).join("")}
             </div>
           </div>
@@ -3535,7 +3542,8 @@ function mountWorkspace({
     <div class="object-flow">
       <div class="object-flow-top">
         <div>
-          <h3>${creating ? "Объект оценки" : "Параметры объекта"} ${renderInfoBadge("Заполните данные вручную или перенесите их из документов. Проверьте адрес и площадь перед подбором аналогов.")}</h3>
+          <h3>${creating ? "Новое дело" : "Параметры объекта"} ${renderInfoBadge("Заполните данные вручную или перенесите их из документов. Проверьте адрес и площадь перед подбором аналогов.")}</h3>
+          ${creating && !y.fromOrder && !y.reissue ? '<p>Проверьте номер дела и укажите заказчика и адрес объекта. Остальные сведения можно заполнить позже.</p>' : ""}
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           ${creating ? `<button type="button" class="btn btn-secondary btn-sm" id="cancel-new-object">Отмена</button>` : `
@@ -3578,8 +3586,9 @@ function mountWorkspace({
           </div>
           <div class="form-grid-2" style="margin-bottom: 14px;">
             <div class="form-field">
-              <label>Заказчик оценки (ФИО)</label>
-              <input type="text" name="client" value="${L(w.client)}" required>
+              <label for="case-customer-name">Заказчик оценки (ФИО)</label>
+              <textarea rows="1" id="case-customer-name" name="client" required>
+${L(w.client)}</textarea>
             </div>
             ${passportControl("clientBirthDate")}
           </div>
@@ -3877,7 +3886,8 @@ function mountWorkspace({
       return `
               <div class="share-row">
                 <span class="share-idx">${Q + 1}</span>
-                <input type="text" data-share-holder="${Q}" value="${L(N.holder)}" aria-label="Собственник ${Q + 1}" placeholder="ФИО собственника" class="share-holder-input">
+                <textarea rows="1" data-share-holder="${Q}" aria-label="Собственник ${Q + 1}" placeholder="ФИО собственника" class="share-holder-input">
+${L(N.holder)}</textarea>
                 <div class="share-fraction-box">
                   <input type="number" min="0" data-share-num="${Q}" value="${N.num}" title="Числитель доли">
                   <span>/</span>
@@ -3909,7 +3919,7 @@ function mountWorkspace({
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-photos">
               ${V("image-plus")} Добавить фото
             </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" title="Раздел 8.2 Word: выбранные JPG или PNG попадут в рисунки 8.3–8.6 в порядке выбора. Каждую карту можно заменить отдельно.">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-maps" aria-describedby="case-map-upload-help" title="Раздел 8.2 Word: выбранные JPG или PNG попадут в рисунки 8.3–8.6 в порядке выбора. Каждую карту можно заменить отдельно.">
               ${V("map-pin")} Загрузить карты для отчёта
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-upload-analog-shots" title="Вставятся в Приложение №3 к ссылкам аналогов">
@@ -3931,6 +3941,7 @@ function mountWorkspace({
             <input type="file" id="input-upload-docs" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" multiple hidden>
           </div>
         </div>
+        <p id="case-map-upload-help" class="attachments-empty">Для раздела 8.2 отчёта Word выберите до четырёх схем расположения в JPG или PNG. Под миниатюрами появятся номера рисунков 8.3–8.6. Если схема не та, замените её здесь.</p>
         <div id="attachments-panel" data-case-id="${y.id}">
           <div class="attachments-empty">Загрузка файлов…</div>
         </div>
@@ -3958,6 +3969,7 @@ function mountWorkspace({
         </div>
       </div>
 
+      ${legacySourceNote([y],[w]) ? `<p class="step-note legacy-source-note">${L(legacySourceNote([y],[w]))}</p>` : ""}
       <div class="audit-steps-grid">
         <!-- Шаг 1: Исходная цена 1 м² -->
         <div class="audit-step-card">
@@ -4140,6 +4152,7 @@ function mountWorkspace({
       H = A.tradeAdjustment === void 0 ? w.rows[0]?.tradeAdjustment ?? -6 : A.tradeAdjustment,
       _ = Number.isFinite(H) ? H : "",
       W = _ === "" ? "не указан" : We(_),
+      tradePending = pendingTradeDecision(A),
       N = y.analogs || [],
       Q = calculatePrimaryMarketStats(N),
       ct = N.filter(lt => lt.selected).length,
@@ -4178,12 +4191,13 @@ function mountWorkspace({
           ` : ""}
         </div>
 
+
         <div class="analogs-toolbar-actions">
           <div class="trade-bar" title="Поправка на торг к ценам предложений (можно ввести любое значение вручную)">
             <label for="case-trade-input">Торг:</label>
-            <input type="range" id="case-trade-slider" aria-label="Поправка на торг в процентах" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(_) || 0))}">
+            ${tradePending ? "" : `<input type="range" id="case-trade-slider" aria-label="Поправка на торг в процентах" min="-15" max="0" step="0.5" value="${Math.max(-15, Math.min(0, Number(_) || 0))}">`}
             <span class="trade-number-wrap">
-              <input type="number" id="case-trade-input" step="0.1" value="${_}" placeholder="—" aria-label="Поправка на торг в процентах">
+              <input type="number" id="case-trade-input" step="0.1" value="${_}" placeholder="—" ${tradePending ? 'aria-describedby="trade-decision-help"' : ""} aria-label="Поправка на торг в процентах">
               <span>%</span>
             </span>
           </div>
@@ -4199,6 +4213,8 @@ function mountWorkspace({
           ${renderInfoBadge("«+ Аналог» — ввод вручную. «Найти аналоги» — импорт объявлений. «Подобрать лучшие» выбирает от 3 до 5 квартир из уже добавленных.")}
         </div>
       </div>
+      ${tradePending ? `<p id="trade-decision-help" role="status">${L(tradeDecisionMessage)}
+        ${tradeRateValid(A.tradeSuggestion) ? `Настройка профиля: ${We(A.tradeSuggestion)} (не применена). <button type="button" class="btn btn-secondary btn-sm" id="case-trade-suggestion">Применить ${We(A.tradeSuggestion)} вручную</button>` : ""}</p>` : ""}
 
       ${c4(y)}
       <div class="marketplace-search-bar" role="group" aria-label="Поиск и разбор объявлений">
@@ -4211,11 +4227,11 @@ function mountWorkspace({
       ${Q.count ? `<div class="analogs-summary-strip">
         <div class="analogs-summary-metrics">
           <span class="mobile-weight-info">Вес ${renderInfoBadge("Доля аналога в итоговой цене. Под весом указано число ненулевых поправок.")}</span>
-          <span>Выборка: <b>${Q.count}</b></span>
+          <span>Предложения с ценой и площадью: <b>${Q.count}</b></span>
           <span>1 м²: <b>${dt(Q.minPSqm)}–${dt(Q.maxPSqm)} ₽</b></span>
           <span>Медиана: <b>${dt(Q.medianPSqm)} ₽/м²</b></span>
           <span>Вариация: <b>${Q.count > 1 ? Math.round(Q.variationPct) + "%" : "—"}</b></span>
-          ${renderInfoBadge("Медиана — середина ряда цен за м², если расположить их по порядку. Чем выше вариация, тем сильнее различаются цены.")}
+          ${renderInfoBadge("Здесь все предложения дела с ценой и площадью до поправок, независимо от фильтра. Медиана — центральная цена за м² в ряду. Чем выше вариация, тем сильнее разброс.")}
         </div>
         <details class="analogs-t16-details">
           <summary>Табл. 16</summary>
@@ -4234,7 +4250,7 @@ function mountWorkspace({
             </div>
           </div>
         </details>
-      </div>` : `<div class="analogs-summary-strip" role="status">${N.length ? "Нет предложений с ценой и площадью." : "В деле пока нет аналогов. В расчёт попадут только отмеченные предложения."}</div>`}
+      </div>` : `<div class="analogs-summary-strip" role="status">${N.length ? "Нет предложений с ценой и площадью." : "Добавьте аналог вручную или подберите из базы. Для автоподбора нужны минимум три аналога в деле."}</div>`}
 
       ${N.length ? `<div class="table-wrap analogs-table-wrap">
         <table class="calc-table analogs-calc-table">
@@ -4349,7 +4365,7 @@ function mountWorkspace({
   function d4(y, w) {
     const weights = weightExplanation(w);
     const A = ef(y, w),
-      H = w.selectedCount ? A === null ? "Проверьте цены и площади перед сравнением." : w.selectedCount === 1 ? "По одному аналогу разброс не проверяется." : "" : "Для проверки выберите аналоги.";
+      H = w.selectedCount ? w.total == null ? "Проверьте цены и площади перед сравнением." : w.selectedCount === 1 ? "По одному аналогу разброс не проверяется." : A === null ? "Проверьте цены и площади перед сравнением." : "" : "Для проверки выберите аналоги.";
     return `
     <div class="valuation-layout">
       <div class="valuation-column">
@@ -4359,10 +4375,12 @@ function mountWorkspace({
           <div class="valuation-amount">
             ${w.total ? pe(w.total) : "—"}
           </div>
+          ${w.issues?.length ? `<p class="valuation-input-problem" role="status">${w.issues.map(L).join(" ")} ${w.pendingTradeDecision ? '<button type="button" class="btn btn-secondary btn-sm" id="case-open-trade">Указать торг</button>' : ""}</p>` : ""}
           <div class="valuation-meta">
             <span>Удельная цена: <b>${w.pricePerSqm ? Ae(w.pricePerSqm) : "—"}</b></span>
             <span>Аналогов в расчёте: <b>${w.selectedCount}</b></span>
           </div>
+          ${manualTradeBasis(y.objectData) && w.total!=null ? `<p class="valuation-trade-note">Торг: ${We(y.objectData.tradeAdjustment)}. ${L(manualTradeBasis(y.objectData))}</p>` : ""}
           <button type="button" id="btn-scenarios" class="btn btn-secondary" aria-haspopup="dialog">
             ${V("columns-2")} Сравнить варианты
           </button>
@@ -4422,7 +4440,7 @@ function mountWorkspace({
           <div class="valuation-statistics">
             <div class="valuation-row">
               <span style="color: var(--text-muted);">Средняя цена (Pср)</span>
-              <b>${A !== null && Number.isFinite(w.meanPrice) ? Ae(w.meanPrice) : "—"}</b>
+              <b>${w.total != null && Number.isFinite(w.meanPrice) ? Ae(w.meanPrice) : "—"}</b>
             </div>
             <div class="valuation-row">
               <span style="color: var(--text-muted);">Стандартное отклонение (σ)</span>
@@ -4465,6 +4483,20 @@ function mountWorkspace({
     </div>
     <div data-scenarios-root></div>
   `;
+  }
+  function reportExportBlock(result) {
+    if (Number.isFinite(result?.total) && result.total > 0) return "";
+    const issues = Array.isArray(result?.issues) ? result.issues.filter(item => typeof item === "string" && item.trim()) : [];
+    if (issues.length) return issues.join(" ");
+    if (!result?.selectedCount) return "Выберите аналоги, которые войдут в расчёт.";
+    return "Проверьте исходные данные и решения на вкладке «Расчёт и доли».";
+  }
+  function reportExportNotice(block) {
+    return block ? `<div class="report-draft-warn" role="status" data-report-export-block>
+      ${V("alert-triangle")}
+      <div><strong>Выгрузка недоступна: расчёт не сформирован.</strong><p>${L(block)}</p>
+      <button type="button" class="btn btn-secondary btn-sm" data-report-open-calculation>Перейти к расчёту</button></div>
+    </div>` : "";
   }
   function h4(y, w) {
     const A = y.objectData,
@@ -4558,7 +4590,8 @@ function mountWorkspace({
             ${V("rotate-ccw")} Сбросить правки дела
           </button>
 
-          <button type="button" class="btn btn-primary btn-sm" id="btn-export-word-rte" style="width: 100%; justify-content: center;">
+          ${reportExportNotice(reportExportBlock(w))}
+          <button type="button" class="btn btn-primary btn-sm" id="btn-export-word-rte"${reportExportBlock(w) ? " disabled" : ""} style="width: 100%; justify-content: center;">
             ${V("download")} Скачать Word (.docx)
           </button>
         </div>
@@ -4656,6 +4689,7 @@ function mountWorkspace({
       _ = signerExportProfile(y),
       W = signerStatus(y),
       N = caseReportQuality(y, w, _),
+      exportBlock = reportExportBlock(w),
       org = _?.organization,
       organizationTitle = org?.name || org?.shortName || "Организация не указана",
       Q = y.checklist || {
@@ -4768,25 +4802,26 @@ function mountWorkspace({
         <div class="panel report-export-box">
           <div class="report-export-head">
             <div>
-              <strong data-report-export-title>${N.canMarkReady ? "Выгрузка отчёта" : "Выгрузка проекта"}</strong>
+              <strong data-report-export-title>${exportBlock ? "Выгрузка после расчёта" : N.canMarkReady ? "Выгрузка отчёта" : "Выгрузка проекта"}</strong>
               ${renderInfoBadge("Word — текст отчёта, Excel — таблицы расчёта. Если на файле стоит «ПРОЕКТ», сначала пройдите проверки отчёта.")}
             </div>
           </div>
 
+          ${exportBlock ? reportExportNotice(exportBlock) : `
           <div class="report-draft-warn" data-report-bundle-note role="status"${N.canMarkReady ? " hidden" : ""}>
             ${V("alert-triangle")}
             <span data-report-bundle-text>При выгрузке файл будет помечен как <b>ПРОЕКТ</b>.</span>
-          </div>
+          </div>`}
 
-          <button class="btn btn-primary" id="btn-export-word-sidebar" style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
+          <button class="btn btn-primary" id="btn-export-word-sidebar"${exportBlock ? " disabled" : ""} style="width: 100%; justify-content: center; padding: 13px; font-size: 16px; font-weight: 600; gap: 10px;">
             ${V("download")} <span data-report-word-label>${N.canMarkReady ? "Скачать Word (.docx)" : "Скачать проект Word (.docx)"}</span>
           </button>
 
           <div class="report-export-secondary-row">
-            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar" title="Выгрузить расчёт и статистику рынка в Excel (.xlsx) с формулами">
+            <button type="button" class="btn btn-secondary" id="btn-export-excel-sidebar"${exportBlock ? " disabled" : ""} title="Выгрузить расчёт и статистику рынка в Excel (.xlsx) с формулами">
               ${V("file-spreadsheet")} Расчёт Excel (.xlsx)
             </button>
-            <button type="button" class="btn btn-secondary" id="btn-export-zip-sidebar" title="Скачать архив: Word, Excel, оригиналы включённых фото, карты и документы">
+            <button type="button" class="btn btn-secondary" id="btn-export-zip-sidebar"${exportBlock ? " disabled" : ""} title="Скачать архив: Word, Excel, оригиналы включённых фото, карты и документы">
               ${V("archive")} Пакет дела (.zip)
             </button>
           </div>
@@ -5371,6 +5406,7 @@ function mountWorkspace({
     bindCatalogEditor({getProfile:getCurrentProfile,getSettings:getUserSettings,save:changeSetting});
     if (w) {
       const data = Wt().objectData;
+      bindCaseRequiredHints(w);
       prepareInspectionFields(w,data);
       bindCardChoices(w,data,getUserSettings,{creating:v === "new"});
       bindObjectMeasures(w);
@@ -5392,10 +5428,28 @@ function mountWorkspace({
     const newStorage=objectDraftStorage();
     const clearNew=()=>writeCaseDraft(newStorage,newKey,{caseId:draftId,rows:[],parked:[]});
     const initial=creating ? editableFormFields(w) : null;
+    // The global save badge is not mounted on every layout. Keep a failure
+    // beside this form until the same operation really succeeds.
+    const saveProblem=(kind,text)=>{
+      let note=w.previousElementSibling;
+      if (!note?.hasAttribute("data-case-write-problem")) note=null;
+      if (!text) {
+        if(note?.dataset.caseWriteProblem===kind) note.remove();
+        return;
+      }
+      if(!note){ note=document.createElement("p"); note.className="pilot-case-link";
+        note.setAttribute("role","alert"); w.before(note); }
+      note.dataset.caseWriteProblem=kind;
+      if(note.textContent!==text) note.textContent=text;
+    };
+    let newDraftFailed=false;
     const rememberNew=()=>{
       const rows=editedCaseFields(initial,editableFormFields(w));
-      if(!writeCaseDraft(newStorage,newKey,{schema:1,caseId:draftId,rows,parked:[]}))
-        toast("Черновик не записан. Не закрывайте вкладку до создания дела.");
+      const saved=writeCaseDraft(newStorage,newKey,{schema:1,caseId:draftId,rows,parked:[]});
+      if(!saved && !newDraftFailed) toast("Черновик не записан. Введённые поля пока только в этой форме.");
+      saveProblem("draft",saved ? "" : "Черновик не записан. Не закрывайте форму: создайте дело, освободите место или нажмите «Отмена», чтобы отказаться от ввода.");
+      newDraftFailed=!saved;
+      return saved;
     };
     const applyDeal = creating ? bindCaseDeal(w, pilot.context(), item => {
       const updated = h.map(row => row.id === item.id ? item : row);
@@ -5454,7 +5508,16 @@ function mountWorkspace({
     };
     const leaveObject = (prompt = "Сохранить изменения объекта перед переходом?") => {
       if (!flushReportText()) return false;
-      if (creating && y) return confirm("Выйти из создания дела? Поля останутся в этой вкладке до её закрытия. Файлы потребуется выбрать повторно.");
+      if (creating && y) {
+        // Navigation discards this form; do not promise recovery until the
+        // latest values were actually stored in this tab, including retries.
+        if (!rememberNew()) {
+          toast("Ввод не записан. Оставайтесь в форме и создайте дело, освободите место или нажмите «Отмена», чтобы отказаться от ввода.");
+          markObjectDirty();
+          return false;
+        }
+        return confirm("Выйти из создания дела? Поля останутся в этой вкладке до её закрытия. Файлы потребуется выбрать повторно.");
+      }
       if (!y) return !dirtyOrderInput() || confirm("Закрыть несохранённый ввод в заказах или личных задачах?");
       if ((savingObject || objectCommitPending) && !ownsObjectCommit) { toast("Дождитесь сохранения изменений."); return false; }
       if (draft?.blocked() || b) {
@@ -5508,7 +5571,7 @@ function mountWorkspace({
       const status = document.getElementById("save-status-text");
       if (badge && status && !b) {
         badge.title = y ? "Текущий ввод ещё не записан в дело" : "Нет несохранённых изменений объекта";
-        status.textContent = y ? "Не сохранено" : g ? "Сохранено в " + Gt(g) : "Нет изменений";
+        status.textContent = creating && newDraftFailed ? "Черновик не записан" : y ? "Не сохранено" : g ? "Сохранено в " + Gt(g) : "Нет изменений";
       }
     };
     if (y) markObjectDirty();
@@ -6194,6 +6257,11 @@ function mountWorkspace({
       });
     }
     document.querySelectorAll("[data-action]").forEach(bindCaseAction);
+    document.querySelector("[data-report-open-calculation]")?.addEventListener("click", () => {
+      if (!leaveObject()) return;
+      C = "calculation";
+      Jt({animate: !1});
+    });
     const reportNote = document.querySelector("[data-report-bundle-note]");
     if (reportNote?.hidden) {
       const snapshot = getSignerSnapshot(Wt());
@@ -6279,10 +6347,8 @@ function mountWorkspace({
     async function vt(S) {
       if (!S || !dc(S)) return;
       const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
-      if (!Number.isFinite(j.total) || j.total <= 0) {
-        toast("Расчёт не сформирован: выберите аналоги на вкладке «Аналоги и поправки» и повторите экспорт.");
-        return;
-      }
+      const block = reportExportBlock(j);
+      if (block) return toast("Word пока недоступен. " + block);
       const U = caseReportQuality(S, j), actor = ea();
       try {
         const signer = await uc("Проверяем комплект подписанта", opts => prepareSignerOutput(S,opts));
@@ -6336,10 +6402,8 @@ ${lines.join("\n")}
       const S = Wt();
       if (!S || !dc(S)) return;
       const j = xe(S.objectData, S.analogs, S.objectData.tradeAdjustment);
-      if (!Number.isFinite(j.total) || j.total <= 0) {
-        toast("Расчёт не сформирован: выберите аналоги перед выгрузкой пакета дела.");
-        return;
-      }
+      const block = reportExportBlock(j);
+      if (block) return toast("Пакет дела пока недоступен. " + block);
       const Y = !caseReportQuality(S, j).canMarkReady;
       toast("Сборка пакета дела (.zip): Word, Excel и вложения…");
       try {
@@ -6543,7 +6607,11 @@ ${lines.join("\n")}
     });
     const ie = document.getElementById("case-trade-slider"),
       he = document.getElementById("case-trade-input");
-    function Be(S) {
+    document.getElementById("case-open-trade")?.addEventListener("click", () => {
+      document.querySelector('.case-tab-btn[data-tab="analogs"]')?.click();
+      requestAnimationFrame(() => document.getElementById("case-trade-input")?.focus());
+    });
+    function Be(S, fromSuggestion = false) {
       const j = Wt(),
         U = S.target.valueAsNumber;
       if (!j) return;
@@ -6552,11 +6620,22 @@ ${lines.join("\n")}
         S.target.value = Y === void 0 ? -6 : Number.isFinite(Y) ? Y : "";
         return;
       }
+      if (j.objectData.requireTradeDecision === true && !tradeRateValid(U)) {
+        S.target.value = Number.isFinite(Y) ? Y : "";
+        toast("Торг: укажите число от −25 до 0%.");
+        return;
+      }
       if (Y === U) return;
       const Kt = `${Y === void 0 ? "по умолчанию" : Number.isFinite(Y) ? `${Y}%` : "требовалось уточнение"} → ${U}%`;
       if (!commitCaseEdit(j, next => {
-        dd(next, "Торг", [Kt]);
-        next.objectData.tradeAdjustment = U;
+        const note = fromSuggestion ? "Ручная поправка: выбрано число из настроек профиля. Рыночный источник не назначен."
+          : "Ручная поправка оценщика. Рыночный источник не назначен.";
+        dd(next, "Торг", [Kt],next.objectData.requireTradeDecision ? note : "");
+        next.objectData.tradeAdjustment = U === 0 ? 0 : U;
+        if (next.objectData.requireTradeDecision) {
+          next.objectData.tradeDecisionNote = note;
+          next.objectData.tradeDecisionValue = next.objectData.tradeAdjustment;
+        }
       })) {
         if (he) he.value = Y === undefined ? -6 : Number.isFinite(Y) ? Y : "";
         if (ie) ie.value = Number.isFinite(Y) ? Y : -6;
@@ -6573,6 +6652,12 @@ ${lines.join("\n")}
         animate: !1
       });
     }
+    document.getElementById("case-trade-suggestion")?.addEventListener("click", () => {
+      const value=Wt()?.objectData?.tradeSuggestion;
+      if (!he || !tradeRateValid(value)) return;
+      he.value=String(value);
+      Be({target:he},true);
+    });
     ie?.addEventListener("input", () => {
       he && (he.value = ie.value);
     }), ie?.addEventListener("change", Be), he?.addEventListener("change", Be), document.querySelectorAll("[data-city-filter]").forEach(S => {
@@ -6755,6 +6840,7 @@ ${lines.join("\n")}
           applyObjectMeasures(U.objectData,j,A,{creating});
           applyCardChoices(U.objectData,S,Y);
           applyInspectionFields(S,U.objectData,Y,A);
+          retainOutdoorBasis(Y,U.objectData,U.analogs);
           markObjectClears(U.objectData,Y,A);
           changesHouse = !!previousObjectHouse(Y,U.objectData,A);
         } catch (error) {
@@ -6785,7 +6871,8 @@ ${lines.join("\n")}
               !confirm("Дело с таким номером уже есть. Создать ещё одно отдельное дело?")) return false;
           const next = [item,...h];
           const saved = sa(next,h);
-          if (!saved.ok) { toast(saved.error); return false; }
+          if (!saved.ok) { saveProblem("case","Дело не создано. "+saved.error); toast(saved.error); return false; }
+          saveProblem("case","");
           h = next;
           Ft = sample;
           y = false;
@@ -6808,10 +6895,13 @@ ${lines.join("\n")}
         }
         renewCalcStatus(U);
         const next = h.map(item => item.id === U.id ? U : item);
-        if (!saveObjectCaseRow(next, h, U.id).ok) {
+        const written=saveObjectCaseRow(next, h, U.id);
+        if (!written.ok) {
           draft?.stash();
+          saveProblem("case","Изменения не сохранены. "+written.error);
           return false;
         }
+        saveProblem("case","");
         h = next;
         draft?.committed();
         y = false;
@@ -7003,10 +7093,9 @@ ${lines.join("\n")}
     pendingCase = createNewCase({
       assignedTo: owner.id, appraiser: owner.name, status:"Черновик",
       valuationDate:samaraDay(), reportDate:samaraDay(), shares:[],
-      tradeAdjustment:Number(G.defaultTradeAdjustment ?? -6),
       inspectionAccess:""
     });
-    const data = pendingCase.objectData;
+    const data = Object.assign(pendingCase.objectData,newTradeFields(G));
     for (const key of ["client","address","cadastralNumber","rooms","area","floor","totalFloors",
       "wallMaterial","finish","condition","bathroom","balcony","furniture","encumbrances","purpose",
       "envDesc","stopDistance","parking","entranceSecurity","playground","sportsGround","inspectionAccess","propertyType"]) data[key] = "";
@@ -7396,6 +7485,11 @@ ${lines.join("\n")}
     const y = document.getElementById("modal-dialog"),
       w = Wt();
     if (!w) return;
+    if (pendingTradeDecision(w.objectData)) {
+      toast(tradeDecisionMessage);
+      document.getElementById("case-trade-input")?.focus();
+      return;
+    }
     let A = "auto";
     const H = () => {
       const _ = R5(w.objectData, w.analogs || [], {
@@ -7875,7 +7969,7 @@ ${lines.join("\n")}
         y.classList.toggle("import-review",Boolean(preview));
         const sameClient=R.client && String(importBase()?.client||"").trim().toLowerCase()===R.client.trim().toLowerCase();
         const confirmPerson=!sameClient && !/заказчик|клиент/i.test(A?.rawText||"");
-        const caution=typeof A?.ocrConfidence==="number" && A.ocrConfidence<90;
+        const caution=typeof A?.ocrConfidence==="number";
         y.innerHTML = `
       <div class="modal-header">
         <div>
@@ -7954,7 +8048,7 @@ ${lines.join("\n")}
               </div>
               ${A.warning ? `<p role="status">${L(A.warning)}</p>` : ""}
               <div style="display: grid; gap: 6px;">
-                ${caution ? "<strong>Низкая уверенность. Сверьте каждое значение с оригиналом и отметьте верные строки.</strong>" : ""}
+                ${caution ? "<strong>Это черновик OCR. Процент отражает чтение символов, а не достоверность реквизитов. Сверьте оригинал и отметьте верные строки.</strong>" : ""}
                 ${!caution && confirmPerson && R.passportNumber ? "<p>Если это паспорт заказчика, отметьте его реквизиты для переноса.</p>" : ""}
                 ${vt.map(([key,label]) => `<label class="review-choice"><input type="checkbox" data-transfer="${key}" ${caution || (["client","clientPassport","passportNote",...passportFields.map(([name])=>name)].includes(key) && confirmPerson) ? "" : "checked"}>
                   <span>${L(label)}<b>${L(jn(key,R[key]))}</b></span></label>`).join("")}

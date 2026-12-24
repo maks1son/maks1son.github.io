@@ -65,12 +65,16 @@ export function readCaseDraft(storage,key,caseId) {
 export function writeCaseDraft(storage,key,draft) {
   try {
     if (!storage) return false;
-    if (!draft.rows.length && !draft.parked.length) storage.removeItem(key);
+    if (!draft.rows.length && !draft.parked.length) {
+      storage.removeItem(key);
+      if (storage.getItem(key) != null) return false;
+    }
     else {
       const safe=normalizeCaseDraft(draft,draft.caseId);
       const raw=JSON.stringify(safe);
       if (safe.rows.length!==draft.rows.length || safe.parked.length!==draft.parked.length || raw.length>maxRecord) return false;
       storage.setItem(key,raw);
+      if (storage.getItem(key) !== raw) return false;
     }
     return true;
   } catch { return false; }

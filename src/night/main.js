@@ -18,6 +18,10 @@ import { workspaceGenerationKey, isCurrentWorkspace, workspaceStorage, requestWo
 import { startWorkspace } from "./controls.js";
 import { mountWorkspace } from "./workspace-ui.js";
 
+import "./form-validation.css";
+import { installConstraintFeedback } from "./form-validation.js";
+
+installConstraintFeedback(document);
 startWorkspace({
   request: requestWorkspace,
   storage: workspaceStorage,
