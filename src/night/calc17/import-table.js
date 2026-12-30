@@ -491,7 +491,7 @@ export function mountTable(root, { initial = null, file, onChange = () => {}, re
     if (action === 'accept') {
       const chosen = selection()
       notify({ ...chosen, verified:true })
-      say(chosen.address + ' перенесена. Сверьте направление и сохраните строку источника.')
+      say(chosen.address + ' перенесена. Проверьте, как значение изменит цену, и сохраните поправку.')
       return
     }
     if (action === 'merge-right' || action === 'merge-down') return updateSheet(mergeNext(s,r,c,action.slice(6)))

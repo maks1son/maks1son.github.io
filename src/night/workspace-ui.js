@@ -119,18 +119,45 @@ function mountWorkspace({
     }
   },true);
   let routeKey, previousRoute, restoring = false;
+  let screenIndex=0, lastScreen=0;
+  const screenSession=crypto.randomUUID();
+  function refreshHistory(){
+    const nav=document.querySelector(".screen-history");
+    if(!nav)return;
+    const library=document.querySelector(".kb-inline-page");
+    nav.firstElementChild.disabled=!screenIndex && !library?.canStep?.(-1);
+    nav.lastElementChild.disabled=!library?.canStep?.(1) && (library?.canStep?.(-1) || screenIndex>=lastScreen);
+  }
+  document.addEventListener("library-navigation",refreshHistory);
+  document.addEventListener("click",event=>{
+    const button=event.target.closest(".screen-history button");
+    if(!button || !e())return;
+    const delta=Number(button.dataset.step);
+    const library=document.querySelector(".kb-inline-page");
+    if(library?.canStep?.(delta))library.step(delta);
+    else if(screenIndex+delta>=0 && screenIndex+delta<=lastScreen)window.history.go(delta);
+  });
   function trackScreen() {
     if (!window.history?.pushState) return;
     const route = {view:v,tab:C,caseId:f,listing:M,report:$,mode:Le,examples:Ft};
     const key = JSON.stringify([v,v==="case" ? [f,C,C==="report" && $,C==="analogs" && Le] : v==="listings" ? M : null]);
     const method = routeKey && key!==routeKey && !restoring ? "pushState" : "replaceState";
-    window.history[method]({...window.history.state,rusScreen:route},"");
+    if(method==="pushState")lastScreen=++screenIndex;
+    window.history[method]({...window.history.state,rusScreen:route,screenIndex,screenSession},"");
+    refreshHistory();
     routeKey=key; previousRoute=route;
   }
   window.addEventListener("popstate", event=>{
     const route=event.state?.rusScreen;
     if(!route || !e()) return;
-    if (a?.isOpen() || !leavePanel() || !leaveForm()) { window.history.pushState({...window.history.state,rusScreen:previousRoute},""); return; }
+    if (a?.isOpen() || !leavePanel() || !leaveForm() || document.querySelector(".kb-inline-page")?.canLeave?.()===false) {
+      window.history.pushState({...window.history.state,rusScreen:previousRoute,screenSession,screenIndex},"");
+      lastScreen=screenIndex;
+      refreshHistory();
+      return;
+    }
+    if(event.state.screenSession===screenSession)screenIndex=event.state.screenIndex;
+    else screenIndex=lastScreen=0;
     restoring=true;
     try {
       Lt();
@@ -143,7 +170,7 @@ function mountWorkspace({
       $=d.has(route.report)?route.report:"overview";
       if(v==="listings") { Da(Pe(h,route.listing)?.id || null); return; }
       Jt({animate:false});
-    } finally { restoring=false; }
+    } finally { restoring=false;refreshHistory(); }
   });
   function u() {
     trackScreen();
@@ -1549,13 +1576,14 @@ function mountWorkspace({
     }
     H.innerHTML = Gv(St), W && (W.innerHTML = Zv(St)), ic(), hd(), sn.dispose(), aa.dispose(), vi.dispose(), r?.dispose(), r = null, a?.dispose(), a = null, bs.dispose(), vs = null, na.dispose(), qn.dispose(), rn.dispose(), Ms = null, _.innerHTML = `
     <div class="view-pane" data-view-pane="${v}">
+      <nav class="screen-history" aria-label="История переходов"><button type="button" data-step="-1" disabled>Назад</button><button type="button" data-step="1" disabled>Вперёд</button></nav>
       ${sectionGuide(v==="case" ? C : v)}
       ${v === "new" ? i4(St, true) : v === "dashboard" ? Xv() : v === "import" ? '<div data-pilot-section="import"><p role="status">Открываем импорт…</p></div>' : v === "orders" ? '<div data-pilot-section="orders"><p role="status">Открываем заказы…</p></div>' : v === "knowledge" ? '<div data-knowledge-root></div>' : v === "cabinet" ? t4() : v === "listings" ? '<div data-listing-root><p class="pm-map-loading" role="status">Открываем базу…</p></div>' : v === "map" ? yi : v === "control" ? rd() : v === "productivity" ? n4() : v === "settings" ? r4() : s4(St)}
     </div>
     ${v === "cabinet" || v === "case" && C === "object" ? "<div data-visit-root></div><div data-visit-review></div>" : ""}
   `, Sa({
       icons: cn
-    }), y4(), Jc(w), syncDrawer(), pilot.attach(_, task).then(() => {
+    }), refreshHistory(), y4(), Jc(w), syncDrawer(), pilot.attach(_, task).then(() => {
       if (returning && v === "productivity" && returning.employeeId === ot.employeeId)
         window.scrollTo({ top:returning.top, behavior:"instant" });
     }), Cr(_), vn(_), Un(_), sn.attach(_, Ms), aa.attach(_), rn.attach(_), qn.attach(_), bs.attach(_, vs), vi.attach(_);

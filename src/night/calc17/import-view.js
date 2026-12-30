@@ -6,11 +6,12 @@ const options = (items, value) => items.map(([key, title]) =>
   `<option value="${escape(key)}"${key === value ? ' selected' : ''}>${escape(title)}</option>`).join('')
 export const frame = readOnly => `
   ${readOnly ? '' : `<div class="ct17-tools ct17-add">
-    <label class="ct17-file">Выбрать файл
-      <input type="file" data-c17-import="file" aria-label="Выбрать файл таблицы" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.csv,.tsv,.txt"></label>
-    ${command('paste', 'Вставить текст', 'aria-expanded="false"')}
+    <p class="kb-file-intro">Возьмите таблицу из справочника или исследования, где указаны проценты или коэффициенты. После загрузки выберите ячейку с нужным числом и нажмите «Сверить и перенести». Проверьте, к какой квартире оно относится.</p>
+    <label class="ct17-file">Выбрать документ с поправками
+      <input type="file" data-c17-import="file" aria-label="Выбрать документ с поправками" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.csv,.tsv,.txt"></label>
+    ${command('paste', 'Вставить таблицу или снимок', 'aria-expanded="false"')}
     ${command('manual', 'Создать вручную')}
-    <small>PDF, Word, Excel, JPG, PNG, CSV · до 32 МБ</small>
+    <small>PDF, DOCX, XLSX, JPG, PNG, CSV, TSV или TXT до 32 МБ</small>
   </div>
   <section class="ct17-text" hidden>
     <label>Вставьте таблицу или снимок из буфера

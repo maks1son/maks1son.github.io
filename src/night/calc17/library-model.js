@@ -50,7 +50,7 @@ export function fromReference(ref,factor){
     delete input.method;
     hint="Нормативная или методическая ссылка не даёт ставку. Укажите исследование и метод расчёта. ";
   }
-  return {input,message:"Перенесены только реквизиты. "+hint+"Внесите строку по доступному вам оригиналу и проверьте право использования."};
+  return {input,message:"Перенесены только реквизиты. "+hint+"Перенесите число из таблицы в книге через импорт или укажите его вручную и проверьте право использования."};
 }
 export function numberOrNull(value) {
   if (value == null || String(value).trim() === "") return null;
@@ -98,7 +98,7 @@ function checkConditions(node,depth=0) {
 }
 export function checkRule(rule) {
   requireThat(isObject(rule) && (rule.verified===false || (identifier(rule.publisher) && identifier(rule.title))),
-    "Заполните издателя (или организацию) и название источника.");
+    "Укажите, кто опубликовал данные и как называется источник.");
   requireThat(identifier(rule.factorId) && Object.hasOwn(sourceTypes,rule.type) &&
     Object.hasOwn(sourceRights,rule.rights),"Укажите фактор, тип значения и разрешение на использование.");
   checkedURL(rule.url);

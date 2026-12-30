@@ -25,6 +25,40 @@ const referenceLink=rule=>{
       publication && link(publication,"Издание у издателя")].filter(Boolean).join(" · ");
   }catch{return "";}
 };
+const guides=[
+  ["f01","Торг","Сколько можно вычесть из цены объявления на активном рынке.","Класс квартиры в объявлении",bargaining.map(([name],i)=>["b"+i,name])],
+  ["f44","Этаж","Как меняется цена, если квартиры на разных этажах.","Этаж оцениваемой квартиры и аналога",[[aprilLevels,"a","2026"],[levels,"s","2024"]].flatMap(([rows,prefix,year])=>
+    rows.flatMap(([x],i)=>rows.flatMap(([y],j)=>i===j?[]:[[prefix+i+j,year+" · Оцениваем: "+x+" · Аналог: "+y]])))],
+  ["f03","Дата объявления","Как изменились цены за м² в Тольятти с даты объявления до даты оценки.","Число комнат и период",examples.filter(r=>r.factorId==="f03").map(r=>[r.id,r.title])],
+  ...examples.filter(r=>r.factorId!=="f03").map(r=>[r.factorId,r.study,({walls:"Сравнение кирпичного дома с панельным. В оцениваемом доме стены кирпичные.",rooms:"В оцениваемой квартире комнаты смежные, в квартире для сравнения — изолированные.",baths:"В оцениваемой квартире один санузел, в квартире для сравнения — два."})[r.id] || r.title,"",[[r.id,r.title]]])
+];
+function exampleBody(id){
+  const r=publishedValue(id);
+  const number=r.type==="percent"?"−"+pretty(r.value)+" %":"× "+pretty(+(r.subjectValue/r.analogValue).toFixed(4));
+  const explanation=r.type==="percent"?"Скидка от цены предложения":(r.factorId==="f03"?"Цена за м² на дату оценки и раньше":"Значения для оцениваемой квартиры и аналога");
+  return `<div class="kb-number"><b>${number}</b><span>${explanation}${r.type==="percent"?"":" · "+pretty(r.subjectValue)+" и "+pretty(r.analogValue)}</span></div>
+    <p class="kb-byline">${esc(meta(r.publisher,r.edition,r.table))}</p>
+    <p>${esc(r.factorId==="f44"?"Проверьте тип этажа и дату исследования.":r.exclusions)}</p>
+    <details><summary>Условия и проверка значения</summary>${r.factorId==="f44"?`<p>${esc(r.exclusions)}</p>`:""}<p>${esc(r.notes)}</p>${referenceLink(r)}</details>
+    ${button("example","Проверить поправку",'data-id="'+id+'"')}`;
+}
+function examplesGrid(factor,search,chosenIds){
+  const cards=guides.flatMap(([key,title,description,label,items])=>{
+    if(factor && factor!==key)return [];
+    const matches=items.filter(([id,text])=>{
+      const r=publishedValue(id);
+      return [title,description,text,r.publisher,r.edition,r.table].join(" ").toLowerCase().includes(search.trim().toLowerCase());
+    });
+    if(!matches.length)return [];
+    const id=matches.find(([value])=>value===chosenIds.get(key))?.[0] || matches[0][0];
+    return [`<article class="kb-example"><h3>${esc(title)}</h3><p>${esc(description)}</p>
+      ${label?select("variant-"+key,label,Object.fromEntries(matches),id,'data-variant="'+key+'"'):""}
+      <div class="kb-example-body">${exampleBody(id)}</div></article>`];
+  });
+  return cards.length?`<section class="kb-examples"><h3>Поправки для квартир</h3>
+    <p>Выберите подходящий пример. Программа заполнит данные источника и значения. Проверьте их перед использованием в деле.</p>
+    <div class="kb-example-grid">${cards.join("")}</div></section>`:"";
+}
 const details=(row,factors)=>[
   ["Фактор",factorName(factors,row.factorId)],["Значение",valueText(row)],["Среднее из таблицы",pretty(row.mean)],
   ["Вид",sourceTypes[row.type]],["Направление",({direct:"Прямое",inverse:"Обратное",discount:"Скидка"})[row.direction]],
@@ -78,12 +112,33 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
   };
   const close=()=>{
     if(writing||editor?.busy())return;
-    if(editor?.dirty())return confirmation("Закрыть несохранённую строку? Изменения будут потеряны.",()=>dialog.close(),"Закрыть без сохранения");
+    if(editor?.dirty())return confirmation("Закрыть поправку без сохранения? Изменения будут потеряны.",()=>dialog.close(),"Закрыть без сохранения");
     dialog.close();
   };
+  const trail=[];
+  let position=-1, replay=false;
+  function remember(render){
+    if(!replay){
+      trail.splice(++position);
+      trail.push(render);
+    }
+    dialog.dispatchEvent(new Event("library-navigation",{bubbles:true}));
+    if(host)window.scrollTo(0,0);
+  }
+  dialog.canStep=delta=>Boolean(trail[position+delta]);
+  dialog.step=delta=>{
+    if(editor?.busy()||writing||!dialog.canStep(delta))return;
+    const move=()=>{
+      replay=true;
+      try{position+=delta;trail[position]();}finally{replay=false;}
+    };
+    if(editor?.dirty())return confirmation("Уйти без сохранения изменений?",move,"Уйти без сохранения");
+    move();
+  };
   const goBack=()=>{
+    if(dialog.canStep(-1))return dialog.step(-1);
     if(editor?.busy()||writing)return;
-    if(editor?.dirty())return confirmation("Отменить изменения? Сохранённые версии не изменятся.",()=>list(),"Отменить изменения");
+    if(editor?.dirty())return confirmation("Отменить изменения?",()=>list(),"Отменить изменения");
     list();
   };
   function done(rule){
@@ -136,7 +191,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
   enhance.observe(root,{childList:true,subtree:true});
   dialog.addEventListener("close",()=>enhance.disconnect(),{once:true});
   function edit(input,original,showImport=false){
-    clear();
+    clear();remember(()=>edit(input,original,showImport));
     editor=editSource(root,{seed:input,factors,warning,back:goBack,original,showImport,picking,
       async save(data,options) {
         const result=await saveRule(book,data,{...options,previous:original?.newRow ? undefined : original?.versionId,author});
@@ -147,7 +202,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
           return;
         }
         scope=row.verified?"current":"drafts";factor=row.factorId;search="";page=0;
-        list();warning(row.verified?"Сверенная версия сохранена. Она не изменит прежние решения.":"Сохранён черновик. Для применения нужна сверка.");
+        trail.length=0;position=-1;list();warning(row.verified?"Сверенная версия сохранена. Она не изменит прежние решения.":"Черновик сохранён. Чтобы использовать поправку в деле, проверьте данные и подтвердите их в форме.");
       }
     });
   }
@@ -165,7 +220,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     warning(message);
   }
   async function view(row,readOnly=false){
-    clear();
+    clear();remember(()=>view(row,readOnly));
     const current=revision;
     const checked=evaluateRule(row,ctx);
     const saved=book?.versions.find(v=>v.versionId===row.versionId);
@@ -178,7 +233,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
       </div>
       <div class="kb-row">
         <strong>${esc(valueText(row))}</strong><span>${esc(stateLabel(row))} · v${esc(row.versionNo)}</span>
-        ${!readOnly?button("edit","Новая версия","",true)+button("copy","Добавить строку на основе этой")+
+        ${!readOnly?button("edit","Новая версия","",true)+button("copy","Создать похожую поправку")+
           button("archive",row.archived?"Вернуть из архива":"В архив")+button("delete","Удалить версию"):""}
       </div>
       ${readOnly?'<p class="kb-hint">Зафиксированная строка дела. Обновления справочника не меняют принятое решение.</p>':""}
@@ -215,7 +270,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     }catch(error){dest.textContent=error.message;}
   }
   function compare(){
-    clear();
+    clear();remember(()=>compare());
     const rows=book.versions.filter(r=>selected.has(r.versionId));
     root.innerHTML=`<div class="kb-page">
       <div class="kb-row">${button("back","К источникам")}<h3>Сравнение · ${rows.length}</h3></div>
@@ -225,28 +280,83 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
         return `<section><h3>${esc(meta(row.publisher,row.edition))}</h3><p>${esc([status[check.status],...check.reasons].join(". "))}</p>
           ${description(row,factors)}</section>`;
       }).join("")}</div></div>`;
-    find('[data-kb="back"]').onclick=list;
+    find('[data-kb="back"]').onclick=goBack;
     find('[data-kb="back"]').focus();
   }
+  function startSource(){
+    clear();remember(()=>startSource());
+    root.innerHTML=`<section class="kb-page kb-start">
+      ${button("back","Назад к поправкам")}
+      <h3>Откуда взять поправку?</h3>
+      <p>Источник показывает, откуда взялось число для расчёта. Например, скидка на торг из справочника.</p>
+      <div class="kb-methods">
+        ${[["ready","Готовые примеры","Выбрать поправку с уже заполненными значениями и условиями."],
+        ["file","Файл с таблицей","Загрузить страницу справочника или исследование. Подойдут Excel, Word, PDF, CSV или снимок таблицы."],
+        ["paste","Вставить из буфера","Скопировать ячейки из Excel, текст таблицы с сайта или снимок экрана."],
+        ["refs","Справочник из каталога","Программа подставит сведения о книге или исследовании. Значение возьмите из своего экземпляра."],
+        ["url","Страница в интернете","Вставить ссылку и таблицу с сайта. Для известной ссылки подставим данные из каталога."],
+        ["manual","Своя поправка","Ввести результат собственного исследования вручную."]].map(([key,title,desc])=>
+          `<button type="button" data-method="${key}"><strong>${title}</strong><span>${desc}</span></button>`).join("")}
+      </div>
+      <form hidden class="kb-url"><p>Скопируйте таблицу с сайта для следующего шага. Программа сохраняет ссылку, но не скачивает страницу.</p>${textInput("link","Ссылка на страницу с поправкой","","required type=url placeholder=https://…")}
+        <button class="pilot-btn is-primary">Продолжить со ссылкой</button></form>
+    </section>`;
+    find('[data-kb="back"]').onclick=goBack;
+    const urlForm=find(".kb-url");
+    const seed={factorId:factor || "f01"};
+    urlForm.onsubmit=e=>{
+      e.preventDefault();
+      try{
+        const url=checkedURL(urlForm.elements.link.value);
+        const matches=REFERENCES.filter(ref=>ref.url===url && (!factor || ref.factorIds.includes(factor)));
+        if(matches.length===1){
+          const {input}=fromReference(matches[0],factor);
+          edit({...input,url},null,"paste");
+          warning("Нашли публикацию в каталоге и заполнили сведения о ней. Вставьте таблицу со страницы.");
+          return;
+        }
+        edit({...seed,url},null,"paste");
+      }catch(error){warning(error.message);}
+    };
+    find(".kb-methods").onclick=e=>{
+      const method=e.target.closest("[data-method]")?.dataset.method;
+      if(!method)return;
+      if(method==="url"){
+        urlForm.hidden=false;
+        urlForm.elements.link.focus();
+        urlForm.scrollIntoView({block:"nearest"});
+        return;
+      }
+      if(method==="refs" || method==="ready"){
+        if(method==="ready" && !factorId)factor="";
+        scope=method==="refs"?"refs":"current";search="";page=0;oldScroll=0;
+        list();return;
+      }
+      edit(method==="manual"?{...seed,publisher:"Собственное исследование"}:seed,null,method==="manual"?false:method);
+    };
+  }
+  const chosenIds=new Map();
   function list(){
     clear();
+    const snapshot={scope,search,factor,page};
+    remember(()=>{({scope,search,factor,page}=snapshot);list();});
     const filterMap=Object.fromEntries(factors.map(f=>[f.id,f.label]));
     root.innerHTML=`<section class="kb-page">
       <div class="kb-row kb-menu">
-        ${button("new","Добавить источник поправки","",true)}${button("table","Загрузить таблицу")}
+        ${button("new","Добавить поправку","",true)}${button("refs","Каталог справочников")}
         ${button("compare","Сравнить","disabled")}
       </div>
       <div class="kb-filter">
         ${textInput("query","Поиск",search,'type="search" placeholder="Издатель, год, таблица…"')}
-        ${select("factor","Фактор",{"":"Все факторы",...filterMap},factor)}
-        ${select("set","Раздел",{current:"Мои источники",drafts:"Черновики",refs:"Издания и исследования",archive:"Архив"},scope)}
+        ${select("factor","Что влияет на цену",{"":"Все поправки",...filterMap},factor)}
+        ${select("set","Раздел",{current:"Мои источники",drafts:"Черновики",refs:"Каталог справочников",archive:"Архив"},scope)}
       </div>
       <div data-kb-items></div>
       <div class="kb-guide">
         <button type="button" aria-expanded="false" aria-controls="kb-help">Как подобрать поправку для расчёта</button>
         <div id="kb-help" inert><div class="kb-intro">
-          <p>В поле «Фактор» выберите, чем квартира отличается от аналога. Например, для квартир на разных этажах выберите фактор этажа и откройте пример.</p>
-          <p>В разделе «Издания и исследования» найдите справочник. Сверьте город, дату и строку таблицы с оригиналом. Нажмите «Добавить источник поправки» и сохраните значение в «Мои источники».</p>
+          <p>В поле «Что влияет на цену» выберите, чем квартира отличается от аналога. Например, для квартир на разных этажах выберите фактор этажа и откройте пример.</p>
+          <p>В разделе «Каталог справочников» найдите справочник. Сверьте город, дату и строку таблицы с оригиналом. Нажмите «Взять данные справочника» и сохраните значение в «Мои источники».</p>
           <p>Чтобы применить значение, откройте поправку в деле и выберите сохранённый источник. Само сохранение расчёт не меняет.</p>
         </div></div>
       </div>
@@ -266,9 +376,12 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     const action=(cmd,label,id,primary=false)=>button(cmd,label,`data-id="${esc(id)}"`,primary);
     function count(){
       const el=find('[data-kb="compare"]');
-      el.textContent="Сравнить"+(selected.size?" · "+selected.size:"");el.disabled=selected.size<2;
+      el.hidden=selected.size===0;
+      el.textContent=selected.size<2?"Выберите ещё одну поправку":"Сравнить выбранные · "+selected.size;
+      el.disabled=selected.size<2;
     }
     function draw(){
+      Object.assign(snapshot,{scope,search,factor,page});
       const refs=scope==="refs";
       const all=refs?REFERENCES.filter(row=>!factor || row.factorIds.includes(factor)):book.versions.toReversed().filter(r=>
         scope==="archive"?r.archived:!r.archived && r.verified===(scope==="current"));
@@ -276,42 +389,23 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
       const size=20;
       page=Math.min(page,Math.max(0,Math.ceil(found.length/size)-1));
       const rows=found.slice(page*size,page*size+size);
-      const choices={"":"Выберите строку для сверки"};
-      if(!factor || factor==="f01")bargaining.forEach(([label,value],i)=>{
-        choices["b"+i]="Лейфер 2025 · активный рынок · "+label+" · −"+pretty(value)+" %";
-      });
-      if(!factor || factor==="f44")aprilLevels.forEach(([x,a],i)=>aprilLevels.forEach(([y,b],j)=>{
-        if(i!==j)choices["a"+i+j]="СтатРиелт 01.04.2026 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
-      }));
-      if(!factor || factor==="f44")levels.forEach(([x,a],i)=>levels.forEach(([y,b],j)=>{
-        if(i!==j)choices["s"+i+j]="СтатРиелт 01.01.2024 · "+x+" / "+y+" · "+pretty(a)+" / "+pretty(b);
-      }));
-      for(const item of examples) if(!factor || factor===item.factorId)
-        choices[item.id]=item.publisher+" · "+item.title+" · "+item.subjectValue+" / "+item.analogValue;
-      const published=Object.keys(choices).length>1 && ["current","refs"].includes(scope)
-        ?`<section class="kb-card"><div><strong>Поправки для квартир</strong> ${info("2025 и 2026 — годы издания. Торг — возможная скидка от цены объявления до цены сделки. Этаж — разница в цене квартир на разных этажах.")}
-          <p class="kb-hint">Выберите пример, сверьте источник и сохраните черновик. Первым указан объект, вторым аналог. Для поправки на дату сравните цены за м² одной комнатности.</p>
-          <div class="kb-row">${!factor || factor==="f01"?button("example","Торг — Лейфер (2025)",'data-id="b2"'):""}
-          ${!factor || factor==="f44"?button("example","Этаж — СтатРиелт (2026)",'data-id="a01"'):""}
-          ${!factor || factor==="f03"?button("example","Дата — Тольятти",'data-id="time21"'):""}
-          ${!factor || factor==="f24"?button("example","Стены — Лейфер",'data-id="walls"'):""}</div></div>
-          ${select("published","Все примеры · объект / аналог",choices)}</section>`:"";
+      const published=scope==="current"?examplesGrid(factor,search,chosenIds):"";
       cards.innerHTML=`${published}<p class="kb-hint" role="status">${refs?
-        "Указатели без готовых коэффициентов. Для применения нужна проверенная строка из разрешённого источника. ":
-        "Правила не применяются автоматически. "}Найдено: ${found.length}</p>
-        ${!found.length?`<div class="kb-empty"><h3>${search||factor?"Нет совпадений":"В этом разделе пока нет сохранённых источников"}</h3>
-          ${scope==="current"?button("refs","Посмотреть издания и исследования"):""}</div>`:""}
+        "Здесь собраны названия и ссылки на публикации. Выберите книгу, чтобы перенести её реквизиты. Само значение поправки нужно взять из таблицы в книге. ":
+        "Сохранённые поправки. "}Найдено: ${found.length}</p>
+        ${!found.length?`<div class="kb-empty"><h3>${refs?"Справочники не найдены":search||factor?"Нет сохранённых поправок по этому запросу":"В этом разделе пока нет сохранённых источников"}</h3>
+          ${scope==="current" && !published?button("refs","Открыть каталог справочников"):""}</div>`:""}
         ${rows.map(({rule:r,status:st,reasons})=>{
           const id=refs?r.id:r.versionId;
           return `<article class="kb-card" data-source-id="${esc(id)}">
-            <div><strong>${esc(meta(r.publisher,r.edition,r.title) || "Черновик без названия")}</strong>
+            <div><strong>${esc(refs ? meta(r.title,r.edition) : meta(r.publisher,r.edition,r.title) || "Черновик без названия")}</strong>
             <p>${esc(meta(r.study,tableAddress(r)))}</p>
-            <p class="kb-hint">${esc(meta(r.method,r.territory,r.segment,refs?r.notes:null))}</p>
+            ${refs ? `<details><summary>Об издании и условиях применения</summary><p>${esc(meta(r.publisher,r.method,r.territory,r.segment,r.notes))}</p></details>` : `<p class="kb-hint">${esc(meta(r.method,r.territory,r.segment))}</p>`}
             ${refs?referenceLink(r):`<p>${esc(factorName(factors,r.factorId))} · <b>${esc(valueText(r))}</b> · v${r.versionNo}</p>
             <details><summary>${esc(stateLabel(r))} · ${esc(status[st])} · Почему?</summary>
             ${esc(reasons.join(" ") || "Проверьте соответствие конкретному аналогу перед применением.")}</details>`}
             </div><div class="kb-row">
-              ${refs?action("ref","Внести строку",id):`<label class="kb-inline"><input type="checkbox" data-compare="${esc(id)}" ${selected.has(id)?"checked":""}> Сравнить</label>
+              ${refs?action("ref","Взять данные справочника",id):`<label class="kb-inline"><input type="checkbox" data-compare="${esc(id)}" ${selected.has(id)?"checked":""}> Сравнить</label>
                 ${action("view","Открыть",id)}${!r.verified?action("edit","Сверить",id,true):""}
                 ${picking && r.verified && !r.archived && st!=="blocked" && (!factorId || factorId===r.factorId)?action("use","Выбрать",id,true):""}`}
             </div></article>`;
@@ -325,9 +419,9 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     find('[name="factor"]').onchange=event=>{factor=event.target.value;page=0;draw();};
     find('[name="set"]').onchange=event=>{scope=event.target.value;page=0;draw();};
     root.onchange=event=>{
-      if(event.target.name==="published"){
-        const input=publishedValue(event.target.value);
-        if(input)edit(input);
+      if(event.target.dataset.variant){
+        chosenIds.set(event.target.dataset.variant,event.target.value);
+        event.target.closest("article").querySelector(".kb-example-body").innerHTML=exampleBody(event.target.value);
         return;
       }
       const box=event.target.closest("[data-compare]");
@@ -343,8 +437,8 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
       const row=book.versions.find(v=>v.versionId===id);
       oldScroll=pageEl.scrollTop;lastId=id || "";
       if(cmd==="example")return edit(publishedValue(id));
-      if(cmd==="refs"){scope="refs";page=0;list();}
-      if(cmd==="new"||cmd==="table")edit({factorId:factor || "f01"},null,cmd==="table");
+      if(cmd==="refs"){scope="refs";page=0;search="";oldScroll=0;list();}
+      if(cmd==="new")return startSource();
       if(cmd==="view")view(row);
       if(cmd==="edit")edit(row,row,!!row.tableData || !!row.attachmentId);
       if(cmd==="use")done(row);

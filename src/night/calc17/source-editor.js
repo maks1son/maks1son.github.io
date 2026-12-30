@@ -39,29 +39,32 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
     .map(([column,value])=>[row,column,value??""].join("\t"))).join("\n");
   root.innerHTML=`<div class="kb-edit">
     <div class="kb-edit-top kb-row">
-      ${button("back","К источникам")}<strong>${original?"Новая версия":"Добавить источник"}</strong>
-      ${button("table","Таблица и оригинал",'aria-expanded="false" aria-controls="kb-import"')}
+      ${button("back","Вернуться")}<strong>${original?"Новая версия":"Новая поправка"}</strong>
+      ${button("table","Импорт из файла или буфера",'aria-expanded="false" aria-controls="kb-import"')}
     </div>
     <div class="kb-work">
+      <section id="kb-import" aria-label="Импорт из файла или буфера" hidden></section>
       <form id="kb-form" class="kb-editor" autocomplete="off">
         <fieldset class="kb-grid">
-          <legend>Источник</legend>
-          ${field("publisher","Издатель или организация","required list=kb-publishers")}
+          <legend>Откуда взято значение</legend>
+          <p class="kb-hint kb-wide">${s.publisher?"Проверьте сведения об источнике. Для своей поправки укажите название исследования.":"Укажите автора данных и название публикации, чтобы её можно было найти при проверке отчёта."}</p>
+          ${field("publisher","Кто опубликовал данные","required list=kb-publishers")}
           <datalist id="kb-publishers"><option>Лейфер</option><option>СтатРиелт</option><option>Собственное исследование</option></datalist>
           ${field("title","Название","required")}
-          ${field("edition","Редакция")}
-          ${field("study","Исследование или раздел")}
+          <details class="kb-wide"><summary>Уточнить выпуск, раздел и метод исследования</summary><div class="kb-grid">
+          ${field("edition","Выпуск или год")}
+          ${field("study","Глава или раздел справочника")}
           ${field("method","Метод исследования")}
-          ${field("segment","Сегмент")}
+          ${field("segment","Сегмент")}</div></details>
         </fieldset>
         <fieldset class="kb-grid">
-          <legend>Строка корректировки</legend>
-          ${select("factorId","Фактор",factorList,s.factorId)}
+          <legend>Значение поправки</legend>
+          ${select("factorId","Что влияет на цену",factorList,s.factorId)}
           ${select("type","Тип значения",sourceTypes,s.type)}
-          ${select("direction","Направление",{direct:"Прямое",inverse:"Обратное",discount:"Скидка (положительное число)"},s.direction)}
+          ${select("direction","Как использовать значение",{direct:"Как указано в источнике",inverse:"Обратная поправка",discount:"Вычесть скидку (введите без минуса)"},s.direction)}
           <div class="kb-field"><span>Единица</span><output data-unit></output></div>
           <div class="kb-grid kb-wide" data-kind="simple">
-            ${num("value","Фиксированное значение")}
+            ${num("value","Значение из источника")}
             <span class="kb-hint">Или заполните интервал. Пустое поле не равно нулю.</span>
             ${num("min","Минимум")}${num("max","Максимум")}${num("mean","Среднее из таблицы")}
           </div>
@@ -79,8 +82,9 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
             ${select("matrixType","В ячейках",{percent:"Проценты",coefficient:"Коэффициенты"},s.matrixType)}
             ${area("matrix","Объект; аналог; значение. Одна пара в строке",matrixText,"Кирпич; Панель; 2")}
           </div>
-          ${field("page","Страница")}${field("table","Таблица")}
-          ${field("row","Строка")}${field("column","Столбец")}
+          <details class="kb-wide" ${s.table?"open":""}><summary>Где найти значение в документе</summary>
+          <div class="kb-grid">${field("page","Страница")}${field("table","Таблица")}
+          ${field("row","Строка")}${field("column","Столбец")}</div></details>
         </fieldset>
         <fieldset class="kb-grid">
           <legend>Даты и территория</legend>
@@ -113,15 +117,15 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
           <div class="kb-wide kb-hint" data-file-note></div>
           <label class="kb-wide kb-inline" data-remove hidden><input type="checkbox" name="remove">Не переносить оригинал в новую версию</label>
           <label class="kb-wide kb-inline"><input name="checked" type="checkbox">
-            Сверил строку, знак, единицу, направление и право использования
+            Проверил значение, знак, единицу измерения и право использовать источник
           </label>
         </fieldset>
       </form>
-      <section aria-label="Таблица и оригинал" id="kb-import" hidden></section>
+
     </div>
     <div class="kb-row kb-actions">
       <span class="kb-hint" data-draft-status>Изменения не затронут выпущенные отчёты.</span>
-      ${button("draft","Сохранить черновик")}${button("confirm",picking?"Сохранить и выбрать":"Сохранить источник","",true)}
+      ${button("draft","Сохранить черновик")}${button("confirm",picking?"Сохранить и выбрать":"Сохранить поправку","",true)}
     </div>
   </div>`;
   const find=selector=>root.querySelector(selector);
@@ -129,7 +133,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
   get("formulaK").value=s.value??"";
   const change=()=>{
     dirty=true; get("checked").checked=false;
-    find("[data-draft-status]").textContent="Новая строка требует сверки.";
+    find("[data-draft-status]").textContent="Проверьте значение и единицу измерения перед сохранением.";
   };
   const readConditions=bindConditions(find("[data-conditions]"),s.conditions,change);
   function note(){
@@ -138,7 +142,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
     find("[data-file-note]").textContent=(label?"Оригинал: "+label+". ":"")+
       (get("rights").value==="reference"?(get("type").value==="matrix"?
         "Для одной пары достаточно реквизитов. Для нескольких пар выберите локальное хранение.":"Полная таблица и файл не сохранятся."):!label&&!tableData?
-      "Файл пока не выбран. Откройте «Таблица и оригинал» для загрузки.":"Только при наличии указанных выше прав.");
+      "Файл пока не выбран. Откройте «Импорт из файла или буфера» для загрузки.":"Только при наличии указанных выше прав.");
   }
   function type(){
     const type=get("type").value;
@@ -169,14 +173,18 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
   form.onsubmit=event=>event.preventDefault();
   function transfer(table,selection={},upload){
     tableData=table;
-    if(upload!==undefined){file=upload;retain="";}
+    if(upload!==undefined){
+      if(upload?.name && !get("title").value.trim())get("title").value=upload.name.replace(/\.[^.]+$/,"");
+      file=upload;retain="";
+    }
     change();note();
     if(!selection.verified){
       pending=pending || !!cell || [...recalcFields].some(key=>get(key).value.trim());
       cell=null;
-      find("[data-draft-status]").textContent="Изменения таблицы ещё не перенесены. Выберите ячейку и нажмите «Сверить и перенести» или заполните строку вручную.";
+      find("[data-draft-status]").textContent="Изменения таблицы ещё не перенесены. Выберите ячейку и нажмите «Сверить и перенести» или введите число вручную.";
       return;
     }
+    if(find(".kb-work").classList.contains("kb-first"))toggleTable();
     pending=false;manual=false;
     cell={address:selection.address || "",page:selection.page || "",unit:selection.unit || "",
       notes:selection.notes ?? table?.sheets?.[table.active]?.notes ?? "",verifiedAt:new Date().toISOString()};
@@ -192,15 +200,20 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
     }
     type();
     find("[data-draft-status]").textContent=selection.unit==="индекс"?
-      "Перенесён индекс объекта. Сверьте базовый индекс аналога и направление.":"Перенесено в строку. Сверьте направление и единицу.";
+      "Перенесён индекс объекта. Сверьте базовый индекс аналога и направление.":"Значение перенесено в поправку. Сверьте направление и единицу.";
+    get("row").closest("details").open=true;
     get("value").closest("fieldset")?.scrollIntoView({block:"start"});
   }
   async function toggleTable(){
     const el=find("#kb-import"), toggle=find('[data-kb="table"]');
     el.hidden=!el.hidden; toggle.setAttribute("aria-expanded",String(!el.hidden));
     find(".kb-work").classList.toggle("has-import",!el.hidden);
-    toggle.textContent=el.hidden?"Таблица и оригинал":"Скрыть таблицу";
-    if(el.hidden)return;
+    toggle.textContent=!el.hidden && find(".kb-work").classList.contains("kb-first")?"Перейти к заполнению":el.hidden?"Импорт из файла или буфера":"Скрыть таблицу";
+    if(el.hidden){
+      find(".kb-work").classList.remove("kb-first");
+      find(".kb-actions").hidden=false;
+      return;
+    }
     if(matchMedia("(max-width: 950px)").matches)el.scrollIntoView({block:"start"});
     if(tableMounted)return;
     tableMounted=true;
@@ -209,6 +222,12 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
       if(original?.attachmentId)try{initialFile=await fileFor(original);}catch(error){warning(error.message);}
       if(disposed)return;
       cleanup=await showTable(el,{initial:tableData,file:initialFile,onChange:transfer,toast:warning});
+      if(disposed)return;
+      if(s.url && showImport==="paste") {
+        const intro=el.querySelector(".kb-file-intro");
+        if(intro)intro.textContent="Ссылка сохранится вместе с поправкой. Вставьте таблицу со страницы или нажмите «Перейти к заполнению», чтобы указать число самостоятельно.";
+      }
+      if(showImport==="paste")el.querySelector('[data-c17-import="paste"]')?.click();
       if(disposed)cleanup?.();
     }catch(e){tableMounted=false;warning(e.message);}
   }
@@ -237,7 +256,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
         throw new Error("Таблица изменилась после переноса. Перенесите ячейку заново или введите актуальное значение вручную.");
       }
       if(verified && !get("checked").checked){
-        get("checked").focus();throw new Error("Для таблицы нажмите «Сверить и перенести», затем подтвердите сверку внизу карточки. Можно заполнить строку вручную или сохранить черновик.");
+        get("checked").focus();throw new Error("Для таблицы нажмите «Сверить и перенести», затем подтвердите сверку внизу карточки. Можно ввести число вручную или сохранить черновик.");
       }
       const input=Object.fromEntries(fields.map(key=>[key,get(key).value.trim()]));
       if(dateAudit)for(const key of ["announcementDate","asOfDate","dateEvidence"])input[key]=get(key).value.trim();
@@ -269,7 +288,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
       for(const el of root.querySelectorAll(".kb-actions button"))el.disabled=true;
       await save(input,{file,retain:get("remove").checked?"":retain});
       dirty=false;
-    }catch(e){warning(e.message);}
+    }catch(e){for(const group of form.querySelectorAll("details"))group.open=true;warning(e.message);}
     finally{
       busy=false;
       for(const el of root.querySelectorAll(".kb-actions button"))el.disabled=false;
@@ -279,7 +298,11 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
   find('[data-kb="confirm"]').onclick=()=>submit(true);
   find('[data-kb="table"]').onclick=toggleTable;
   find('[data-kb="back"]').onclick=back;
+  if(typeof showImport==="string"){
+    find(".kb-work").classList.add("kb-first");
+    find(".kb-actions").hidden=true;
+  }
   if(showImport)toggleTable();
-  get("publisher").focus();
+  else get("factorId").focus({preventScroll:true});
   return {dirty:()=>dirty,busy:()=>busy,dispose(){disposed=true;cleanup?.();}};
 }

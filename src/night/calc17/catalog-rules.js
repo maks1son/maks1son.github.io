@@ -136,7 +136,7 @@ export function evaluateRule(rule, context = {}) {
   })
   if (!record(rule)) { reject('Нет версии правила.'); return result() }
   if (!record(context)) context = {}
-  if (rule.verified !== true || rule.draft || rule.metadataOnly) reject('Нет сверенной строки источника.')
+  if (rule.verified !== true || rule.draft || rule.metadataOnly) reject('Значение ещё не подтверждено по источнику.')
   if (rule.archived || rule.deleted) reject('Версия недоступна для новых назначений.')
   if (rule.rights === false || rule.rights?.use === false || rule.rights?.canUse === false ||
       ['forbidden', 'denied', 'metadata-only', 'запрещено'].includes(text(rule.rights))) {

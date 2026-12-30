@@ -348,3 +348,18 @@ body select:not([multiple]):is(:not([size]), [size="1"]) {
   cursor: pointer;
 }
 body .rc-cal-head .rc-cal-nav { width: 34px; font-size: 12px; padding: 0; }
+
+.screen-history {
+  display:flex;
+  width:fit-content;
+  margin:0 0 16px;
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow:hidden;
+}
+.screen-history button { font:inherit; font-size:14px; font-weight:550; color:var(--text-dark); padding:7px 14px; background:transparent; cursor:pointer }
+.screen-history button+button {border-left:1px solid var(--border)}
+.screen-history button:disabled {color:var(--text-muted);opacity:.64;cursor:default}
+.screen-history button:enabled:hover {color:var(--primary);background:color-mix(in srgb,var(--primary) 7%,transparent)}
+@media print { .screen-history { display:none } }
