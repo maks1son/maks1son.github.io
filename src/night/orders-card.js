@@ -19,9 +19,9 @@ const entry = (label, value) => value != null && value !== '' ? `<div><dt>${labe
 const form = (action, content, id = '') => `<form class="or-stack" data-order-form="${action}" data-id="${esc(id)}">${content}</form>`;
 
 function nextStep(row, ctx, interrupted) {
-  if (!row.employeeId && activeOrder(row)) return button('take', 'Взять в работу', 'or-primary', row.id);
+  if (!row.employeeId && activeOrder(row)) return button('take', icon('user-check') + 'Взять в работу', 'or-primary', row.id);
   if (row.caseId) return ctx.cases?.some(c=>c.id===row.caseId) ? button('open', 'Открыть дело', 'or-primary', row.id) : '';
-  if (activeOrder(row) && row.employeeId === ctx.profile.employeeId) return button('create-case', interrupted ? 'Завершить связь с делом' : 'Создать дело', 'or-primary', row.id);
+  if (activeOrder(row) && row.employeeId === ctx.profile.employeeId) return button('create-case', interrupted ? 'Завершить связь с делом' : icon('file-plus') + 'Создать дело', 'or-primary', row.id);
   return '';
 }
 
@@ -168,12 +168,12 @@ export function orderDetails(row, ctx, orders, today, now) {
   const interrupted = !row.caseId && ctx.cases?.some(c=>c.orderId===row.id);
   const existing = !interrupted && activeOrder(row) && !row.caseId && row.employeeId === ctx.profile.employeeId && candidates.length > 0;
   return `<section class="or-panel" aria-label="Карточка заказа">
-    <div class="or-between"><small>Заказ № ${esc(row.number)}</small>${button('back', icon('arrow-left') + 'К списку', 'or-link')}</div>
+    <div class="or-between"><small>Заказ № ${esc(row.number)}</small>${button('back', 'К списку', 'or-link')}</div>
     <h2 tabindex="-1" data-or-title>${title(row)}</h2>
     <div class="or-between">${statusDate(row, today, now)}<span>${esc(row.priority)}</span></div>
     <div class="or-stack"><div>${esc(row.status)} · ${esc(employeeName(row.employeeId, ctx))}</div>
     ${row.caseId ? `<small>${linkedCase ? 'Дело № ' + esc(linkedCase.number) : 'Связанное дело отсутствует в текущем рабочем месте.'}</small>` : ''}
-    <div class="or-actions">${nextStep(row, ctx, interrupted)}${editable ? button('edit','Изменить') : ''}</div>
+    <div class="or-actions or-next">${nextStep(row, ctx, interrupted)}${editable ? button('edit','Изменить') : ''}</div>
     ${existing ? `<details data-or-section="link"><summary>Связать с существующим делом</summary>
       <div class="or-stack"><label>Дело<select data-or-existing>${options([['', 'Выберите дело'], ...candidates.map(c => [c.id, '№ ' + c.number + ' · ' + (c.objectData?.address || 'Без адреса')])])}</select></label>
       ${button('link', 'Связать и открыть', '', row.id)}</div></details>` : ''}

@@ -127,11 +127,16 @@ function toolbar(state, ctx, prefs) {
 function nextAction(row, actor) {
   if (row.archived || !activeOrder(row)) return 'История';
   if (row.offer?.to === actor) return 'Ответить на передачу';
-  if (!row.employeeId) return 'Взять заказ';
+  if (!row.employeeId) return 'Взять в работу';
   if (row.status === 'Ожидание документов') return 'Проверить материалы';
   if (row.status === 'Приостановлен') return 'Проверить паузу';
   if (row.caseId) return 'К делу';
-  return row.employeeId === actor ? 'Создать дело по заказу' : 'К карточке';
+  return row.employeeId === actor ? 'Создать дело' : 'К карточке';
+}
+function orderHint(row, actor) {
+  const label = nextAction(row, actor);
+  const symbol = label === 'Взять в работу' ? 'user-check' : label === 'Создать дело' ? 'file-plus' : 'clipboard';
+  return `<button type="button" class="or-hint" data-order-action="inspect" data-id="${esc(row.id)}" aria-label="Открыть заказ № ${esc(row.number)}: ${label}">${icon(symbol)}${label}</button>`;
 }
 function table(items, state, ctx) {
   const extra = Object.entries(columns).filter(([key]) => state.filters.columns.includes(key));
@@ -148,7 +153,7 @@ function table(items, state, ctx) {
       <td><button type="button" class="or-row or-main" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">
         <strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.source)}${row.priority === 'Срочный' ? ' · Срочный' : ''}</small>
       </button></td>
-      <td>${statusDate(row,state.today,state.now)}<button type="button" class="or-hint" data-order-action="inspect" data-id="${esc(row.id)}" aria-label="Открыть заказ № ${esc(row.number)}: ${nextAction(row,ctx.profile.employeeId)}">${nextAction(row,ctx.profile.employeeId)} →</button></td>${extra.map(([key,label])=>`<td data-or-col="${key}"><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
+      <td>${statusDate(row,state.today,state.now)}${row.id === state.selected ? "" : orderHint(row,ctx.profile.employeeId)}</td>${extra.map(([key,label])=>`<td data-or-col="${key}"><span class="or-cell-label">${label}: </span>${esc(cell[key](row))}</td>`).join('')}
     </tr>`).join('')}</tbody></table></div>`;
 }
 const card = (row, state) => `<button type="button" class="or-card" data-order-action="view" data-id="${esc(row.id)}" aria-current="${row.id === state.selected}">

@@ -208,3 +208,52 @@
   .my-orders .my-sections {grid-template-columns:1fr}
   .my-orders .my-sections .or-pair {grid-template-columns:1fr}
 }
+
+#app :is(.or-layout, .section-guide) summary {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  list-style:none;
+  color:var(--text-dark);
+  font-weight:550;
+  cursor:pointer;
+}
+#app :is(.or-layout,.section-guide) summary::-webkit-details-marker { display:none; }
+#app :is(.or-layout,.section-guide) summary::after {
+  content:"";
+  margin:0 5px 3px auto;
+  width:7px;
+  height:7px;
+  flex:none;
+  border:solid var(--text-muted);
+  border-width:0 1.6px 1.6px 0;
+  transform:rotate(45deg);
+  transition:transform .16s ease;
+}
+#app :is(.or-layout details,.section-guide)[open] > summary::after { transform:translateY(3px) rotate(225deg); }
+#app :is(.or-layout,.section-guide) summary:hover { color:var(--primary); }
+#app .or-panel > details[data-or-section] { border-top:1px solid var(--border); }
+#app .or-panel > details[data-or-section] + details[data-or-section] { margin-top:-14px; }
+#app .or-panel > details[data-or-section] > summary { min-height:48px; font-size:16px; }
+#app .or-panel > details[data-or-section][open] { padding-bottom:16px; }
+#app .or-layout .or-hint {
+  display:flex;
+  width:fit-content;
+  max-width:100%;
+  align-items:center;
+  gap:6px;
+  margin-top:6px;
+  padding:6px 10px;
+  border:1px solid color-mix(in srgb,var(--primary) 23%,transparent);
+  background:var(--or-soft);
+  border-radius:9px;
+  font-size:14px;
+  font-weight:600;
+  line-height:1.25;
+  text-decoration:none;
+}
+#app .or-layout .or-hint svg { width:16px; height:16px; }
+#app .or-layout .or-hint:hover { border-color:currentColor; }
+#app .or-panel .or-next .or-btn { min-height:42px; font-size:16px; border-radius:10px; padding:9px 16px; }
+#app .or-panel .or-next .or-primary { flex:1 1 auto; justify-content:center; }
+#app .or-layout .or-criteria > summary { width:fit-content; }
