@@ -189,3 +189,22 @@
   .or-hub .or-table .or-cell-label { display: inline; color: var(--text-muted); font-size: .92em; }
   .or-hub .or-table tbody tr.or-selected { background: var(--or-soft); }
 }
+
+.or-hub.my-orders {display:grid;gap:14px}
+.my-orders .or-between h3 {display:flex;align-items:center;gap:10px;margin:0}
+.my-orders .my-count {display:inline-grid;place-items:center;min-width:26px;height:24px;padding:0 7px;font-size:14px;font-weight:600;background:var(--or-soft);color:var(--primary);border-radius:8px}
+.my-orders .my-sections {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.my-orders .my-sections > details {min-width:0;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.my-orders .my-sections > details > summary {display:flex;align-items:center;gap:10px;cursor:pointer;padding:14px 16px;color:var(--text-dark);font-weight:550;list-style:none}
+.my-orders .my-sections > details > summary::-webkit-details-marker {display:none}
+.my-orders .my-sections > details > summary svg {color:var(--primary)}
+.my-orders .my-sections > details > summary:after {content:"";margin-left:auto;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:4px}
+.my-orders .my-sections > details[open] > summary:after {transform:rotate(225deg)}
+.my-orders .my-sections > details > summary:hover {background:var(--or-soft)}
+.my-orders .my-sections > details > :not(summary) {margin:0;padding:12px 16px;display:block}
+.my-orders .my-sections [data-or-tasks] form.or-stack {display:grid;border-radius:0;gap:10px}
+.my-orders .my-sections > details > .or-assignment,.my-orders .my-sections > details > .or-task {display:flex}
+@container orders (max-width:760px) {
+  .my-orders .my-sections {grid-template-columns:1fr}
+  .my-orders .my-sections .or-pair {grid-template-columns:1fr}
+}

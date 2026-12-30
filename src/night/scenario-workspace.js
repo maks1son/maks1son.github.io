@@ -96,7 +96,7 @@ function ws(e) {
     </div>
     <div class="sc-start-copy">
       ${e.valid ? "<h3>Другой состав или поправка?</h3>" : '<p class="ls-warning">' + c(e.reason) + "</p>"}
-      <p>Сравните до трёх вариантов на копии расчёта в этом браузере.</p>
+      <p>В разделе «Влияние аналогов» исключайте квартиры и смотрите, как меняется стоимость. Чтобы изменить ещё и поправки, создайте новый вариант.</p>
       ${S("До подтверждения ни дело, ни отчёт не изменятся.")}
     </div>
   </div>`;
@@ -554,7 +554,7 @@ function qs(e, t) {
       }) : B ? N("new", "Новый вариант", {
         icon: "plus"
       }) : "");
-    E("home", "Что изменится", ks({
+    E("home", "Сравнение расчётов", ks({
       base: o,
       drafts: $,
       activeId: v,
@@ -578,7 +578,7 @@ function qs(e, t) {
     !b() || s !== ee || !i.open || d !== a || js(a, o) || (k = !0, _());
   }
   async function se(s) {
-    const a = E("loading", "Что изменится", S("Проверяем исходный расчёт…"), ""),
+    const a = E("loading", "Сравнение расчётов", S("Проверяем исходный расчёт…"), ""),
       o = () => b() && i.open && i.seq === a;
     try {
       let $ = await l.get(n);
@@ -757,7 +757,7 @@ function qs(e, t) {
         <span>${c(ue(snapshot.analogs,row.id))}</span></label>`).join("");
     const picker = `<section class="sc-stack" data-selection>
       <h3>${c(o)} · состав выборки</h3>
-      ${S("Отметьте минимум три аналога. Предпросмотр не меняет дело или отчёт.")}
+      ${S("Снимите галочку, чтобы увидеть стоимость без этой квартиры. Оставьте минимум три аналога. Отчёт не изменится.")}
       ${choices}<output aria-live="polite" class="sc-impact"></output></section>
       <h3>Поочерёдное исключение из исходной выборки</h3>`;
     E("influence", "Влияние аналогов", picker + Ss(d.base.analogs, $, o), j() + I, {

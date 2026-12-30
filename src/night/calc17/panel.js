@@ -145,14 +145,15 @@ function mountPanel(root,api) {
     const body=sheet.querySelector("[data-f-body]");
     const y=refresh ? body?.scrollTop || 0 : current.scroll || 0;
     const opened=refresh ? [...sheet.querySelectorAll("details[open]")].map(el=>el.querySelector("summary")?.textContent) : current.opened || [];
+    delete sheet.dataset.modified;
     sheet.innerHTML=`
       <header>${line(`<h2 id="f17-title" tabindex="-1" title="${h(current.title)}">${h(current.title)}</h2>`,btn("close","Закрыть",{},"f-link"))}<div data-f-pair></div></header>
       <div class="f-body" data-f-body>${current.form()}<div data-f-preview></div></div>
       <footer>${btn("preview-details","Сверить",{"data-f-counts":true,hidden:true},"f-link")}<p class="f-error" data-f-error role="alert" hidden></p>
       ${line(btn("back",current.parent ? "Назад" : "Отмена"),current.preview && btn("confirm",current.button || "Применить",{},"is-primary"))}</footer>`;
     for (const el of sheet.querySelectorAll("details")) if (opened.includes(el.querySelector("summary")?.textContent)) el.open=true;
-    sheet.classList.toggle("f-screen",!!current.kind || current.title==="Сравнить варианты");
-    if (!sheet.open) sheet.showModal();
+    sheet.classList.add("f-screen");
+    if (!sheet.open) sheet.show();
     Jc(sheet);
     preview();
     sheet.querySelector("[data-f-body]").scrollTop=y;
@@ -203,7 +204,7 @@ function mountPanel(root,api) {
   function showBulk(options={}) {
     const b=bulkState(item(),rules,presets,options);
     open({
-      kind:"bulk",b,title:b.scope==="reset" ? "Сброс поправок" : "Применить справочник",form:()=>bulkForm(item(),b),
+      kind:"bulk",b,title:b.scope==="reset" ? "Сброс поправок" : "Выбрать поправки из справочника",form:()=> (b.scope==="reset" ? "" : hint("Выберите источник и укажите, для каких аналогов взять поправки. Перед сохранением проверьте, как изменится стоимость."))+bulkForm(item(),b),
       change:el=>updateBulk(b,el),preview:()=>previewSelection(state=>bulkPreview(item(),state,author),b,"bulk-reason"),
     });
   }
@@ -257,7 +258,7 @@ function mountPanel(root,api) {
     const done=(...args)=>{
       if (!waiting || !alive()) return;
       waiting=false;
-      if (suspended && current) sheet.showModal();
+      if (suspended && current) sheet.show();
       receive?.(...args);
       if (focus?.isConnected) focus.focus({preventScroll:true});
       const area=sheet.querySelector("[data-f-body]");
@@ -421,9 +422,9 @@ function mountPanel(root,api) {
       case "audit": return open({title:`Сверка · аналог № ${numberOf(item(),id)}`,form:()=>audit(item(),activeResult,id,!!api.editAnalog && !ui.draft)});
       case "presets": return showPresets();
       case "use-preset": showBulk({scope:"company"});current.b.presetId=id;return renderSheet(true);
-      case "history": return open({title:"История решений",form:()=>{
+      case "history": return open({title:"История поправок",form:()=>{
         const entries=[...(cfg.history || [])].reverse();
-        return entries.map(e=>`<div class="f-row"><b>${h(e.label)}</b>${hint(e.author+" · "+new Date(e.at).toLocaleString("ru-RU"))}${hint(`${rub(e.before)} → ${rub(e.after)}`)}${e.changes?.length ? fold("Решения и обоснования",list(e.changes)) : ""}</div>`).join("") || hint("Нет правок в этом расчёте.");
+        return entries.map(e=>`<div class="f-row"><b>${h(e.label)}</b>${hint(e.author+" · "+new Date(e.at).toLocaleString("ru-RU"))}${hint(`${rub(e.before)} → ${rub(e.after)}`)}${e.changes?.length ? fold("Решения и обоснования",list(e.changes)) : ""}</div>`).join("") || hint("Здесь появятся изменения поправок, их авторы и влияние на стоимость. Пока расчёт не меняли.");
       }});
       case "undo": {
         const last=localHistory().at(-1);
@@ -434,7 +435,7 @@ function mountPanel(root,api) {
         },submit:out=>commit(out.next,out.label,{undo:true})});
         return;
       }
-      case "compare": return open({title:"Сравнить варианты",form:()=>compareForm(base,ui.draft)});
+      case "compare": return open({title:"Сравнить варианты расчёта",form:()=>compareForm(base,ui.draft)});
       case "new-draft": return launch();
       case "load-draft": return launch(scenarios(base).find(s=>s.id===id));
       case "delete-draft": {
@@ -508,6 +509,8 @@ function mountPanel(root,api) {
   // Chromium may take focus to the address bar on Shift+Tab at the first
   // control in a native dialog. Keep both keyboard directions in the sheet.
   sheet.addEventListener("keydown",e=>{
+    if (e.key==="Escape" && !e.defaultPrevented) {e.preventDefault();back();return;}
+    if (!sheet.matches(":modal")) return;
     if (e.key!=="Tab" || e.ctrlKey || e.altKey || e.metaKey || !sheet.open) return;
     const controls=[...sheet.querySelectorAll('button,input,textarea,select,summary,[tabindex="0"],a[href]')]
       .filter(el=>!el.disabled && el.tabIndex>=0 && el.getClientRects().length);

@@ -95,7 +95,7 @@ export function selectionSummary(item) {
 
 function compareForm(base,draft) {
   const source=draft?.item || base;
-  const picker=heading("Влияние аналогов")+hint("Меняйте состав выборки для сравнения. Дело и сохранённые варианты останутся без изменений.")+
+  const picker=heading("Влияние аналогов")+hint("Снимите галочки у квартир, которые хотите исключить, и сравните итог со стоимостью в деле. Оставьте хотя бы три аналога. Этот просмотр не меняет отчёт.")+
     '<output aria-live="polite" data-selection-total>'+h(selectionSummary(source))+'</output>'+
     '<div class="f-offer-preview">'+source.analogs.map((a,i)=>check("selection-preview","№ "+(i+1)+" · "+(a.address || "Без адреса"),a.id,a.selected)).join("")+'</div>';
   const start=calc(base);
@@ -105,9 +105,9 @@ function compareForm(base,draft) {
     const view=draftOf(base,record);
     rows.push({title:record.name,item:view.item,result:calc(view.item),record,stale:view.stale,reason:record.reason});
   }
-  const overview=`<div class="f-scroll" tabindex="0" aria-label="Сравнение вариантов"><table class="f-table"><thead><tr><th>Вариант</th><th>Сумма</th><th>Выборка</th><th>V</th></tr></thead><tbody>
+  const overview=`<div class="f-scroll" tabindex="0" aria-label="Сравнение вариантов"><table class="f-table"><thead><tr><th>Вариант</th><th>Сумма</th><th>Аналогов</th><th>Разброс цен</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><th>${h(r.title)}</th><td>${rub(r.result.total)}</td><td>${num(r.result.selectedCount)}</td><td>${variationLabel(r.result)}</td></tr>`).join("")}</tbody></table></div>`;
-  return [overview, picker, rows.length===1 && hint("Пока сохранён только расчёт дела. Создайте вариант, чтобы менять поправки, источники, доли и веса отдельно."),
+  return [overview, picker, rows.length===1 && hint("Нажмите «Новый вариант», чтобы проверить другие поправки или веса аналогов на копии расчёта."),
     line(btn("new-draft","Новый вариант"),draft && btn("save-draft","Сохранить вариант")),
     ...rows.map(({title,item,result,record,stale,reason})=>
       `<div class="f-row">${heading(title)}${record ? line(idBtn("load-draft","Открыть",record.id),idBtn("delete-draft","Удалить",record.id,"f-link")) : ""}

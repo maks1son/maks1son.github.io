@@ -63,25 +63,29 @@ export function mountMyWork(root, ctx, {taskForm} = {}) {
     const group = (name, rows, expanded) => rows.length ? `<details ${expanded ? 'open' : ''}>
       <summary>${name} · ${rows.length}</summary>${rows.slice(0,5).map(compact).join('')}
       ${rows.length > 5 ? button('all','Остальные заказы','or-link') : ''}</details>` : '';
-    root.innerHTML = `<section class="or-hub pilot-page or-list">
-      ${feedback}<div class="or-between"><h3>Мои заказы · ${active.length + waiting.length}</h3>
-      ${button('all','К заказам','or-link')}</div>
+    root.innerHTML = `<section class="or-hub pilot-page or-list my-orders">
+      ${feedback}<div class="or-between"><h3>Мои заказы <span class="my-count">${active.length + waiting.length}</span></h3>
+      ${button('all','Все заказы →','or-link')}</div>
       ${mostRecent ? `<div class="or-between"><span>${esc(titleCase(mostRecent))}</span>${button('case','Продолжить дело','',mostRecent.id)}</div>` : ''}
       ${group('Запросы на передачу',pending,true)}
       ${group('Срочно и на сегодня',urgent,true)}
-      <details data-or-tasks ${open === 'tasks' || current.length ? 'open' : ''}><summary>Личные задачи · ${current.length}</summary>
+      <div class="my-sections">
+      <details data-or-tasks ${open === 'tasks' || current.length ? 'open' : ''}><summary>${icon('clipboard')} Личные задачи <span class="my-count">${current.length}</span></summary>
         ${current.map(task).join('')}
         <form data-order-form="task" data-task-owner="${esc(actor)}" class="or-stack">
-          ${field('title','Новая задача','')}
+          ${field('title','Что нужно сделать?','')}
           <div class="or-pair">${field('dueDate','Срок','', 'date')}
           ${select('caseId','Связь с делом',[['','Без привязки'], ...userCases(ctx).map(c => [c.id,titleCase(c)])])}</div>
           <div>${submit('Добавить задачу')}</div>
         </form>
         ${done.length ? `<details><summary>Выполненные · ${done.length}</summary>${done.map(task).join('')}</details>` : ''}
       </details>
+      <details class="my-free"><summary>${icon('folder')} Без исполнителя <span class="my-count">${free.length}</span></summary>
+        ${free.length ? '<small>Откройте заказ, чтобы взять его в работу.</small>'+free.slice(0,5).map(compact).join('')+(free.length>5?button('all','Все заказы','or-link'):'') : '<small>Свободных заказов пока нет.</small>'}
+      </details></div>
       ${group('Ждём документы',waiting,true)}
       ${group('В работе',normal,true)}
-      ${group('Свободная очередь',free,!active.length)}
+
       ${group('Завершённые заказы',finished,false)}
     </section>`;
     ctx.icons?.();

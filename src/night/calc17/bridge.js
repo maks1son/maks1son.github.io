@@ -87,10 +87,10 @@ export function connectCalc({scope,storage,current,author,tab,commit,refresh,edi
       old.calc17=cfg?{...cfg,enabled:true}:createCalc17(old,next.analogs,old.tradeAdjustment);
       const before=calc(expected), after=calc(next);
       const initial=!cfg;
-      preview.innerHTML=`<p><strong>${esc(amount(before.total))} → ${esc(amount(after.total))}</strong></p>
-        <p>${initial?(pendingTradeDecision(expected.objectData)?"Торг останется пустым, пока вы не введёте поправку или не выберете источник. Прочие прежние поправки откроются без новой привязки к справочнику.":"Сохраним пять текущих поправок без привязки к справочнику."):"Откроем сохранённые решения."}
-        Выпущенные отчёты и ручные поля сохранятся.</p>
-        <div class="kb-row">${btn("c17-activate","Открыть таблицу поправок",true)}${btn("c17-cancel","Отмена")}</div>`;
+      preview.innerHTML=`<p style="margin-bottom:10px"><strong>${before.total===after.total ? "Стоимость не изменится · "+esc(amount(before.total)) : "Сейчас "+esc(amount(before.total))+" → после перехода "+esc(amount(after.total))}</strong></p>
+        <p>${initial?(pendingTradeDecision(expected.objectData)?"Торг останется пустым, пока вы не введёте поправку или не выберете источник. Прочие прежние поправки откроются без новой привязки к справочнику.":"В таблице вы сможете менять поправки для каждого аналога. Перенесём текущие значения. Источник можно выбрать позже."):"Откроем сохранённые решения."}
+        Введённые вручную данные и выпущенные отчёты останутся без изменений.</p>
+        <div class="kb-row" style="margin-top:20px;gap:12px">${btn("c17-activate","Открыть таблицу поправок",true)}${btn("c17-cancel","Отмена")}</div>`;
       open.hidden=true;preview.hidden=false;
       preview.querySelector("#c17-cancel").onclick=()=>{open.hidden=false;preview.hidden=true;open.focus();};
       const confirm=preview.querySelector("#c17-activate");

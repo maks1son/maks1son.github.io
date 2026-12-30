@@ -85,9 +85,9 @@ function summary(ui,item,result,base) {
     <div class="f-end">
       ${ui.draft ? line(btn("save-draft","Сохранить вариант"),btn("apply-draft","Применить к делу",{disabled:result.total==null},"is-primary"), btn("discard","Вернуть"))
         : line(calculating ? idBtn("view","Изменить поправки","compact","is-primary") : btn("factors","Добавить поправку к аналогам",{},"is-primary"),
-          calculating ? btn("compare","Сравнить варианты") : btn("bulk","Применить справочник"))}
+          calculating ? btn("compare","Сравнить варианты расчёта") : btn("bulk","Выбрать поправки из справочника"))}
       ${line(!!(ui.draft ? ui.draft.undo.length : ui.undo.length) && btn("undo","Отменить правку",{},"f-link"),
-        calculating && !ui.draft && btn("new-draft","Новый вариант",{},"f-link"),btn("history","История",{},"f-link"),(!calculating || ui.draft) && btn("compare","Сравнить варианты",{},"f-link"))}
+        calculating && !ui.draft && btn("new-draft","Новый вариант",{},"f-link"),btn("history","История поправок",{},"f-link"),(!calculating || ui.draft) && btn("compare","Сравнить варианты расчёта",{},"f-link"))}
     </div>
   </div>`;
 }
@@ -98,7 +98,7 @@ function toolbar(ui,item) {
     <div role="group" aria-label="Вид расчёта" class="f-line">${views.map(([v,label])=>idBtn("view",label,v,"",{"aria-pressed":String(ui.view===v)})).join("")} ${info("В «Поправках» видно, как меняется цена каждой квартиры. «По факторам» позволяет сравнить одно отличие сразу у всех квартир. В последней вкладке можно выбрать аналоги и проверить доли.")}</div>
     ${calculating ? line(btn("weights","Настроить веса"),btn("shares","Изменить доли"),info("Вес определяет, насколько цена аналога влияет на итог. Доля показывает, какая часть объекта принадлежит собственнику.")) :
       line(btn("properties","Характеристики"),btn("context","Условия оценки"),
-        ui.draft && btn("bulk","Применить справочник"),ui.draft && btn("factors","Добавить поправку к аналогам"))}
+        ui.draft && btn("bulk","Выбрать поправки из справочника"),ui.draft && btn("factors","Добавить поправку к аналогам"))}
     ${!calculating ? fold("Ещё",line(btn("factors","Порядок поправок"),btn("custom","Своя поправка"),btn("presets","Наборы"),btn("reset","Сбросить поправки…"))) : ""}
   </div>`;
 }

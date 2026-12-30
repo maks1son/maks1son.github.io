@@ -52,7 +52,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     <div data-kb-error role="alert" hidden></div><div data-kb-confirm hidden></div>
     <div class="kb-content" role="region" aria-labelledby="kb-title">Открываем источники…</div>`;
   if(host)dialog.querySelector('[data-kb="close"]').remove();
-  (host || document.body).append(dialog);
+  (host || document.getElementById("app") || document.body).append(dialog);
   const find=selector=>dialog.querySelector(selector), root=find(".kb-content"), alerts=find("[data-kb-error]"), ask=find("[data-kb-confirm]");
   const object=caseItem?.objectData || {},ctx=ruleContext(object,caseItem?.analogs?.find(a=>a.selected),factorId || undefined);
   const factors=[...new Map([...FACTORS,...(object.calc17?.factors || [])].map(f=>[f.id,f])).values()];
@@ -113,7 +113,8 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     if(returnTo?.isConnected)returnTo.focus({preventScroll:true});
     callback?.(book?activeRules(book):undefined,chosen);
   },{once:true});
-  if(!host)dialog.showModal();
+  dialog.canLeave=()=>!writing && !editor?.busy() && (!editor?.dirty() || confirm("Закрыть источник без сохранения изменений?"));
+  if(!host)dialog.show();
   else {
     let leaving=false;
     document.addEventListener("click",event=>{

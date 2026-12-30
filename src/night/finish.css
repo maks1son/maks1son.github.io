@@ -302,3 +302,17 @@
   }
 }
 @media print { .section-guide { display:none; } }
+
+#app #app-sidebar .sidebar-nav #pilot-notifications {margin-top:0}
+#app {--workspace-left:var(--sidebar-collapsed-w,64px)}
+#app:has(#app-sidebar.is-pinned) {--workspace-left:var(--sidebar-expanded-w,264px)}
+@media(max-width:900px){#app,#app:has(#app-sidebar.is-pinned){--workspace-left:0px}}
+#app dialog.kb-shell[open], #app .f17 dialog.f-screen[open], #app .sc-workspace dialog.ls-sheet[open] {
+  position:fixed;inset:0 0 0 var(--workspace-left);width:auto;max-width:none;height:100dvh;
+  max-height:100dvh;margin:0;z-index:90;box-shadow:none;border:0;border-radius:0;
+}
+#app:has(dialog.kb-shell[open],.f-screen[open],.sc-workspace dialog[open]) #app-sidebar {z-index:150}
+#app .sc-workspace dialog[open] > * {width:100%;max-width:1160px;margin-inline:auto}
+#app [data-selection] output {display:block;margin:10px 0 20px;font-weight:700;color:var(--primary)}
+#app:has(.f-screen[open],.sc-workspace dialog[open],dialog.kb-shell[open]) #page-container {overflow:hidden}
+#app :is(.f-screen,.sc-workspace dialog,.kb-shell)[open] {overscroll-behavior:contain}

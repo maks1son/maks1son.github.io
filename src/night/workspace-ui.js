@@ -101,7 +101,52 @@ function mountWorkspace({
       return null;
     }
   }
+  function leavePanel() {
+    const panel=document.querySelector("dialog.kb-shell[open],dialog.f-screen[open],.sc-workspace dialog[open]");
+    if (!panel) return true;
+    if (panel.canLeave && !panel.canLeave()) return false;
+    if (!panel.canLeave && panel.dataset.modified && !confirm("Закрыть редактор без сохранения изменений?")) return false;
+    panel.close();
+    return true;
+  }
+  document.addEventListener("input", event=>{
+    const panel=event.target.closest?.("dialog.f-screen[open],.sc-workspace dialog[open]");
+    if(panel && !event.target.matches("[data-preview-id],[name=selection-preview],[data-sc-pick]")) panel.dataset.modified="true";
+  });
+  document.addEventListener("click", event=>{
+    if(event.target.closest?.("#app-sidebar :is([data-nav],[data-tab],[data-role-switch],#c17-library,.sidebar-cta button),#mobile-bottom-nav button") && !leavePanel()){
+      event.preventDefault();event.stopImmediatePropagation();
+    }
+  },true);
+  let routeKey, previousRoute, restoring = false;
+  function trackScreen() {
+    if (!window.history?.pushState) return;
+    const route = {view:v,tab:C,caseId:f,listing:M,report:$,mode:Le,examples:Ft};
+    const key = JSON.stringify([v,v==="case" ? [f,C,C==="report" && $,C==="analogs" && Le] : v==="listings" ? M : null]);
+    const method = routeKey && key!==routeKey && !restoring ? "pushState" : "replaceState";
+    window.history[method]({...window.history.state,rusScreen:route},"");
+    routeKey=key; previousRoute=route;
+  }
+  window.addEventListener("popstate", event=>{
+    const route=event.state?.rusScreen;
+    if(!route || !e()) return;
+    if (a?.isOpen() || !leavePanel() || !leaveForm()) { window.history.pushState({...window.history.state,rusScreen:previousRoute},""); return; }
+    restoring=true;
+    try {
+      Lt();
+      if(Pe(h,route.caseId)) { f=route.caseId; ka(f); }
+      v=route.view==="new" && pendingCase ? "new" : c.has(route.view) ? route.view : "dashboard";
+      if(v==="case" && !Pe(h,route.caseId)) v="cabinet";
+      Ft=!!route.examples;
+      C=l.has(route.tab)?route.tab:"object";
+      Le=route.mode || "table";
+      $=d.has(route.report)?route.report:"overview";
+      if(v==="listings") { Da(Pe(h,route.listing)?.id || null); return; }
+      Jt({animate:false});
+    } finally { restoring=false; }
+  });
   function u() {
+    trackScreen();
     if (v === "new") return; // A transient form must not replace the last saved screen.
     if (!(typeof t > "u")) try {
       const state = JSON.stringify({
@@ -200,7 +245,7 @@ function mountWorkspace({
     };
   }
   function Dt() {
-    return `<button type="button" class="sample-switch" data-examples aria-pressed="${Ft}">${V("layers")} ${Ft ? "Примеры · к рабочим делам" : "Примеры"}</button>`;
+    return `<button type="button" class="sample-switch" data-examples aria-pressed="${Ft}">${V("layers")} ${Ft ? "Вернуться к рабочим делам" : "Показать учебные дела"}</button>`;
   }
   let Rt = "mine",
     ee = Date.now();
@@ -694,7 +739,7 @@ function mountWorkspace({
       });
     }
   }
-  let Le = ["case", "split"].includes(m?.mapMode) ? m.mapMode : "table";
+  let Le = "table";
   const yi = '<div data-map-root><p class="pm-map-loading" role="status">Открываем карту…</p></div>';
   let ye = null,
     mn = null,
@@ -4371,7 +4416,7 @@ ${L(N.holder)}</textarea>
       <div class="valuation-column">
         <!-- Valuation Card -->
         <div class="panel valuation-summary">
-          <h3>Рыночная стоимость ${renderInfoBadge("Стоимость всей квартиры. Удельная цена — стоимость одного м². Нажмите «Сравнить варианты», чтобы увидеть, как выбор аналогов влияет на итог.")}</h3>
+          <h3>Рыночная стоимость ${renderInfoBadge("Стоимость всей квартиры. Удельная цена — стоимость одного м². Нажмите «Сравнить варианты расчёта», чтобы увидеть, как выбор аналогов влияет на итог.")}</h3>
           <div class="valuation-amount">
             ${w.total ? pe(w.total) : "—"}
           </div>
@@ -4382,7 +4427,7 @@ ${L(N.holder)}</textarea>
           </div>
           ${manualTradeBasis(y.objectData) && w.total!=null ? `<p class="valuation-trade-note">Торг: ${We(y.objectData.tradeAdjustment)}. ${L(manualTradeBasis(y.objectData))}</p>` : ""}
           <button type="button" id="btn-scenarios" class="btn btn-secondary" aria-haspopup="dialog">
-            ${V("columns-2")} Сравнить варианты
+            ${V("columns-2")} Сравнить варианты расчёта
           </button>
         </div>
 
@@ -6101,7 +6146,7 @@ ${L(N.holder)}</textarea>
         Lt();
         void withObjectCommit(() => {
           if (v === "new" ? !saveObject() : !leaveObject()) return false;
-          v = "case"; C = j; Jt();
+          v = "case"; C = j; if (j === "analogs") Le = "table"; Jt();
           return true;
         });
       });

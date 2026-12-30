@@ -97,8 +97,8 @@ function bulkForm(item,b) {
     ],b.scope);
   if (!b.editions.length && !b.editing && ["case","group","factor"].includes(b.scope)) {
     return scope + (b.scope==="factor" ? heading(byId(b.factorId)?.label || "Поправка") : "") +
-      hint("Проверенных таблиц пока нет. В базе знаний есть примеры для квартир.") +
-      line(btn("library","Открыть примеры и источники",{},"is-primary"));
+      hint("В базе знаний пока нет проверенных таблиц. Добавьте источник и сверьте значения, затем вернитесь к расчёту.") +
+      line(btn("library","Открыть базу знаний",{},"is-primary"));
   }
   return [
     scope,

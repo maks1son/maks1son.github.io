@@ -955,7 +955,7 @@ function li(t, {
       </header>
       <div class="ls-sheet-body">${h}</div>
       <div class="ls-sheet-error" role="alert"></div>
-      <footer class="ls-sheet-foot">${f || ""}</footer>`, t.open || t.showModal(), (b && t.querySelector(b) || t.querySelector("[autofocus],h2"))?.focus({
+      <footer class="ls-sheet-foot">${f || ""}</footer>`, t.open || (t.closest(".sc-workspace") ? t.show() : t.showModal()), (b && t.querySelector(b) || t.querySelector("[autofocus],h2"))?.focus({
       preventScroll: !0
     }), r;
   }
@@ -977,6 +977,11 @@ function li(t, {
     const m = t.querySelector(".ls-sheet-error");
     m && (m.textContent = u);
   }
+  t.addEventListener("keydown",event=>{
+    if(event.key==="Escape" && !event.defaultPrevented && t.closest(".sc-workspace")) {
+      event.preventDefault(); n();
+    }
+  });
   return t.addEventListener("cancel", u => {
     u.preventDefault(), n();
   }), t.addEventListener("click", u => {
