@@ -17,7 +17,7 @@ const stateLabel=rule=>rule.archived?"Архив":rule.verified?(isCitation(rule
 const tableAddress=row=>[["стр.",row.page],[/^табл/i.test(row.table)?"":"табл.",row.table],["строка",row.row],["столбец",row.column]]
   .filter(([,v])=>v!=null && v!=="").map(([name,v])=>name?name+" "+v:v).join(" · ");
 const meta=(...parts)=>parts.filter(Boolean).join(" · ");
-const link=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${esc(label)} ↗</a>`;
+const link=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${esc(label)}</a>`;
 const referenceLink=rule=>{
   try{
     const href=checkedURL(rule.url), publication=publisherEdition(rule);
@@ -172,7 +172,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     const history=(book?.journal || []).filter(x=>x.id===row.id);
     root.innerHTML=`<div class="kb-page">
       <div class="kb-row">
-        ${readOnly?"":button("back","← К источникам")}
+        ${readOnly?"":button("back","К источникам")}
         <h3 tabindex="-1">${esc(meta(row.publisher,row.edition,row.study))}</h3>
         ${referenceLink(row)}
       </div>
@@ -218,7 +218,7 @@ export async function openKnowledge({host,signal,caseItem,author,factorId="",ver
     clear();
     const rows=book.versions.filter(r=>selected.has(r.versionId));
     root.innerHTML=`<div class="kb-page">
-      <div class="kb-row">${button("back","← К источникам")}<h3>Сравнение · ${rows.length}</h3></div>
+      <div class="kb-row">${button("back","К источникам")}<h3>Сравнение · ${rows.length}</h3></div>
       <p class="kb-hint">Сравните способы получения значений и ограничения. Программа не усредняет источники.</p>
       <div class="kb-compare">${rows.map(row=>{
         const check=evaluateRule(row,ctx);

@@ -949,7 +949,7 @@ function mountWorkspace({
     const A = y.analogs?.some(W => W.libraryBatchId && W.libraryDigest),
       H = `<div class="pm-modes-row">
     ${Gz(Le)}
-    ${Ue?.caseId === y.id ? `<button class="btn btn-secondary btn-sm" type="button" id="btn-return-scenarios">${V("arrow-left")} К вариантам</button>` : ""}
+    ${Ue?.caseId === y.id ? `<button class="btn btn-secondary btn-sm" type="button" id="btn-return-scenarios">К вариантам</button>` : ""}
     <button class="btn btn-secondary btn-sm" type="button" id="btn-pick-listings">${V("library-big")} Подобрать из базы</button>
     ${A ? `<button class="btn btn-sm" type="button" id="btn-undo-listings" title="Убрать последний пакет, сохранив изменённые аналоги">${V("undo-2")} Отменить перенос</button>` : ""}
   </div>`;
@@ -2070,7 +2070,7 @@ function mountWorkspace({
     return `
     <div class="dashboard-heading">
       <div>
-        <h2>Мои дела ${renderInfoBadge("Заказ — заявка клиента, а дело — документы, аналоги и расчёт по объекту. Статус «Готов» относится к делу. Выпуск отчёта проверяйте в разделе «Готовый документ» → «Версии».")}</h2>
+        <h2>Мои дела ${renderInfoBadge("Заказ — заявка клиента, а дело — документы, аналоги и расчёт по объекту. Статус «Готов» относится к делу. Выпуск отчёта проверяйте в разделе «Готовый документ», подразделе «Версии».")}</h2>
       </div>
       <div class="cabinet-heading-actions">
         <details class="data-menu">
@@ -2819,7 +2819,7 @@ function mountWorkspace({
 
       <!-- Фильтр по сотрудникам -->
       <button class="staff-expand" type="button" aria-controls="staff-members" aria-expanded="${qt}">
-        ${V("users")} <span>${L(nd())}</span> ${V("chevron-down")}
+        ${V("users")} <span>${L(nd())}</span>
       </button>
       <div id="staff-members" class="city-filter-bar staff-filter" style="margin-bottom: 4px;">
 
@@ -2998,7 +2998,7 @@ function mountWorkspace({
           </button>
         </div>
         <details class="prod-profile-details">
-          <summary>${L(y.name)} ${V("chevron-down")}</summary>
+          <summary>${L(y.name)} </summary>
           ${personSummary(y)}
         </details>
       </section>
@@ -3134,7 +3134,7 @@ function mountWorkspace({
                         <div class="prod-missing-inline">
                           ${Kt.length === 0 ? `<span class="prod-missing-ok">${V("check")} Готово к сдаче</span>` : `<span class="prod-missing-lbl">Пройдено ${U.passedCount} из ${U.totalChecks}</span> ${Kt.map(te => `<span class="prod-missing-tag">${te.label}</span>`).join("")}`}
                         </div>
-                        <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">${V("arrow-right")}</button>
+                        <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">Открыть</button>
                       </div>
                     </article>
                   `;
@@ -3168,7 +3168,7 @@ function mountWorkspace({
                     </div>
                     <div class="prod-done-right">
                       <div class="prod-done-sum">${j.total ? pe(j.total) : "—"}</div>
-                      <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">${V("arrow-right")}</button>
+                      <button type="button" class="case-forward" aria-label="Открыть дело ${L(Ee(S))}" data-action="open-case" data-id="${L(S.id)}">Открыть</button>
                     </div>
                   </div>
                 `).join("")}
@@ -3806,7 +3806,7 @@ ${L(w.client)}</textarea>
               <h4>Дополнительно: дом и локальное окружение</h4>
               <p>ДомКлик, характеристики здания и инфраструктура в радиусе 1 км</p>
             </div>
-            <span class="obj-accordion-chevron">${V("chevron-down")}</span>
+
           </summary>
           <div class="obj-accordion-body">
             <div class="form-grid-3" style="margin-bottom: 14px;">
@@ -3991,7 +3991,7 @@ ${L(N.holder)}</textarea>
               ${V("camera")} Осмотр с телефона
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-case-transfer" title="Скачать дело целиком или принять файл с другого устройства">
-              ${V("arrow-left-right")} Перенести дело
+              Перенести дело
             </button>
             <input type="file" id="input-camera-photos" accept="image/*" capture="environment" multiple hidden>
             <input type="file" id="input-upload-photos" accept="image/jpeg,image/png" multiple hidden>
@@ -4194,7 +4194,7 @@ ${L(N.holder)}</textarea>
   }
   function c4(y) {
     return y.adjustmentHistory?.length ? `<details class="adjustment-history">
-    <summary>${V("history")} История поправок <span>${y.adjustmentHistory.length}</span>${V("chevron-down")}</summary>
+    <summary>${V("history")} История поправок <span>${y.adjustmentHistory.length}</span></summary>
     <div>${y.adjustmentHistory.map(w => `<article>
       <strong>${L(w.title)}</strong>
       <span>${L(w.author)} · ${new Date(w.date).toLocaleString("ru-RU", {
@@ -4396,7 +4396,7 @@ ${L(N.holder)}</textarea>
                   </td>
                   <td>
                     <div class="analog-row-actions">
-                      <button type="button" class="btn-icon-subtle ${Tt ? "active" : ""}" data-action="toggle-audit" data-id="${L(lt.id)}" title="${Tt ? "Скрыть ход расчёта" : "Пошаговая сверка расчёта"}">${V(Tt ? "chevron-up" : "calculator")}</button>
+                      <button type="button" class="btn-icon-subtle ${Tt ? "active" : ""}" data-action="toggle-audit" data-id="${L(lt.id)}" title="${Tt ? "Скрыть ход расчёта" : "Пошаговая сверка расчёта"}">${V(Tt ? "x" : "calculator")}</button>
                       <button type="button" class="btn-icon-subtle" data-action="edit-analog" data-id="${L(lt.id)}" title="Редактировать">${V("pencil")}</button>
                       <button type="button" class="btn-icon-subtle danger" data-action="delete-analog" data-id="${L(lt.id)}" title="Удалить аналог №${At} из дела" aria-label="Удалить аналог №${At} из дела">${V("x")}</button>
                     </div>
@@ -4845,7 +4845,7 @@ ${L(N.holder)}</textarea>
             </div>
 
             <details class="document-contents">
-              <summary>Состав документа Word ${V("chevron-down")}</summary>
+              <summary>Состав документа Word </summary>
               <ul style="margin-left: 18px; color: var(--text-body); font-size: 14.5px; display: grid; gap: 4px;">
                 <li>Титульный лист, сопроводительное письмо и основные факты (табл. 1.1, 1.2)</li>
                 <li>Задание на оценку ФСО IV, сведения о заказчике, оценщике (${L(A.appraiser || _?.name || "Не указан")}) и компании</li>
@@ -4912,7 +4912,7 @@ ${L(N.holder)}</textarea>
                 </div>
                 ${!dt.passed && dt.targetTab ? `
                   <button type="button" class="diag-fix-btn" data-diag-target="${L(dt.targetTab)}">
-                    Исправить →
+                    Исправить
                   </button>
                 ` : ""}
               </div>
@@ -4931,7 +4931,7 @@ ${L(N.holder)}</textarea>
                     </div>
                     ${dt.targetTab ? `
                       <button type="button" class="diag-fix-btn" data-diag-target="${L(dt.targetTab)}">
-                        Исправить →
+                        Исправить
                       </button>
                     ` : ""}
                   </div>
@@ -7594,7 +7594,7 @@ ${lines.join("\n")}
               <div class="auto-compare-row"><span>Средняя схожесть</span><b>${_.before.avgScore}%</b></div>
               <div class="auto-compare-row"><span>Стоимость (100%)</span><b>${_.before.total ? pe(_.before.total) : "—"}</b></div>
             </div>
-            <div class="auto-compare-arrow">${V("arrow-right")}</div>
+
             <div class="auto-compare-card auto-compare-after">
               <div class="auto-compare-title">Станет ${_.withinFso ? '<span class="fso-ok-pill">V ≤ 33%</span>' : '<span class="fso-warn-pill">V > 33%</span>'}</div>
               <div class="auto-compare-row"><span>Аналогов в расчёте</span><b>${_.after.count}</b></div>
@@ -8081,7 +8081,7 @@ ${lines.join("\n")}
         ` : ""}
 
         ${preview ? `<div class="import-columns"><aside class="import-original">
-          <header><strong>${L(original.name)}</strong><button type="button" hidden class="btn btn-secondary btn-sm">Далее →</button></header>
+          <header><strong>${L(original.name)}</strong><button type="button" hidden class="btn btn-secondary btn-sm">Далее</button></header>
           <figure><img hidden alt="Исходный документ" title="Нажмите для увеличения"></figure>
           <small></small>
           ${/\.(?:png|jpe?g|pdf|docx?)$/i.test(original.name) ? `<label class="review-choice"><input type="checkbox" data-attach-original><span>Прикрепить исходный файл к делу${newForm?" при создании":""}</span></label>` : ""}

@@ -39,7 +39,7 @@ export function editSource(root,{seed,factors,save,warning,back,original,showImp
     .map(([column,value])=>[row,column,value??""].join("\t"))).join("\n");
   root.innerHTML=`<div class="kb-edit">
     <div class="kb-edit-top kb-row">
-      ${button("back","← К источникам")}<strong>${original?"Новая версия":"Добавить источник"}</strong>
+      ${button("back","К источникам")}<strong>${original?"Новая версия":"Добавить источник"}</strong>
       ${button("table","Таблица и оригинал",'aria-expanded="false" aria-controls="kb-import"')}
     </div>
     <div class="kb-work">

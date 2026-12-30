@@ -198,8 +198,6 @@
 .my-orders .my-sections > details > summary {display:flex;align-items:center;gap:10px;cursor:pointer;padding:14px 16px;color:var(--text-dark);font-weight:550;list-style:none}
 .my-orders .my-sections > details > summary::-webkit-details-marker {display:none}
 .my-orders .my-sections > details > summary svg {color:var(--primary)}
-.my-orders .my-sections > details > summary:after {content:"";margin-left:auto;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:4px}
-.my-orders .my-sections > details[open] > summary:after {transform:rotate(225deg)}
 .my-orders .my-sections > details > summary:hover {background:var(--or-soft)}
 .my-orders .my-sections > details > :not(summary) {margin:0;padding:12px 16px;display:block}
 .my-orders .my-sections [data-or-tasks] form.or-stack {display:grid;border-radius:0;gap:10px}
@@ -218,19 +216,6 @@
   font-weight:550;
   cursor:pointer;
 }
-#app :is(.or-layout,.section-guide) summary::-webkit-details-marker { display:none; }
-#app :is(.or-layout,.section-guide) summary::after {
-  content:"";
-  margin:0 5px 3px auto;
-  width:7px;
-  height:7px;
-  flex:none;
-  border:solid var(--text-muted);
-  border-width:0 1.6px 1.6px 0;
-  transform:rotate(45deg);
-  transition:transform .16s ease;
-}
-#app :is(.or-layout details,.section-guide)[open] > summary::after { transform:translateY(3px) rotate(225deg); }
 #app :is(.or-layout,.section-guide) summary:hover { color:var(--primary); }
 #app .or-panel > details[data-or-section] { border-top:1px solid var(--border); }
 #app .or-panel > details[data-or-section] + details[data-or-section] { margin-top:-14px; }

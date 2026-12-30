@@ -513,7 +513,7 @@ function bindHouseSource(form) {
   const input = get(form,'domclickUrl'), holder = input.closest('.form-field');
   input.id ||= 'oc-house-url';
   holder.querySelector('label').textContent = 'ДомКлик · источник в отчёте';
-  const link = node('a',{target:'_blank',rel:'noopener noreferrer',textContent:'Открыть источник ↗'});
+  const link = node('a',{target:'_blank',rel:'noopener noreferrer',textContent:'Открыть источник'});
   const clear = button('Очистить',()=>{
     send(input,'');
     input.focus();

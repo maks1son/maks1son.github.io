@@ -2,7 +2,6 @@ import { KV, Mt, He } from "./queue.js";
 
 const Vz = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
   Oz = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
-  Nz = '<svg class="rc-control-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5"/></svg>',
   Bz = '<svg class="rc-option-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg>',
   Rz = '<svg class="rc-control-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="2.5"/><path d="M6.5 2.75v3M13.5 2.75v3M3 8.5h14"/></svg>';
 let Ye = null,
@@ -91,7 +90,7 @@ function zz(t = document) {
       const l = a.options[a.selectedIndex];
       s.textContent = l ? l.textContent.trim() : "Выберите…", r.disabled = !!a.disabled;
     };
-    i(), r.appendChild(s), r.insertAdjacentHTML("beforeend", Nz), a.parentNode.insertBefore(n, a), n.appendChild(a), n.appendChild(r), a.addEventListener("change", i);
+    i(), r.appendChild(s), a.parentNode.insertBefore(n, a), n.appendChild(a), n.appendChild(r), a.addEventListener("change", i);
     const c = () => {
       if (a.disabled) return;
       if (Ye && Ye.trigger === r) {
@@ -221,11 +220,11 @@ function Uz(t = document) {
           }
           m.innerHTML = `
           <div class="rc-cal-head">
-            <button type="button" class="rc-cal-nav" data-cal-nav="-12" title="Предыдущий год">«</button>
-            <button type="button" class="rc-cal-nav" data-cal-nav="-1" title="Предыдущий месяц">‹</button>
+            <button type="button" class="rc-cal-nav" data-cal-nav="-12" title="Предыдущий год">${p-1}</button>
+            <button type="button" class="rc-cal-nav" data-cal-nav="-1" title="Предыдущий месяц">${Vz[(u+11)%12].slice(0,3)}</button>
             <div class="rc-cal-title" aria-live="polite">${Vz[u]} ${p}</div>
-            <button type="button" class="rc-cal-nav" data-cal-nav="1" title="Следующий месяц">›</button>
-            <button type="button" class="rc-cal-nav" data-cal-nav="12" title="Следующий год">»</button>
+            <button type="button" class="rc-cal-nav" data-cal-nav="1" title="Следующий месяц">${Vz[(u+1)%12].slice(0,3)}</button>
+            <button type="button" class="rc-cal-nav" data-cal-nav="12" title="Следующий год">${p+1}</button>
           </div>
           <div class="rc-cal-weekdays">
             ${Oz.map(E => `<span>${E}</span>`).join("")}
@@ -452,7 +451,7 @@ function Jz(t, e, a) {
             </div>
             <div class="pm-split-foot">
               <span data-distance></span>
-              <button type="button" data-map-open-analog="${c}" aria-label="Открыть карточку аналога № ${l}">Карточка<span aria-hidden="true"> ›</span></button>
+              <button type="button" data-map-open-analog="${c}" aria-label="Открыть карточку аналога № ${l}">Карточка</button>
             </div>
           </td>
         </tr>`;

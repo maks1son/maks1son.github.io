@@ -2068,17 +2068,6 @@ dialog.inspection-task {
 #app .productivity-view .workday-metrics > summary::-webkit-details-marker {
   display: none;
 }
-#app .productivity-view .workday-metrics > summary:after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-}
-#app .productivity-view .workday-metrics[open] > summary:after {
-  transform: translateY(2px) rotate(225deg);
-}
 #app .productivity-view .workday-metrics .control-filters-box {
   display: flex;
   flex-direction: column;
@@ -2112,11 +2101,6 @@ dialog.inspection-task {
   }
   #app .productivity-view .workday-metrics .rc-date {
     width: 100%;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #app .productivity-view .workday-metrics > summary:after {
-    transition: transform 0.18s var(--ease-out);
   }
 }
 .r-library .ls-sheet.ls-wide {

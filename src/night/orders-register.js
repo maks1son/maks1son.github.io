@@ -175,7 +175,7 @@ function calendar(items,state) {
   const selected = state.day || state.today;
   const list = map.get(selected) || [];
   return `<section class="or-stack"><div class="or-between">
-      ${button('month','← Месяц','','-1')}<h3>${monthLabel.format(new Date(month))}</h3>${button('month','Месяц →','','1')}</div>
+      ${button('month','Предыдущий месяц','','-1')}<h3>${monthLabel.format(new Date(month))}</h3>${button('month','Следующий месяц','','1')}</div>
     <div class="or-calendar">
       ${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d => `<small>${d}</small>`).join('')}
       ${days.map(day => {

@@ -326,3 +326,25 @@
   max-width:100%;
   line-height:1.4;
 }
+
+/* Общий вид раскрываемых разделов, включая диалоги вне #app. */
+body details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+body details > summary::marker { content: ""; }
+body details > summary::-webkit-details-marker { display: none; }
+body .pm-map .pm-as > .pm-as-toggle::after { content: none; }
+@media (hover: hover) {
+  body details > summary:hover {
+    background-color: color-mix(in srgb, var(--primary) 6%, transparent);
+  }
+}
+
+body select:not([multiple]):is(:not([size]), [size="1"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: none;
+  cursor: pointer;
+}
+body .rc-cal-head .rc-cal-nav { width: 34px; font-size: 12px; padding: 0; }

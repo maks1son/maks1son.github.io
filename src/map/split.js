@@ -32,7 +32,7 @@ export function renderSplit(analogs, escape, checkbox) {
             </div>
             <div class="pm-split-foot">
               <span data-distance></span>
-              <button type="button" data-map-open-analog="${key}" aria-label="Открыть карточку аналога № ${n}">Карточка<span aria-hidden="true"> ›</span></button>
+              <button type="button" data-map-open-analog="${key}" aria-label="Открыть карточку аналога № ${n}">Карточка</button>
             </div>
           </td>
         </tr>`;

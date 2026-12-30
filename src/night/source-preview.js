@@ -8,7 +8,7 @@ export function showOriginal(box,file) {
   const pdf=/\.pdf$/i.test(file.name);
   const status=box.querySelector("small");
   const prev=next.cloneNode(true);
-  prev.textContent="← Назад";
+  prev.textContent="Назад";
   next.before(prev);
   let count=0;
   function display(blob) {

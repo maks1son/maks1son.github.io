@@ -59,13 +59,13 @@ export function mountMyWork(root, ctx, {taskForm} = {}) {
       <small class="${!item.completedAt && item.dueDate && item.dueDate <= today ? 'or-alert' : ''}">${item.completedAt ? 'Завершено' : printDay(item.dueDate)}</small></div>`;
     const compact = row => `<button type="button" class="or-assignment" data-order-action="view" data-id="${esc(row.id)}">
         <span><strong>${title(row)}</strong><small>№ ${esc(row.number)} · ${esc(row.status)}</small></span>${statusDate(row,today,instant(ctx))}
-        <span>${activityQueue(row)} ${icon('arrow-up-right')}</span></button>`;
+        <span>${activityQueue(row)}</span></button>`;
     const group = (name, rows, expanded) => rows.length ? `<details ${expanded ? 'open' : ''}>
       <summary>${name} · ${rows.length}</summary>${rows.slice(0,5).map(compact).join('')}
       ${rows.length > 5 ? button('all','Остальные заказы','or-link') : ''}</details>` : '';
     root.innerHTML = `<section class="or-hub pilot-page or-list my-orders">
       ${feedback}<div class="or-between"><h3>Мои заказы <span class="my-count">${active.length + waiting.length}</span></h3>
-      ${button('all','Все заказы →','or-link')}</div>
+      ${button('all','Все заказы','or-link')}</div>
       ${mostRecent ? `<div class="or-between"><span>${esc(titleCase(mostRecent))}</span>${button('case','Продолжить дело','',mostRecent.id)}</div>` : ''}
       ${group('Запросы на передачу',pending,true)}
       ${group('Срочно и на сегодня',urgent,true)}
