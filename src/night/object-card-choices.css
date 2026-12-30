@@ -31,7 +31,6 @@
 #form-case-object .oc-picker [data-oc-open]:is(:hover,:focus-visible,[aria-expanded=true]) {
   color: var(--primary); background: var(--primary-light);
 }
-#form-case-object .oc-picker [aria-expanded=true] svg { transform: rotate(180deg); }
 .oc-picker-menu {
   color: var(--text-body); background: var(--bg-card);
   overflow-wrap: anywhere; overscroll-behavior: contain;

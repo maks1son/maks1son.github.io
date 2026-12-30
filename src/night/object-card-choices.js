@@ -125,7 +125,7 @@ function catalogField(name, title, action, value, id) {
       <textarea id="oc-${name}" name="${name}" rows="1" placeholder="Выберите или введите свой вариант">${textareaText(value)}</textarea>
       <input data-object-draft type="hidden" name="${name}Id" value="${esc(value ? id : '')}">
       <button type="button" aria-label="${action}" title="${action}" aria-haspopup="listbox" aria-expanded="false" data-oc-open>
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.75 10 12.25l4.5-4.5"/></svg>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h.2M7 5h10M3 10h.2M7 10h10M3 15h.2M7 15h10"/></svg>
       </button>
     </div>
   </div>`;
@@ -179,7 +179,7 @@ function bindPicker(form, container, settings) {
       const viewportHeight = window.visualViewport?.height || innerHeight;
       const viewportBottom = viewportTop + viewportHeight;
       // A long purpose may occupy several screens. Place the list by its
-      // visible chevron rather than under the final line of the whole text.
+      // visible button rather than under the final line of the whole text.
       const trigger = button.getBoundingClientRect();
       const end = rect.height <= Math.min(150,viewportHeight / 4) ? rect.bottom : trigger.bottom + 4;
       const anchorBottom = Math.max(viewportTop + 12,end);
