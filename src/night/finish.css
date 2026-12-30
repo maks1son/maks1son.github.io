@@ -316,3 +316,13 @@
 #app [data-selection] output {display:block;margin:10px 0 20px;font-weight:700;color:var(--primary)}
 #app:has(.f-screen[open],.sc-workspace dialog[open],dialog.kb-shell[open]) #page-container {overflow:hidden}
 #app :is(.f-screen,.sc-workspace dialog,.kb-shell)[open] {overscroll-behavior:contain}
+
+#app .dash-registry-table .reg-addr-cell { min-width:0; container-type:inline-size }
+#app .dash-registry-table .reg-addr-cell > :is(strong,span) {
+  display:block;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+  max-width:100%;
+  line-height:1.4;
+}

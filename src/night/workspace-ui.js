@@ -1984,6 +1984,22 @@ function mountWorkspace({
     </section>
   `;
   }
+  function registryObject(data) {
+    const full = bn(data.address);
+    const parts = full.split(",").map(part => part.trim()).filter(Boolean);
+    const town = parts.find(part => /^(?:город\s+|г\.\s*|г\s+|пос[.]\s*|с\.\s*|пгт\s+)/i.test(part))
+      || parts.find(part => /^(?:Тольятти|Самара)$/i.test(part));
+    const city = town?.replace(/^(?:город\s+|г\.\s*|г\s+)/i, "");
+    const street = parts.findIndex(part => /^(?:ул(?:ица)?|пр-т|проспект|пер(?:еулок)?|б-р|бульвар|шоссе|ш|наб(?:ережная)?|проезд|пл(?:ощадь)?)(?:\.|\s)|\s(?:б-р|бульвар|проспект|улица|шоссе|проезд)$/i.test(part));
+    const main = street >= 0 ? parts.slice(street).join(", ").replace(/,\s*(?:д\.|дом\s+)\s*(?=\d)/i, ", ") : full;
+    const card = objectCardReport(data);
+    const layout = card.short === "Планировка не указана" ? "" : card.short.replace(/^(\d+-комн\.) квартира$/, "$1");
+    const detail = [street >= 0 && city, layout, Number(data.area)>0 && card.area+" м²"].filter(Boolean).join(" · ");
+    return `<td class="reg-addr-cell" title="${L(full)}">
+      <strong>${L(main || "Адрес не указан")}</strong>
+      ${detail ? `<span>${L(detail)}</span>` : ""}
+    </td>`;
+  }
   function Qv(y) {
     return `
     <table class="dash-registry-table">
@@ -2014,9 +2030,7 @@ function mountWorkspace({
                 <strong>${L(Ee(w))}</strong>
                 <span>${L((w.objectData.client || "").split(" ").slice(0, 2).join(" "))}${cr(w.id) ? " · Пример" : ""}</span>
               </td>
-              <td class="reg-addr-cell">
-                <strong>${L(bn(w.objectData.address))}</strong>
-              </td>
+              ${registryObject(w.objectData)}
               <td>
                 <span class="badge-status ${_}">${L(w.status)}</span>
               </td>
